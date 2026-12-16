@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot de Upar (Arqueira)
 // @namespace    arc-bot-upar
-// @version      0.15
+// @version      0.16
 // @description  Upa a Arqueira sozinho: caça no mapa certo pro nível, distribui atributos e habilidades, troca de mapa, usa poções e habilidades.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -14,7 +14,7 @@
 (function () {
     'use strict';
     if (window.top !== window.self) return;     // só roda na página principal, nunca dentro do iframe do mapa
-    const VERSAO = '0.15';
+    const VERSAO = '0.16';
 
     // ===================== AJUSTES =====================
     const PADRAO = {
@@ -1034,7 +1034,16 @@
         if (!g.total) return false;
         // já seguindo: confere se tem alguém do grupo aqui
         if (seguir.ativo) {
-            if (!mapaAtual().includes(seguir.mapa)) return false;            // ainda indo
+            if (!mapaAtual().includes(seguir.mapa)) {
+                // v0.16: se caiu na Praça (morreu) ou não chegou em 2 min, desiste de seguir. Antes ficava preso
+                // pra sempre: o "seguir" continuava ativo e bloqueava a volta pro mapa de up.
+                const t = Date.now() - (seguir.desde || 0);
+                if ((/Praça/.test(mapaAtual()) && t > 20000) || t > 120000) {
+                    seguir = { ativo: false, mapa: '', chegou: 0, bloqueadoAte: Date.now() + 10 * 60000 };
+                    log('não estou no mapa do grupo (morri ou o teleporte falhou); volto pro meu mapa');
+                }
+                return false;                                                 // ainda indo
+            }
             if (!seguir.chegou) seguir.chegou = Date.now();
             if (g.longe === g.total && Date.now() - seguir.chegou > 60000) {
                 seguir = { ativo: false, mapa: '', chegou: 0, bloqueadoAte: Date.now() + 20 * 60000 };
@@ -1076,7 +1085,7 @@
         await espera(5000);
         if (seg.classList.contains('on')) { clicar(seg); await espera(300); }       // desliga o "seguir" contínuo; só queria ir até lá
         const box2 = document.getElementById('cfmBox'); if (visivel(box2)) clicar(document.getElementById('cfmNo'));
-        seguir = { ativo: true, mapa: destino, chegou: 0, bloqueadoAte: 0 };
+        seguir = { ativo: true, mapa: destino, chegou: 0, bloqueadoAte: 0, desde: Date.now() };
         log(`a maioria do grupo está em ${destino}; fui pra lá upar junto`);
         ultimoXpEm = Date.now();
         return true;
