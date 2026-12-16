@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC MMO - Bot de Chefes
 // @namespace    arcbot
-// @version      2.9.9
+// @version      2.9.10
 // @description  Automatiza chefes, caçada, poções, vendas, ovos e captcha no ARC MMO
 // @author       buckydroid
 // @match        https://arcmmo.com/*
@@ -19,7 +19,7 @@
     'use strict';
     if (window.top !== window.self) return;     // só roda na página principal, nunca dentro dos iframes do jogo
 
-    const VERSAO = '2.9.9';
+    const VERSAO = '2.9.10';
     const TICK_MS = 500;
     const TITULO_ORIG = document.title;
 
@@ -889,7 +889,14 @@
         return null;
     }
 
+    function mapaDoJogo() {   // nome do mapa atual no quadro do jogo (ex.: "praca", "chefe_skarthis")
+        for (const f of document.querySelectorAll('iframe')) {
+            try { const m = f.contentWindow.VT_MAPA; if (m && m.nome && !f.classList.contains('vt-caca-ifr')) return String(m.nome); } catch (e) {}
+        }
+        return '';
+    }
     function naArena() {
+        if (/^chefe/i.test(mapaDoJogo())) return true;
         // interface nova: na arena do chefe aparece o chefe no mapa (.pz-boss) e o botão "Sair da arena"
         if (Array.from(document.querySelectorAll('.scene-world .pz-boss, .wb-hud-exit')).some(visivel)) return true;
         return !!document.querySelector('.rtp-arena, .arena-pvp, [class*="arena"][class*="combate"]') ||
@@ -1091,7 +1098,7 @@
                 painelDif = painelDificuldade();
                 if (!painelDif) {
                     if (menu && Array.from(document.querySelectorAll('.rtp-it.is-menu')).some(visivel)) clicar(menu);
-                    evento('caçada parada e não achei onde religar');
+                    if (pode('aviso-cacada', 300000)) evento('caçada parada e não achei onde religar');
                     return;
                 }
             }
@@ -1188,6 +1195,19 @@
         await espera(1500);
         const fechar = acharBotao(j, /^fechar$|^[✕×]$/i);
         if (fechar) clicar(fechar);
+    }
+
+    // no chefe, liga o Automático (F) pra o herói ir atrás e atacar; desliga ao sair se fui eu que liguei
+    let autoLigueiEu = false;
+    function cuidarDoAutomatico() {
+        const bt = document.querySelector('.rcb-auto');
+        if (!bt) return;
+        const ligado = bt.classList.contains('is-on');
+        if (naArena()) {
+            if (!ligado && pode('auto-on', 4000)) { clicar(bt); autoLigueiEu = true; evento('liguei o Automático (F) no chefe'); }
+        } else if (autoLigueiEu && ligado && pode('auto-off', 4000)) {
+            clicar(bt); autoLigueiEu = false; evento('desliguei o Automático ao sair do chefe');
+        }
     }
 
     async function lutarNoChefe() {
@@ -1394,6 +1414,7 @@
         if (!cfg.ligado) return;
         const cap = conferirCaptcha();
         if (cap) return;
+        cuidarDoAutomatico();
         usarSkills();
         usarPocoes();
         if (emCombate()) {
