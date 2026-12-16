@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot de Chefes
 // @namespace    arc-bot-chefes
-// @version      2.1
+// @version      2.2
 // @description  Entra nos chefes favoritos (prioridade total), usa buffs e poções, mantém a Caçada, choca ovos e, enquanto espera, vende itens no Valtor e no Ferreiro.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -18,7 +18,7 @@
     // e fica mandando aviso falso no celular. (@noframes já cobre isso; esta linha é a garantia extra.)
     if (window.top !== window.self) return;
 
-    const VERSAO = '2.1';
+    const VERSAO = '2.2';
     // ===================== AJUSTES =====================
     const PADRAO = {
         ligado: false,
@@ -41,7 +41,8 @@
         descontoMercado: 5,      // % abaixo da média do mercado
         precoB: 1500, precoBLend: 5000, precoA: 3000, precoALend: 10000,   // tabela quando ninguém vende
         excecoes: [],            // nunca vender: [{classe, cat, rar}] — você escolhe na aba Vendas
-        cacada: true,            // v1.8: mantém a Caçada sempre rodando (religa se parar/falhar; sobe a dificuldade)
+        cacada: true,
+        cacadaDif: 0,            // v2.2: 0 = sempre a mais alta liberada; 1..6 = Normal..Apocalipse            // v1.8: mantém a Caçada sempre rodando (religa se parar/falhar; sobe a dificuldade)
         ovos: true,              // v1.7: a cada 5 min (fora do chefe) choca os ovos prontos e coloca novos (V → Fox → Chocar)
     };
     const TICK_MS = 250;          // v1.3: laço mais rápido pra soltar habilidade assim que sai da recarga
@@ -644,7 +645,7 @@
     const DIFS_CAC = ['Normal', 'Veterano', 'Elite', 'Pesadelo', 'Calamidade', 'Apocalipse'];
     const paineisCac = () => ['panelHunt', 'panelMapa'].map((id) => document.getElementById(id)).filter(Boolean);
     const txtC = (e) => (e ? (e.innerText || e.textContent || '').replace(/\s+/g, ' ').trim() : '');
-    const cac = { ativa: false, dif: '', onda: 0, semSubir: {}, chefeMarca: '', chefeDesde: 0, falhas: 0 };
+    const cac = { ativa: false, dif: '', onda: 0, semSubir: {}, chefeMarca: '', chefeDesde: 0, falhas: 0, cedo: {}, teto: 6, tetoAte: 0, naoLiberada: {} };
     function lerCac() {
         const ps = paineisCac();
         const t = ps.map(txtC).join(' ');
@@ -671,7 +672,9 @@
             clicar(c); await espera(800);
             const nos = Array.from(p.querySelectorAll('.nv-node')).filter((n) => !n.classList.contains('locked'));
             if (!nos.length) { const mm = Array.from(p.querySelectorAll('button, a')).find((b) => /Mapa-múndi/i.test(txtC(b))); if (mm) { clicar(mm); await espera(600); } continue; }
-            const alvo = nos[nos.length - 1];
+            // v2.2: dificuldade escolhida no painel (ou a mais alta); no automático respeita o "teto" de quando morre cedo
+            const limite = cfg.cacadaDif ? cfg.cacadaDif : (Date.now() < cac.tetoAte ? cac.teto : 6);
+            const alvo = nos.filter((n) => +n.dataset.nv <= limite).pop() || nos[0];
             clicar(alvo); await espera(400);
             const cacar = Array.from(p.querySelectorAll('button')).find((b) => /^Caçar$/.test(txtC(b)));
             if (!cacar) break;
@@ -699,11 +702,33 @@
             }
             return false;
         }
-        if (cac.ativa && !st.ativa) { cac.falhas++; evento(`Caçada parou na onda ${cac.onda} (${cac.dif}); religando`); }
+        if (cac.ativa && !st.ativa) {
+            cac.falhas++;
+            evento(`Caçada parou na onda ${cac.onda} (${cac.dif}); religando`);
+            // v2.2: no automático, se morrer antes da onda 10 duas vezes na mesma dificuldade, desce 1 por 30 min
+            if (!cfg.cacadaDif && cac.dif && cac.onda < 10) {
+                cac.cedo[cac.dif] = (cac.cedo[cac.dif] || 0) + 1;
+                if (cac.cedo[cac.dif] >= 2) {
+                    cac.cedo[cac.dif] = 0;
+                    cac.teto = Math.max(1, DIFS_CAC.indexOf(cac.dif)); cac.tetoAte = Date.now() + 30 * 60000;
+                    evento(`morrendo cedo no ${cac.dif}: uso ${DIFS_CAC[cac.teto - 1]} por 30 min`);
+                }
+            }
+        }
         cac.ativa = st.ativa; if (st.ativa) { cac.dif = st.dif || cac.dif; cac.onda = st.onda; }
         if (!st.ativa) return await ligarCac();
         const idx = DIFS_CAC.indexOf(st.dif);
-        if (st.onda > 30 && idx >= 0 && idx < 5 && !cac.semSubir[st.dif] && st.parar) {
+        // v2.2: está numa dificuldade diferente da escolhida no painel → troca
+        const escolhida = cfg.cacadaDif ? DIFS_CAC[cfg.cacadaDif - 1] : '';
+        if (escolhida && st.dif && st.dif !== escolhida && !cac.naoLiberada[escolhida] && st.parar) {
+            clicar(st.parar); await espera(1500);
+            cac.ativa = false;
+            await ligarCac();
+            const nova = lerCac().dif;
+            if (nova && nova !== escolhida) { cac.naoLiberada[escolhida] = true; evento(`${escolhida} ainda não liberou; fiquei em ${nova}`); }
+            return true;
+        }
+        if (!cfg.cacadaDif && st.onda > 30 && idx >= 0 && idx < 5 && !cac.semSubir[st.dif] && st.parar && !(Date.now() < cac.tetoAte)) {
             clicar(st.parar); await espera(1500);
             cac.ativa = false;
             await ligarCac();
@@ -893,9 +918,25 @@
         fecharServico();
         return resultado === 'chefe' ? -1 : anunciados;
     }
+    // v2.2: antes de vender, manda o jogo "Equipar os melhores" (Mochila) — o que for melhor vai pro corpo e não é vendido
+    async function equiparMelhores() {
+        const ov = document.getElementById('rivOverlay');
+        const aberto = ov && visivel(ov.querySelector('.riv-win'));
+        if (!aberto) { clicar(document.querySelector('.rtp-mochila')); await espera(900); }
+        const b = todos('#rivOverlay .riv-act, #rivOverlay button').find((x) => visivel(x) && /Equipar os melhores/i.test(txtV(x)));
+        if (b) {
+            clicar(b); await espera(900);
+            const box = document.getElementById('cfmBox');
+            if (visivel(box) && /equip/i.test(txtV(box))) { clicar(document.getElementById('cfmYes')); await espera(600); }
+        }
+        if (!aberto) todos('#rivOverlay .riv-x').filter(visivel).forEach((x) => clicar(x));
+        await espera(300);
+        return !!b;
+    }
     async function rodarVendas() {
         comprando = true;
         try {
+            if (!chefeChamando()) { status('vendendo: equipando os melhores'); await equiparMelhores(); }
             if (cfg.vendaLeilao && !chefeChamando()) { status('vendendo: anunciando no Valtor'); await anunciarNoValtor(); }
             if (cfg.vendaFerreiro && !chefeChamando()) { status('vendendo: comuns no Ferreiro'); await venderNoFerreiro(); }
             salvarRel();
@@ -1027,6 +1068,8 @@
   <div style="margin-top:8px;display:flex;gap:6px"><button class="bt" id="arcbot-vender">Vender agora</button></div>
  </div>
  <div class="pag" data-p="ajus">
+  <div class="sec">Caçada</div>
+  <div class="fld"><span>Dificuldade</span><select id="arcbot-dif"><option value="0">Mais alta (auto)</option><option value="1">Normal</option><option value="2">Veterano</option><option value="3">Elite</option><option value="4">Pesadelo</option><option value="5">Calamidade</option><option value="6">Apocalipse</option></select></div>
   <div class="sec">Poções (abaixo de %)</div>
   <div class="fld"><span>Vida</span><input type="number" min="0" max="100" data-cfg="hp"></div>
   <div class="fld"><span>Mana</span><input type="number" min="0" max="100" data-cfg="mp"></div>
@@ -1096,6 +1139,13 @@
         });
         inp.addEventListener('keydown', (e) => e.stopPropagation(), true);    // não deixa a digitação virar tecla do jogo
     });
+    $('arcbot-dif').value = String(cfg.cacadaDif || 0);
+    $('arcbot-dif').addEventListener('change', (e) => {
+        cfg.cacadaDif = +e.target.value; salvar();
+        cac.naoLiberada = {}; cac.tetoAte = 0; ultimo['cacada'] = 0;           // confere já
+        evento('Caçada: ' + (cfg.cacadaDif ? DIFS_CAC[cfg.cacadaDif - 1] : 'mais alta (auto)'));
+    });
+    $('arcbot-dif').addEventListener('keydown', (e) => e.stopPropagation(), true);
     $('arcbot-teste').addEventListener('click', () => {
         if (!cfg.ntfy) { evento('defina o tópico do ntfy primeiro'); return; }
         avisar('ARC: teste do bot', 'Se chegou no celular, os avisos estão funcionando.', 'white_check_mark', 3, true);
@@ -1183,7 +1233,7 @@
         $('c-pre').textContent = num(rel.premios.length);
         $('c-anu').textContent = num(rel.vendas.leilao);
         $('c-fer').textContent = num(rel.vendas.ferreiro);
-        $('l-cac').textContent = !cfg.cacada ? 'desligada' : cac.ativa ? `${cac.dif || 'ligada'} · onda ${cac.onda}` : 'conferindo';
+        $('l-cac').textContent = !cfg.cacada ? 'desligada' : (cac.ativa ? `${cac.dif || 'ligada'} · onda ${cac.onda}` : 'conferindo') + ` · alvo: ${cfg.cacadaDif ? DIFS_CAC[cfg.cacadaDif - 1] : 'mais alta'}`;
         $('l-pot').textContent = POCOES.map((p) => { const q = qtdNaBarra(p.botao); return isNaN(q) ? '–' : q; }).join(' / ');
         const mb = document.querySelector('.rtp-mochila');
         $('l-moc').textContent = mb ? ((mb.title || '').match(/\d+% cheia[^—]*—\s*\d+ de \d+/) || [txtV(mb)])[0] : '–';
