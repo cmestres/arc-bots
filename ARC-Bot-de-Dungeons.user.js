@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot de Dungeons
 // @namespace    arc-bot-dungeons
-// @version      1.0.0
+// @version      1.1.0
 // @description  Faz as dungeons sozinho: pega moedas, baús, alavancas (na ordem certa), runas, câmara secreta e chefe; entra de novo até acabar as chaves e avisa no ntfy.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -32,6 +32,7 @@
     pararReliquia: true,     // para quando tiver 6 essências + 1 receita da relíquia na mochila
     ntfyTopico: '',
     ntfyCadaRun: false,      // avisa também a cada dungeon concluída
+    assist: false,           // v1.1: modo Assistência (você anda; o bot solta skills e bebe poções)
   };
   let cfg = Object.assign({}, cfgPadrao, lerJSON(CFG_KEY, {}));
   if (!cfg.ntfyTopico) { cfg.ntfyTopico = 'arc-dg-' + Math.random().toString(36).slice(2, 10); salvaCfg(); }
@@ -140,15 +141,26 @@
   let D = null; // estado da dungeon atual
   function novaDg() { D = { feitos: new Set(), ignora: new Map(), alvo: null, rota: null, ri: 0, ultPos: null, paradoT: agora(), alvoT: 0, lutaAte: 0, entrouT: agora(), destravT: 0, morreuT: 0, fimClicado: 0 }; gradeCache = null; }
 
+  // v1.1: dungeons novas (ex.: Tumba) guardam seq/alavancas/mímico em outro formato — padroniza
+  function normDg(M) {
+    const dg = M.dg || {};
+    if (dg.__norm) return dg.__norm;
+    const n = Object.assign({}, dg);
+    if (dg.seq && !Array.isArray(dg.seq)) { n.seq = dg.seq.ids || []; n.seqGrupo = dg.seq.grupo || dg.seqGrupo; }
+    if (!n.alavancas && dg.abre) n.alavancas = dg.abre;
+    if (Array.isArray(dg.mimico)) n.mimico = dg.mimico.find(m => m && m.x != null) || null;
+    try { Object.defineProperty(dg, '__norm', { value: n, enumerable: false }); } catch (e) {}
+    return n;
+  }
   function ctx() {
     const f = campo(); if (!f) return null;
     const V = f.VT_MP, M = f.VT_MAPA; const d = V._dbg(); const k = +M.ks || 1.3;
-    return { f, V, M, d, k, px: d.x * k, py: d.y * k, arm: V._arm() };
+    return { f, V, M, d, k, px: d.x * k, py: d.y * k, arm: V._arm(), dg: normDg(M) };
   }
   function vivos(C) { return C.V._inim().filter(m => !m.morto && !(m.stats && (m.stats.dead || m.stats.hp <= 0))); }
 
   function gruposAbertos(C) {
-    const { M, arm } = C, dg = M.dg || {}; const at = new Set(arm.filter(a => a.ativa).map(a => a.id));
+    const { M, arm } = C, dg = C.dg; const at = new Set(arm.filter(a => a.ativa).map(a => a.id));
     const ab = new Set(); const grupos = new Set(M.blocks.filter(b => b.grupo).map(b => b.grupo));
     const fal = falta();
     for (const g of grupos) {
@@ -162,7 +174,7 @@
   }
 
   function perigos(C, alvoId) {
-    const { M, arm } = C, dg = M.dg || {}; const ev = [];
+    const { M, arm } = C, dg = C.dg; const ev = [];
     const falsas = new Set(Object.keys(dg.falsas || {}));
     const seq = dg.seq || []; const at = new Set(arm.filter(a => a.ativa).map(a => a.id));
     let prox = null; for (const id of seq) if (!at.has(id)) { prox = id; break; }
@@ -181,7 +193,7 @@
   }
 
   function listaAlvos(C) {
-    const { M, arm } = C, dg = M.dg || {}; const L = [];
+    const { M, arm } = C, dg = C.dg; const L = [];
     const falsas = new Set(Object.keys(dg.falsas || {})); const seq = dg.seq || [];
     const at = new Set(arm.filter(a => a.ativa).map(a => a.id));
     let prox = null; for (const id of seq) if (!at.has(id)) { prox = id; break; }
@@ -229,12 +241,35 @@
     return true;
   }
 
-  function cuidaVida(C, chefe) {
+  function cuidaVida(C, chefe, Z) {
+    Z = Z || D;
     const mx = hpMax() || 1;
-    if (C.d.hp / mx * 100 < cfg.hpPct + (chefe ? 10 : 0) && agora() - (D.potT || 0) > (chefe ? 600 : 900)) { tecla(cfg.teclaHp); D.potT = agora(); }
-    if (C.d.st != null && C.d.st < cfg.stPct && agora() - (D.stT || 0) > 3000) { tecla(cfg.teclaSt); D.stT = agora(); }
-    D.mpMax = Math.max(D.mpMax || 0, C.d.mana || 0);
-    if (D.mpMax && C.d.mana / D.mpMax * 100 < cfg.mpPct && agora() - (D.mpT || 0) > 1500) { tecla(cfg.teclaMp); D.mpT = agora(); }
+    if (C.d.hp / mx * 100 < cfg.hpPct + (chefe ? 10 : 0) && agora() - (Z.potT || 0) > (chefe ? 600 : 900)) { tecla(cfg.teclaHp); Z.potT = agora(); }
+    if (C.d.st != null && C.d.st < cfg.stPct && agora() - (Z.stT || 0) > 3000) { tecla(cfg.teclaSt); Z.stT = agora(); }
+    Z.mpMax = Math.max(Z.mpMax || 0, C.d.mana || 0);
+    if (Z.mpMax && C.d.mana / Z.mpMax * 100 < cfg.mpPct && agora() - (Z.mpT || 0) > 1500) { tecla(cfg.teclaMp); Z.mpT = agora(); }
+  }
+
+  // ====================== MODO ASSISTÊNCIA (v1.1) ======================
+  // Você anda e decide tudo; o bot só bebe poções e, com inimigo perto, solta as skills e os buffs.
+  const A = {}; let assistStatus = '';
+  const lista = s => String(s || '').split(',').map(x => x.trim().toLowerCase()).filter(Boolean);
+  function assistir() {
+    const C = ctx(); if (!C || !C.M.dungeon) { assistStatus = 'fora da dungeon (aguardando)'; return; }
+    if (C.d.morto) { assistStatus = 'morto'; return; }
+    const chefe = chefeVivo(C);
+    cuidaVida(C, !!(chefe && Math.hypot(chefe.x - C.d.x, chefe.y - C.d.y) < 420), A);
+    let pd = 1e9; for (const m of vivos(C)) pd = Math.min(pd, Math.hypot(m.x - C.d.x, m.y - C.d.y));
+    if (pd > 260) { assistStatus = 'sem inimigo perto'; return; }
+    const sk = lista(cfg.skillsChefe);
+    if (sk.length && agora() - (A.skT || 0) > 350) { A.skI = ((A.skI || 0) + 1) % sk.length; tecla(sk[A.skI]); A.skT = agora(); }
+    if (agora() - (A.bfT || 0) > 20000) { for (const b of lista(cfg.buffsChefe)) tecla(b); A.bfT = agora(); }
+    assistStatus = 'soltando skills' + (chefe ? ' (chefe)' : '');
+  }
+  function ligaAssist(on) {
+    cfg.assist = on; salvaCfg();
+    if (on && est.ligado) liga(false); // os dois juntos brigariam
+    log(on ? 'ASSISTÊNCIA ligada — você anda, eu solto skills e poções' : 'assistência desligada'); ui.atualiza();
   }
 
   function clicaFim() {
@@ -339,8 +374,11 @@
   }
   function fechaModal() { const b = [...doc.querySelectorAll('button')].find(b => b.offsetParent && /^Fechar$/.test((b.getAttribute('aria-label') || b.title || b.textContent || '').trim())); if (b) b.click(); }
 
+  // v1.1: só entra sozinho nas dungeons que o bot já sabe completar (as outras têm estátuas, selos etc.)
+  const SUPORTADAS = ['fornalha'];
   async function entrar() {
     const info = listaDgs()[cfg.dungeon]; if (!info) { log('dungeon desconhecida: ' + cfg.dungeon); return 'erro'; }
+    if (!SUPORTADAS.includes(cfg.dungeon)) { log(info.nome + ': o modo automático ainda não sabe fazer essa — use a Assistência (F7)'); return 'naosuportada'; }
     if (!await abreModal()) { log('não abriu a janela de dungeons'); return 'erro'; }
     const nome = info.nome.toUpperCase();
     const tiers = [...doc.querySelectorAll('*')].filter(e => e.children.length === 0 && e.offsetParent && /^TIER [1-4]$/i.test(e.textContent.trim()));
@@ -370,9 +408,11 @@
   // ====================== CICLO PRINCIPAL ======================
   let fase = 'parado', ocupado = false, errosSeguidos = 0;
   async function ciclo() {
+    if (!est.ligado && cfg.assist) { try { assistir(); } catch (e) { if (agora() - (A.errT || 0) > 5000) { log('assistência: ' + e.message); A.errT = agora(); } } return; }
     if (!est.ligado || ocupado) return;
     try {
       if (naDungeon()) {
+        if (!D && !SUPORTADAS.includes(cfg.dungeon)) return terminar('Essa dungeon ainda não é suportada no automático (use a Assistência, F7).');
         if (!D) { novaDg(); est.runs++; salvaEst(); }
         fase = 'dungeon'; passoDg(); return;
       }
@@ -395,6 +435,7 @@
       const r = await entrar(); ocupado = false;
       if (r === 'ok') { errosSeguidos = 0; return; }
       if (r === 'semchave') return terminar('Acabaram as chaves de hoje.');
+      if (r === 'naosuportada') return terminar('Essa dungeon ainda não é suportada no automático (use a Assistência, F7).');
       if (r === 'fechada' || r === 'bloqueada') return terminar('A dungeon escolhida está ' + r + ' agora.');
       if (++errosSeguidos >= 4) return terminar('Não consegui entrar na dungeon (4 tentativas).');
       await sleep(4000);
@@ -410,6 +451,7 @@
   setInterval(() => { if (D) { const p = pct(); if (p) D.ultPct = p; if (p >= 100) D.venceu = true; } }, 500);
 
   function liga(on) {
+    if (on && cfg.assist) { cfg.assist = false; salvaCfg(); log('assistência desligada (automático assumiu)'); }
     est.ligado = on; if (on) { est.runs = 0; est.ok = 0; est.falhas = 0; est.inicio = agora(); errosSeguidos = 0; log('LIGADO — ' + ((listaDgs()[cfg.dungeon] || {}).nome || cfg.dungeon)); }
     else { segura([]); try { const C = ctx(); if (C && C.d.auto) C.V.auto(false); } catch (e) {} log('desligado'); }
     salvaEst(); ui.atualiza();
@@ -436,10 +478,13 @@
 #arc-dgbot .s{grid-column:1/3;display:flex;gap:6px;align-items:center}
 </style>
 <div class="h"><b>Bot de Dungeons</b><span class="cnt"></span><button class="bt mn" title="minimizar">–</button><button class="bt tg off">DESLIGADO</button></div>
+<div class="h" style="cursor:default"><span style="flex:1">Assistência <small style="color:#9a8a6a">(você anda; eu solto skills e poções) · F7</small></span><button class="bt as off">OFF</button></div>
 <div class="st">parado (F10 liga/desliga)</div>
 <div class="c">
  <span>Dungeon</span><select class="dg"></select>
  <span>Poção vida</span><span class="s"><input type="number" class="hp" min="10" max="95" style="width:52px">% &nbsp; mana <input type="number" class="mp" min="0" max="95" style="width:52px">%</span>
+ <span>Skills</span><input type="text" class="sk" title="teclas separadas por vírgula, soltas em rodízio com inimigo perto">
+ <span>Buffs</span><input type="text" class="bf" title="teclas separadas por vírgula, a cada 20 s">
  <span>Máx. runs</span><span class="s"><input type="number" class="mx" min="0" style="width:52px"> (0 = até acabar as chaves)</span>
  <label class="s"><input type="checkbox" class="pr"> parar quando der pra forjar a relíquia</label>
  <span>ntfy tópico</span><span class="s"><input type="text" class="nt"><button class="bt tst" style="background:#5a4520;color:#fff">testar</button></span>
@@ -456,6 +501,9 @@
       const num = (s, k) => { const i = $(s); i.value = cfg[k]; i.onchange = () => { cfg[k] = Math.max(0, +i.value || 0); salvaCfg(); }; };
       num('.hp', 'hpPct'); num('.mp', 'mpPct'); num('.mx', 'maxRuns');
       const chk = (s, k) => { const i = $(s); i.checked = !!cfg[k]; i.onchange = () => { cfg[k] = i.checked; salvaCfg(); }; };
+      const txtC = (s, k) => { const i = $(s); i.value = cfg[k]; i.onchange = () => { cfg[k] = i.value.trim(); salvaCfg(); }; };
+      txtC('.sk', 'skillsChefe'); txtC('.bf', 'buffsChefe');
+      $('.as').onclick = () => ligaAssist(!cfg.assist);
       chk('.pr', 'pararReliquia'); chk('.nc', 'ntfyCadaRun');
       const nt = $('.nt'); nt.value = cfg.ntfyTopico; nt.onchange = () => { cfg.ntfyTopico = nt.value.trim(); salvaCfg(); };
       $('.tst').onclick = () => { ntfy('ARC: teste', 'Bot de Dungeons conectado. Tópico: ' + cfg.ntfyTopico, 'bell'); log('teste enviado p/ ntfy.sh/' + cfg.ntfyTopico); };
@@ -473,10 +521,11 @@
     function atualiza() {
       if (!el) return;
       btn.textContent = est.ligado ? 'LIGADO' : 'DESLIGADO'; btn.className = 'bt tg ' + (est.ligado ? 'on' : 'off');
+      const as = el.querySelector('.as'); as.textContent = cfg.assist ? 'ON' : 'OFF'; as.className = 'bt as ' + (cfg.assist ? 'on' : 'off');
       el.querySelector('.cnt').textContent = (est.ok || est.falhas) ? (est.ok + '✓ ' + est.falhas + '✗') : '';
       const f = podeForjar(); el.querySelector('.fg').textContent = f.e >= 0 ? 'Mochila: ' + f.e + '/6 essências · ' + f.r + '/1 receita' : '';
     }
-    function st() { if (!stEl) return; stEl.textContent = est.ligado ? (fase === 'dungeon' ? (pct() + '% · ' + status) : fase) : 'parado (F10 liga/desliga)'; }
+    function st() { if (!stEl) return; stEl.textContent = est.ligado ? (fase === 'dungeon' ? (pct() + '% · ' + status) : fase) : cfg.assist ? 'assistência: ' + assistStatus : 'parado (F10 automático · F7 assistência)'; }
     return { monta, log: log2, atualiza, st };
   })();
 
@@ -485,11 +534,11 @@
     for (let i = 0; i < 120 && !(root.ARC_DUNGEON && doc.body && campo()); i++) await sleep(500);
     if (!root.ARC_DUNGEON) return; // não é a página do jogo
     ui.monta();
-    root.addEventListener('keydown', e => { if (e.key === 'F10' && e.isTrusted) { e.preventDefault(); liga(!est.ligado); } });
+    root.addEventListener('keydown', e => { if (!e.isTrusted) return; if (e.key === 'F10') { e.preventDefault(); liga(!est.ligado); } else if (e.key === 'F7') { e.preventDefault(); ligaAssist(!cfg.assist); } });
     setInterval(ciclo, 80);        // passo rápido (direção por setas precisa ser fino)
     setInterval(() => { ui.st(); ui.atualiza(); }, 1000);
     if (est.ligado) log('retomando (estava ligado antes de recarregar)');
-    root.ARC_DGBOT_V1 = { cfg, est, liga, log: () => logs.slice(), ctx, caminho, entrar, podeForjar };
+    root.ARC_DGBOT_V1 = { cfg, est, liga, ligaAssist, log: () => logs.slice(), ctx, caminho, entrar, podeForjar };
   }
   start();
 })();
