@@ -1,17 +1,14 @@
 // ==UserScript==
 // @name         ARC - Bot de Chefes
 // @namespace    arc-bot-chefes
-// @version      2.7
-// @description  Entra nos chefes favoritos (prioridade total), usa buffs e poções, mantém a Caçada, choca ovos, vende itens no Valtor e no Ferreiro e resolve captcha de números por OCR.
+// @version      2.8
+// @description  Entra nos chefes favoritos (prioridade total), usa buffs e poções, mantém a Caçada, choca ovos, vende itens no Valtor e no Ferreiro, e pausa e avisa no celular quando aparece captcha.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
 // @noframes
 // @grant        GM_xmlhttpRequest
 // @grant        unsafeWindow
 // @connect      ntfy.sh
-// @connect      cdn.jsdelivr.net
-// @connect      tessdata.projectnaptha.com
-// @require      https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js
 // @run-at       document-idle
 // ==/UserScript==
 
@@ -25,7 +22,7 @@
     // ficam na página de verdade (unsafeWindow). Sem isso o bot não enxergava a categoria e não vendia nada.
     const JOGO = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
 
-    const VERSAO = '2.7';
+    const VERSAO = '2.8';
     const TITULO_ORIG = document.title;
     // ===================== AJUSTES =====================
     const PADRAO = {
@@ -43,7 +40,6 @@
         usarPocoes: true,
         comprarPocoes: true,
         avisos: true,
-        captchaAuto: true,       // v2.7: tenta resolver sozinho o captcha de números (até 3x). Desligado = só avisa
         vendaLeilao: true,       // v2.0: anuncia Raro/Épico/Lendário Cat. A/B no Valtor, por ouro
         vendaFerreiro: true,     // v2.0: vende equipamentos comuns (verdes) no Ferreiro
         vendaIntervalo: 10,      // minutos entre rodadas de venda
@@ -972,119 +968,34 @@
         finally { comprando = false; baseNasceu = null; }
     }
 
-    // ===================== v2.7: CAPTCHA (imagem com números) =====================
-    // O jogo pede "Confirme que é você / Digite os números da imagem". Dígitos grossos, linhas finas riscadas.
-    // Pipeline: cinza → binariza (dígitos são escuros) → remove traço fino por vizinhança → OCR com whitelist 0-9.
-    // Três variantes de limiar; só digita se sair exatamente 4 dígitos. Errou? tenta de novo, até 3x, depois chama no celular.
-    const CAP_TITULO = /Confirme que (você|voce)/i;
-    const CAP_INSTR = /digite os n(ú|u)meros da imagem/i;
-    const CAP_MAX_TENT = 3;
-    let captchaDesde = 0, captchaAvisado = 0, captchaTent = 0, captchaLendo = false, captchaChave = '';
+    // ===================== v2.8: CAPTCHA (verificação humana) =====================
+    // Quando o jogo pede "Confirme que é você", o bot PAUSA tudo, mostra a faixa no painel, muda o título
+    // da aba e avisa no celular a cada 30s até você resolver. Depois volta sozinho.
+    // Correções da v2.8: o texto tem "é" ("Confirme que é você"), o título pode estar em qualquer tag
+    // (h2, p, span...) ou quebrado em pedaços, e a busca sobe na página até achar imagem + campo juntos.
+    const CAP_TITULO = /Confirme que (é |e )?voc[eê]/i;
+    const CAP_INSTR = /digite os n[uú]meros/i;
+    let captchaDesde = 0, captchaAvisado = 0;
 
     function acharJanelaCaptcha() {
         const docs = [document];
         for (const f of document.querySelectorAll('iframe')) { try { if (f.contentDocument) docs.push(f.contentDocument); } catch (e) {} }
         for (const d of docs) {
-            for (const e of d.querySelectorAll('div,section,form')) {
-                const tp = textoProprio(e);
-                if (!tp || !CAP_TITULO.test(tp)) continue;
-                if (painel.contains(e) || e.closest('.fc-msgs, [class*="rch-"]')) continue;
+            for (const e of d.querySelectorAll('body *')) {
+                if (e.children.length > 3) continue;
+                const tx = (e.textContent || '').replace(/\s+/g, ' ');
+                if (tx.length > 120 || !(CAP_TITULO.test(tx) || CAP_INSTR.test(tx))) continue;
+                if (painel.contains(e) || e.closest('.fc-msgs, [class*="rch-"], [class*="hud-chat"]')) continue;
                 if (!visivel(e)) continue;
-                let jan = e;
-                while (jan && jan !== d.body && jan.getBoundingClientRect().height < 130) jan = jan.parentElement;
-                if (!jan || jan === d.body) continue;
-                const img = jan.querySelector('img, canvas');
-                const inp = jan.querySelector('input[type=text], input[type=number], input:not([type])');
-                if (img && inp && visivel(img)) return { jan, img, inp, doc: d };
+                // sobe até achar um bloco que tenha a imagem E o campo de digitar
+                for (let jan = e; jan && jan !== d.body; jan = jan.parentElement) {
+                    const img = jan.querySelector('img, canvas');
+                    const inp = jan.querySelector('input:not([type=hidden]):not([type=checkbox]):not([type=radio])');
+                    if (img && inp && visivel(inp)) return { jan, img, inp, doc: d };
+                }
             }
         }
         return null;
-    }
-
-    function prepararImagem(origem, limiar, minViz) {
-        const S = 4;
-        const w = origem.naturalWidth || origem.width, h = origem.naturalHeight || origem.height;
-        if (!w || !h) return null;
-        const cv = document.createElement('canvas');
-        cv.width = Math.min(w * S, 1400); cv.height = Math.round(h * (cv.width / w));
-        const cx = cv.getContext('2d', { willReadFrequently: true });
-        cx.imageSmoothingEnabled = true;
-        cx.drawImage(origem, 0, 0, cv.width, cv.height);
-        const d = cx.getImageData(0, 0, cv.width, cv.height);
-        const p = d.data, W = cv.width, H = cv.height, N = W * H;
-        const bin = new Uint8Array(N);
-        for (let i = 0, j = 0; j < N; i += 4, j++) {
-            bin[j] = (0.299 * p[i] + 0.587 * p[i + 1] + 0.114 * p[i + 2]) < limiar ? 1 : 0;
-        }
-        const out = new Uint8Array(N);
-        for (let y = 1; y < H - 1; y++) {
-            for (let x = 1; x < W - 1; x++) {
-                const i = y * W + x;
-                if (!bin[i]) continue;
-                let n = 0;
-                for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (bin[i + dy * W + dx]) n++;
-                if (n >= minViz) out[i] = 1;          // traço grosso sobrevive, linha fina morre
-            }
-        }
-        for (let i = 0, j = 0; j < N; i += 4, j++) {
-            const v = out[j] ? 0 : 255;
-            p[i] = p[i + 1] = p[i + 2] = v; p[i + 3] = 255;
-        }
-        cx.putImageData(d, 0, 0);
-        return cv.toDataURL('image/png');
-    }
-
-    let capWorker = null;
-    async function workerCap() {
-        if (capWorker) return capWorker;
-        capWorker = await Tesseract.createWorker('eng', 1, {
-            workerPath: 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/worker.min.js',
-            corePath: 'https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1/',
-            langPath: 'https://tessdata.projectnaptha.com/4.0.0',
-        });
-        await capWorker.setParameters({ tessedit_char_whitelist: '0123456789', tessedit_pageseg_mode: '8' });
-        return capWorker;
-    }
-
-    async function lerCaptcha(img) {
-        const variantes = [{ l: 105, v: 4 }, { l: 140, v: 5 }, { l: 175, v: 5 }];
-        const w = await workerCap();
-        let melhor = null;
-        for (const va of variantes) {
-            const url = prepararImagem(img, va.l, va.v);
-            if (!url) continue;
-            const r = await w.recognize(url);
-            const txt = ((r.data.text || '').replace(/\D/g, '')).trim();
-            const conf = r.data.confidence || 0;
-            if (txt.length === 4 && (!melhor || conf > melhor.conf)) melhor = { txt, conf };
-        }
-        return melhor;
-    }
-
-    async function tentarResolverCaptcha(c) {
-        if (!cfg.captchaAuto || captchaLendo) return;
-        if (captchaTent >= CAP_MAX_TENT) return;
-        if ((c.inp.value || '').trim()) return;
-        if (typeof Tesseract === 'undefined') { status('captcha: OCR não carregou, resolva na mão'); return; }
-        captchaLendo = true;
-        try {
-            status('captcha: lendo a imagem');
-            const r = await lerCaptcha(c.img);
-            if (!r) { status('captcha: não deu pra ler, resolva na mão'); return; }
-            if ((c.inp.value || '').trim()) return;                 // alguém digitou enquanto eu lia
-            setValor(c.inp, r.txt);
-            evento(`captcha: li ${r.txt} (confiança ${Math.round(r.conf)}%), tentativa ${captchaTent + 1}/${CAP_MAX_TENT}`);
-            await espera(300);
-            const ok = Array.from(c.jan.querySelectorAll('button')).find((b) => visivel(b) && /entrar|confirmar|enviar|verificar|validar|^ok$/i.test((b.innerText || '').trim()));
-            if (ok) clicar(ok);
-            else c.inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 13, bubbles: true }));
-            captchaTent++;
-            captchaChave = (c.img && c.img.src) || '';
-            status('captcha: tentei ' + r.txt);
-        } catch (e) {
-            console.error('[ARC bot] captcha', e);
-            status('captcha: erro no OCR (' + e.message + ')');
-        } finally { captchaLendo = false; }
     }
 
     function bannerCaptcha(on) {
@@ -1100,10 +1011,12 @@
     }
 
     function conferirCaptcha() {
+        // busca pesada: no máximo 1x por segundo (sem captcha) ou a cada 1,5s (com captcha na tela)
+        if (!pode('cap-busca', captchaDesde ? 1500 : 1000)) return !!captchaDesde;
         const c = acharJanelaCaptcha();
         if (!c) {
             if (captchaDesde) {
-                captchaDesde = 0; captchaAvisado = 0; captchaTent = 0; captchaChave = '';
+                captchaDesde = 0; captchaAvisado = 0;
                 bannerCaptcha(false);
                 evento('captcha resolvido: voltando ao normal');
             }
@@ -1112,24 +1025,13 @@
         const agora = Date.now();
         if (!captchaDesde) {
             captchaDesde = agora;
-            captchaTent = 0;
             evento('CAPTCHA na tela: bot pausado');
             bannerCaptcha(true);
         }
-        // imagem trocou depois de uma tentativa minha mas a janela continua = errei o dígito
-        const atual = c.img.src || '';
-        if (captchaChave && atual && atual !== captchaChave && !(c.inp.value || '').trim()) {
-            captchaChave = atual;
-            evento('captcha: a imagem trocou, vou tentar de novo');
-        }
         if (agora - captchaAvisado > 30000) {
             captchaAvisado = agora;
-            const restante = CAP_MAX_TENT - captchaTent;
-            avisar('ARC: CAPTCHA! bot pausado', restante > 0
-                ? `Tentando resolver sozinho (${captchaTent}/${CAP_MAX_TENT}). Abra o jogo se falhar.`
-                : `Tentei ${CAP_MAX_TENT}x e não passou. Abra o jogo e resolva a verificação.`, 'rotating_light', 5, true);
+            avisar('ARC: CAPTCHA! bot pausado', 'Abra o jogo e resolva a verificação. O bot volta sozinho depois.', 'rotating_light', 5, true);
         }
-        tentarResolverCaptcha(c);
         return true;
     }
 
@@ -1139,7 +1041,7 @@
     function tick() {
         try { lerChat(); } catch (e) {}
         if (!cfg.ligado) return;
-        try { if (conferirCaptcha()) { status('CAPTCHA na tela: resolvendo'); return; } } catch (e) { console.error('[ARC bot] captcha', e); }
+        try { if (conferirCaptcha()) { status('CAPTCHA na tela: aguardando você'); return; } } catch (e) { console.error('[ARC bot] captcha', e); }
         if (comprando) return;
         try {
             // v2.5: com a Caçada ligada, ao entrar no chefe o jogo pergunta "Pausar caçada e enfrentar?". Confirma
@@ -1315,7 +1217,6 @@
         ['vendaLeilao', 'Anunciar no Valtor', 'Raro/Épico/Lendário · Categoria A e B · por ouro'],
         ['vendaFerreiro', 'Vender comuns no Ferreiro', 'equipamentos verdes'],
         ['avisos', 'Avisos no celular (ntfy)', 'drops, mochila cheia, recarga, CAPTCHA'],
-        ['captchaAuto', 'Tentar resolver captcha de números', 'OCR local, até 3 tentativas; o resto é você'],
     ];
     function desenharFuncoes() {
         $('arcbot-func').innerHTML = FUNCOES.map(([k, t, s]) =>
@@ -1437,7 +1338,7 @@
         const mb = document.querySelector('.rtp-mochila');
         $('l-moc').textContent = mb ? ((mb.title || '').match(/\d+% cheia[^—]*—\s*\d+ de \d+/) || [txtV(mb)])[0] : '–';
         $('l-banca').textContent = lerBanca();
-        if (captchaDesde) status('CAPTCHA na tela: resolvendo');
+        if (captchaDesde) status('CAPTCHA na tela: aguardando você');
         else if (!cfg.ligado) status('parado (F8 ou o botão liga)');
     }
     function alternar() {
