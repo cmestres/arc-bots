@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC MMO - Bot de Chefes
 // @namespace    arcbot
-// @version      2.9.8
+// @version      2.9.9
 // @description  Automatiza chefes, caçada, poções, vendas, ovos e captcha no ARC MMO
 // @author       buckydroid
 // @match        https://arcmmo.com/*
@@ -19,7 +19,7 @@
     'use strict';
     if (window.top !== window.self) return;     // só roda na página principal, nunca dentro dos iframes do jogo
 
-    const VERSAO = '2.9.8';
+    const VERSAO = '2.9.9';
     const TICK_MS = 500;
     const TITULO_ORIG = document.title;
 
@@ -963,100 +963,192 @@
         }
     }
 
-    // ===================== COMPRA DE POÇÕES =====================
+    // ===================== NPCs (interface nova) =====================
+    // o jogo deixa o herói ir até um NPC da Praça (VT_MP.npcIr) e a janela dele abre sozinha
+    function jogoFrame() {
+        for (const f of document.querySelectorAll('iframe')) {
+            try {
+                const w = f.contentWindow;
+                if (w && w.VT_MP && w.VT_MAPA && Array.isArray(w.VT_MAPA.npcs) && w.VT_MAPA.npcs.length) return w;
+            } catch (e) {}
+        }
+        return null;
+    }
+    async function abrirNpc(npc, painelId) {
+        const ja = document.getElementById(painelId);
+        if (ja && visivel(ja)) return ja;
+        const w = jogoFrame();
+        if (!w) return null;                     // fora da Praça
+        let ok = false;
+        try { ok = w.VT_MP.npcIr(npc); } catch (e) {}
+        if (!ok) return null;
+        for (let i = 0; i < 40; i++) {           // até 20 s andando
+            await espera(500);
+            const p = document.getElementById(painelId);
+            if (p && visivel(p)) return p;
+        }
+        return null;
+    }
+    function fecharJanelaNpc() {
+        const x = Array.from(document.querySelectorAll('.up-city-close')).find(visivel);
+        if (x) clicar(x);
+    }
+    function botaoTexto(raiz, re, sel) {
+        return Array.from((raiz || document).querySelectorAll(sel || 'button')).find((b) => visivel(b) && re.test(txtV(b))) || null;
+    }
+    function numK(s) {   // "5.359" -> 5359 ; "25.0k" -> 25000
+        const m = String(s || '').match(/([\d.,]+)\s*(k|mil)?/i);
+        if (!m) return NaN;
+        if (m[2]) return Math.round(parseFloat(m[1].replace(',', '.')) * 1000);
+        return parseInt(m[1].replace(/[.,]/g, ''), 10);
+    }
+    async function confirmarSeTiver() {
+        const sim = botaoTexto(document, /^(✔\s*)?sim|confirmar|^ok$/i, 'button.btn-gold, button.btn-primary');
+        if (sim && !painel.contains(sim)) { clicar(sim); await espera(600); return true; }
+        return false;
+    }
+
+    // ===================== COMPRA DE POÇÕES (Magnus) =====================
     async function comprarPocoes() {
         if (!cfg.comprarPocoes || comprando || emCombate() || !pode('compra', 60000)) return;
         const faltando = POCOES.filter((p) => { const q = qtdNaBarra(p.qtd); return !isNaN(q) && q < 50; });
         if (!faltando.length) return;
-        const btn = acharBotao(document, /^magnus$|mercador|loja/i);
-        if (!btn) return;
         comprando = true;
         status('comprando poções');
         try {
-            clicar(btn);
-            await espera(900);
+            const loja = await abrirNpc('loja', 'panelLoja');
+            if (!loja) { evento('compra: não consegui abrir o Magnus'); return; }
+            const aba = botaoTexto(loja, /^Poções$/i);
+            if (aba && !aba.classList.contains('on')) { clicar(aba); await espera(600); }
             for (const p of faltando) {
-                const nome = new RegExp(p.nome, 'i');
-                const card = Array.from(document.querySelectorAll('.rtp-loja-item, .item-loja, [class*="loja"]'))
-                    .find((e) => visivel(e) && nome.test(txtV(e)));
-                if (!card) continue;
-                const comprar = acharBotao(card, /comprar|adquirir/i);
-                if (!comprar) continue;
-                let q = qtdNaBarra(p.qtd);
-                let voltas = 0;
-                while (!isNaN(q) && q < 500 && voltas < 12) {
-                    clicar(comprar);
-                    await espera(260);
-                    const novo = qtdNaBarra(p.qtd);
-                    if (novo === q) break;
-                    q = novo;
-                    voltas++;
-                }
+                const linha = Array.from(loja.querySelectorAll('.lj2-row')).find((r) => visivel(r) && new RegExp('Poção de ' + p.nome, 'i').test(txtV(r)));
+                if (!linha) continue;
+                clicar(linha);
+                await espera(400);
+                const q = qtdNaBarra(p.qtd);
+                const quero = Math.max(1, 500 - (isNaN(q) ? 0 : q));
+                const campo = Array.from(loja.querySelectorAll('input')).find((i) => visivel(i) && !i.classList.contains('lj2-busca'));
+                const comprar = loja.querySelector('.lj2-comprar');
+                if (!campo || !comprar) continue;
+                setValor(campo, String(quero));
+                await espera(300);
+                clicar(comprar);
+                await espera(1000);
+                await confirmarSeTiver();
                 rel.lotes++;
+                evento(`comprei ${quero} poções de ${p.nome}`);
             }
-            evento('compra de poções concluída');
-            const fechar = acharBotao(document, /^fechar$|^[✕×]$/i);
-            if (fechar) clicar(fechar);
         } catch (e) {
             evento('compra: ' + e.message);
         } finally {
+            fecharJanelaNpc();
             comprando = false;
         }
     }
 
     // ===================== CAÇADA =====================
+    function painelDificuldade() {
+        return Array.from(document.querySelectorAll('.up-panel-hunt')).find((e) => visivel(e) && e.querySelector('.mini-node')) || null;
+    }
+    function dificuldadeAtual() {
+        const n = document.querySelector('.up-city-overlay .up-panel-hunt .mini-node.selected');
+        return n ? txtV(n) : '';
+    }
     async function manterCacada() {
-        if (!cfg.cacada || emCombate() || !pode('cacada', 8000)) return;
-        // interface nova: a caçada roda na janelinha lateral (iframe .vt-caca-ifr); se ela está aberta, a caçada está ligada
+        if (!cfg.cacada || comprando || emCombate() || !pode('cacada', 8000)) return;
+        const alvo = cfg.cacadaDif ? DIFS_CAC[cfg.cacadaDif - 1] : '';
+        cac.dif = dificuldadeAtual() || cac.dif;
+        // a caçada roda na janelinha lateral (iframe .vt-caca-ifr); se ela está aberta, está ligada
         const ifrCac = document.querySelector('.vt-caca-ifr');
         if (ifrCac && visivel(ifrCac)) {
             cac.ativa = true;
             const m = txtV(document.querySelector('.char-hud .hud-arena')).match(/onda\s*(\d+)/i);
             if (m) cac.onda = +m[1];
-            return;   // religar e trocar dificuldade ainda não mapeados na interface nova
-        }
-        const painelCac = document.querySelector('.rtp-cacada');
-        if (!painelCac || painelCac.tagName === 'BUTTON') return;
-        const ativa = /parar|encerrar/i.test(txtV(painelCac));
-        if (!ativa) {
-            const iniciar = acharBotao(painelCac, /caçar|iniciar|cacada/i);
-            if (iniciar) { clicar(iniciar); evento('caçada religada'); }
             return;
         }
-        const txtDif = txtV(painelCac);
-        const m = txtDif.match(/onda\s*(\d+)/i);
-        cac.onda = m ? +m[1] : cac.onda;
-        cac.ativa = true;
-        if (!cfg.cacadaDif) return;
-        const alvo = DIFS_CAC[cfg.cacadaDif - 1];
-        if (!alvo) return;
-        const selDif = painelCac.querySelector('select');
-        if (!selDif) return;
-        const idxAlvo = Array.from(selDif.options).findIndex((o) => o.textContent.trim() === alvo);
-        if (idxAlvo < 0) return;
-        if (selDif.selectedIndex === idxAlvo) return;
-        selDif.selectedIndex = idxAlvo;
-        selDif.dispatchEvent(new Event('change', { bubbles: true }));
-        cac.dif = alvo;
-        evento('caçada: dificuldade ajustada para ' + alvo);
-        await espera(600);
+        cac.ativa = false;
+        comprando = true;
+        try {
+            let painelDif = painelDificuldade();
+            const deNovo = document.getElementById('btnHuntAgain');
+            // 1) resumo "Caçada encerrada": "Caçar de novo" repete a dificuldade; para trocar, "Voltar ao mapa"
+            if (!painelDif && deNovo && visivel(deNovo)) {
+                if (!alvo || cac.dif === alvo) {
+                    clicar(deNovo);
+                    evento('caçada religada' + (cac.dif ? ' (' + cac.dif + ')' : ''));
+                    return;
+                }
+                const voltar = document.getElementById('btnBackMap');
+                if (voltar && visivel(voltar)) { clicar(voltar); await espera(1500); }
+                painelDif = painelDificuldade();
+            }
+            // 2) senão, abre pelo Menu > Caçada
+            if (!painelDif) {
+                const menu = Array.from(document.querySelectorAll('.rtp-menu')).find(visivel);
+                if (menu) { clicar(menu); await espera(700); }
+                const item = Array.from(document.querySelectorAll('.rtp-it.is-menu[data-k="cacada"]')).find(visivel);
+                if (item) { clicar(item); await espera(1200); }
+                painelDif = painelDificuldade();
+                if (!painelDif) {
+                    if (menu && Array.from(document.querySelectorAll('.rtp-it.is-menu')).some(visivel)) clicar(menu);
+                    evento('caçada parada e não achei onde religar');
+                    return;
+                }
+            }
+            // 3) escolhe a dificuldade e caça
+            if (alvo) {
+                const no = Array.from(painelDif.querySelectorAll('.mini-node')).find((n) => txtV(n) === alvo);
+                if (no && !no.classList.contains('selected')) { clicar(no); await espera(500); }
+                else if (!no) evento('caçada: não achei a dificuldade ' + alvo);
+            }
+            const cacar = painelDif.querySelector('.btn-primary') || botaoTexto(painelDif, /^Caçar$/i);
+            if (!cacar) return;
+            clicar(cacar);
+            await espera(1500);
+            cac.dif = dificuldadeAtual();
+            evento('caçada ligada' + (cac.dif ? ' em ' + cac.dif : ''));
+        } catch (e) {
+            evento('caçada: ' + e.message);
+        } finally {
+            comprando = false;
+        }
     }
 
-    // ===================== OVOS =====================
+    // ===================== OVOS (Fox) =====================
     async function chocarOvos() {
-        if (!cfg.ovos || emCombate() || !pode('ovos', 300000)) return;
-        const aba = acharBotao(document, /fox|ovos|incubadora/i);
-        if (!aba) return;
-        clicar(aba);
-        await espera(700);
-        const chocar = acharBotao(document, /chocar|cuidar|alimentar/i);
-        if (chocar) {
-            clicar(chocar);
-            await espera(500);
-            evento('ovos: interação feita');
+        if (!cfg.ovos || comprando || emCombate() || !pode('ovos', 300000)) return;
+        comprando = true;
+        try {
+            const est = await abrirNpc('fox', 'panelEstabulo');
+            if (!est) { evento('ovos: não consegui abrir o Fox'); return; }
+            const aba = botaoTexto(est, /Chocar/i, '.rst-aba');
+            if (aba && !aba.classList.contains('is-on')) { clicar(aba); await espera(700); }
+            let nasceram = 0, colocados = 0;
+            for (let i = 0; i < 8; i++) {
+                if (!botaoTexto(est, /^Chocar!$/)) break;
+                const todos = botaoTexto(est, /Chocar os prontos/i);
+                if (!todos) break;
+                clicar(todos);
+                await espera(1200);
+                const ok = botaoTexto(document, /^Ok$/i, 'button.btn-gold');
+                if (ok) { clicar(ok); await espera(600); }
+                nasceram++;
+            }
+            for (let i = 0; i < 8; i++) {
+                const vaga = Array.from(est.querySelectorAll('button.rmk-bt-sec')).find((b) => visivel(b) && /Colocar ovo/i.test(txtV(b)));
+                const colocar = Array.from(est.querySelectorAll('button.rmk-bt-ouro')).find((b) => visivel(b) && /Colocar ovo/i.test(txtV(b)));
+                if (!vaga || !colocar) break;
+                clicar(colocar);
+                await espera(800);
+                colocados++;
+            }
+            if (nasceram || colocados) evento(`ovos: ${nasceram} chocado(s), ${colocados} colocado(s)`);
+        } catch (e) {
+            evento('ovos: ' + e.message);
+        } finally {
+            fecharJanelaNpc();
+            comprando = false;
         }
-        const voltar = acharBotao(document, /^voltar$|^fechar$|^[✕×]$/i);
-        if (voltar) clicar(voltar);
     }
 
     // ===================== CHEFES =====================
@@ -1156,66 +1248,131 @@
         return null;
     }
 
+    async function venderNoFerreiro() {
+        const f = await abrirNpc('ferreiro', 'panelFerreiro');
+        if (!f) { evento('ferreiro: não consegui abrir'); return 0; }
+        let vendidos = 0;
+        const paginas = Array.from(f.querySelectorAll('.inv-abas .inv-aba'));
+        for (let pg = 0; pg < Math.max(1, paginas.length); pg++) {
+            if (paginas[pg]) { clicar(paginas[pg]); await espera(400); }
+            for (let i = 0; i < 25; i++) {
+                const it = Array.from(f.querySelectorAll('.char-inv-item')).find((e) => visivel(e) && /#COMUM#/.test(e.dataset.pbid || ''));
+                if (!it) break;
+                clicar(it);
+                await espera(600);
+                const sim = botaoTexto(document, /Sim, vender/i);
+                if (!sim) break;
+                clicar(sim);
+                await espera(800);
+                vendidos++;
+            }
+        }
+        fecharJanelaNpc();
+        return vendidos;
+    }
+
+    async function abrirMercadoVenda() {
+        let p = document.getElementById('panelMercado');
+        if (!p || !visivel(p)) {
+            const abrir = document.querySelector('.hud-mkt .mg-open');
+            if (abrir && visivel(abrir)) { clicar(abrir); await espera(1000); }
+            p = document.getElementById('panelMercado');
+            if (!p || !visivel(p)) p = await abrirNpc('valtor', 'panelMercado');
+        }
+        if (!p) return null;
+        const casa = botaoTexto(p, /Casa de Trocas/i, '.rmk-htab');
+        if (casa && !casa.classList.contains('is-on')) { clicar(casa); await espera(700); }
+        const vender = botaoTexto(p, /^Vender$/i, '.rmk-fita');
+        if (vender && !vender.classList.contains('is-on')) { clicar(vender); await espera(800); }
+        return p.querySelector('.rmk-vender') ? p : null;
+    }
+    function lerBancaDe(p) {
+        const m = txtV(p.querySelector('.rmk-banca-t')).match(/(\d+)\s*\/\s*(\d+)/);
+        return m ? { n: +m[1], max: +m[2] } : null;
+    }
+
+    async function anunciarNoValtor() {
+        const p = await abrirMercadoVenda();
+        if (!p) { evento('valtor: não consegui abrir o mercado'); return 0; }
+        let banca = lerBancaDe(p);
+        if (banca) bancaVista = `${banca.n}/${banca.max}`;
+        if (banca && banca.n >= banca.max) { evento(`banca cheia (${banca.n}/${banca.max}), não anuncio`); fecharJanelaNpc(); return 0; }
+        const vistos = new Set();
+        let anunciados = 0;
+        const paginas = Array.from(p.querySelectorAll('.rmk-vender .inv-abas .inv-aba'));
+        for (let pg = 0; pg < Math.max(1, paginas.length) && anunciados < 12; pg++) {
+            if (paginas[pg]) { clicar(paginas[pg]); await espera(400); }
+            for (let volta = 0; volta < 30 && anunciados < 12; volta++) {
+                if (captchaDesde) break;
+                const it = Array.from(p.querySelectorAll('.rmk-vender .char-inv-item')).find((e) => {
+                    const id = e.dataset.pbid || '';
+                    if (!visivel(e) || vistos.has(id)) return false;
+                    return RAR_VENDA.includes((id.split('#')[1] || '').toUpperCase());
+                });
+                if (!it) break;
+                const id = it.dataset.pbid;
+                vistos.add(id);
+                const nome = (it.title || '').replace(/\s+(Raro|Épico|Lendário)$/i, '').trim() || id.split('#')[0];
+                const rar = (id.split('#')[1] || '').toUpperCase();
+                const cat = categoriaDoItem(nome);
+                if (pulados.has(id) || bloqueadoPorExcecao(null, cat, rar)) { pulados.add(id); continue; }
+
+                clicar(it);
+                await espera(700);
+                const direta = botaoTexto(p, /Venda direta/i, '.rmk-seg button');
+                if (direta && !direta.classList.contains('is-on')) { clicar(direta); await espera(300); }
+                const ouro = botaoTexto(p, /^Ouro$/i, '.rmk-seg-mini button');
+                if (ouro && !ouro.classList.contains('is-on')) { clicar(ouro); await espera(700); }
+
+                const mm = txtV(p.querySelector('.rmk-media')).match(/Valor de mercado:\s*([\d.,]+\s*k?)/i);
+                const media = mm ? numK(mm[1]) : NaN;
+                const desc = Math.max(0, Math.min(50, cfg.descontoMercado || 0));
+                const preco = media > 0 ? Math.max(1, Math.floor(media * (1 - desc / 100))) : precoTabela(cat, rar);
+                if (!preco) { pulados.add(id); continue; }
+
+                const campo = p.querySelector('.rmk-campos input');
+                const anunciar = p.querySelector('.rmk-anunciar');
+                if (!campo || !anunciar) break;
+                setValor(campo, String(preco));
+                await espera(300);
+                clicar(anunciar);
+                await espera(1000);
+                await confirmarSeTiver();
+
+                const novo = lerBancaDe(p);
+                if (banca && novo && novo.n <= banca.n) { evento(`valtor: o anúncio de ${nome} não entrou`); pulados.add(id); continue; }
+                banca = novo || banca;
+                if (banca) bancaVista = `${banca.n}/${banca.max}`;
+                anunciados++;
+                rel.vendas.leilao++;
+                rel.vendas.lista.push({ hora: Date.now(), nome, rar, cat, preco });
+                if (rel.vendas.lista.length > 60) rel.vendas.lista.shift();
+                evento(`anunciei ${nome} (${RAR_NOME[rar] || rar} cat. ${cat}) por ${num(preco)} de ouro`);
+                if (banca && banca.n >= banca.max) { evento('banca cheia agora'); break; }
+            }
+        }
+        fecharJanelaNpc();
+        return anunciados;
+    }
+
     async function rodarVendas() {
         if (!cfg.vendaLeilao && !cfg.vendaFerreiro) { evento('vendas desligadas nas Funções'); return; }
-        if (ocupado() || chefeChamando()) return;
-        const mochila = acharBotao(document, /^mochila$|invent[aá]rio/i);
-        if (!mochila) { evento('não achei a mochila'); return; }
-        clicar(mochila);
-        await espera(900);
-
-        const itens = Array.from(document.querySelectorAll('.rtp-item, .item-inventario, [class*="slot"][class*="item"]'))
-            .filter((e) => visivel(e) && txtV(e).length > 1 && !e.querySelector('.rtp-item'));
-
-        if (!itens.length) evento('mochila sem itens visíveis');
-
+        if (ocupado() || emCombate() || chefeChamando()) return;
+        comprando = true;
+        status('vendendo');
         let anunciados = 0, ferreiro = 0;
-        for (const it of itens) {
-            if (ocupado()) break;
-            const nome = txtV(it).split('\n')[0].split('·')[0].trim();
-            if (!nome || pulados.has(nome)) continue;
-            const rar = raridadeDoItem(it);
-            if (rar === 'COMUM') {
-                if (cfg.vendaFerreiro && /equip|arma|armadura/i.test(it.className)) {
-                    const vender = acharBotao(it, /ferreiro/i);
-                    if (vender) { clicar(vender); await espera(400); ferreiro++; }
-                }
-                continue;
-            }
-            if (!rar || !RAR_VENDA.includes(rar)) continue;
-            const cat = categoriaDoItem(nome);
-            const classe = classeDoItem(it);
-            if (bloqueadoPorExcecao(classe, cat, rar)) { pulados.add(nome); continue; }
-            if (!cfg.vendaLeilao) continue;
-
-            const preco = (await precificar(nome)) || precoTabela(cat, rar);
-            if (!preco) { pulados.add(nome); continue; }
-            const anunciar = acharBotao(it, /anunciar|valtor|vender no leil/i);
-            if (!anunciar) continue;
-            clicar(anunciar);
-            await espera(700);
-            const campoPreco = document.querySelector('.rtp-preco input, input[name="preco"], .modal input[type="number"]');
-            if (campoPreco) {
-                setValor(campoPreco, String(preco));
-                await espera(200);
-                const ok = acharBotao(document.querySelector('.modal, .rtp-modal') || document, /anunciar|confirmar/i);
-                if (ok) {
-                    clicar(ok);
-                    await espera(700);
-                    anunciados++;
-                    rel.vendas.leilao++;
-                    rel.vendas.lista.push({ hora: Date.now(), nome, rar, cat, preco });
-                    if (rel.vendas.lista.length > 60) rel.vendas.lista.shift();
-                    evento(`anunciei ${nome} (${RAR_NOME[rar]} cat. ${cat}) por ${num(preco)}`);
-                }
-            }
-            if (anunciados >= 12) break;
+        try {
+            if (cfg.vendaFerreiro) ferreiro = await venderNoFerreiro();
+            if (cfg.vendaLeilao && !captchaDesde) anunciados = await anunciarNoValtor();
+        } catch (e) {
+            evento('vendas: ' + e.message);
+            fecharJanelaNpc();
+        } finally {
+            comprando = false;
         }
         if (ferreiro) { rel.vendas.ferreiro += ferreiro; evento(`ferreiro: ${ferreiro} item(ns) comum(ns) vendido(s)`); }
-        if (!anunciados && !ferreiro) evento('nada para anunciar agora');
+        if (!anunciados && !ferreiro) evento('nada para vender agora');
         salvarRel();
-        const fechar = acharBotao(document, /^fechar$|^[✕×]$/i);
-        if (fechar) clicar(fechar);
     }
 
     // ===================== CHEFE: RESULTADO =====================
@@ -1257,7 +1414,7 @@
             avisar('ARC: mochila cheia', `Mochila em ${pctMoch}%.`, 'package', 4, true);
             evento('mochila em ' + pctMoch + '%, avisei');
         }
-        if (cfg.vendaLeilao && pode('vendas', (cfg.vendaIntervalo || 20) * 60000)) rodarVendas();
+        if ((cfg.vendaLeilao || cfg.vendaFerreiro) && !comprando && pode('vendas', (cfg.vendaIntervalo || 20) * 60000)) rodarVendas();
     }
 
     // ===================== PAINEL: LIGA/DESLIGA =====================
