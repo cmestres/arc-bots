@@ -879,7 +879,6 @@ function conferirCaptcha() {
 carregarModelos();
 ligarBotaoApagar();
 setInterval(ligarBotaoApagar, 4000);
-    }
     
     // ===================== ESTADO DA SESSÃO =====================
     const eventos = [];
