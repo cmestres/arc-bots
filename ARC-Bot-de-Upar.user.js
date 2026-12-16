@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot de Upar (Arqueira)
 // @namespace    arc-bot-upar
-// @version      0.16
+// @version      0.18
 // @description  Upa a Arqueira sozinho: caça no mapa certo pro nível, distribui atributos e habilidades, troca de mapa, usa poções e habilidades.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -14,7 +14,7 @@
 (function () {
     'use strict';
     if (window.top !== window.self) return;     // só roda na página principal, nunca dentro do iframe do mapa
-    const VERSAO = '0.16';
+    const VERSAO = '0.18';
 
     // ===================== AJUSTES =====================
     const PADRAO = {
@@ -407,12 +407,18 @@
     // troca pro próximo spot da lista.
     const TILE = 26;                                    // 1 casa do mapa = 26 pixels
     let spot = { mapa: '', lista: [], i: 0, desde: 0, xp0: 0, melhor: 0 };
+    // v0.17: procura em todos os iframes (são 2) o que tem os dados do mapa
     function dadosDoMapa() {
-        try { return document.querySelector('iframe').contentWindow.VT_MAPA || null; } catch (e) { return null; }
+        for (const f of document.querySelectorAll('iframe')) {
+            try { const M = f.contentWindow.VT_MAPA; if (M && Array.isArray(M.mobs) && M.mobs.length) return M; } catch (e) {}
+        }
+        return null;
     }
-    function calcularSpots() {
+    function calcularSpots(nomeMapa) {
         const M = dadosDoMapa();
         if (!M || !Array.isArray(M.mobs) || !M.mobs.length) return [];
+        // v0.17: logo depois do teleporte o iframe ainda pode ter os dados do mapa ANTERIOR
+        if (nomeMapa && M.titulo && !nomeMapa.includes(M.titulo)) return [];
         const mobs = M.mobs.map((m) => [m[1], m[2]]);
         const R = 9 * TILE;
         const ent = Array.isArray(M.spawn) ? M.spawn : [0, 0];
@@ -487,9 +493,11 @@
         const mapa = mapaAtual();
         if (!mapa || naArenaChefe() || /Praça/.test(mapa)) return false;
         const nomeMapa = mapa.replace(/^[\d,\s]+/, '');
-        if (spot.mapa !== nomeMapa) {
-            spot = { mapa: nomeMapa, lista: calcularSpots(), i: 0, desde: 0, xp0: 0, melhor: 0 };
-            if (!spot.lista.length) return false;
+        // v0.17: se a lista veio vazia (mapa ainda carregando quando chegou), tenta de novo. Antes ela ficava
+        // vazia pra sempre: o bot marcava o mapa como "já calculado" e o personagem ficava parado na entrada.
+        if (spot.mapa !== nomeMapa || !spot.lista.length) {
+            spot = { mapa: nomeMapa, lista: calcularSpots(nomeMapa), i: 0, desde: 0, xp0: 0, melhor: 0 };
+            if (!spot.lista.length) { if (pode('log-spot-vazio', 60000)) log(`ainda não li os monstros de ${nomeMapa}; tento de novo`); return false; }
             spot.i = proximoSpotLivre(spot.lista.length - 1);
             log(`spots em ${nomeMapa}: ` + spot.lista.map((s) => `${s.x},${s.y}(${s.n})`).join(' '));
         }
@@ -814,6 +822,8 @@
             log(`Caçada parou na onda ${cacada.onda} (${d})`);
         }
         cacada.ativa = st.ativa; if (st.ativa) { cacada.dif = st.dif; cacada.onda = st.onda; }
+        // v0.18: em grupo, só o líder inicia a Caçada ("Só o líder inicia a caçada") — membro não tenta à toa
+        if (!st.ativa && !semGrupo() && !souLider()) return false;
         if (!st.ativa) { await iniciarCacada(); return true; }
         // passou da onda 30 e não está na última dificuldade → recomeça na próxima (que acabou de liberar)
         const idx = DIFS.indexOf(st.dif);
@@ -935,9 +945,31 @@
             const dif = nv < nvMin ? nvMin - nv : nv > nvMax ? nv - nvMax : 0;
             return { r, mapa, serv, min: ac ? +ac[1] : 0, max: ac ? +ac[2] : 999, n: n ? +n[1] : 0, outroServ: /Troque para/.test(t),
                 lider: txt(r.querySelector('.rgp-ac-l2')), dif, nota: (n ? +n[1] : 0) * 10 - dif * 2 };
-        }).filter((g) => g.mapa === mapaAlvoNome && nv >= g.min && nv <= g.max && g.n < 6 && g.dif <= 10);
+        }).filter((g) => g.mapa === mapaAlvoNome && nv >= g.min && nv <= g.max && g.n < 6 && g.dif <= GAP_NIVEL && !(lideresRecusados[g.lider.split(' · ')[0]] > Date.now()));
     }
     const porNota = (a, b) => b.nota - a.nota;
+    // v0.18: regras do próprio jogo (arc_drop_cfg.party): bônus 2→3%, 4→8%, 6→10% e diferença máx. de 20 níveis.
+    // Membro "útil" = mesmo servidor e até 20 níveis de diferença. Um Nv 100 em outro servidor só ocupa vaga.
+    const GAP_NIVEL = 20;
+    function lerMembros() {
+        return Array.from(document.querySelectorAll('.rgp-box .rgp-m')).filter((m) => !m.classList.contains('eu')).map((m) => {
+            const t = txt(m), tag = txt(m.querySelector('.rgp-tag-longe'));
+            return { nick: txt(m.querySelector('.rgp-nome')) || t.split(' ')[0], nv: +((t.match(/Nv\s*(\d+)/) || [])[1] || 0),
+                     longe: !!m.querySelector('.rgp-tag-longe'), outroServ: /servidor/i.test(tag), lider: !!m.querySelector('.rgp-coroa') };
+        });
+    }
+    const ehUtil = (m) => !m.outroServ && m.nv && Math.abs(m.nv - nivel()) <= GAP_NIVEL;
+    const membrosUteis = () => lerMembros().filter(ehUtil);
+    const souLider = () => !!document.querySelector('.rgp-box .rgp-m.eu .rgp-coroa');
+    const lideresRecusados = {};           // nick → até quando não aceito convite/grupo dele
+    async function sairDoGrupo() {
+        const sair = document.querySelector('.rgp-bt-sair');
+        if (!sair) return false;
+        clicar(sair); await espera(800);
+        const ok = document.querySelector('#cfmYes') || Array.from(document.querySelectorAll('#cfmBox button, .cfm-box button')).find((b) => /Sair|Confirmar|Sim/i.test(txt(b)));
+        if (ok && visivel(ok)) { clicar(ok); await espera(800); }
+        return semGrupo();
+    }
     async function procurarGrupo() {
         if (!cfg.grupo || !semGrupo()) return false;
         const nv = nivel(), alvo = mapaAlvo(nv);
@@ -985,8 +1017,10 @@
     async function conferirGrupoMelhor() {
         if (!cfg.grupo || semGrupo()) return false;
         const meus = membrosGrupo();
-        const tamanho = meus.size;
-        if (tamanho >= 6) return false;
+        if (meus.size >= 6 && membrosUteis().length >= 5) return false;
+        // v0.18: compara pelo que o grupo atual REALMENTE rende (eu + membros úteis), não pelo tamanho.
+        // Ex.: eu + um Nv 100 de outro servidor conta como 1, então qualquer grupo de 2+ no meu mapa é melhor.
+        const tamanho = 1 + membrosUteis().length;
         const nv = nivel(), alvo = mapaAlvo(nv);
         clicar(document.querySelector('.rgp-bt-achar, .rgp-a-achar'));
         await espera(900);
@@ -1005,12 +1039,7 @@
             const x = win && win.querySelector('.rgp-win-x'); if (x && visivel(win)) clicar(x);
         }
         if (!melhor) return false;
-        const sair = document.querySelector('.rgp-bt-sair');
-        if (!sair) return false;
-        clicar(sair); await espera(800);
-        const ok = document.querySelector('#cfmYes') || Array.from(document.querySelectorAll('#cfmBox button, .cfm-box button')).find((b) => /Sair|Confirmar|Sim/i.test(txt(b)));
-        if (ok && visivel(ok)) { clicar(ok); await espera(800); }
-        if (!semGrupo()) { log('não consegui sair do grupo atual'); return false; }
+        if (!(await sairDoGrupo())) { log('não consegui sair do grupo atual'); return false; }
         rel.trocasGrupo = (rel.trocasGrupo || 0) + 1; salvarRel();
         if (melhor.outroServ) { localStorage.setItem('arcUpTrocaSrv', '0'); return await trocarServidor(melhor); }
         ultimo['grupo'] = 0;                       // procura de novo já (vai pedir pra entrar no melhor)
@@ -1024,9 +1053,10 @@
     //  • se chegar lá e não tiver ninguém do grupo no mapa → volta pro mapa mais avançado (e espera 20 min).
     let seguir = { ativo: false, mapa: '', chegou: 0, bloqueadoAte: 0 };
     function membrosLonge() {
-        const ms = Array.from(document.querySelectorAll('.rgp-box .rgp-m')).filter((m) => !m.classList.contains('eu'));
-        return { total: ms.length, longe: ms.filter((m) => m.querySelector('.rgp-tag-longe')).length,
-                 souLider: !!document.querySelector('.rgp-box .rgp-m.eu .rgp-coroa') };
+        // v0.18: só conta quem rende XP junto (mesmo servidor, até 20 níveis). Antes um Nv 100 contava e a
+        // Arqueira podia ser puxada pro mapa dele.
+        const ms = membrosUteis();
+        return { total: ms.length, longe: ms.filter((m) => m.longe).length, souLider: souLider() };
     }
     async function cuidarDoGrupoNoMapa() {
         if (!cfg.grupo || semGrupo()) { if (seguir.ativo) { seguir.ativo = false; log('saí do grupo; volto pro meu mapa'); } return false; }
@@ -1073,11 +1103,11 @@
         const mapaDest = MAPAS.find((x) => x[1] === destino);
         // não segue pra mapa muito abaixo (mais de 2 mapas atrás do dela) — ali não rende nem pro grupo
         const iDest = mapaDest ? MAPAS.indexOf(mapaDest) : -1, iAlvo = MAPAS.indexOf(mapaAlvo(nivel()));
-        if (iDest >= 0 && iAlvo - iDest > 2) {
+        if (iDest < 0 || iDest > iAlvo || iAlvo - iDest > 2) {
             clicar(document.getElementById('cfmNo')); await espera(300);
             if (seg.classList.contains('on')) clicar(seg);
             seguir.bloqueadoAte = Date.now() + 20 * 60000;
-            log(`grupo está em ${destino}, muito abaixo do meu mapa; fico aqui`);
+            log(`grupo está em ${destino}, fora da minha faixa; fico aqui`);
             return false;
         }
         pausaAuto = true; setTimeout(() => { pausaAuto = false; }, 12000);
@@ -1090,7 +1120,7 @@
         ultimoXpEm = Date.now();
         return true;
     }
-    let semGrupoBuscas = 0;
+    let semGrupoBuscas = 0, ajustouAuto = false;
     // v0.8: cria um grupo e anuncia "Caçada: <mapa dela>" no Achar grupo, pra outros pedirem pra entrar
     async function anunciarGrupo(win, alvo) {
         if (!pode('anunciar', 15 * 60000)) return false;
@@ -1154,8 +1184,57 @@
         if (visivel(x)) clicar(x);
     }
     // aceita convite de grupo que apareça (só botões "Aceitar" dentro das janelas de grupo)
+    // v0.18: o convite do jogo (#ptyInvAccept) mostra "líder Nv X". Só entra se o líder estiver até 20 níveis.
+    // Antes o "Entrar sozinho quando alguém me convidar" do jogo aceitava qualquer um (ex.: Nv 100 de outro servidor).
+    function cuidarDoConvite() {
+        const sim = document.getElementById('ptyInvAccept'), nao = document.getElementById('ptyInvDecline');
+        if (!visivel(sim)) return false;
+        const t = txt(sim.closest('.cla-invite, [class*="invite"], [role="dialog"]') || sim.parentElement.parentElement);
+        const nvLider = +((t.match(/líder Nv\s*(\d+)/) || [])[1] || 0);
+        const ok = cfg.grupo && semGrupo() && nvLider && Math.abs(nvLider - nivel()) <= GAP_NIVEL;
+        clicar(ok ? sim : nao);
+        log(ok ? `aceitei convite (líder Nv ${nvLider})` : `recusei convite (líder Nv ${nvLider || '?'}, eu Nv ${nivel()})`);
+        return true;
+    }
+    // v0.18: desliga o "Entrar sozinho quando alguém me convidar" do jogo (quem decide agora é o bot) e liga o
+    // "Aceitar sozinho quem pedir pra entrar no meu grupo" (senão o grupo anunciado pelo bot nunca enche).
+    async function ajustarGrupoAutomatico() {
+        const b = document.querySelector('.rgp-a-auto');
+        if (!b) return false;
+        clicar(b); await espera(700);
+        const w = document.getElementById('rgpAuto');
+        if (!w) return false;
+        let mudou = false;
+        for (const l of w.querySelectorAll('label')) {
+            const cx = l.querySelector('input'); if (!cx) continue;
+            const quer = /quando alguém me convidar/.test(txt(l)) ? false : /quem pedir pra entrar/.test(txt(l)) ? true : null;
+            if (quer !== null && cx.checked !== quer) { cx.click(); mudou = true; await espera(600); }
+        }
+        const x = w.querySelector('.rgp-win-x'); if (x) x.click();
+        if (mudou) log('grupo automático do jogo: convite → bot decide · pedidos → aceita');
+        return true;
+    }
+    // v0.18: grupo que não rende (ninguém no meu servidor/faixa de nível) por 5 min e eu não sou o líder → saio,
+    // pra poder procurar grupo de verdade ou anunciar o meu. Se eu for líder, fico (o grupo é meu e anunciado).
+    let grupoInutilDesde = 0;
+    async function avaliarGrupo() {
+        if (!cfg.grupo || semGrupo() || souLider() || membrosUteis().length) { grupoInutilDesde = 0; return false; }
+        if (!grupoInutilDesde) {
+            grupoInutilDesde = Date.now();
+            log('meu grupo não rende: ' + lerMembros().map((m) => `${m.nick} Nv ${m.nv}${m.outroServ ? ' (outro servidor)' : ''}`).join(', '));
+            return false;
+        }
+        if (Date.now() - grupoInutilDesde < 5 * 60000) return false;
+        const lider = lerMembros().find((m) => m.lider);
+        if (lider) lideresRecusados[lider.nick] = Date.now() + 60 * 60000;
+        if (!(await sairDoGrupo())) return false;
+        grupoInutilDesde = 0; ultimo['grupo'] = 0; semGrupoBuscas = 1;      // procura já; sem nada, anuncia o meu
+        log('saí do grupo que não rendia; vou procurar um no meu mapa');
+        return true;
+    }
     function aceitarConvite() {
         if (!cfg.grupo) return false;
+        if (cuidarDoConvite()) return true;
         const b = Array.from(document.querySelectorAll('.rgp-win button, [class*="rgp-conv"] button')).find((x) => visivel(x) && /^Aceitar/.test(txt(x)));
         if (b) { clicar(b); log('aceitei um convite de grupo'); return true; }
         return false;
@@ -1200,7 +1279,9 @@
             return;
         }
         if (pode('grupo', 180000)) { try { if (await procurarGrupo()) return; } catch (e) { log('grupo: ' + e.message); } }
-        if (!semGrupo() && pode('grupo-melhor', 30 * 60000)) { try { if (await conferirGrupoMelhor()) return; } catch (e) { log('grupo: ' + e.message); } }
+        if (cfg.grupo && !ajustouAuto && pode('grupo-auto', 60000)) { try { ajustouAuto = await ajustarGrupoAutomatico(); } catch (e) {} }
+        if (pode('grupo-avaliar', 60000)) { try { if (await avaliarGrupo()) return; } catch (e) { log('grupo: ' + e.message); } }
+        if (!semGrupo() && pode('grupo-melhor', 5 * 60000)) { try { if (await conferirGrupoMelhor()) return; } catch (e) { log('grupo: ' + e.message); } }
         if (pode('spot', 5000)) { try { await cuidarDoSpot(); } catch (e) { log('spot: ' + e.message); } }
     }
     async function tick() {
@@ -1339,13 +1420,19 @@
             `<div style="margin-top:8px"><button class="bt" id="arcup-zerar">zerar relatório</button></div>`;
         elRel.querySelector('#arcup-zerar').onclick = () => { if (confirm('Zerar o relatório?')) { rel = relNovo(); salvarRel(); desenharRelatorio(); } };
     }
+    let ritmo = { t: 0, xp: 0 };
     function atualizar() {
         elLiga.textContent = cfg.ligado ? 'LIGADO' : 'DESLIGADO';
         elLiga.className = 'bt liga ' + (cfg.ligado ? 'on' : 'off');
         if (!cfg.ligado) status('parado — F9 ou o botão liga');
         const nv = nivel();
         $('c-nv').textContent = nv || '–';
-        $('c-xph').textContent = (Math.max(0, nv - (rel.nv0 || nv)) / horasSessao()).toFixed(1);
+        // v0.17: ritmo medido só enquanto o bot está ligado nesta página (antes contava desde o início do
+        // relatório, incluindo o tempo com o PC desligado, e mostrava bem menos do que o real)
+        if (cfg.ligado && !ritmo.t) ritmo = { t: Date.now(), xp: xpTotal() };
+        if (!cfg.ligado) ritmo = { t: 0, xp: 0 };
+        const minRitmo = (Date.now() - ritmo.t) / 60000;
+        $('c-xph').textContent = ritmo.t && minRitmo >= 3 ? ((xpTotal() - ritmo.xp) / 100 / (minRitmo / 60)).toFixed(1) : '…';
         $('c-ouro').textContent = fmt(ouro());
         $('l-mapa').textContent = mapaAtual() || '–';
         const a = spot.lista[spot.i];
