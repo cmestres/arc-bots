@@ -20,7 +20,7 @@
     const CFG_KEY = 'arcBotCfg';
     const IGNORADOS_KEY = 'arcBotChefesIgnorados';
     const LIMITE_MS = 60 * 60000;
-    const LIMITE_ENTRADAS = 12;
+    const LIMITE_ENTRADAS = 1200;
     const LIMITE_TENTATIVAS_CAPTCHA = 3;
     const ESTADOS_ATIVOS = ['rodando', 'captcha_detectado', 'ocr_em_andamento', 'resposta_enviada', 'aguardando_resultado', 'aguardando_novo_captcha', 'cancelando_chefe'];
     const FALHAS_CAPTCHA = ['imagem_indisponivel', 'token_local_ausente', 'desafio_repetido', 'erro_no_servico_ocr',
