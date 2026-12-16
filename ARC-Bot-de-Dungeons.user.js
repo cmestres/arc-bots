@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot de Dungeons
 // @namespace    arc-bot-dungeons
-// @version      1.2.0
+// @version      1.3.0
 // @description  Faz as dungeons sozinho: pega moedas, baús, alavancas (na ordem certa), runas, câmara secreta e chefe; entra de novo até acabar as chaves e avisa no ntfy.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -72,7 +72,17 @@
   function pct() { const m = hudTxt().match(/—\s*(\d+)%/); return m ? +m[1] : 0; }
   function falta() { const m = hudTxt().match(/Falta:\s*([^]*?)(?:Você|$)/); return m ? m[1].toLowerCase() : ''; }
   function hpMax() { const e = doc.querySelector('.rpv-hp'); const m = e && e.textContent.match(/\/\s*([\d.]+)/); return m ? +m[1].replace(/\./g, '') : 0; }
+  // interface nova: habilidades e poções são botões na barra (.rcb-sk / .rcb-pot, rótulo da tecla em .rcb-k);
+  // o jogo ignora tecla simulada pra eles, então clico no botão
+  function clicaBt(el) {
+    const r = el.getBoundingClientRect();
+    const base = { bubbles: true, cancelable: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
+    for (const t of ['mousedown', 'mouseup', 'click']) el.dispatchEvent(new root.MouseEvent(t, base));
+  }
   function tecla(k) {
+    const K = String(k).trim().toUpperCase();
+    const bt = [...doc.querySelectorAll('.rcb-sk, .rcb-pot')].find(b => ((b.querySelector('.rcb-k') || {}).textContent || '').trim().toUpperCase() === K);
+    if (bt) { if (!bt.classList.contains('rcb-recarga')) clicaBt(bt); return; }
     const c = /^\d$/.test(k) ? 'Digit' + k : 'Key' + k.toUpperCase();
     for (const t of ['keydown', 'keyup']) doc.dispatchEvent(new root.KeyboardEvent(t, { key: k, code: c, keyCode: k.toUpperCase().charCodeAt(0), which: k.toUpperCase().charCodeAt(0), bubbles: true }));
   }
@@ -383,9 +393,11 @@
     if (!SUPORTADAS.includes(cfg.dungeon)) { log(info.nome + ': o modo automático ainda não sabe fazer essa — use a Assistência (F7)'); return 'naosuportada'; }
     if (!await abreModal()) { log('não abriu a janela de dungeons'); return 'erro'; }
     const nome = info.nome.toUpperCase();
-    const tiers = [...doc.querySelectorAll('*')].filter(e => e.children.length === 0 && e.offsetParent && /^TIER [1-4]$/i.test(e.textContent.trim()));
+    // abas de tier da janela (.amk-aba); a busca antiga por texto "Tier N" pegava também o Mercado Global
+    let tiers = [...doc.querySelectorAll('.amk-aba')].filter(b => b.offsetParent && /TIER\s*[1-4]/i.test(b.textContent));
+    if (!tiers.length) tiers = [...doc.querySelectorAll('*')].filter(e => e.children.length === 0 && e.offsetParent && /^TIER [1-4]$/i.test(e.textContent.trim()) && e.closest('.amk-aba, button'));
     for (const te of tiers) {
-      (te.closest('button') || te.parentElement).click(); await sleep(450);
+      (te.closest('button') || te).click(); await sleep(450);
       const carta = [...doc.querySelectorAll('.amk-carta')].find(c => c.offsetParent && c.innerText.toUpperCase().includes(nome));
       if (!carta) continue;
       const b = [...carta.querySelectorAll('button')].find(b => b.offsetParent);
