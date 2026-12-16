@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot de Chefes
 // @namespace    arc-bot-chefes
-// @version      2.8
+// @version      2.8.1
 // @description  Entra nos chefes favoritos (prioridade total), usa buffs e poções, mantém a Caçada, choca ovos, vende itens no Valtor e no Ferreiro, e pausa e avisa no celular quando aparece captcha.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -22,7 +22,7 @@
     // ficam na página de verdade (unsafeWindow). Sem isso o bot não enxergava a categoria e não vendia nada.
     const JOGO = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
 
-    const VERSAO = '2.8';
+    const VERSAO = '2.8.1';
     const TITULO_ORIG = document.title;
     // ===================== AJUSTES =====================
     const PADRAO = {
@@ -109,6 +109,13 @@
             document, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null);
         for (let i = 0; i < r.snapshotLength; i++) if (visivel(r.snapshotItem(i))) return true;
         return false;
+    }
+
+    // v2.8.1: o jogo coloca a classe "rch-on" no <html> da página; por isso "[class*=rch-]" batia em TUDO
+    // e o bot ignorava captcha, cupom e aviso de conexão. Agora só conta se for chat/log DE VERDADE.
+    function ehChat(e) {
+        const c = e.closest('.fc-msgs, [class*="rch-"], [class*="hud-chat"]');
+        return !!c && c !== c.ownerDocument.documentElement && c !== c.ownerDocument.body;
     }
 
     function textoProprio(e) {
@@ -477,7 +484,7 @@
             if (e.children.length >= 3) return false;
             const tx = e.textContent || '';
             if (tx.length > 140 || !RE_QUEDA.test(tx)) return false;
-            if (painel.contains(e) || e.closest('.fc-msgs, [class*="rch-"], [class*="hud-chat"]')) return false;
+            if (painel.contains(e) || ehChat(e)) return false;
             return visivel(e);
         });
         if (aviso) {
@@ -537,7 +544,7 @@
             for (const e of d.querySelectorAll('body *')) {
                 const tp = textoProprio(e);
                 if (!tp || !POPUPS.test(tp)) continue;
-                if (painel.contains(e) || e.closest('.fc-msgs, [class*="rch-"], [class*="hud-chat"]')) continue;
+                if (painel.contains(e) || ehChat(e)) continue;
                 if (visivel(e)) return e;
             }
         }
@@ -985,7 +992,7 @@
                 if (e.children.length > 3) continue;
                 const tx = (e.textContent || '').replace(/\s+/g, ' ');
                 if (tx.length > 120 || !(CAP_TITULO.test(tx) || CAP_INSTR.test(tx))) continue;
-                if (painel.contains(e) || e.closest('.fc-msgs, [class*="rch-"], [class*="hud-chat"]')) continue;
+                if (painel.contains(e) || ehChat(e)) continue;
                 if (!visivel(e)) continue;
                 // sobe até achar um bloco que tenha a imagem E o campo de digitar
                 for (let jan = e; jan && jan !== d.body; jan = jan.parentElement) {
