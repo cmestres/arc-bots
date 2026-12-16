@@ -4,15 +4,17 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-function bot({ config = {}, sorteio = false, busy = false, hp = 30, ovos = false, cacada = false } = {}) {
-    const s = { now: 20000, hp, clicks: [], requests: [], mensagens: [], prontos: 2, vagas: 2, huntActive: false };
+function bot({ config = {}, sorteio = false, busy = false, hp = 30, ovos = false, cacada = false,
+    prontos = 2, vagas = 2, estoque = 20, fecharOvos = false, demoraOvos = 0, individuais = true, todosUm = false } = {}) {
+    const s = { now: 20000, hp, clicks: [], requests: [], mensagens: [], prontos, vagas, estoque, huntActive: false,
+        ovosAberto: false, abaOvos: false, ovosAte: 0, agenda: [], chefeChamando: false };
     const storage = new Map([['arcBotCfg', JSON.stringify({ ligado: true, farmVer: 283,
         ovos: false, cacada: false, entrarChefes: false, vendaLeilao: false, vendaFerreiro: false, ...config })]]);
     const el = (nome, text = '') => ({
         innerText: text, textContent: text, style: {}, title: '', disabled: false, children: [], childNodes: [], listeners: new Map(),
         classList: { values: new Set(), contains(c) { return this.values.has(c); }, add(c) { this.values.add(c); }, remove(c) { this.values.delete(c); }, toggle() {} },
         getBoundingClientRect: () => ({ width: 300, height: 400 }), getAttribute: () => null,
-        querySelector: () => null, querySelectorAll: () => [], closest: () => null,
+        querySelector: () => null, querySelectorAll: () => [], closest: () => null, contains: () => false,
         addEventListener(name, fn) { this.listeners.set(name, fn); }, appendChild() {}, dispatchEvent() {},
         click() { s.clicks.push(nome); this.listeners.get('click')?.({ target: this }); },
     });
@@ -21,11 +23,30 @@ function bot({ config = {}, sorteio = false, busy = false, hp = 30, ovos = false
     const vida = el('vida'), mana = el('mana'), resistencia = el('resistencia');
     const skills = [el('skill-Z', 'Z'), el('skill-4', '4')];
     const fechar = el('fechar'), fox = el('fox'), abaOvos = el('aba-ovos'), hatch = el('chocar'), put = el('colocar');
-    hatch.click = () => { s.clicks.push('chocar'); s.prontos = 0; };
-    put.click = () => { s.clicks.push('colocar'); s.vagas--; };
+    fox.click = () => { s.clicks.push('fox'); s.ovosAberto = true; s.abaOvos = false; };
+    abaOvos.click = () => { s.clicks.push('aba-ovos'); s.abaOvos = true; };
+    const processarOvo = (acao) => {
+        const concluir = () => { acao(); if (fecharOvos) { s.ovosAberto = false; s.abaOvos = false; } };
+        s.ovosAte = s.now + demoraOvos;
+        if (demoraOvos) s.agenda.push({ em: s.ovosAte, acao: concluir }); else concluir();
+    };
+    hatch.click = () => { s.clicks.push('chocar'); processarOvo(() => { const n = todosUm ? 1 : s.prontos; s.prontos -= n; s.vagas += n; s.onChocar?.(); }); };
+    put.click = () => { s.clicks.push('colocar'); processarOvo(() => { s.vagas--; s.estoque--; }); };
+    Object.defineProperty(hatch, 'disabled', { get: () => s.now < s.ovosAte });
+    Object.defineProperty(put, 'disabled', { get: () => s.now < s.ovosAte || s.estoque <= 0 });
     const ovosPainel = el('ovos');
-    ovosPainel.querySelector = (sel) => sel === '[data-rstput]' && s.vagas > 0 ? put : null;
-    ovosPainel.querySelectorAll = (sel) => sel === '[data-rsthatch]' ? Array.from({ length: s.prontos }, () => el('pronto')) : [];
+    ovosPainel.querySelector = (sel) => sel === '[data-rstput]' && s.vagas > 0 ? put : sel === '.rst-estoque' ? el('estoque', String(s.estoque)) : null;
+    ovosPainel.querySelectorAll = (sel) => {
+        if (sel === '[data-rstput]') return Array.from({ length: s.vagas }, () => put);
+        if (sel !== '[data-rsthatch]') return [];
+        return Array.from({ length: s.prontos }, () => {
+            const pronto = el('chocar-um');
+            pronto.getBoundingClientRect = () => ({ width: individuais ? 100 : 0, height: individuais ? 30 : 0 });
+            Object.defineProperty(pronto, 'disabled', { get: () => s.now < s.ovosAte });
+            pronto.click = () => { s.clicks.push('chocar-um'); processarOvo(() => { s.prontos--; s.vagas++; s.onChocar?.(); }); };
+            return pronto;
+        });
+    };
     const continente = el('continente'), dificuldade = el('dificuldade'); dificuldade.dataset = { nv: '6' };
     const cacar = el('cacar', 'Caçar'), parar = el('parar', 'Parar caçada');
     cacar.click = () => { s.clicks.push('cacar'); s.huntActive = true; };
@@ -43,8 +64,9 @@ function bot({ config = {}, sorteio = false, busy = false, hp = 30, ovos = false
         evaluate: () => ({ snapshotLength: 0 }),
         getElementById: (id) => cacada && id === 'panelHunt' ? hunt : null,
         querySelectorAll(sel) {
-            if (sel === '.fc-msg.sys') return s.mensagens;
+            if (sel === '.fc-msg.sys' || sel === '.fc-msg.sys, .rch-msg') return s.mensagens;
             if (sel === 'button.rcb-sk') return skills;
+            if (sel === 'button' && s.chefeChamando) return [el('chefe', 'Lutar agora')];
             return [];
         },
         querySelector(sel) {
@@ -55,9 +77,9 @@ function bot({ config = {}, sorteio = false, busy = false, hp = 30, ovos = false
             if (sel === '.rcb-pot.rcb-stp') return resistencia;
             if (sel === '.wbr-in' && sorteio) return el('sorteio');
             if (sel === '.svc-row[data-svc="fox"]' && ovos) return fox;
-            if (sel === '.rst-aba[data-rsttab="ovos"]' && ovos) return abaOvos;
-            if (sel === '.rst-corpo.rst-ovos' && ovos) return ovosPainel;
-            if (sel === '#rstHatchAll' && ovos) return hatch;
+            if (sel === '.rst-aba[data-rsttab="ovos"]' && ovos && s.ovosAberto) return abaOvos;
+            if (sel === '.rst-corpo.rst-ovos' && ovos && s.ovosAberto && s.abaOvos) return ovosPainel;
+            if (sel === '#rstHatchAll' && ovos && s.ovosAberto && s.abaOvos) return hatch;
             if (sel === '.up-city-close') return fechar;
             return null;
         },
@@ -68,7 +90,12 @@ function bot({ config = {}, sorteio = false, busy = false, hp = 30, ovos = false
         document, window, Date: Clock, console,
         XPathResult: { ORDERED_NODE_SNAPSHOT_TYPE: 1 }, getComputedStyle: () => ({ visibility: 'visible' }),
         PointerEvent: class {}, MouseEvent: class {}, KeyboardEvent: class {},
-        setInterval() {}, setTimeout(fn, ms) { s.now += ms; fn(); },
+        setInterval() {}, setTimeout(fn, ms) {
+            s.now += ms;
+            const prontas = s.agenda.filter((a) => a.em <= s.now);
+            s.agenda = s.agenda.filter((a) => a.em > s.now);
+            prontas.forEach((a) => a.acao()); fn();
+        },
         localStorage: { getItem: (k) => storage.get(k) || null, setItem: (k, v) => storage.set(k, v), removeItem: (k) => storage.delete(k) },
         GM_xmlhttpRequest: (req) => s.requests.push(req),
     };
@@ -148,8 +175,56 @@ test('Fox choca os ovos prontos e preenche os espaços disponíveis', async () =
     const h = bot({ ovos: true, config: { ovos: true } });
     assert.equal(await h.api.cuidarDosOvos(), true);
     assert.equal(h.s.prontos, 0); assert.equal(h.s.vagas, 0);
-    assert.equal(h.s.clicks.filter((n) => n === 'chocar').length, 1);
+    assert.equal(h.s.clicks.filter((n) => n === 'chocar-um').length, 2);
+    assert.equal(h.s.clicks.filter((n) => n === 'colocar').length, 4);
+});
+
+test('uma visita limita o lote a seis choques e seis colocações', async () => {
+    const h = bot({ ovos: true, prontos: 8, vagas: 2, config: { ovos: true } });
+    await h.api.cuidarDosOvos();
+    assert.equal(h.s.clicks.filter((n) => n === 'chocar-um').length, 6);
+    assert.equal(h.s.clicks.filter((n) => n === 'colocar').length, 6);
+    assert.equal(h.s.prontos, 2);
+    assert.equal(h.s.vagas, 2);
+});
+
+test('reabre a lista após cada ação e espera atualizações lentas para concluir os seis', async () => {
+    const h = bot({ ovos: true, prontos: 6, vagas: 0, fecharOvos: true, demoraOvos: 1800, config: { ovos: true } });
+    await h.api.cuidarDosOvos();
+    assert.equal(h.s.prontos, 0); assert.equal(h.s.vagas, 0);
+    assert.equal(h.s.clicks.filter((n) => n === 'chocar-um').length, 6);
+    assert.equal(h.s.clicks.filter((n) => n === 'colocar').length, 6);
+    assert.ok(h.s.clicks.filter((n) => n === 'fox').length > 1);
+});
+
+test('se Chocar todos libera só um por clique, tenta novamente até completar seis', async () => {
+    const h = bot({ ovos: true, prontos: 6, vagas: 0, individuais: false, todosUm: true, config: { ovos: true } });
+    await h.api.cuidarDosOvos();
+    assert.equal(h.s.clicks.filter((n) => n === 'chocar').length, 6);
+    assert.equal(h.s.prontos, 0); assert.equal(h.s.vagas, 0);
+});
+
+test('estoque insuficiente limita a colocação aos ovos disponíveis', async () => {
+    const h = bot({ ovos: true, prontos: 0, vagas: 6, estoque: 2, config: { ovos: true } });
+    await h.api.cuidarDosOvos();
     assert.equal(h.s.clicks.filter((n) => n === 'colocar').length, 2);
+    assert.equal(h.s.vagas, 4);
+});
+
+test('um chefe disponível interrompe o lote antes do segundo ovo', async () => {
+    const h = bot({ ovos: true, prontos: 6, vagas: 0, config: { ovos: true } });
+    h.s.onChocar = () => { h.s.chefeChamando = true; };
+    await h.api.cuidarDosOvos();
+    assert.equal(h.s.clicks.filter((n) => n === 'chocar-um').length, 1);
+    assert.equal(h.s.clicks.filter((n) => n === 'colocar').length, 0);
+});
+
+test('o aviso de nascimento de um mascote não interrompe os ovos como se fosse um chefe', async () => {
+    const h = bot({ ovos: true, prontos: 6, vagas: 0, config: { ovos: true } });
+    h.s.onChocar = () => h.s.mensagens.push(h.mensagem('Nasceu um mascote novo!'));
+    await h.api.cuidarDosOvos();
+    assert.equal(h.s.clicks.filter((n) => n === 'chocar-um').length, 6);
+    assert.equal(h.s.clicks.filter((n) => n === 'colocar').length, 6);
 });
 
 test('a tarefa de ovos respeita uma pausa feita durante a colocação', async () => {

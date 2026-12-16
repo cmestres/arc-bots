@@ -62,12 +62,11 @@ test('uma leitura concluída durante a pausa aguarda retomada sem consultar OCR 
     assert.equal(h.s.requests.length, 1);
 });
 
-test('encerrar, expirar ou trocar o desafio durante a espera impede o envio', async () => {
-    for (const motivo of ['encerrar', 'expirar', 'trocar']) {
+test('encerrar ou trocar o desafio durante a espera impede o envio', async () => {
+    for (const motivo of ['encerrar', 'trocar']) {
         const h = observador({ captcha: true });
         const { promise } = await h.candidato();
         if (motivo === 'encerrar') h.button('Encerrar').click();
-        if (motivo === 'expirar') h.hooks.getRun().expiraEm = h.s.now;
         if (motivo === 'trocar') h.s.captcha = false;
         await h.timer();
         await promise;
@@ -75,10 +74,35 @@ test('encerrar, expirar ou trocar o desafio durante a espera impede o envio', as
     }
 });
 
-test('a pausa não reinicia o prazo máximo nem ignora sua expiração', () => {
+test('a pausa continua válida depois de uma antiga data de expiração', () => {
     const run = { estado: 'rodando', pausado: true, expiraEm: 1000, entradas: 1 };
     assert.equal(decidir(run, { agora: 900, captcha: true, arena: false }), null);
-    assert.equal(decidir(run, { agora: 1000 }), 'limite_de_tempo');
+    assert.equal(decidir(run, { agora: 24 * 3600000 }), null);
+});
+
+test('uma leitura pausada pode ser retomada depois de mais de uma hora', async () => {
+    const h = observador({ captcha: true });
+    const { promise } = await h.candidato();
+    h.hooks.definirPausa(true); await h.timer();
+    h.s.now += 2 * 3600000;
+    h.hooks.definirPausa(false); await h.timer(); await promise;
+    h.hooks.observar();
+    assert.equal(h.s.value, '4444');
+    assert.equal(h.hooks.getRun().estado, 'rodando');
+    assert.equal(h.s.botLigado, true);
+    assert.equal(h.s.downloads.length, 0);
+});
+
+test('um ensaio ativo antigo é migrado sem prazo nem teto e sem reiniciar o contador', () => {
+    const h = observador({ legado: true });
+    assert.equal(h.hooks.getRun().expiraEm, null);
+    assert.equal(h.hooks.getRun().limiteEntradas, null);
+    assert.equal(h.hooks.getRun().entradas, 1);
+    assert.equal(JSON.parse(h.storage.get('arcBotChefesIgnorados'))['nome:krumdar'].ate, null);
+    h.s.now += 24 * 3600000; h.hooks.observar();
+    assert.equal(h.hooks.getRun().estado, 'rodando');
+    assert.equal(h.s.botLigado, true);
+    assert.equal(h.s.downloads.length, 0);
 });
 
 test('depois de um ensaio encerrado o botão normal devolve controle manual ao bot', async () => {

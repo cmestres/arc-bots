@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const { webcrypto } = require('node:crypto');
-const { decidir, detectarCaptcha, configuracaoTeste, LIMITE_MS, LIMITE_ENTRADAS } = require('../audit/ARC-Observador-Captcha.user.js');
+const { decidir, detectarCaptcha, configuracaoTeste } = require('../audit/ARC-Observador-Captcha.user.js');
 
 const run = (estado = 'rodando') => ({ estado, transicaoEm: 1000, expiraEm: 901000, entradas: 0 });
 const obs = (captcha = false, arena = false, agora = 2000) => ({ captcha, arena, agora });
@@ -26,11 +26,11 @@ test('fecha o caso sem sucesso quando não observa entrada em oito segundos', ()
     assert.equal(decidir(run('captcha_detectado'), obs(false)), 'aguardando_resultado');
     assert.equal(decidir(run('aguardando_resultado'), obs(false, false, 10000)), 'fechado_sem_entrada_observada');
 });
-test('respeita os limites de tempo e entradas, inclusive durante CAPTCHA', () => {
-    assert.equal(LIMITE_MS, 60 * 60000);
-    assert.equal(decidir(run('captcha_detectado'), obs(true, false, 902000)), 'limite_de_tempo');
-    assert.equal(decidir({ ...run(), entradas: LIMITE_ENTRADAS }, obs()), 'limite_de_entradas');
-    assert.equal(decidir({ ...run(), entradas: LIMITE_ENTRADAS }, obs(true)), 'captcha_detectado');
+test('continua depois do prazo e do teto de entradas das versões anteriores', () => {
+    const antigo = { ...run(), entradas: 100000, limiteEntradas: 1200 };
+    assert.equal(decidir(antigo, obs(false, false, 24 * 3600000)), null);
+    assert.equal(decidir(antigo, obs(true, false, 24 * 3600000)), 'captcha_detectado');
+    assert.equal(decidir({ ...antigo, estado: 'captcha_detectado' }, obs(true, false, 24 * 3600000)), null);
 });
 test('estado encerrado não reinicia sozinho', () => {
     assert.equal(decidir(run('ocr_absteve'), obs(true)), null);
@@ -149,6 +149,11 @@ test('chefe ignorado é pulado e outro favorito continua elegível', () => {
 test('bloqueio expirado deixa o chefe elegível novamente', () => {
     const h = botOriginal({ ignoradoAte: Date.now() - 1 });
     assert.equal(h.api.botaoEntrar(), h.entrada);
+});
+
+test('bloqueio sem expiração ignora o chefe até o Observador limpar a sessão', () => {
+    const h = botOriginal({ ignoradoAte: null, segundo: true });
+    assert.equal(h.api.botaoEntrar(), h.outra);
 });
 
 function observadorCompleto() {

@@ -2,14 +2,14 @@
 
 O uso padrão agora é: **iniciar o Python, abrir o jogo e clicar em Iniciar automático**. Não precisa gerar, copiar ou colar chave. O Python não tem cota total de imagens e não acumula imagens ou resultados anteriores.
 
-Os limites do ensaio no Observador continuam: até **1 hora**, **1.200 entradas** e **3 tentativas de CAPTCHA por chefe**. Ao esgotar as tentativas, fecha o desafio, ignora aquele chefe no restante do ensaio e aguarda outro favorito. Os erros ficam no relatório final.
+A execução é **contínua, sem limite de horas nem de entradas**. Você pode pausar/retomar e usar **Encerrar** para finalizar e salvar o relatório. Continuam as **3 tentativas de CAPTCHA por chefe**: se falharem, fecha o desafio, ignora aquele chefe até encerrar essa sessão e aguarda outro favorito.
 
 ## Leia primeiro: são duas partes separadas
 
 | Arquivo | Onde executa | Responsabilidade |
 |---|---|---|
-| `ARC-Bot-de-Chefes.user.js` 2.8.4 | Tampermonkey, no Chrome do jogo | Favoritos, entrada, combate, habilidades, poções, ovos, Caçada e avisos ntfy. |
-| `audit/ARC-Observador-Captcha.user.js` 0.2.7 | Tampermonkey, no mesmo perfil | Detecta o CAPTCHA, pede a leitura local, responde, controla tentativas e gera o relatório. |
+| `ARC-Bot-de-Chefes.user.js` 2.8.5 | Tampermonkey, no Chrome do jogo | Favoritos, entrada, combate, habilidades, poções, ovos, Caçada e avisos ntfy. |
+| `audit/ARC-Observador-Captcha.user.js` 0.2.8 | Tampermonkey, no mesmo perfil | Detecta o CAPTCHA, pede a leitura local, responde, controla tentativas e gera o relatório. |
 | `audit/captcha_solver.py` | Python no mesmo computador | Processa cada imagem com dois modelos ddddocr, devolve o resultado e descarta os dados do pedido. |
 
 Não é necessário ChatGPT, API paga ou chave de IA. As dependências/modelos são baixados na instalação; as imagens são processadas no próprio computador, em CPU. O navegador e o processo Python precisam continuar abertos.
@@ -75,7 +75,7 @@ Sem cota total de imagens. Imagens processadas são descartadas; Ctrl+C encerra.
 ### 4. Instalar os scripts e iniciar no jogo
 
 1. No perfil do Chrome em que vai jogar, abra o Tampermonkey.
-2. Instale o Bot de Chefes **2.8.4** e o Observador **0.2.7**. Para atualizar, abra cada script existente, substitua todo o conteúdo pelo arquivo correspondente e salve. Desative cópias antigas e outros bots que disputem o personagem.
+2. Instale o Bot de Chefes **2.8.5** e o Observador **0.2.8**. Para atualizar, abra cada script existente, substitua todo o conteúdo pelo arquivo correspondente e salve. Desative cópias antigas e outros bots que disputem o personagem.
 3. Entre no jogo e recarregue a página. Os dois painéis devem aparecer. Se não aparecerem, confira se o Tampermonkey permite executar os scripts nesse perfil e em `arcmmo.com`.
 4. Abra a lista de chefes e selecione favoritos compatíveis com o nível da conta.
 5. Fique fora da arena e sem CAPTCHA antigo aberto. No painel **ARC | Auditoria de CAPTCHA**, clique em **Iniciar automático**. A página recarrega para carregar a configuração.
@@ -124,7 +124,9 @@ Depois, abra o jogo e use **Iniciar automático**. Se esse mesmo serviço já es
 3. Substitua `audit/captcha_solver.py` pela versão desta entrega, na **cópia do projeto usada para executá-lo**. Atualizar o arquivo pelo Git/ZIP já faz essa substituição; não precisa editar código manualmente. As dependências não mudaram.
 4. Inicie com o comando acima, **sem `--reuse-token`**. Um processo já aberto continua executando o código antigo até ser reiniciado.
 5. Confira `/health`: deve mostrar `auth_required: false` e `max_images_per_run: null`.
-6. Atualize o Observador para **0.2.7**, salve, recarregue o jogo e inicie um novo ensaio. O Bot de Chefes continua na versão **2.8.4**.
+6. Atualize o Observador para **0.2.8**, salve, recarregue o jogo e inicie um novo ensaio. O Bot de Chefes continua na versão **2.8.5**.
+
+Para esta atualização, substitua **os dois userscripts**: o Bot de Chefes 2.8.5 reconhece chefes ignorados sem data de expiração, e o Observador 0.2.8 remove os limites de duração e entradas. Ensaios antigos que ainda estavam ativos são migrados sem reiniciar seus contadores. Se a versão anterior já encerrou por um limite, use **Iniciar automático** para abrir uma nova sessão.
 
 Os serviços anteriores limitavam o OCR a 12 ou 36 imagens e exigiam chave. Se aparecer `run_limit`, `service_run_limit` ou faltarem os novos campos de saúde, confira se está usando o arquivo atualizado e se o processo foi realmente reiniciado.
 
@@ -153,20 +155,21 @@ No Observador, use **Chave do OCR (opcional)** e cole o conteúdo. Esse procedim
 - **Python:** processa um pedido por vez, sem cota total de imagens/ensaios, sem cache de resultados e sem gravar imagens no disco. Mantém os modelos e um contador; os dados de cada pedido são descartados ao terminar. A quantidade de imagens processadas não vira um histórico em memória.
 - **Observador:** guarda pixels somente do desafio em andamento. Ao trocar de tentativa, observar a entrada, concluir a desistência ou encerrar o ensaio, descarta os pixels anteriores. Os hashes e eventos continuam disponíveis para o relatório.
 - **Exportar imagem:** serve para o desafio ainda aberto. As imagens concluídas já descartadas não podem ser recuperadas pelo hash. Para evidência visual posterior, exporte durante o desafio ou grave a tela.
-- **Relatório final:** **Encerrar** ou atingir um limite do Observador gera um único `arc-captcha-relatorio-final-….json`, com resumo, todas as falhas e eventos, hashes, respostas enviadas e entradas observadas. Não há download automático a cada erro. Pausar não exporta.
+- **Relatório final:** **Encerrar** gera um único `arc-captcha-relatorio-final-….json`, com resumo, todas as falhas e eventos, hashes, respostas enviadas e entradas observadas. Não há encerramento por duração ou contagem nem download automático a cada erro. Pausar não exporta.
 
 Os limites de tamanho do pedido, resolução e tamanho de cada imagem continuam existindo para controlar o consumo de memória de uma única leitura. Eles não limitam a quantidade total processada. O histórico textual do Observador é mantido durante o ensaio para compor o relatório.
 
 ## Comportamento do ensaio
 
-- Até **1 hora**, **1.200 tentativas de entrada** e **3 tentativas de CAPTCHA por chefe**. Esses limites do Observador são separados do processamento contínuo do Python.
+- Execução contínua, **sem teto de horas ou entradas**. Há até **3 tentativas de CAPTCHA por chefe**; esse limite por chefe não encerra a sessão.
 - Uma resposta por imagem, somente quando dois modelos concordam em quatro dígitos. Concordância não garante acerto.
 - Após uma leitura concordante, espera **200–1000 ms** e confere se o ensaio continua ativo, sem pausa e com o mesmo desafio.
 - Se o jogo renovar a imagem após uma resposta recusada, tenta a nova imagem. Pode usar um botão visível de renovação. Sem imagem renovada, não reenvia uma resposta já usada.
 - Esgotadas as tentativas, fecha o CAPTCHA e ignora aquele chefe pelo restante do ensaio. Se a janela não fechar, aguarda o fechamento sem clicar fora do desafio.
 - Ao observar a arena e o desafio fechado, registra a entrada e retoma o combate. Erros de OCR ficam acumulados no registro.
 - Compras/vendas ficam desligadas na configuração do ensaio; ovos, Caçada e avisos ficam ligados, preservando tópico ntfy e filtro de raridades.
-- **Pausar/Retomar**, o botão principal do bot e **F8** pausam/retomam o mesmo ensaio sem reiniciar o prazo. Minimizar não pausa. O painel pode ser movido pelo título.
+- **Ovos:** a cada 5 minutos, fora do chefe, tenta chocar até **6 prontos** e colocar até **6 novos na mesma visita**, conforme estoque e espaços livres. Relê a lista entre as ações, espera controles que estejam atualizando e reabre a aba se o jogo fechá-la. Pausa, CAPTCHA ou chamado de chefe interrompem o lote. Não usa aceleração paga.
+- **Pausar/Retomar**, o botão principal do bot e **F8** pausam/retomam a mesma sessão, inclusive após uma pausa longa. Minimizar não pausa. O painel pode ser movido pelo título.
 - Após encerramento, o botão principal pode devolver controle manual ao bot; outro ensaio com OCR começa por **Iniciar automático**. **Restaurar configuração anterior** encerra, gera o relatório e recupera as preferências, mantendo o bot desligado.
 
 ## Diagnóstico
@@ -182,7 +185,7 @@ Os limites de tamanho do pedido, resolução e tamanho de cada imagem continuam 
 | `/health` dá conexão recusada ou demora até expirar | Confira se o Python está aberto nesse computador e escutando na porta 8765. |
 | `/health` sem chave dá HTTP 403 | O processo ainda exige autenticação. Reinicie a versão nova sem flags ou configure a chave opcional, se quiser manter autenticação. |
 | `run_limit`, `service_run_limit` ou campos novos ausentes em `/health` | Há um processo antigo rodando. Trocar o arquivo no disco não atualiza um processo já aberto; reinicie-o. |
-| Observador ainda exige configurar chave para iniciar | Confira se atualizou, salvou e habilitou a versão 0.2.7 no perfil certo e recarregou o jogo. |
+| Observador ainda exige configurar chave para iniciar | Confira se atualizou, salvou e habilitou a versão 0.2.8 no perfil certo e recarregou o jogo. |
 | HTTP 415 / `json_required` | O pedido ao `/solve` precisa ter `Content-Type: application/json`; o Observador desta entrega já envia esse cabeçalho. |
 | Serviço saudável, mas apenas combate sem CAPTCHA | Inicie pelo painel da auditoria e confirme uma liberação após desafio real. Combate sem desafio não testa o OCR. |
 | `imagem_indisponivel` | A captura falhou antes da leitura: carregamento, dimensão ou restrição de origem podem impedir copiar os pixels. A falha entra no teto de tentativas e no relatório. |
@@ -199,4 +202,4 @@ node --test tests/bot-chefes-farm.test.cjs tests/captcha-auditoria.test.cjs test
 
 O último comando usa imagem **sintética**, não captura do jogo. O resultado em `tmp/ocr/` é diagnóstico do OCR.
 
-A observação inicial registrou um desafio e entrada no Krumdar com visão. Em outra rodada, o painel registrou entrada após CAPTCHA no Thalzor e retomada do bot. Isso não mede taxa geral, ganhos ou uma hora completa de farm. O [relatório](https://github.com/cmestres/arc-bots/blob/codex/audit-demo-20261216/audit/RELATORIO.md), o [registro inicial](https://github.com/cmestres/arc-bots/blob/codex/audit-demo-20261216/audit/evidencia-observada.json) e o PDF do pacote documentam as rodadas anteriores; este guia descreve a configuração atual. Não apresente uma amostra como garantia de 100%.
+A observação inicial registrou um desafio e entrada no Krumdar com visão. Em outra rodada, o painel registrou entrada após CAPTCHA no Thalzor e retomada do bot. Isso não mede taxa geral, ganhos ou farm prolongado. O [relatório](https://github.com/cmestres/arc-bots/blob/codex/audit-demo-20261216/audit/RELATORIO.md), o [registro inicial](https://github.com/cmestres/arc-bots/blob/codex/audit-demo-20261216/audit/evidencia-observada.json) e o PDF do pacote documentam as rodadas anteriores; este guia descreve a configuração atual. Não apresente uma amostra como garantia de 100%.

@@ -2,7 +2,7 @@
 
 | Script | Versão | O que faz |
 |---|---|---|
-| `ARC-Bot-de-Chefes.user.js` | 2.8.4 | Entra nos chefes favoritos (prioridade total), usa buffs/habilidades/poções, repõe poções no Magnus, mantém a Caçada ligada, choca ovos e, enquanto espera, anuncia no Valtor (Raro/Épico/Lendário, Categoria A/B, por ouro) e vende comuns no Ferreiro — nunca vende item da sua classe melhor que o equipado; exceções configuráveis no painel. Ao detectar CAPTCHA, aguarda sua resolução; com o Observador, respeita os chefes abandonados no ensaio. Painel com abas e chaves liga/desliga. Liga/desliga: **F8**. |
+| `ARC-Bot-de-Chefes.user.js` | 2.8.5 | Entra nos chefes favoritos (prioridade total), usa buffs/habilidades/poções, repõe poções no Magnus, mantém a Caçada ligada, choca ovos e, enquanto espera, anuncia no Valtor (Raro/Épico/Lendário, Categoria A/B, por ouro) e vende comuns no Ferreiro — nunca vende item da sua classe melhor que o equipado; exceções configuráveis no painel. Ao detectar CAPTCHA, aguarda sua resolução; com o Observador, respeita os chefes abandonados no ensaio. Painel com abas e chaves liga/desliga. Liga/desliga: **F8**. |
 | `ARC-Bot-de-Dungeons.user.js` | 1.2 | **Modo Assistência (F7):** você anda e faz a dungeon na mão; o bot bebe poções e, com inimigo perto, solta as skills e os buffs (teclas configuráveis no painel). **Modo automático (F10):** faz as dungeons sozinho: pega moedas e baús, puxa as alavancas (runas na ordem certa, evita as falsas e o mímico), abre a câmara secreta, mata o chefe e sai com o prêmio a 100%. Entra de novo até acabar as chaves, o limite de runs ou dar pra forjar a relíquia, e avisa no ntfy. Escolha a dungeon no painel. No automático, a lista de dungeons mostra só as já mapeadas (hoje: Fornalha de Brasgor) (as outras, como a Tumba, têm estátuas, selos e câmaras que ele ainda não sabe fazer — nelas, use a Assistência). |
 | `ARC-Bot-de-Upar.user.js` | 0.15 | Upa o personagem sozinho: distribui atributos e habilidades (Ritmo de Caça primeiro), troca de mapa, enfrenta o chefe do mapa, escolhe spot cheio e sem outros jogadores, procura grupo do mesmo mapa e nível, mantém a Caçada na maior dificuldade, entrega e aceita missões, choca ovos. Liga/desliga: **F9**. |
 
@@ -36,7 +36,7 @@ Espere **`OCR pronto em http://127.0.0.1:8765`** e deixe esse terminal aberto. A
 Invoke-RestMethod -Uri 'http://127.0.0.1:8765/health' -TimeoutSec 5 | ConvertTo-Json
 ```
 
-O resultado deve conter `auth_required: false`, `max_images_per_run: null` e `image_storage: none`. No Chrome do jogo, instale o Bot de Chefes **2.8.4** e o Observador **0.2.7**, salve e recarregue. Selecione os chefes favoritos, fique fora da arena e sem desafio antigo aberto e clique em **Iniciar automático** no painel **ARC | Auditoria de CAPTCHA**. Não há chave para copiar no modo padrão. Ligar apenas o Bot de Chefes não inicia o ensaio com OCR.
+O resultado deve conter `auth_required: false`, `max_images_per_run: null` e `image_storage: none`. No Chrome do jogo, instale o Bot de Chefes **2.8.5** e o Observador **0.2.8**, salve e recarregue. Selecione os chefes favoritos, fique fora da arena e sem desafio antigo aberto e clique em **Iniciar automático** no painel **ARC | Auditoria de CAPTCHA**. Não há chave para copiar no modo padrão. Ligar apenas o Bot de Chefes não inicia o ensaio com OCR.
 
 Em outro computador, prepare o OCR também. Perfis do Chrome no mesmo computador podem compartilhar o serviço local. Veja [como confirmar o serviço sem esperar um CAPTCHA](audit/README.md#5-confirmar-o-serviço-sem-esperar-um-captcha). O botão **Chave do OCR (opcional)** serve somente para quem ativar autenticação ou ainda estiver usando um serviço antigo.
 
@@ -47,8 +47,8 @@ Em outro computador, prepare o OCR também. Perfis do Chrome no mesmo computador
 
 Esta atualização parte dos dois scripts anexados pelo operador: **Bot de Chefes 2.8.2** e **Observador 0.2.3**. As alterações recentes da main não foram incorporadas.
 
-- **Bot de Chefes 2.8.4**: ovos, reposição de ovos, Caçada, poções na espera/sorteio/tarefas de fundo, intervalos de 200 ms, filtro `ALL` no ntfy e seleção que ignora chefes abandonados pelo Observador.
-- **Observador 0.2.7**: chave opcional, até 3 tentativas de CAPTCHA por chefe, descarte dos pixels concluídos, relatório final acumulado, espera de 200–1000 ms antes da resposta, Pausar/Retomar e painel móvel/minimizável.
+- **Bot de Chefes 2.8.5**: até 6 ovos prontos e 6 novos por visita, Caçada, poções na espera/sorteio/tarefas de fundo, intervalos de 200 ms, filtro `ALL` no ntfy e seleção que ignora chefes abandonados até encerrar a sessão.
+- **Observador 0.2.8**: execução contínua sem prazo/teto de entradas, chave opcional, até 3 tentativas de CAPTCHA por chefe, descarte dos pixels concluídos, relatório final acumulado, espera de 200–1000 ms antes da resposta, Pausar/Retomar e painel móvel/minimizável.
 - **OCR Python**: serviço local sem chave no modo padrão, sem cota total de imagens e sem cache de resultados, mantendo os limites de tamanho/resolução por pedido.
 
 ### Arquivos necessários para executar
@@ -59,9 +59,13 @@ Esta atualização parte dos dois scripts anexados pelo operador: **Bot de Chefe
 
 No bot, use **Ajustes → Avisar raridades → ALL** (ou o botão `ALL · qualquer item recebido`) e mantenha o tópico ntfy registrado. `ALL` abrange os prêmios recebidos que o bot detecta nas mensagens de sistema, independentemente da raridade.
 
-O botão principal do Bot de Chefes e **F8** pausam/retomam o ensaio em andamento. O Observador também possui **Pausar/Retomar**. Após um ensaio encerrado, ligar pelo botão principal devolve o controle manual ao bot; um novo ensaio com OCR é iniciado por **Iniciar automático**. A pausa não reinicia o limite de tempo.
+O botão principal do Bot de Chefes e **F8** pausam/retomam a sessão em andamento. O Observador também possui **Pausar/Retomar**. Após encerramento, ligar pelo botão principal devolve o controle manual ao bot; outra sessão com OCR começa por **Iniciar automático**. Não há limite de tempo ou de entradas.
 
-Quando uma resposta falha e o jogo renova a imagem, o Observador tenta o novo desafio, até 3 tentativas no mesmo chefe. Esgotado o limite, fecha o CAPTCHA, ignora aquele chefe pelo restante do ensaio e volta a aguardar outro favorito. Falhas ficam no registro, sem downloads intermediários. **Encerrar**, o limite de uma hora ou o teto de entradas geram um único `arc-captcha-relatorio-final-….json`, com resumo e todos os eventos. Pausar não gera relatório final.
+Quando uma resposta falha e o jogo renova a imagem, o Observador tenta o novo desafio, até 3 tentativas no mesmo chefe. Esgotadas as tentativas, fecha o CAPTCHA, ignora aquele chefe até encerrar a sessão e aguarda outro favorito. Falhas ficam no registro, sem downloads intermediários. **Encerrar** gera um único `arc-captcha-relatorio-final-….json`, com resumo e todos os eventos. Pausar não gera relatório final.
+
+Em cada visita aos ovos, tenta chocar até **6 prontos** e colocar até **6 novos**, relendo a lista e reabrindo a aba se necessário. Respeita estoque, espaços livres, atualização dos controles, pausa e chamado de chefe. As visitas continuam a cada 5 minutos fora do chefe.
+
+Atualize os dois userscripts para **Bot 2.8.5 / Observador 0.2.8** e recarregue o jogo. Sessões antigas ainda ativas perdem os limites sem zerar os contadores. Se a sessão anterior já encerrou, use **Iniciar automático** para começar outra.
 
 Inicie o OCR sem flags para usar o modo sem chave. `--require-token` e `--reuse-token` ativam autenticação opcional; não são necessários no roteiro padrão. Os pixels concluídos são descartados no Observador, preservando hashes e eventos no relatório. **Exportar imagem** serve para o desafio ainda aberto.
 
@@ -71,7 +75,7 @@ As poções dependem dos limites de HP/MP/resistência configurados, do estoque 
 
 ## Demonstração de CAPTCHA
 
-Consulte o [guia de instalação e execução](audit/README.md) para a demonstração com o Bot de Chefes e OCR local, sem API paga. O ensaio dura até uma hora, com até **1.200 entradas** e **3 tentativas de CAPTCHA por chefe**. O Python não impõe cota total de imagens. O [relatório](audit/RELATORIO.md) documenta as rodadas anteriores e distingue a evidência observada dos testes locais.
+Consulte o [guia de instalação e execução](audit/README.md) para a demonstração com o Bot de Chefes e OCR local, sem API paga. A execução continua até **Encerrar**, sem limite de horas, entradas ou cota total de imagens. Há até **3 tentativas de CAPTCHA por chefe**. O [relatório](audit/RELATORIO.md) documenta as rodadas anteriores e distingue a evidência observada dos testes locais.
 
 - [Pacote completo da demonstração](output/arc-captcha-demonstracao.zip)
 - [Relatório em PDF](output/pdf/ARC-CAPTCHA-001.pdf)

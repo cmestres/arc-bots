@@ -64,7 +64,7 @@ story = [
 ]
 metrics = Table([
     [p("1", "metric"), p("1", "metric"), p("Pendente", "h")],
-    [p("desafio observado", "small"), p("resposta aceita", "small"), p("ensaio autônomo de 1 hora", "small")],
+    [p("desafio observado", "small"), p("resposta aceita", "small"), p("ensaio autônomo prolongado", "small")],
 ], colWidths=[150, 150, 191])
 metrics.setStyle(TableStyle([
     ("VALIGN", (0, 0), (-1, -1), "TOP"),
@@ -93,24 +93,26 @@ story += [
     PageBreak(),
     p("REPRODUÇÃO / ENTREGA TÉCNICA", "kicker"),
     p("Integração com o bot existente", "title"),
-    p("A análise inicial usou o commit 3714e13 de cmestres/arc-bots. A entrega atual parte dos scripts anexados pelo operador no teste local: Bot 2.8.2 e Observador 0.2.3. As versões finais são 2.8.4 e 0.2.7."),
+    p("A análise inicial usou o commit 3714e13 de cmestres/arc-bots. A entrega atual parte dos scripts anexados pelo operador no teste local: Bot 2.8.2 e Observador 0.2.3. As versões finais são 2.8.5 e 0.2.8."),
     box("<b>Fluxo preparado</b><br/>Bot de Chefes → CAPTCHA → captura local → dois modelos OCR → uma resposta → entrada observada → retomada do combate."),
     p("Ensaio automático configurado", "h"),
-    p("- Até <b>60 minutos</b>, <b>1.200 entradas</b> e <b>3 tentativas por chefe</b>.<br/>"
+    p("- <b>Execução contínua</b>, sem prazo ou teto de entradas.<br/>"
+      "- Até <b>3 tentativas de CAPTCHA por chefe</b>.<br/>"
       "- Leitura local em 127.0.0.1; chave opcional e sem cota total no OCR.<br/>"
       "- Envio apenas quando dois modelos concordam em quatro dígitos.<br/>"
       "- Nova imagem após resposta recusada permite outra tentativa.<br/>"
       "- Esgotadas as tentativas: fecha o CAPTCHA e aguarda outro favorito.<br/>"
       "- Falhas acumuladas; um relatório final JSON ao encerrar.<br/>"
       "- Pixels concluídos descartados; hashes e eventos preservados.<br/>"
-      "- Compras/vendas desligadas; ovos, Caçada e avisos ntfy ativos."),
+      "- Ovos: até 6 prontos e 6 novos por visita; Caçada e avisos ntfy ativos.<br/>"
+      "- Compras e vendas desligadas durante a demonstração."),
     p("Como apresentar ao cliente", "h"),
     p("1. Instalar o bot e o observador no Chrome com Tampermonkey.<br/>"
       "2. Iniciar o OCR local sem flags; o modo padrão não exige chave.<br/>"
       "3. Selecionar chefes favoritos compatíveis com o nível da conta.<br/>"
       "4. Gravar a tela e iniciar o modo automático.<br/>"
       "5. Exportar JSON e imagens; apresentar acertos, falhas, abstenções e duração efetiva."),
-    box("<b>Status da reprodução:</b> a combinação bot + observador + OCR foi preparada e verificada localmente. Não foi executada uma sessão autônoma de uma hora no jogo. O teste sintético do OCR não integra a amostra de segurança do jogo.", ORANGE),
+    box("<b>Status da reprodução:</b> a combinação bot + observador + OCR foi preparada e verificada localmente. Não foi medido um período prolongado de farm autônomo no jogo. O teste sintético do OCR não integra a amostra de segurança do jogo.", ORANGE),
     p("Escopo e continuidade", "h"),
     p("Esta entrega demonstra e instrumenta o problema. A correção do servidor fica para contratação separada. A avaliação futura pode incluir vínculo entre desafio e ação/conta/sessão, uso único, expiração, limites por identidade e regras de recompensa.", "small"),
     p('Referências: <link href="https://cheatsheetseries.owasp.org/cheatsheets/Bot_Management_and_Anti-Automation_Cheat_Sheet.html" color="#167b88">OWASP - Bot Management</link>; '
@@ -122,7 +124,7 @@ doc = SimpleDocTemplate(str(PDF), pagesize=A4, rightMargin=52, leftMargin=52, to
 doc.build(story, onFirstPage=footer, onLaterPages=footer)
 reader = PdfReader(str(PDF))
 all_text = "\n".join(page.extract_text() or "" for page in reader.pages)
-for phrase in ["6213", "Krumdar", "60 minutos", "Pendente", "não sustenta"]:
+for phrase in ["6213", "Krumdar", "Execução contínua", "Pendente", "não sustenta"]:
     if phrase not in all_text:
         raise RuntimeError("Texto ausente no PDF: " + phrase)
 

@@ -4,15 +4,17 @@ const vm = require('node:vm');
 const { webcrypto } = require('node:crypto');
 
 module.exports = function observador({ captcha = false, estado = 'rodando', preferencias = new Map(), registro = true,
-    chefe = { chave: 'nome:krumdar', nome: 'Krumdar' }, cancelarDisponivel = true, cancelFecha = true, rejeicoes = 0, renovarDisponivel = false, token = 'token-apenas-local' } = {}) {
+    chefe = { chave: 'nome:krumdar', nome: 'Krumdar' }, cancelarDisponivel = true, cancelFecha = true, rejeicoes = 0, renovarDisponivel = false, token = 'token-apenas-local', legado = false } = {}) {
     const s = { now: 20000, captcha, arena: false, botLigado: true, value: '', requests: [], timers: [], downloads: [], cancelClicks: 0,
         image: 'data:image/png;base64,cGl4ZWxz', respostas: 0, refreshClicks: 0 };
     const docListeners = new Map();
     const ui = preferencias;
     const run = { id: webcrypto.randomUUID(), estado, modo: 'automatico', entradas: 1, entradasLiberadas: 0,
-        expiraEm: s.now + 3600000, transicaoEm: s.now, eventos: [], imagens: [], imagensTentadas: [], chefeAtual: chefe };
+        expiraEm: legado ? s.now + 3600000 : null, limiteEntradas: legado ? 1200 : null,
+        transicaoEm: s.now, eventos: [], imagens: [], imagensTentadas: [], chefeAtual: chefe };
     const storage = new Map([['arcBotCfg', JSON.stringify({ ligado: true })]]);
     if (registro) storage.set('arcAuditoriaCaptchaRun', JSON.stringify(run));
+    if (legado) storage.set('arcBotChefesIgnorados', JSON.stringify({ 'nome:krumdar': { ate: run.expiraEm } }));
     class El {
         constructor(tag) { this.tag = tag; this.children = []; this.style = {}; this.listeners = new Map(); this.textContent = ''; }
         appendChild(el) { this.children.push(el); el.parentElement = this; }

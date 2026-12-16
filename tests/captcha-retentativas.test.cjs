@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const observador = require('./helpers/observador-harness.cjs');
-const { identificarChefe, fecharCaptcha, LIMITE_ENTRADAS } = require('../audit/ARC-Observador-Captcha.user.js');
+const { identificarChefe, fecharCaptcha } = require('../audit/ARC-Observador-Captcha.user.js');
 
 async function esgotar(h, tipo = 'offline', antesUltima = () => {}) {
     for (let i = 0; i < 3; i++) {
@@ -107,6 +107,18 @@ test('sem chave configurada é possível iniciar o ensaio pelo painel', () => {
     assert.equal(h.hooks.getRun().estado, 'rodando');
 });
 
+test('uma entrada aceita continua o bot depois de horas e de milhares de entradas', { timeout: 3000 }, async () => {
+    const h = observador({ captcha: true });
+    h.hooks.getRun().entradas = 100000;
+    const { promise } = await h.candidato();
+    h.s.now += 24 * 3600000;
+    await h.timer(); await promise; h.hooks.observar();
+    assert.equal(h.hooks.getRun().estado, 'rodando');
+    assert.equal(h.hooks.getRun().entradasLiberadas, 1);
+    assert.equal(h.s.botLigado, true);
+    assert.equal(h.s.downloads.length, 0);
+});
+
 test('sem confirmação de fechamento mantém o ensaio aguardando sem repetir o clique', { timeout: 3000 }, async () => {
     const h = observador({ captcha: true, cancelFecha: false });
     await esgotar(h); h.s.now += 3000;
@@ -144,26 +156,29 @@ test('o cancelamento na terceira falha respeita a pausa do operador', { timeout:
     assert.equal(h.s.botLigado, true);
 });
 
-test('o teto de entradas gera um relatório final, incluindo as desistências', { timeout: 3000 }, async () => {
+test('milhares de entradas e desistências não encerram nem exportam automaticamente', { timeout: 3000 }, async () => {
     const h = observador({ captcha: true });
-    h.hooks.getRun().entradas = LIMITE_ENTRADAS;
+    h.hooks.getRun().entradas = 100000;
+    h.s.now += 2 * 3600000;
     await esgotar(h); h.hooks.observar(); h.hooks.observar();
-    assert.equal(h.hooks.getRun().estado, 'limite_de_entradas');
-    assert.equal(h.s.botLigado, false);
+    assert.equal(h.hooks.getRun().estado, 'rodando');
+    assert.equal(h.s.botLigado, true);
+    assert.equal(h.s.downloads.length, 0);
+    h.button('Encerrar').click();
     assert.equal(h.s.downloads.length, 1);
     const report = JSON.parse(await h.s.downloads[0].blob.text());
     assert.equal(report.resumo.falhas, 3);
     assert.equal(report.resumo.chefesDesistidos, 1);
 });
 
-test('erro tardio do OCR encerra no prazo, sem novos cliques ou leituras', { timeout: 3000 }, async () => {
+test('erro do OCR depois de horas aguarda outra tentativa em vez de encerrar', { timeout: 3000 }, async () => {
     const h = observador({ captcha: true });
     const req = await h.requestReady;
-    h.s.now = h.hooks.getRun().expiraEm; req.onerror();
-    assert.equal(h.hooks.getRun().estado, 'limite_de_tempo');
+    h.s.now += 10 * 3600000; req.onerror();
+    assert.equal(h.hooks.getRun().estado, 'aguardando_novo_captcha');
     assert.equal(h.s.cancelClicks, 0);
     assert.equal(h.s.botLigado, false);
-    assert.equal(h.s.downloads.length, 1);
+    assert.equal(h.s.downloads.length, 0);
 });
 
 test('respostas antigas não interferem na tentativa seguinte', { timeout: 3000 }, async () => {

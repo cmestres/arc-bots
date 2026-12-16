@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot de Chefes
 // @namespace    arc-bot-chefes
-// @version      2.8.4
+// @version      2.8.5
 // @description  Entra nos chefes favoritos (prioridade total), usa buffs e poções, mantém a Caçada, choca ovos, vende itens no Valtor e no Ferreiro, e pausa e avisa no celular quando aparece captcha.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -179,7 +179,8 @@
         const chefe = identificarChefe(botao);
         try {
             const ignorados = JSON.parse(localStorage.getItem('arcBotChefesIgnorados') || '{}');
-            return Number(ignorados[chefe && chefe.chave || 'nao_identificado']?.ate) > Date.now();
+            const bloqueio = ignorados[chefe && chefe.chave || 'nao_identificado'];
+            return !!bloqueio && (bloqueio.ate === null || Number(bloqueio.ate) > Date.now());
         } catch (e) { return false; }
     }
     function botaoEntrar() {
@@ -623,7 +624,8 @@
     }
 
     // ===================== OVOS (V → Fox → Chocar) =====================
-    // A cada 5 min: abre o Estábulo, choca os prontos e coloca ovos nos espaços livres. Não usa o botão de acelerar (custa).
+    // A cada 5 min: até 6 ovos prontos e até 6 novos por visita. Não usa acelerar (custa).
+    const OVOS_POR_RODADA = 6;
     const txt = (e) => (e ? (e.innerText || e.textContent || '').replace(/\s+/g, ' ').trim() : '');
     const log = (m) => evento(m);
     const ovosInfo = { estoque: null, chocando: '', ultimo: '', em: 0 };
@@ -632,42 +634,74 @@
         if (!cfg.ovos || !manutencaoPermitida()) return false;
         const vis = (e) => { if (!e) return false; const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
         const tecla = (k, c) => { for (const ty of ['keydown', 'keyup']) document.dispatchEvent(new KeyboardEvent(ty, { key: k, code: c, keyCode: k.toUpperCase().charCodeAt(0), bubbles: true })); };
-        try {
+        const permitido = () => cfg.ovos && manutencaoPermitida() &&
+            !todos('button').some((b) => visivel(b) && /^Lutar agora$/i.test(txt(b)) && !painel.contains(b));
+        const painelOvos = () => document.querySelector('.rst-corpo.rst-ovos');
+        const botoesOvos = (seletor) => Array.from(painelOvos()?.querySelectorAll(seletor) || []);
+        const habilitado = (b) => b && visivel(b) && !b.disabled && b.getAttribute('aria-disabled') !== 'true';
+        async function abrirOvos() {
+            if (!permitido()) return false;
+            if (vis(painelOvos())) return true;
             if (!vis(document.querySelector('.svc-row[data-svc="fox"]'))) {
                 const sv = document.querySelector('.rtp-servicos');
                 if (sv) clicar(sv); else tecla('v', 'KeyV');
                 await espera(800);
+                if (!permitido()) return false;
                 if (!vis(document.querySelector('.svc-row[data-svc="fox"]'))) { tecla('v', 'KeyV'); await espera(800); }
             }
+            if (!permitido()) return false;
             const fox = document.querySelector('.svc-row[data-svc="fox"]');
             if (!vis(fox)) return false;
             clicar(fox); await espera(1000);
-            if (!cfg.ovos || !manutencaoPermitida()) return false;
+            if (!permitido()) return false;
             const aba = document.querySelector('.rst-aba[data-rsttab="ovos"]');
             if (!aba) return false;
             clicar(aba); await espera(800);
-            if (!cfg.ovos || !manutencaoPermitida()) return false;
-            const painel = () => document.querySelector('.rst-corpo.rst-ovos');
-            if (!painel()) return false;
-            let chocou = 0, colocou = 0;
-            // 1) choca os que já estão prontos
-            const todos = document.querySelector('#rstHatchAll');
-            const prontos = painel().querySelectorAll('[data-rsthatch]').length;
-            if (prontos && todos && !todos.disabled) { clicar(todos); chocou = prontos; await espera(1200); }
-            // 2) coloca ovo enquanto tiver ovo e espaço livre (máx. 14 espaços)
-            for (let i = 0; i < 14; i++) {
-                if (!cfg.ovos || !manutencaoPermitida()) break;
-                const put = painel() && painel().querySelector('[data-rstput]');
-                if (!put || put.disabled) break;
-                clicar(put); colocou++; await espera(900);
+            return permitido() && vis(painelOvos());
+        }
+        async function rodadaOvos(seletor, chocar) {
+            let tentados = 0;
+            while (tentados < OVOS_POR_RODADA && permitido()) {
+                if (!await abrirOvos()) break;
+                let alvo = null;
+                // O jogo pode desabilitar os controles enquanto atualiza a lista.
+                for (let esperaBotao = 0; esperaBotao < 15 && permitido(); esperaBotao++) {
+                    const botoes = botoesOvos(seletor);
+                    if (!botoes.length) break;
+                    alvo = botoes.find(habilitado);
+                    if (!alvo && chocar && botoes.length <= OVOS_POR_RODADA - tentados) {
+                        const todosProntos = document.querySelector('#rstHatchAll');
+                        if (habilitado(todosProntos)) alvo = todosProntos;
+                    }
+                    if (alvo) break;
+                    await espera(200);
+                    if (!await abrirOvos()) break;
+                }
+                if (!alvo || !permitido()) break;
+                const antes = botoesOvos(seletor).length;
+                clicar(alvo);
+                let confirmados = 0;
+                for (let atualizacao = 0; atualizacao < 15 && permitido(); atualizacao++) {
+                    await espera(200);
+                    if (!await abrirOvos()) break;
+                    confirmados = Math.max(0, antes - botoesOvos(seletor).length);
+                    if (confirmados) break;
+                }
+                // Conta também uma tentativa sem confirmação, sem repetir indefinidamente.
+                tentados += chocar ? Math.min(Math.max(1, confirmados), OVOS_POR_RODADA - tentados) : 1;
             }
-            const p = painel();
+            return tentados;
+        }
+        try {
+            const chocou = await rodadaOvos('[data-rsthatch]', true);
+            const colocou = await rodadaOvos('[data-rstput]', false);
+            const p = painelOvos();
             ovosInfo.estoque = parseInt(txt(p && p.querySelector('.rst-estoque')), 10);
             ovosInfo.chocando = p ? Array.from(p.querySelectorAll('.rst-pod:not(.travado) small')).map(txt).filter((s) => /Chocando/.test(s)).map((s) => s.replace('Chocando', '').trim()).join(', ') : '';
             const ult = txt(p && p.querySelector('.rst-ovos-ficha')).match(/Último nascimento (.*?) Sem ovo/);
             if (ult) ovosInfo.ultimo = ult[1];
             ovosInfo.em = Date.now();
-            if (chocou || colocou) log(`ovos: ${chocou ? `choquei ${chocou}` : ''}${chocou && colocou ? ', ' : ''}${colocou ? `coloquei ${colocou}` : ''}${ovosInfo.ultimo ? ' · nasceu: ' + ovosInfo.ultimo : ''}`);
+            if (chocou || colocou) log(`ovos: ${chocou ? `tentei chocar ${chocou}` : ''}${chocou && colocou ? ', ' : ''}${colocou ? `tentei colocar ${colocou}` : ''}${ovosInfo.ultimo ? ' · nasceu: ' + ovosInfo.ultimo : ''}`);
             return chocou + colocou > 0;
         } catch (e) {
             log('ovos: ' + e.message); return false;
@@ -1256,7 +1290,7 @@
         ['usarPocoes', 'Tomar poções', 'vida, mana e resistência'],
         ['comprarPocoes', 'Comprar poções no Magnus', 'repõe abaixo de 50, até 500'],
         ['cacada', 'Manter a Caçada ligada', 'religa se cair e sobe a dificuldade'],
-        ['ovos', 'Chocar ovos (Fox)', 'a cada 5 min, fora do chefe'],
+        ['ovos', 'Chocar ovos (Fox)', 'até 6 prontos + 6 novos por visita, a cada 5 min'],
         ['vendaLeilao', 'Anunciar no Valtor', 'Raro/Épico/Lendário · Categoria A e B · por ouro'],
         ['vendaFerreiro', 'Vender comuns no Ferreiro', 'equipamentos verdes'],
         ['avisos', 'Avisos no celular (ntfy)', 'drops, mochila cheia, recarga, CAPTCHA'],
