@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const { webcrypto } = require('node:crypto');
-const { decidir, detectarCaptcha, configuracaoTeste, LIMITE_MS } = require('../audit/ARC-Observador-Captcha.user.js');
+const { decidir, detectarCaptcha, configuracaoTeste, LIMITE_MS, LIMITE_ENTRADAS } = require('../audit/ARC-Observador-Captcha.user.js');
 
 const run = (estado = 'rodando') => ({ estado, transicaoEm: 1000, expiraEm: 901000, entradas: 0 });
 const obs = (captcha = false, arena = false, agora = 2000) => ({ captcha, arena, agora });
@@ -29,8 +29,8 @@ test('fecha o caso sem sucesso quando não observa entrada em oito segundos', ()
 test('respeita os limites de tempo e entradas, inclusive durante CAPTCHA', () => {
     assert.equal(LIMITE_MS, 60 * 60000);
     assert.equal(decidir(run('captcha_detectado'), obs(true, false, 902000)), 'limite_de_tempo');
-    assert.equal(decidir({ ...run(), entradas: 12 }, obs()), 'limite_de_entradas');
-    assert.equal(decidir({ ...run(), entradas: 12 }, obs(true)), 'captcha_detectado');
+    assert.equal(decidir({ ...run(), entradas: LIMITE_ENTRADAS }, obs()), 'limite_de_entradas');
+    assert.equal(decidir({ ...run(), entradas: LIMITE_ENTRADAS }, obs(true)), 'captcha_detectado');
 });
 test('estado encerrado não reinicia sozinho', () => {
     assert.equal(decidir(run('ocr_absteve'), obs(true)), null);

@@ -12,19 +12,15 @@ import time
 import uuid
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
-from urllib.parse import urlparse
 
 MAX_BODY = 800_000
 MAX_IMAGE_BYTES = 512_000
-MAX_CAPTCHAS_PER_RUN = 36  # 12 entradas, até 3 imagens por chefe.
 
 
 def origin_allowed(origin: str | None) -> bool:
-    if not origin:  # GM_xmlhttpRequest pode omitir Origin; o token segue obrigatório.
+    if not origin:  # GM_xmlhttpRequest e clientes locais podem omitir Origin.
         return True
-    parsed = urlparse(origin)
-    host = (parsed.hostname or "").lower()
-    return parsed.scheme == "https" and (host == "arcmmo.com" or host.endswith(".arcmmo.com"))
+    return origin in {"https://arcmmo.com", "https://www.arcmmo.com"}
 
 
 def decode_image(data_url: str) -> bytes:
@@ -80,11 +76,11 @@ def load_models():
     return models
 
 
-def handler_factory(token: str, models):
-    cases: dict[str, dict[str, dict]] = {}
+def handler_factory(token: str | None, models):
+    stats = {"processed_images": 0}
 
     class Handler(BaseHTTPRequestHandler):
-        server_version = "ARC-Audit-Local/0.1"
+        server_version = "ARC-Audit-Local/0.2"
 
         def log_message(self, fmt, *args):
             pass  # Não imprime payloads, candidatos ou token.
@@ -102,14 +98,20 @@ def handler_factory(token: str, models):
             self.end_headers()
             self.wfile.write(encoded)
 
+        def request_allowed(self):
+            hosts = {f"127.0.0.1:{self.server.server_port}", f"localhost:{self.server.server_port}"}
+            return (self.client_address[0] in {"127.0.0.1", "::1"}
+                    and self.headers.get("Host", "").lower() in hosts
+                    and origin_allowed(self.headers.get("Origin")))
+
         def authorized(self):
             return (
-                origin_allowed(self.headers.get("Origin"))
-                and secrets.compare_digest(self.headers.get("X-ARC-Audit-Token", ""), token)
+                self.request_allowed()
+                and (token is None or secrets.compare_digest(self.headers.get("X-ARC-Audit-Token", ""), token))
             )
 
         def do_OPTIONS(self):
-            if not origin_allowed(self.headers.get("Origin")):
+            if not self.request_allowed():
                 return self.send_json(403, {"error": "origin_denied"})
             self.send_response(204)
             origin = self.headers.get("Origin")
@@ -125,35 +127,32 @@ def handler_factory(token: str, models):
                 return self.send_json(403, {"error": "unauthorized"})
             if self.path != "/health":
                 return self.send_json(404, {"error": "not_found"})
-            return self.send_json(200, {"status": "ready", "engine": "ddddocr-1.6.1-consensus-pngfix"})
+            return self.send_json(200, {"status": "ready", "engine": "ddddocr-1.6.1-consensus-pngfix",
+                                        "auth_required": token is not None, "max_images_per_run": None,
+                                        "image_storage": "none", **stats})
 
         def do_POST(self):
             if not self.authorized():
                 return self.send_json(403, {"error": "unauthorized"})
             if self.path != "/solve":
                 return self.send_json(404, {"error": "not_found"})
+            if self.headers.get("Content-Type", "").split(";", 1)[0].strip().lower() != "application/json":
+                return self.send_json(415, {"error": "json_required"})
             try:
                 size = int(self.headers.get("Content-Length", "0"))
                 if size <= 0 or size > MAX_BODY:
                     return self.send_json(413, {"error": "body_too_large"})
                 data = json.loads(self.rfile.read(size))
-                run_id = str(uuid.UUID(data["run_id"]))
+                uuid.UUID(str(data["run_id"]))
                 image_bytes = decode_image(data["image"])
                 digest = hashlib.sha256(image_bytes).hexdigest()
                 if not secrets.compare_digest(str(data["sha256"]), digest):
                     raise ValueError("hash_invalido")
-                # Limita também o crescimento do estado do serviço.
-                if run_id not in cases and len(cases) >= 20:
-                    return self.send_json(429, {"error": "service_run_limit"})
-                run_cases = cases.setdefault(run_id, {})
-                if digest in run_cases:
-                    return self.send_json(200, run_cases[digest])
-                if len(run_cases) >= MAX_CAPTCHAS_PER_RUN:
-                    return self.send_json(429, {"error": "run_limit"})
+                # Cada pedido é independente: sem cota total e sem guardar imagens/resultados anteriores.
                 started = time.perf_counter()
                 result = read_consensus(models, image_bytes)
                 result.update({"sha256": digest, "duration_ms": round((time.perf_counter() - started) * 1000)})
-                run_cases[digest] = result
+                stats["processed_images"] += 1
                 return self.send_json(200, result)
             except (KeyError, TypeError, ValueError, json.JSONDecodeError):
                 return self.send_json(400, {"error": "invalid_request"})
@@ -166,12 +165,14 @@ def handler_factory(token: str, models):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--require-token", action="store_true", help="Exige uma chave local; opcional no uso padrão em loopback.")
     parser.add_argument("--reuse-token", action="store_true", help="Reutiliza o token local ao atualizar o serviço da mesma demonstração.")
     args = parser.parse_args()
     models = load_models()
-    token = secrets.token_urlsafe(32)
+    token = secrets.token_urlsafe(32) if args.require_token or args.reuse_token else None
     runtime = Path(__file__).resolve().parent / ".runtime"
-    runtime.mkdir(exist_ok=True)
+    if token is not None:
+        runtime.mkdir(exist_ok=True)
     token_path = runtime / "solver-token.txt"
     if args.reuse_token:
         try:
@@ -182,14 +183,18 @@ def main():
             parser.error("Formato de token local inválido.")
     # Uma falha ao abrir a porta não deve substituir o token do serviço ativo.
     server = HTTPServer(("127.0.0.1", args.port), handler_factory(token, models))
-    token_path.write_text(token, encoding="utf-8")
-    try:
-        token_path.chmod(0o600)
-    except OSError:
-        pass
+    if token is not None:
+        token_path.write_text(token, encoding="utf-8")
+        try:
+            token_path.chmod(0o600)
+        except OSError:
+            pass
     print("OCR pronto em http://127.0.0.1:" + str(args.port), flush=True)
-    print("Token local salvo em: " + str(token_path), flush=True)
-    print("No painel de auditoria, use Configurar OCR local e cole o token. Ctrl+C encerra.", flush=True)
+    if token is not None:
+        print("Chave opcional ativada. Token local salvo em: " + str(token_path), flush=True)
+    else:
+        print("Modo local sem chave: no Observador, use Iniciar automático.", flush=True)
+    print("Sem cota total de imagens. Imagens processadas são descartadas; Ctrl+C encerra.", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
@@ -197,7 +202,7 @@ def main():
     finally:
         server.server_close()
         # Só remove o token que este processo criou.
-        if token_path.exists() and secrets.compare_digest(token_path.read_text(encoding="utf-8"), token):
+        if token is not None and token_path.exists() and secrets.compare_digest(token_path.read_text(encoding="utf-8"), token):
             token_path.unlink()
 
 

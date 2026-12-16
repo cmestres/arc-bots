@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const observador = require('./helpers/observador-harness.cjs');
-const { identificarChefe, fecharCaptcha } = require('../audit/ARC-Observador-Captcha.user.js');
+const { identificarChefe, fecharCaptcha, LIMITE_ENTRADAS } = require('../audit/ARC-Observador-Captcha.user.js');
 
 async function esgotar(h, tipo = 'offline', antesUltima = () => {}) {
     for (let i = 0; i < 3; i++) {
@@ -49,6 +49,7 @@ test('duas respostas recusadas e terceira aceita retomam o combate sem fechar a 
     assert.equal(h.hooks.getRun().estado, 'rodando');
     assert.equal(h.s.botLigado, true);
     assert.equal(h.hooks.getRun().entradasLiberadas, 1);
+    assert.equal(h.hooks.getRun().imagens.some((i) => i.dataUrl), false);
     assert.equal(h.s.downloads.length, 0);
     h.button('Encerrar').click(); h.hooks.observar(); h.button('Encerrar').click();
     assert.equal(h.s.downloads.length, 1);
@@ -75,6 +76,7 @@ test('três respostas recusadas fecham e bloqueiam o chefe sem uma quarta leitur
     assert.equal(h.hooks.getRun().estado, 'rodando');
     assert.equal(h.s.botLigado, true);
     assert.equal(h.s.downloads.length, 0);
+    assert.equal(h.hooks.getRun().imagens.some((i) => i.dataUrl), false);
 });
 
 test('o botão Nova imagem pode renovar um desafio sem candidato do OCR', { timeout: 3000 }, async () => {
@@ -85,6 +87,24 @@ test('o botão Nova imagem pode renovar um desafio sem candidato do OCR', { time
     await h.request(1);
     assert.equal(h.s.refreshClicks, 1);
     assert.notEqual(JSON.parse(h.s.requests[0].data).sha256, JSON.parse(h.s.requests[1].data).sha256);
+    assert.equal(h.hooks.getRun().imagens.filter((i) => i.dataUrl).length, 1);
+});
+
+test('OCR funciona sem chave salva e ainda reconhece a entrada liberada', { timeout: 3000 }, async () => {
+    const h = observador({ captcha: true, token: '' });
+    const { promise, req } = await h.candidato();
+    assert.equal(req.headers['X-ARC-Audit-Token'], undefined);
+    await h.timer(); await promise; h.hooks.observar();
+    assert.equal(h.hooks.getRun().entradasLiberadas, 1);
+    assert.equal(h.s.botLigado, true);
+    assert.equal(h.hooks.getRun().imagens.some((i) => i.dataUrl), false);
+});
+
+test('sem chave configurada é possível iniciar o ensaio pelo painel', () => {
+    const h = observador({ token: '', registro: false });
+    h.button('Iniciar automático').click();
+    assert.equal(h.hooks.getRun().modo, 'automatico');
+    assert.equal(h.hooks.getRun().estado, 'rodando');
 });
 
 test('sem confirmação de fechamento mantém o ensaio aguardando sem repetir o clique', { timeout: 3000 }, async () => {
@@ -126,7 +146,7 @@ test('o cancelamento na terceira falha respeita a pausa do operador', { timeout:
 
 test('o teto de entradas gera um relatório final, incluindo as desistências', { timeout: 3000 }, async () => {
     const h = observador({ captcha: true });
-    h.hooks.getRun().entradas = 12;
+    h.hooks.getRun().entradas = LIMITE_ENTRADAS;
     await esgotar(h); h.hooks.observar(); h.hooks.observar();
     assert.equal(h.hooks.getRun().estado, 'limite_de_entradas');
     assert.equal(h.s.botLigado, false);

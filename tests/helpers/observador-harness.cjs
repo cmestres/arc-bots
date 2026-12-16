@@ -4,7 +4,7 @@ const vm = require('node:vm');
 const { webcrypto } = require('node:crypto');
 
 module.exports = function observador({ captcha = false, estado = 'rodando', preferencias = new Map(), registro = true,
-    chefe = { chave: 'nome:krumdar', nome: 'Krumdar' }, cancelarDisponivel = true, cancelFecha = true, rejeicoes = 0, renovarDisponivel = false } = {}) {
+    chefe = { chave: 'nome:krumdar', nome: 'Krumdar' }, cancelarDisponivel = true, cancelFecha = true, rejeicoes = 0, renovarDisponivel = false, token = 'token-apenas-local' } = {}) {
     const s = { now: 20000, captcha, arena: false, botLigado: true, value: '', requests: [], timers: [], downloads: [], cancelClicks: 0,
         image: 'data:image/png;base64,cGl4ZWxz', respostas: 0, refreshClicks: 0 };
     const docListeners = new Map();
@@ -80,7 +80,7 @@ module.exports = function observador({ captcha = false, estado = 'rodando', pref
         Math: Object.assign(Object.create(Math), { random: () => 0 }),
         setInterval() {}, setTimeout(fn, ms) { s.timers.push({ fn, ms }); return s.timers.length; }, clearTimeout() {},
         localStorage: { getItem: (k) => storage.get(k) || null, setItem: (k, v) => storage.set(k, v), removeItem: (k) => storage.delete(k) },
-        GM_getValue: (k, fallback) => k === 'arcAuditSolverToken' ? 'token-apenas-local' : ui.has(k) ? ui.get(k) : fallback,
+        GM_getValue: (k, fallback) => k === 'arcAuditSolverToken' ? token : ui.has(k) ? ui.get(k) : fallback,
         GM_setValue: (k, v) => ui.set(k, v),
         GM_xmlhttpRequest(req) { const n = s.requests.length; s.requests.push(req); ready(req); pendentes.get(n)?.(req); },
         URL: { createObjectURL: (value) => { blob = value; return 'blob:local'; }, revokeObjectURL() {} },

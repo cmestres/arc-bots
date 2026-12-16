@@ -93,19 +93,20 @@ story += [
     PageBreak(),
     p("REPRODUÇÃO / ENTREGA TÉCNICA", "kicker"),
     p("Integração com o bot existente", "title"),
-    p("A análise inicial usou o commit 3714e13 de cmestres/arc-bots. A entrega atual parte dos scripts anexados pelo operador no teste local: Bot 2.8.2 e Observador 0.2.3. As versões finais são 2.8.4 e 0.2.6."),
+    p("A análise inicial usou o commit 3714e13 de cmestres/arc-bots. A entrega atual parte dos scripts anexados pelo operador no teste local: Bot 2.8.2 e Observador 0.2.3. As versões finais são 2.8.4 e 0.2.7."),
     box("<b>Fluxo preparado</b><br/>Bot de Chefes → CAPTCHA → captura local → dois modelos OCR → uma resposta → entrada observada → retomada do combate."),
     p("Ensaio automático configurado", "h"),
-    p("- Até <b>60 minutos</b>, <b>12 entradas</b> e <b>3 tentativas por chefe</b>.<br/>"
-      "- Leitura local em 127.0.0.1, com token de sessão.<br/>"
+    p("- Até <b>60 minutos</b>, <b>1.200 entradas</b> e <b>3 tentativas por chefe</b>.<br/>"
+      "- Leitura local em 127.0.0.1; chave opcional e sem cota total no OCR.<br/>"
       "- Envio apenas quando dois modelos concordam em quatro dígitos.<br/>"
       "- Nova imagem após resposta recusada permite outra tentativa.<br/>"
       "- Esgotadas as tentativas: fecha o CAPTCHA e aguarda outro favorito.<br/>"
       "- Falhas acumuladas; um relatório final JSON ao encerrar.<br/>"
+      "- Pixels concluídos descartados; hashes e eventos preservados.<br/>"
       "- Compras/vendas desligadas; ovos, Caçada e avisos ntfy ativos."),
     p("Como apresentar ao cliente", "h"),
     p("1. Instalar o bot e o observador no Chrome com Tampermonkey.<br/>"
-      "2. Iniciar o OCR local e configurar seu token no observador.<br/>"
+      "2. Iniciar o OCR local sem flags; o modo padrão não exige chave.<br/>"
       "3. Selecionar chefes favoritos compatíveis com o nível da conta.<br/>"
       "4. Gravar a tela e iniciar o modo automático.<br/>"
       "5. Exportar JSON e imagens; apresentar acertos, falhas, abstenções e duração efetiva."),

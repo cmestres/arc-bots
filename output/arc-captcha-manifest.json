@@ -15,7 +15,7 @@
     },
     {
       "path": "audit/README.md",
-      "sha256": "b7123844cb2556aa0e771a3448ee5a0399d63e23bf2c993441ad6776f743c76b"
+      "sha256": "6d38a9646f5471db76da216644f199d46faa16b2901b237101ce8fae77f9ab7f"
     },
     {
       "path": "audit/RELATORIO.md",
@@ -27,11 +27,11 @@
     },
     {
       "path": "audit/ARC-Observador-Captcha.user.js",
-      "sha256": "1cb978c42e666692fa34d15a259eb7763c76206b63183a329c340c7b46f65632"
+      "sha256": "f94cd8e410cc552cf67f799d438e0bf1dbcf8c45d0538a7ccd438b552cb9725e"
     },
     {
       "path": "audit/captcha_solver.py",
-      "sha256": "14189e42a1c8b60ab0dc6bd8132b04afc5b6bc2aeb69bc47586b2894f43302b9"
+      "sha256": "77dfdd3c8bd2e2cda0b3768251ddea85fd9952af3fb45fc610de5be96e81811c"
     },
     {
       "path": "audit/requirements.txt",
@@ -47,11 +47,11 @@
     },
     {
       "path": "audit/gerar_entrega.py",
-      "sha256": "ab53345a84eaab7f0b7da7d4580c205123b2e6f6f9dbc16444d2603fff2280f2"
+      "sha256": "fb2022e45f7871e10ed6abbbbd3463142052429c849921a122bda657baefa254"
     },
     {
       "path": "tests/captcha-auditoria.test.cjs",
-      "sha256": "bc7962a456bedb6526d61199d0d9e5618fa65d786cb1a44479f3515ae4b17d9b"
+      "sha256": "308ecd2f593c05cd1082e024f2cd583862dea5f2e955cc81d2bb098b5fbed726"
     },
     {
       "path": "tests/captcha-imagem.test.cjs",
@@ -71,19 +71,19 @@
     },
     {
       "path": "tests/captcha-retentativas.test.cjs",
-      "sha256": "3298edc253d99e1c609ddb2377ddb4861c2810be8466428dd2fca5342cc7c828"
+      "sha256": "7175409a4eaeef4e0804c11f190e2b1bf1fe47cf45198d14b48b0c4c298d2cc0"
     },
     {
       "path": "tests/helpers/observador-harness.cjs",
-      "sha256": "9bb89a5f152f8a461cd352ee7a1f080e070b2df39174a17566f41ca1f7169702"
+      "sha256": "cefc9725e3e048be7abf9bc3b063cc4b081d4bf8314b58f4d91be20827a5ecbd"
     },
     {
       "path": "tests/test_captcha_solver.py",
-      "sha256": "0421e96c376940c6a917a733259e6f31b8462e6f7523712ea52549799f957c31"
+      "sha256": "f598f4a9b60ce537785a16a7e2ea37758e817ead5f06f027c2434b6cf37405a5"
     },
     {
       "path": "output/pdf/ARC-CAPTCHA-001.pdf",
-      "sha256": "fc8338a26f86928ebe223cedabc67894f85d1f2f214b73cffdb1d590b0065cad"
+      "sha256": "ae6f14f8f61d084b566752712683882d532cc9736e88389b42b24e2dad40ae14"
     }
   ]
 }
