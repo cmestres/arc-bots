@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot de Upar (Arqueira)
 // @namespace    arc-bot-upar
-// @version      0.13
+// @version      0.14
 // @description  Upa a Arqueira sozinho: caça no mapa certo pro nível, distribui atributos e habilidades, troca de mapa, usa poções e habilidades.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -14,7 +14,7 @@
 (function () {
     'use strict';
     if (window.top !== window.self) return;     // só roda na página principal, nunca dentro do iframe do mapa
-    const VERSAO = '0.13';
+    const VERSAO = '0.14';
 
     // ===================== AJUSTES =====================
     const PADRAO = {
@@ -1107,13 +1107,32 @@
         const item = Array.from(document.querySelectorAll('.srv-win .srv-it')).find((b) => txt(b).startsWith(g.serv));
         if (!item) { clicar(document.querySelector('.srv-win .srv-x')); throw new Error('não achei o servidor ' + g.serv); }
         if (item.classList.contains('atual')) { clicar(document.querySelector('.srv-win .srv-x')); return false; }
+        const antes = servidorAtual();
         clicar(item); await espera(400);
         avisar('ARC Arqueira: trocando de servidor', `Indo pro ${g.serv} pra entrar no grupo de ${g.lider} (${g.n}/6).`);
         clicar(document.querySelector('.srv-win .srv-entrar'));
-        await espera(8000);
-        // depois da troca o bot continua sozinho: a próxima busca de grupo já acha esse grupo como "daqui"
-        ultimo['grupo'] = Date.now() - 170000;      // procura de novo em ~10s
-        return true;
+        // v0.14: o jogo pergunta "Trocar de servidor? O jogo vai recarregar…" — antes o bot não respondia
+        // e as duas janelas ficavam abertas na tela. Agora ele clica em "Trocar".
+        for (let i = 0; i < 10; i++) {
+            await espera(500);
+            const sim = document.querySelector('#srvConf .srv-sim');
+            if (visivel(sim)) { log('confirmei a troca de servidor'); clicar(sim); break; }
+        }
+        // se deu certo a página recarrega e o script recomeça sozinho. Se em ~15s nada mudou, desiste e limpa a tela.
+        await espera(15000);
+        if (servidorAtual() && servidorAtual() !== antes) { ultimo['grupo'] = Date.now() - 170000; return true; }
+        fecharServidores();
+        log(`não consegui trocar pro servidor ${g.serv}; fico no ${antes || 'atual'} (tento de novo só daqui a 20 min)`);
+        avisar('ARC Arqueira: troca de servidor falhou', `Não consegui ir pro ${g.serv}. Continuo no ${antes || 'servidor atual'}.`);
+        ultimo['grupo'] = 0;                        // procura grupo aqui mesmo (pode ter saído do grupo antes)
+        return false;
+    }
+    // v0.14: fecha a confirmação "Trocar de servidor" e a lista "Escolha o servidor" se ficaram abertas
+    function fecharServidores() {
+        const nao = document.querySelector('#srvConf .srv-nao');
+        if (visivel(nao)) clicar(nao);
+        const x = document.querySelector('.srv-win .srv-x');
+        if (visivel(x)) clicar(x);
     }
     // aceita convite de grupo que apareça (só botões "Aceitar" dentro das janelas de grupo)
     function aceitarConvite() {
@@ -1172,6 +1191,9 @@
             if (pode('chat', 2000)) lerChat();
             if (pode('convite', 3000)) aceitarConvite();
             if (pode('janelas', 1500) && janelasDoJogo()) return;
+            if (!pausaAuto && pode('srv-solta', 5000) && (visivel(document.getElementById('srvConf')) || visivel(document.querySelector('.srv-win')))) {
+                fecharServidores(); log('fechei a janela de servidor que ficou aberta'); return;   // v0.14
+            }
             usarPocoes();
             if (pode('tarefas', 2000)) {
                 ocupado = true;
