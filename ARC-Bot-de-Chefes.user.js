@@ -897,15 +897,15 @@
         finally { comprando = false; baseNasceu = null; }
     }
 
-    // ===================== CAPTCHA (v2.9.1) =====================
+        // ===================== CAPTCHA (v2.9.2) =====================
     const CAP_TITULO = /Confirme que (é |e )?voc[eê]/i;
     const CAP_INSTR = /digite os n[uú]meros/i;
     const CAP_MAX_TENT = 4;
     let captchaDesde = 0, captchaAvisado = 0;
     let captchaTent = 0, captchaLendo = false, captchaChave = '', captchaMeuValor = '', captchaUltima = 0;
+    let captchaFalhouNa = '';
     let carregandoTess = null, capWorker = null;
 
-    // carrega a biblioteca de OCR na hora, se o @require não tiver trazido
     function carregarTesseract() {
         if (typeof Tesseract !== 'undefined') return Promise.resolve();
         if (carregandoTess) return carregandoTess;
@@ -941,11 +941,10 @@
                 if (painel.contains(e) || ehChat(e)) continue;
                 if (!visivel(e)) continue;
                 for (let jan = e; jan && jan !== d.body; jan = jan.parentElement) {
-                    const inp = jan.querySelector('input:not([type=hidden]):not([type=checkbox]):not([type=radio])');
+                    const inp = jan.querySelector('input:not([type=hidden]):not([type=checkbox]):not([type=radio]), textarea');
                     if (!inp || !visivel(inp)) continue;
                     const imgs = Array.from(jan.querySelectorAll('img, canvas')).filter(visivel);
                     if (!imgs.length) continue;
-                    // o captcha é deitado e largo; retrato de chefe é quadrado pequeno
                     imgs.sort((a, b) => b.getBoundingClientRect().width - a.getBoundingClientRect().width);
                     return { jan, img: imgs[0], inp, doc: d };
                 }
@@ -954,6 +953,7 @@
         return null;
     }
 
+    // devolve data URL, ou a string 'CORS' quando o canvas está bloqueado
     function prepararImagem(origem, limiar, minViz) {
         try {
             const S = 4;
@@ -986,7 +986,10 @@
             }
             cx.putImageData(d, 0, 0);
             return cv.toDataURL('image/png');
-        } catch (e) { return null; }
+        } catch (e) {
+            if (e && e.name === 'SecurityError') return 'CORS';
+            return null;
+        }
     }
 
     function baixarImagem(url) {
@@ -1006,58 +1009,69 @@
 
     async function workerCap() {
         if (capWorker) return capWorker;
+        evento('captcha: iniciando motor de OCR (a primeira vez baixa os dados, pode demorar)');
         capWorker = await Tesseract.createWorker('eng', 1, {
             workerPath: 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/worker.min.js',
             corePath: 'https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1/',
             langPath: 'https://tessdata.projectnaptha.com/4.0.0',
         });
         await capWorker.setParameters({ tessedit_char_whitelist: '0123456789', tessedit_pageseg_mode: '8' });
+        evento('captcha: motor de OCR pronto');
         return capWorker;
+    }
+
+    async function rodarVariantes(origem, w, variantes) {
+        let melhor = null, algumCanvas = false;
+        for (const va of variantes) {
+            const url = prepararImagem(origem, va.l, va.v);
+            if (!url) continue;
+            if (url === 'CORS') return { cors: true, melhor: null };
+            algumCanvas = true;
+            try { localStorage.setItem('arcBotCapImg', url); } catch (e) {}
+            const r = await w.recognize(url);
+            const txt = ((r.data.text || '').replace(/\D/g, '')).trim();
+            const conf = r.data.confidence || 0;
+            evento(`captcha: limiar ${va.l} leu "${txt || 'nada'}" (${Math.round(conf)}%)`);
+            if (txt.length === 4 && (!melhor || conf > melhor.conf)) melhor = { txt, conf };
+        }
+        return { cors: !algumCanvas, melhor };
     }
 
     async function lerCaptcha(img) {
         const variantes = [{ l: 105, v: 4 }, { l: 140, v: 5 }, { l: 175, v: 5 }];
         const w = await workerCap();
-        let melhor = null, limpou = false;
-        for (const va of variantes) {
-            const url = prepararImagem(img, va.l, va.v);
-            if (!url) continue;
-            limpou = true;
-            const r = await w.recognize(url);
-            const txt = ((r.data.text || '').replace(/\D/g, '')).trim();
-            const conf = r.data.confidence || 0;
-            evento(`captcha: variante ${va.l} leu "${txt || 'nada'}" (${Math.round(conf)}%)`);
-            if (txt.length === 4 && (!melhor || conf > melhor.conf)) melhor = { txt, conf };
+        const primeira = await rodarVariantes(img, w, variantes);
+        if (!primeira.cors && primeira.melhor) return primeira.melhor;
+
+        const src = img.currentSrc || img.src || '';
+        if (!/^https?:/i.test(src)) {
+            evento('captcha: canvas bloqueado e sem URL para baixar a imagem');
+            return primeira.melhor;
         }
-        if (!limpou) {
-            const src = img.currentSrc || img.src || '';
-            if (/^https?:/i.test(src)) {
-                evento('captcha: imagem embaralhou o canvas, baixando por fora');
-                const obj = await baixarImagem(src);
-                if (obj) {
-                    try {
-                        const cru = new Image();
-                        await new Promise((ok, ko) => { cru.onload = ok; cru.onerror = ko; cru.src = obj; });
-                        for (const va of variantes) {
-                            const url = prepararImagem(cru, va.l, va.v);
-                            if (!url) continue;
-                            const r = await w.recognize(url);
-                            const txt = ((r.data.text || '').replace(/\D/g, '')).trim();
-                            const conf = r.data.confidence || 0;
-                            if (txt.length === 4 && (!melhor || conf > melhor.conf)) melhor = { txt, conf };
-                        }
-                    } catch (e) {} finally { URL.revokeObjectURL(obj); }
-                }
-            }
-        }
-        return melhor;
+        evento('captcha: canvas bloqueado, baixando a imagem pela rede');
+        const obj = await baixarImagem(src);
+        if (!obj) { evento('captcha: não consegui baixar a imagem'); return primeira.melhor; }
+        try {
+            const cru = new Image();
+            cru.crossOrigin = 'anonymous';
+            await new Promise((ok, ko) => { cru.onload = ok; cru.onerror = ko; cru.src = obj; });
+            const segunda = await rodarVariantes(cru, w, variantes);
+            return segunda.melhor || primeira.melhor;
+        } catch (e) {
+            evento('captcha: a imagem baixada não abriu (' + e.message + ')');
+            return primeira.melhor;
+        } finally { URL.revokeObjectURL(obj); }
     }
 
-    // digita dígito por dígito (teclas reais). Se o campo ignorar as teclas, escreve direto.
     async function digitarNoCampo(inp, texto) {
         const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
         inp.focus();
         try { inp.click(); } catch (e) {}
+        if (inp.isContentEditable) {
+            inp.textContent = '';
+            document.execCommand('insertText', false, texto);
+            return (inp.textContent || '').trim();
+        }
         set.call(inp, '');
         inp.dispatchEvent(new Event('input', { bubbles: true }));
         let acc = '';
@@ -1077,6 +1091,12 @@
             inp.dispatchEvent(new KeyboardEvent('keyup', base));
         }
         inp.dispatchEvent(new Event('change', { bubbles: true }));
+        if (inp.value !== texto) {
+            evento('captcha: as teclas não pegaram, escrevendo direto no campo');
+            set.call(inp, texto);
+            inp.dispatchEvent(new InputEvent('input', { bubbles: true, data: texto, inputType: 'insertText' }));
+            inp.dispatchEvent(new Event('change', { bubbles: true }));
+        }
         return inp.value;
     }
 
@@ -1090,43 +1110,51 @@
         return 'Enter';
     }
 
-    async function tentarResolverCaptcha(c) {
-        if (captchaLendo) return;
-        if (captchaTent >= CAP_MAX_TENT) return;
-        if ((c.inp.value || '').trim()) return;
-        if (!cfg.captchaAuto) {
-            if (pode('log-cap-off', 4000)) evento('captcha: automático está desligado nas Funções');
+    async function tentarResolverCaptcha(c, forcar) {
+        if (captchaLendo) { if (forcar) evento('captcha: já estou lendo, aguarde'); return; }
+        if (!forcar && captchaTent >= CAP_MAX_TENT) return;
+        const chaveAgora = c.img.currentSrc || c.img.src || '';
+        if (!forcar && captchaFalhouNa && chaveAgora && chaveAgora === captchaFalhouNa) {
+            if (pode('log-falhou-mesma', 5000)) evento('captcha: já falhei nesta imagem, esperando trocar');
             return;
         }
+        if ((c.inp.value || '').trim()) { if (forcar) evento('captcha: o campo já tem "' + c.inp.value + '"'); return; }
+        if (!cfg.captchaAuto && !forcar) { if (pode('log-cap-off', 4000)) evento('captcha: automático desligado nas Funções'); return; }
         captchaLendo = true;
         try {
             if (typeof Tesseract === 'undefined') {
-                evento('captcha: motor de OCR ausente, baixando agora');
-                try { await carregarTesseract(); evento('captcha: motor de OCR carregado'); }
-                catch (e) { evento('captcha: ' + e.message); captchaTent = CAP_MAX_TENT; return; }
+                evento('captcha: motor ausente, baixando');
+                try { await carregarTesseract(); } catch (e) { evento('captcha: ' + e.message); return; }
             }
-            evento(`captcha: lendo a imagem <${c.img.tagName.toLowerCase()}> de ${Math.round(c.img.getBoundingClientRect().width)}px`);
+            evento(`captcha: lendo <${c.img.tagName.toLowerCase()}> de ${Math.round(c.img.getBoundingClientRect().width)}px (tentativa ${captchaTent + 1}/${CAP_MAX_TENT})`);
             const r = await lerCaptcha(c.img);
-            if (!r) { evento('captcha: nenhuma leitura deu 4 dígitos, resolva na mão'); captchaTent = CAP_MAX_TENT; return; }
-            if ((c.inp.value || '').trim()) { evento('captcha: você digitou antes de mim, não sobrescrevo'); return; }
+            if (!r) {
+                evento('captcha: nenhuma leitura deu 4 dígitos');
+                captchaFalhouNa = chaveAgora;
+                captchaTent++;
+                return;
+            }
+            if ((c.inp.value || '').trim()) { evento('captcha: o campo foi preenchido por você, não sobrescrevo'); return; }
             const gravado = await digitarNoCampo(c.inp, r.txt);
             captchaMeuValor = gravado;
             captchaUltima = Date.now();
-            evento(`captcha: digitei "${gravado}" (confiança ${Math.round(r.conf)}%), tentativa ${captchaTent + 1}/${CAP_MAX_TENT}`);
+            evento(`captcha: digitei "${gravado}" (confiança ${Math.round(r.conf)}%)`);
             if (gravado !== r.txt) evento(`captcha: o campo mostrou "${gravado}" e não "${r.txt}"`);
             await espera(400);
-            if ((c.inp.value || '').trim()) {
-                const como = await confirmarCaptcha(c);
-                evento('captcha: enviei por ' + como);
-            } else {
-                evento('captcha: o campo esvaziou antes do envio, tento de novo');
+            if (!(c.inp.value || '').trim()) {
+                evento('captcha: o campo esvaziou antes do envio, marquei a imagem como falha');
+                captchaFalhouNa = chaveAgora;
+                captchaTent++;
                 return;
             }
+            const como = await confirmarCaptcha(c);
+            evento('captcha: enviei por ' + como);
             captchaTent++;
-            captchaChave = c.img.currentSrc || c.img.src || '';
+            captchaChave = chaveAgora;
         } catch (e) {
             console.error('[ARC bot] captcha', e);
-            evento('captcha: erro no OCR (' + e.message + ')');
+            evento('captcha: erro (' + e.message + ')');
+            captchaFalhouNa = chaveAgora;
         } finally { captchaLendo = false; }
     }
 
@@ -1148,7 +1176,7 @@
         if (!c) {
             if (captchaDesde) {
                 captchaDesde = 0; captchaAvisado = 0; captchaTent = 0;
-                captchaChave = ''; captchaMeuValor = ''; captchaUltima = 0;
+                captchaChave = ''; captchaMeuValor = ''; captchaUltima = 0; captchaFalhouNa = '';
                 bannerCaptcha(false);
                 evento('captcha resolvido: voltando ao normal');
             }
@@ -1157,7 +1185,7 @@
         const agora = Date.now();
         if (!captchaDesde) {
             captchaDesde = agora;
-            captchaTent = 0; captchaChave = ''; captchaMeuValor = ''; captchaUltima = 0;
+            captchaTent = 0; captchaChave = ''; captchaMeuValor = ''; captchaUltima = 0; captchaFalhouNa = '';
             evento('CAPTCHA na tela: bot pausado');
             bannerCaptcha(true);
             avisar('ARC: CAPTCHA!', 'Vou tentar resolver sozinho. Se falhar, abra o jogo.', 'rotating_light', 5, true);
@@ -1166,13 +1194,17 @@
 
         const atual = c.img.currentSrc || c.img.src || '';
         if (captchaChave && atual && atual !== captchaChave) {
-            captchaChave = atual; captchaMeuValor = '';
-            evento('captcha: a imagem trocou, vou tentar de novo');
-        } else if (captchaMeuValor && captchaTent >= 1 && captchaTent < CAP_MAX_TENT &&
-                   agora - captchaUltima > 8000 && (c.inp.value || '').trim() === captchaMeuValor) {
+            captchaChave = atual;
+            if ((c.inp.value || '').trim() === captchaMeuValor) setValor(c.inp, '');
+            captchaMeuValor = '';
+            if (pode('log-trocou', 2500)) evento('captcha: a imagem trocou');
+        }
+
+        if (captchaMeuValor && captchaTent >= 1 && captchaTent < CAP_MAX_TENT &&
+            agora - captchaUltima > 8000 && (c.inp.value || '').trim() === captchaMeuValor) {
             setValor(c.inp, '');
             captchaMeuValor = '';
-            evento('captcha: não passou, limpando o campo para tentar outra leitura');
+            evento('captcha: não passou, limpei o campo');
         }
 
         if (agora - captchaAvisado > 30000) {
