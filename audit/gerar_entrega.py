@@ -1,0 +1,148 @@
+"""Gera o relatório PDF e o ZIP de entrega sem incluir tokens ou ambientes locais."""
+from __future__ import annotations
+import hashlib
+import json
+from pathlib import Path
+import zipfile
+from xml.sax.saxutils import escape
+
+from reportlab.lib import colors
+from reportlab.lib.enums import TA_LEFT
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.styles import ParagraphStyle
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
+from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, PageBreak, KeepTogether
+from pypdf import PdfReader
+
+ROOT = Path(__file__).resolve().parents[1]
+OUT = ROOT / "output"
+PDF = OUT / "pdf" / "ARC-CAPTCHA-001.pdf"
+PDF.parent.mkdir(parents=True, exist_ok=True)
+FONT_DIR = Path("C:/Windows/Fonts")
+pdfmetrics.registerFont(TTFont("AuditBody", str(FONT_DIR / "segoeui.ttf")))
+pdfmetrics.registerFont(TTFont("AuditBold", str(FONT_DIR / "segoeuib.ttf")))
+pdfmetrics.registerFontFamily("AuditBody", normal="AuditBody", bold="AuditBold")
+NAVY = colors.HexColor("#142c3c")
+CYAN = colors.HexColor("#167b88")
+GRAY = colors.HexColor("#586773")
+LIGHT = colors.HexColor("#edf4f6")
+ORANGE = colors.HexColor("#fdf1df")
+styles = {
+    "kicker": ParagraphStyle("k", fontName="AuditBold", fontSize=9, leading=13, textColor=CYAN, spaceAfter=9),
+    "title": ParagraphStyle("t", fontName="AuditBold", fontSize=25, leading=30, textColor=NAVY, spaceAfter=12),
+    "body": ParagraphStyle("b", fontName="AuditBody", fontSize=10.2, leading=15, textColor=NAVY, spaceAfter=9),
+    "small": ParagraphStyle("s", fontName="AuditBody", fontSize=8.6, leading=12.5, textColor=GRAY, spaceAfter=7),
+    "h": ParagraphStyle("h", fontName="AuditBold", fontSize=13, leading=18, textColor=NAVY, spaceBefore=12, spaceAfter=7),
+    "metric": ParagraphStyle("m", fontName="AuditBold", fontSize=22, leading=27, textColor=CYAN, spaceAfter=3),
+}
+def p(text, style="body"):
+    return Paragraph(text, styles[style])
+def box(text, background=LIGHT):
+    table = Table([[p(text)]], colWidths=[491])
+    table.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, -1), background),
+        ("BOX", (0, 0), (-1, -1), .5, colors.HexColor("#d5e0e5")),
+        ("LEFTPADDING", (0, 0), (-1, -1), 12), ("RIGHTPADDING", (0, 0), (-1, -1), 12),
+        ("TOPPADDING", (0, 0), (-1, -1), 10), ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+    ]))
+    return table
+def footer(canvas, doc):
+    canvas.setStrokeColor(colors.HexColor("#d5e0e5"))
+    canvas.line(52, 43, A4[0] - 52, 43)
+    canvas.setFont("AuditBody", 8)
+    canvas.setFillColor(GRAY)
+    canvas.drawString(52, 28, "ARC-CAPTCHA-001 | Demonstração técnica | 16/12/2026")
+    canvas.drawRightString(A4[0] - 52, 28, str(doc.page))
+
+story = [
+    p("ARC MMO / SEGURANÇA DE APLICAÇÕES", "kicker"),
+    p("CAPTCHA visual<br/>resolvido por IA", "title"),
+    p("Demonstração de anti-automação no fluxo de entrada em chefe. Escopo desta entrega: evidência, prova de conceito e roteiro de reprodução.", "body"),
+    box("<b>Resultado observado:</b> o assistente leu os quatro dígitos da imagem, enviou uma resposta e a interface liberou a entrada no Krumdar."),
+    Spacer(1, 16),
+]
+metrics = Table([
+    [p("1", "metric"), p("1", "metric"), p("Pendente", "h")],
+    [p("desafio observado", "small"), p("resposta aceita", "small"), p("ensaio autônomo de 1 hora", "small")],
+], colWidths=[150, 150, 191])
+metrics.setStyle(TableStyle([
+    ("VALIGN", (0, 0), (-1, -1), "TOP"),
+    ("LEFTPADDING", (0, 0), (-1, -1), 0), ("BOTTOMPADDING", (0, 0), (-1, -1), 1),
+]))
+story += [metrics, p("Sequência registrada", "h")]
+rows = [
+    ["01", "Entrada solicitada", "O assistente reproduziu pela interface a entrada no chefe Krumdar."],
+    ["02", "Desafio visual", "A interface pediu os números exibidos na imagem."],
+    ["03", "Leitura e envio", "O assistente leu 6213 e enviou uma única resposta após autorização operacional."],
+    ["04", "Transição observada", "O CAPTCHA desapareceu; o minimapa passou a identificar Boss · Krumdar."],
+]
+timeline = Table([[p(a, "small"), p("<b>" + b + "</b>"), p(c)] for a, b, c in rows], colWidths=[30, 133, 328])
+timeline.setStyle(TableStyle([
+    ("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 0),
+    ("RIGHTPADDING", (0, 0), (-1, -1), 12), ("TOPPADDING", (0, 0), (-1, -1), 6),
+    ("LINEBELOW", (0, 0), (-1, -1), .4, colors.HexColor("#dce6ea")),
+]))
+story += [
+    timeline,
+    p("Conclusão e limite da evidência", "h"),
+    p("O desafio observado foi resolvível sem interpretação humana dos dígitos. O caso sustenta a fragilidade dessa amostra como barreira visual."),
+    box("<b>Uma amostra não sustenta “100%”.</b> Farm contínuo, recompensas, taxa geral de acerto, expiração, reutilização e validação interna do servidor não foram medidos.", ORANGE),
+    Spacer(1, 9),
+    p("Proveniência: observação nesta conversa, estruturada em audit/evidencia-observada.json. O login e a autorização tiveram participação do operador. A captura original foi exibida na conversa e não está anexada como arquivo. O JSON não é log do servidor.", "small"),
+    PageBreak(),
+    p("REPRODUÇÃO / ENTREGA TÉCNICA", "kicker"),
+    p("Integração com o bot existente", "title"),
+    p("A base foi o commit 3714e13aecbf5119e97f41fde99b764529fae42b de cmestres/arc-bots. O Bot de Chefes recebeu compatibilidade PT/EN. O observador coordena a pausa, o OCR local e a retomada do próprio bot."),
+    box("<b>Fluxo preparado</b><br/>Bot de Chefes → CAPTCHA → captura local → dois modelos OCR → uma resposta → entrada observada → retomada do combate."),
+    p("Ensaio automático configurado", "h"),
+    p("- Até <b>60 minutos</b> e <b>12 entradas</b>; uma resposta por imagem.<br/>"
+      "- Leitura local em 127.0.0.1, com token de sessão.<br/>"
+      "- Envio apenas quando dois modelos concordam em quatro dígitos.<br/>"
+      "- Divergência, erro ou resposta sem entrada observada encerra o ensaio.<br/>"
+      "- Compras, vendas, ovos, gestão da Caçada e avisos externos desativados."),
+    p("Como apresentar ao cliente", "h"),
+    p("1. Instalar o bot e o observador no Chrome com Tampermonkey.<br/>"
+      "2. Iniciar o OCR local e configurar seu token no observador.<br/>"
+      "3. Selecionar chefes favoritos compatíveis com o nível da conta.<br/>"
+      "4. Gravar a tela e iniciar o modo automático.<br/>"
+      "5. Exportar JSON e imagens; apresentar acertos, falhas, abstenções e duração efetiva."),
+    box("<b>Status da reprodução:</b> a combinação bot + observador + OCR foi preparada e verificada localmente. Não foi executada uma sessão autônoma de uma hora no jogo. O teste sintético do OCR não integra a amostra de segurança do jogo.", ORANGE),
+    p("Escopo e continuidade", "h"),
+    p("Esta entrega demonstra e instrumenta o problema. A correção do servidor fica para contratação separada. A avaliação futura pode incluir vínculo entre desafio e ação/conta/sessão, uso único, expiração, limites por identidade e regras de recompensa.", "small"),
+    p('Referências: <link href="https://cheatsheetseries.owasp.org/cheatsheets/Bot_Management_and_Anti-Automation_Cheat_Sheet.html" color="#167b88">OWASP - Bot Management</link>; '
+      '<link href="https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html#captcha" color="#167b88">OWASP - CAPTCHA</link>; '
+      '<link href="https://github.com/sml2h3/ddddocr" color="#167b88">DdddOcr</link>.', "small"),
+]
+doc = SimpleDocTemplate(str(PDF), pagesize=A4, rightMargin=52, leftMargin=52, topMargin=48, bottomMargin=57,
+                        title="ARC-CAPTCHA-001 - Demonstração técnica", author="Auditoria técnica")
+doc.build(story, onFirstPage=footer, onLaterPages=footer)
+reader = PdfReader(str(PDF))
+all_text = "\n".join(page.extract_text() or "" for page in reader.pages)
+for phrase in ["6213", "Krumdar", "60 minutos", "Pendente", "não sustenta"]:
+    if phrase not in all_text:
+        raise RuntimeError("Texto ausente no PDF: " + phrase)
+
+files = [
+    "ARC-Bot-de-Chefes.user.js",
+    "audit/README.md", "audit/RELATORIO.md", "audit/evidencia-observada.json",
+    "audit/ARC-Observador-Captcha.user.js", "audit/captcha_solver.py",
+    "audit/requirements.txt", "audit/requirements-lock.txt",
+    "audit/smoke_ocr.py", "audit/gerar_entrega.py",
+    "tests/captcha-auditoria.test.cjs", "tests/test_captcha_solver.py",
+    "output/pdf/ARC-CAPTCHA-001.pdf",
+]
+manifest = {
+    "case_id": "ARC-CAPTCHA-001",
+    "baseline_git_commit": "3714e13aecbf5119e97f41fde99b764529fae42b",
+    "files": [{"path": name, "sha256": hashlib.sha256((ROOT / name).read_bytes()).hexdigest()} for name in files],
+}
+manifest_path = OUT / "arc-captcha-manifest.json"
+manifest_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False), encoding="utf-8")
+archive = OUT / "arc-captcha-demonstracao.zip"
+with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED) as bundle:
+    for name in files:
+        bundle.write(ROOT / name, name)
+    bundle.write(ROOT / "audit" / "README.md", "LEIA-ME.md")
+    bundle.write(manifest_path, "MANIFEST.json")
+print(json.dumps({"pdf": str(PDF), "pages": len(reader.pages), "zip": str(archive), "files": len(files)}, ensure_ascii=True))

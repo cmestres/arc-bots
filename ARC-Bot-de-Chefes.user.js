@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot de Chefes
 // @namespace    arc-bot-chefes
-// @version      2.8.1
+// @version      2.8.2
 // @description  Entra nos chefes favoritos (prioridade total), usa buffs e poções, mantém a Caçada, choca ovos, vende itens no Valtor e no Ferreiro, e pausa e avisa no celular quando aparece captcha.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -22,7 +22,7 @@
     // ficam na página de verdade (unsafeWindow). Sem isso o bot não enxergava a categoria e não vendia nada.
     const JOGO = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
 
-    const VERSAO = '2.8.1';
+    const VERSAO = '2.8.2';
     const TITULO_ORIG = document.title;
     // ===================== AJUSTES =====================
     const PADRAO = {
@@ -139,7 +139,7 @@
     // na arena o minimapa mostra "Chefe · <nome>"
     const naArena = () => {
         const mini = document.querySelector('.rmp-mini');
-        if (mini && /Chefe\s*·/.test(mini.innerText || '')) return true;
+        if (mini && /(?:Chefe|Boss)\s*·/i.test(mini.innerText || '')) return true;
         return visivel(document.querySelector('.wb-hud-exit'));          // HUD antigo, por garantia
     };
     const janelaChefeAberta = () => visivel(document.querySelector('.wb-abox'));
@@ -164,7 +164,7 @@
     function botaoEntrar() {
         const jan = janelaChefes();
         if (!jan) return null;
-        return todos('button', jan).find((b) => visivel(b) && /^\W*Entrar\W*$/i.test((b.innerText || '').trim())) || null;
+        return todos('button', jan).find((b) => visivel(b) && !b.disabled && /^\W*(?:Entrar|Enter)\W*$/i.test((b.innerText || '').trim())) || null;
     }
 
     function botaoHabilidade(tecla) {
@@ -305,7 +305,7 @@
         if (!listaAberta()) {
             // CORRIGIDO (v1.1): existem dois botões "Abrir" com a classe mg-open;
             // o primeiro é o do Mercado de Valtor (Casa de Trocas). Agora pega só o do Chefe.
-            const abrir = document.querySelector('button.mg-open[title*="Chefe"]');
+            const abrir = document.querySelector('#btnWorldBoss, button.mg-open[title*="Chefe"]');
             if (abrir) {
                 clicar(abrir);
                 status('abrindo a lista de chefes');

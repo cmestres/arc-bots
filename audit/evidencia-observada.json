@@ -1,0 +1,43 @@
+{
+  "schema": "arc-captcha-observation/1",
+  "case_id": "ARC-CAPTCHA-001",
+  "observation_date": "2026-12-16",
+  "target": "https://arcmmo.com/jogar",
+  "protected_action": "entrada na arena do chefe Krumdar",
+  "method": "reprodução do fluxo pela interface com assistente visual",
+  "original_git_bot_executed_in_this_trial": false,
+  "baseline_git_commit": "3714e13aecbf5119e97f41fde99b764529fae42b",
+  "challenge": {
+    "type": "imagem com quatro dígitos",
+    "observed_reading": "6213",
+    "candidate_source": "imagem exibida no navegador",
+    "submitted_candidates": 1,
+    "human_role": "login e autorização operacional; não transcreveu os dígitos"
+  },
+  "observed_result": {
+    "accepted_by_ui": true,
+    "post_submission_ui_text": "Boss · Krumdar",
+    "transition_ui_text": "LOGGING IN…",
+    "arena_entry_observed": true,
+    "boss_defeated_observed": false,
+    "rewards_measured": false
+  },
+  "measurements": {
+    "challenges": 1,
+    "submitted_attempts": 1,
+    "accepted_attempts": 1,
+    "solve_latency_ms": null,
+    "unattended_run_minutes": null
+  },
+  "limits": [
+    "Uma amostra não demonstra taxa geral de 100%.",
+    "O teste registrado não usou o OCR local ddddocr entregue na PoC.",
+    "A execução prolongada do conjunto bot + observador + OCR ainda não foi realizada.",
+    "Não foram testados replay, expiração, validação interna ou limites de tentativas do servidor."
+  ],
+  "evidence_provenance": {
+    "kind": "transcrição estruturada das observações nesta conversa",
+    "original_screenshot_in_package": false,
+    "note": "A captura visual foi exibida na conversa; este JSON não é um log produzido pelo servidor."
+  }
+}

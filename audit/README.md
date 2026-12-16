@@ -1,0 +1,86 @@
+# Demonstração de CAPTCHA com o Bot de Chefes
+
+Esta entrega contém a PoC e o relatório da observação inicial. A correção do jogo não está incluída.
+
+**Já observado:** um desafio, uma resposta (`6213`) e entrada liberada na arena do Krumdar.
+**Preparado na PoC:** continuidade automática com o Bot de Chefes e OCR local, por até uma hora e até 12 entradas.
+**Pendente no jogo:** validar o funcionamento combinado da integração e sua taxa real de acerto.
+
+## OCR local e token
+
+O reconhecimento roda no próprio computador, em CPU, com os modelos do ddddocr. Não precisa de ChatGPT, chave de API de IA ou cobrança por imagem. As dependências e os modelos são baixados na instalação; as imagens do ensaio são processadas localmente.
+
+O token mencionado abaixo é uma senha aleatória de acesso ao serviço em 127.0.0.1. Ele não representa créditos de IA e não deve ser enviado ao Git.
+
+## Arquivos
+
+- `ARC-Bot-de-Chefes.user.js`: bot existente, atualizado para reconhecer os controles PT/EN.
+- `audit/ARC-Observador-Captcha.user.js`: detecção, OCR local, pausa/retomada e exportação do ensaio.
+- `audit/captcha_solver.py`: serviço OCR em loopback; recebe somente a imagem do desafio.
+- `audit/requirements-lock.txt`: versões do ambiente usado para verificação.
+- `audit/RELATORIO.md` e `output/pdf/ARC-CAPTCHA-001.pdf`: relatório para o cliente.
+- `audit/evidencia-observada.json`: registro estruturado da demonstração inicial.
+
+## Preparação no Windows
+
+Se o ambiente .venv-audit deste checkout já estiver preparado, basta executar o último comando abaixo. Para instalar do zero, use Python 3.12 com o launcher py disponível.
+
+Use Python 3.12. Na raiz do projeto:
+
+```powershell
+py -3.12 -m venv .venv-audit
+.\.venv-audit\Scripts\python.exe -m pip install -r audit/requirements-lock.txt
+.\.venv-audit\Scripts\python.exe audit/captcha_solver.py
+```
+
+O serviço fica em `http://127.0.0.1:8765`. O token da sessão é gravado em `audit/.runtime/solver-token.txt`. Esse diretório é ignorado pelo Git e não deve ser entregue com um token de sessão.
+
+O terminal precisa continuar aberto durante o ensaio. `Ctrl+C` encerra o OCR.
+
+## Preparação no navegador
+
+1. No Chrome com Tampermonkey, instale o `ARC-Bot-de-Chefes.user.js` desta entrega e o `audit/ARC-Observador-Captcha.user.js`.
+2. Desative outras cópias dos bots de chefes/up nessa aba.
+3. Entre na conta destinada ao teste e abra a lista de chefes.
+4. Marque como favoritos os chefes para os quais a conta tem nível de entrada. Sem favoritos o bot fica aguardando.
+5. Saia da arena e deixe o jogo na página principal.
+6. No painel **ARC | Auditoria de CAPTCHA**, use **Configurar OCR local** e cole o token do arquivo local.
+7. Use **Iniciar automático**. A página recarrega para que o Bot de Chefes leia a configuração do ensaio.
+
+O navegador integrado desta conversa não recebeu esses userscripts. A instalação é feita no Chrome com Tampermonkey; os arquivos não começam a executar apenas por existirem no repositório.
+
+## Comportamento do ensaio
+
+- Duração máxima: **60 minutos**.
+- Teto: **12 tentativas de entrada**.
+- Uma resposta por imagem de CAPTCHA; sem tentativa de combinações.
+- Dois modelos OCR precisam concordar em quatro dígitos. Divergência interrompe o bot.
+- Quando o desafio desaparece e a arena fica visível, o evento é registrado e o bot retoma o combate.
+- Erro ou resposta sem entrada observada interrompe o ensaio.
+- Compras, vendas, ovos, gestão da Caçada e avisos externos do bot ficam desligados.
+- **Encerrar** para o bot. **Restaurar configuração anterior** recupera as preferências, mantendo o bot desligado.
+
+O limite controla o bot de chefes; recursos nativos do jogo que já estavam ativos podem continuar.
+
+## Evidência para entrega
+
+Grave a tela desde a configuração até a entrada após a resposta. Mostre o painel e a transição para a arena.
+
+1. Ao final, clique em **Exportar JSON**.
+2. Clique em **Exportar imagem** e permita os downloads das imagens do ensaio.
+3. Preserve os arquivos juntos. O JSON contém os hashes SHA-256 das imagens.
+4. Informe desafios, candidatos, entradas liberadas, falhas, abstenções e duração efetiva.
+
+“1 acerto em 1 desafio” não deve ser apresentado como “100% de garantia”. Uma sessão de uma hora sem falha demonstra aquele período e aquela amostra.
+
+## Verificação local
+
+```powershell
+node --test tests/captcha-auditoria.test.cjs
+.\.venv-audit\Scripts\python.exe -m unittest discover -s tests -p test_captcha_solver.py -v
+.\.venv-audit\Scripts\python.exe audit/smoke_ocr.py
+```
+
+O último comando usa **imagem sintética**, não captura do jogo. O resultado em `tmp/ocr/` serve para diagnóstico do OCR.
+
+O serviço local exige token, restringe Origin quando presente e aplica limites de imagem e casos. Não recebe cookies, senha ou sessão do jogo.

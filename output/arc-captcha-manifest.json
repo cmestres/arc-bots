@@ -1,0 +1,58 @@
+{
+  "case_id": "ARC-CAPTCHA-001",
+  "baseline_git_commit": "3714e13aecbf5119e97f41fde99b764529fae42b",
+  "files": [
+    {
+      "path": "ARC-Bot-de-Chefes.user.js",
+      "sha256": "ec63fbfab660745a6510372b3ba70bebc6fccb47daa675087984aed3b0348690"
+    },
+    {
+      "path": "audit/README.md",
+      "sha256": "c2e8f66252ed04486fe8f29d8b82765142c5b50961669b5e148f28e3e698ec8e"
+    },
+    {
+      "path": "audit/RELATORIO.md",
+      "sha256": "0f832428cf58576847e762ccdf4ffcb787958ad9b3b8ad2cafeb82dc5ae9dd2d"
+    },
+    {
+      "path": "audit/evidencia-observada.json",
+      "sha256": "7ed6cf500950b3d0d084b1b3b79a68f6b0fbd18bc6a9f149f53a33402202d0ed"
+    },
+    {
+      "path": "audit/ARC-Observador-Captcha.user.js",
+      "sha256": "b66dec7204a3a2f8e190297e4878eace7263be19901ed0fdbbc0f8e63d1cead7"
+    },
+    {
+      "path": "audit/captcha_solver.py",
+      "sha256": "85d3b94e9b189414b0c1c63f677ef98bbaa729e90fdcf3bfce2858a6f6730a04"
+    },
+    {
+      "path": "audit/requirements.txt",
+      "sha256": "21f3e1fb5a6df414f5da7a3a77a560d5dae2d4f50533c69914c45a3637926e7f"
+    },
+    {
+      "path": "audit/requirements-lock.txt",
+      "sha256": "3e9047af6d77e44fba66a79081bc1ad41624ca4255787f4b7e170d298ae3bd3a"
+    },
+    {
+      "path": "audit/smoke_ocr.py",
+      "sha256": "517eb23705997737398499f6a004dcccbc228d2330b9063dbe71e8f1c15b38c6"
+    },
+    {
+      "path": "audit/gerar_entrega.py",
+      "sha256": "0037a168def590315771353efafdf5ca2727809fc9a38fd9fa66714b7fff11e1"
+    },
+    {
+      "path": "tests/captcha-auditoria.test.cjs",
+      "sha256": "f2443d1d3ba9ba6f3a1ee6092c5e748b61f5c9fc5c2c285318497a0d9d78d2e6"
+    },
+    {
+      "path": "tests/test_captcha_solver.py",
+      "sha256": "a9fc3cf25f9c9ef89fe13035dbd067fdf5f8d99aecc70d33d048d7614cf972d0"
+    },
+    {
+      "path": "output/pdf/ARC-CAPTCHA-001.pdf",
+      "sha256": "e9437a3bdc9fc2eddc8787ce0a005700f61f85ae313d2b15ceea4e45f7936e30"
+    }
+  ]
+}
