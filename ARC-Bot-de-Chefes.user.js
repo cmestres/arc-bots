@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC MMO - Bot de Chefes
 // @namespace    arcbot
-// @version      2.9.7
+// @version      2.9.8
 // @description  Automatiza chefes, caçada, poções, vendas, ovos e captcha no ARC MMO
 // @author       buckydroid
 // @match        https://arcmmo.com/*
@@ -19,7 +19,7 @@
     'use strict';
     if (window.top !== window.self) return;     // só roda na página principal, nunca dentro dos iframes do jogo
 
-    const VERSAO = '2.9.7';
+    const VERSAO = '2.9.8';
     const TICK_MS = 500;
     const TITULO_ORIG = document.title;
 
@@ -38,9 +38,9 @@
     ];
     const DIFS_CAC = ['Normal', 'Veterano', 'Elite', 'Pesadelo', 'Calamidade', 'Apocalipse'];
     const POCOES = [
-        { id: 'vida', nome: 'Vida', sel: '.rtp-pocao-vida' },
-        { id: 'mana', nome: 'Mana', sel: '.rtp-pocao-mana' },
-        { id: 'resistencia', nome: 'Resistência', sel: '.rtp-pocao-res' },
+        { id: 'vida', nome: 'Vida', sel: '.rcb-pot.rcb-hp', qtd: '.rcb-pot.rcb-hp .rcb-n', barra: '.rpv-bar.rpv-hp' },
+        { id: 'mana', nome: 'Mana', sel: '.rcb-pot.rcb-mp', qtd: '.rcb-pot.rcb-mp .rcb-n', barra: '.rpv-bar.rpv-mp' },
+        { id: 'resistencia', nome: 'Resistência', sel: '.rcb-pot.rcb-stp', qtd: '.rcb-pot.rcb-stp .rcb-n', barra: '.rpv-bar.rpv-st' },
     ];
 
     const PADRAO = {
@@ -106,6 +106,15 @@
                 keyCode: ch.toUpperCase().charCodeAt(0), bubbles: true, cancelable: true,
             }));
         }
+    }
+
+    // interface nova: as habilidades são botões na barra (.rcb-sk); clicar neles funciona melhor que simular tecla
+    function apertar(ch) {
+        const k = String(ch).toUpperCase();
+        const bt = Array.from(document.querySelectorAll('.rcb-sk')).find((b) => txtV(b.querySelector('.rcb-k')).toUpperCase() === k);
+        if (!bt) { teclar(ch); return; }
+        if (bt.classList.contains('rcb-recarga')) return;   // ainda em recarga
+        clicar(bt);
     }
 
     function qtdNaBarra(sel) {
@@ -881,6 +890,8 @@
     }
 
     function naArena() {
+        // interface nova: na arena do chefe aparece o chefe no mapa (.pz-boss) e o botão "Sair da arena"
+        if (Array.from(document.querySelectorAll('.scene-world .pz-boss, .wb-hud-exit')).some(visivel)) return true;
         return !!document.querySelector('.rtp-arena, .arena-pvp, [class*="arena"][class*="combate"]') ||
             !!acharBotao(document, /^fugir$/i);
     }
@@ -891,6 +902,8 @@
     }
 
     function janelaChefes() {
+        const nova = document.querySelector('.wb-abox');   // janela "Combate ao Chefe" da interface nova
+        if (nova && visivel(nova)) return nova;
         for (const el of document.querySelectorAll('body *')) {
             if (el.children.length > 4) continue;
             const t = txtV(el);
@@ -913,7 +926,7 @@
     }
 
     function vivoNaArena() {
-        const hp = pctBarra('.rtp-arena .rtp-vida, .rtp-vida-jogador');
+        const hp = pctBarra('.rpv-bar.rpv-hp');
         return hp === null || hp > 0;
     }
 
@@ -923,13 +936,13 @@
         for (const ch of (cfg.buffs || '')) {
             if (!/[0-9a-z]/i.test(ch)) continue;
             if (!pode('buff-' + ch, 60000)) continue;
-            teclar(ch);
+            apertar(ch);
             await espera(120);
         }
         for (const ch of (cfg.skills || '')) {
             if (!/[0-9a-z]/i.test(ch)) continue;
             if (!pode('skill-' + ch, 2500)) continue;
-            teclar(ch);
+            apertar(ch);
             await espera(120);
         }
     }
@@ -940,10 +953,10 @@
         for (const p of POCOES) {
             const el = document.querySelector(p.sel);
             if (!el) continue;
-            const pct = pctBarra(p.sel + ' .rtp-barra', p.sel);
+            const pct = pctBarra(p.barra);
             const alvo = cfg[p.id === 'resistencia' ? 'res' : p.id === 'mana' ? 'mp' : 'hp'];
             if (pct === null || pct > alvo) continue;
-            if (qtdNaBarra(p.sel) <= 0) continue;
+            if (qtdNaBarra(p.qtd) <= 0) continue;
             if (!pode('pocao-' + p.id, 1200)) continue;
             clicar(el);
             rel.pocoes[p.id] = (rel.pocoes[p.id] || 0) + 1;
@@ -953,7 +966,7 @@
     // ===================== COMPRA DE POÇÕES =====================
     async function comprarPocoes() {
         if (!cfg.comprarPocoes || comprando || emCombate() || !pode('compra', 60000)) return;
-        const faltando = POCOES.filter((p) => { const q = qtdNaBarra(p.sel); return !isNaN(q) && q < 50; });
+        const faltando = POCOES.filter((p) => { const q = qtdNaBarra(p.qtd); return !isNaN(q) && q < 50; });
         if (!faltando.length) return;
         const btn = acharBotao(document, /^magnus$|mercador|loja/i);
         if (!btn) return;
@@ -969,12 +982,12 @@
                 if (!card) continue;
                 const comprar = acharBotao(card, /comprar|adquirir/i);
                 if (!comprar) continue;
-                let q = qtdNaBarra(p.sel);
+                let q = qtdNaBarra(p.qtd);
                 let voltas = 0;
                 while (!isNaN(q) && q < 500 && voltas < 12) {
                     clicar(comprar);
                     await espera(260);
-                    const novo = qtdNaBarra(p.sel);
+                    const novo = qtdNaBarra(p.qtd);
                     if (novo === q) break;
                     q = novo;
                     voltas++;
@@ -982,7 +995,7 @@
                 rel.lotes++;
             }
             evento('compra de poções concluída');
-            const fechar = acharBotao(document, /^fechar$|^x$/i);
+            const fechar = acharBotao(document, /^fechar$|^[✕×]$/i);
             if (fechar) clicar(fechar);
         } catch (e) {
             evento('compra: ' + e.message);
@@ -994,8 +1007,16 @@
     // ===================== CAÇADA =====================
     async function manterCacada() {
         if (!cfg.cacada || emCombate() || !pode('cacada', 8000)) return;
+        // interface nova: a caçada roda na janelinha lateral (iframe .vt-caca-ifr); se ela está aberta, a caçada está ligada
+        const ifrCac = document.querySelector('.vt-caca-ifr');
+        if (ifrCac && visivel(ifrCac)) {
+            cac.ativa = true;
+            const m = txtV(document.querySelector('.char-hud .hud-arena')).match(/onda\s*(\d+)/i);
+            if (m) cac.onda = +m[1];
+            return;   // religar e trocar dificuldade ainda não mapeados na interface nova
+        }
         const painelCac = document.querySelector('.rtp-cacada');
-        if (!painelCac) return;
+        if (!painelCac || painelCac.tagName === 'BUTTON') return;
         const ativa = /parar|encerrar/i.test(txtV(painelCac));
         if (!ativa) {
             const iniciar = acharBotao(painelCac, /caçar|iniciar|cacada/i);
@@ -1034,31 +1055,46 @@
             await espera(500);
             evento('ovos: interação feita');
         }
-        const voltar = acharBotao(document, /^voltar$|^fechar$|^x$/i);
+        const voltar = acharBotao(document, /^voltar$|^fechar$|^[✕×]$/i);
         if (voltar) clicar(voltar);
     }
 
     // ===================== CHEFES =====================
     async function entrarNoChefe() {
         if (!cfg.entrarChefes || comprando || captchaDesde || !pode('chefe', 3000)) return;
-        const j = janelaChefes();
-        if (!j) return;
-        const abas = j.querySelectorAll('[role="tab"], .rtp-aba, .aba');
+        let j = janelaChefes(), abriAgora = false;
+        if (!j) {
+            // interface nova: a lista não abre sozinha; se o painel de chefes mostra um vivo, abre a lista
+            const hud = document.querySelector('.hud-wboss');
+            const abrir = hud && hud.querySelector('.wbx-row.alive') && hud.querySelector('.mg-open');
+            if (!abrir || !pode('abrir-lista', 30000)) return;
+            clicar(abrir);
+            await espera(900);
+            j = janelaChefes();
+            if (!j) return;
+            abriAgora = true;
+        }
+        const abas = j.querySelectorAll('.wb-tab, [role="tab"], .rtp-aba, .aba');
         for (const a of abas) {
             if (/favoritos/i.test(txtV(a))) {
                 if (!/on|active|ativo/i.test(a.className)) { clicar(a); await espera(600); }
                 break;
             }
         }
-        const vivo = acharBotao(j, /^entrar$/i);
-        if (!vivo) return;
-        const card = vivo.closest('[class*="chefe"], li, .rtp-lista-item');
-        const nome = card ? txtV(card).split(' ')[0] : '?';
+        const vivo = Array.from(j.querySelectorAll('.wb-row.alive .wb-join')).find(visivel) || acharBotao(j, /^entrar$/i);
+        if (!vivo) {   // nenhum favorito vivo: fecha a lista que o bot mesmo abriu
+            const x = abriAgora && (j.querySelector('.wb-x') || acharBotao(j, /^fechar$|^[✕×]$/i));
+            if (x) clicar(x);
+            return;
+        }
+        const card = vivo.closest('.wb-row, [class*="chefe"], li, .rtp-lista-item');
+        const nomeEl = card && card.querySelector('.wb-name');
+        const nome = nomeEl ? txtV(nomeEl).replace(/★/g, '').trim() : card ? txtV(card).split(' ')[0] : '?';
         clicar(vivo);
         rel.chefes.push({ hora: Date.now(), nome, pct: 0, pos: 0, premio: '' });
         evento('entrei no chefe ' + nome);
         await espera(1500);
-        const fechar = acharBotao(j, /^fechar$|^x$/i);
+        const fechar = acharBotao(j, /^fechar$|^[✕×]$/i);
         if (fechar) clicar(fechar);
     }
 
@@ -1178,7 +1214,7 @@
         if (ferreiro) { rel.vendas.ferreiro += ferreiro; evento(`ferreiro: ${ferreiro} item(ns) comum(ns) vendido(s)`); }
         if (!anunciados && !ferreiro) evento('nada para anunciar agora');
         salvarRel();
-        const fechar = acharBotao(document, /^fechar$|^x$/i);
+        const fechar = acharBotao(document, /^fechar$|^[✕×]$/i);
         if (fechar) clicar(fechar);
     }
 
@@ -1205,7 +1241,7 @@
         usarPocoes();
         if (emCombate()) {
             registrarPremio();
-            const hp = pctBarra('.rtp-vida-jogador', '.rtp-arena');
+            const hp = pctBarra('.rpv-bar.rpv-hp');
             if (hp !== null && hp <= 0) status('morri na arena');
             else status('lutando na arena');
             return;
@@ -1242,7 +1278,7 @@
         $('l-cac').textContent = !cfg.cacada ? 'desligada'
             : (cac.ativa ? `${cac.dif || 'ligada'} · onda ${cac.onda}` : 'conferindo') +
               ` · alvo: ${cfg.cacadaDif ? DIFS_CAC[cfg.cacadaDif - 1] : 'mais alta'}`;
-        $('l-pot').textContent = POCOES.map((p) => { const q = qtdNaBarra(p.sel); return isNaN(q) ? '–' : q; }).join(' / ');
+        $('l-pot').textContent = POCOES.map((p) => { const q = qtdNaBarra(p.qtd); return isNaN(q) ? '–' : q; }).join(' / ');
         const mb = document.querySelector('.rtp-mochila');
         $('l-moc').textContent = mb ? ((mb.title || '').match(/\d+% cheia[^—]*—\s*\d+ de \d+/) || [txtV(mb)])[0] : '–';
         $('l-banca').textContent = lerBanca();
