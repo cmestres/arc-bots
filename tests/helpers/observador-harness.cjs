@@ -3,12 +3,14 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { webcrypto } = require('node:crypto');
 
-module.exports = function observador({ captcha = false, estado = 'rodando', preferencias = new Map(), registro = true } = {}) {
-    const s = { now: 20000, captcha, arena: false, botLigado: true, value: '', requests: [], timers: [], downloads: [] };
+module.exports = function observador({ captcha = false, estado = 'rodando', preferencias = new Map(), registro = true,
+    chefe = { chave: 'nome:krumdar', nome: 'Krumdar' }, cancelarDisponivel = true, cancelFecha = true, rejeicoes = 0, renovarDisponivel = false } = {}) {
+    const s = { now: 20000, captcha, arena: false, botLigado: true, value: '', requests: [], timers: [], downloads: [], cancelClicks: 0,
+        image: 'data:image/png;base64,cGl4ZWxz', respostas: 0, refreshClicks: 0 };
     const docListeners = new Map();
     const ui = preferencias;
     const run = { id: webcrypto.randomUUID(), estado, modo: 'automatico', entradas: 1, entradasLiberadas: 0,
-        expiraEm: s.now + 3600000, transicaoEm: s.now, eventos: [], imagens: [], imagensTentadas: [] };
+        expiraEm: s.now + 3600000, transicaoEm: s.now, eventos: [], imagens: [], imagensTentadas: [], chefeAtual: chefe };
     const storage = new Map([['arcBotCfg', JSON.stringify({ ligado: true })]]);
     if (registro) storage.set('arcAuditoriaCaptchaRun', JSON.stringify(run));
     class El {
@@ -17,6 +19,8 @@ module.exports = function observador({ captcha = false, estado = 'rodando', pref
         addEventListener(name, fn) { this.listeners.set(name, fn); }
         remove() {}
         querySelector() { return null; }
+        querySelectorAll() { return []; }
+        getAttribute(name) { return this[name] || null; }
         getBoundingClientRect() {
             return { left: parseFloat(this.style.left) || 12, top: parseFloat(this.style.top) || 12,
                 width: parseFloat(this.style.width) || 310, height: this.children[1]?.hidden ? 46 : 350 };
@@ -26,18 +30,30 @@ module.exports = function observador({ captcha = false, estado = 'rodando', pref
             if (sel === '#arcbot-liga' && this === botao) return this;
             return this.parentElement?.closest(sel) || null;
         }
-        click() { this.listeners.get('click')?.({ target: this, isTrusted: false }); }
+        click() {
+            if (this.tag === 'a') s.downloads.push({ nome: this.download, blob });
+            else this.listeners.get('click')?.({ target: this, isTrusted: false });
+        }
     }
     const body = new El('body');
     const container = new El('div');
+    const cancelar = new El('button'); cancelar.textContent = 'Cancelar';
+    cancelar.click = () => { s.cancelClicks++; if (cancelFecha) s.captcha = false; };
+    const renovar = new El('button'); renovar.textContent = 'Nova imagem';
+    renovar.click = () => { s.refreshClicks++; s.image = 'data:image/png;base64,' + Buffer.from('imagem-renovada-' + s.refreshClicks).toString('base64'); };
     container.innerText = "Confirm it's you. Type the numbers in the image.";
     container.parentElement = body;
-    container.querySelector = (sel) => ['canvas', 'canvas, img'].includes(sel) ? { toDataURL: () => 'data:image/png;base64,cGl4ZWxz' } : null;
+    container.querySelector = (sel) => ['canvas', 'canvas, img'].includes(sel) ? { toDataURL: () => s.image } : null;
+    container.querySelectorAll = () => [...(cancelarDisponivel ? [cancelar] : []), ...(renovarDisponivel ? [renovar] : [])];
     class Input extends El {
         get value() { return s.value; }
         set value(value) { s.value = value; }
         getBoundingClientRect() { return { width: s.captcha ? 100 : 0, height: s.captcha ? 30 : 0 }; }
-        dispatchEvent() { s.captcha = false; s.arena = true; }
+        dispatchEvent() {
+            s.respostas++;
+            if (s.respostas <= rejeicoes) s.image = 'data:image/png;base64,' + Buffer.from('captcha-apos-erro-' + s.respostas).toString('base64');
+            else { s.captcha = false; s.arena = true; }
+        }
     }
     const input = new Input('input'); input.parentElement = container;
     const botao = new El('button');
@@ -55,6 +71,8 @@ module.exports = function observador({ captcha = false, estado = 'rodando', pref
     class Clock extends Date { static now() { return s.now; } }
     let ready;
     const requestReady = new Promise((resolve) => { ready = resolve; });
+    const pendentes = new Map();
+    const request = (n) => s.requests[n] ? Promise.resolve(s.requests[n]) : new Promise((resolve) => pendentes.set(n, resolve));
     let blob;
     const context = {
         document, window, Date: Clock, Blob, crypto: webcrypto, Uint8Array, HTMLInputElement: Input, Event: class {},
@@ -64,7 +82,7 @@ module.exports = function observador({ captcha = false, estado = 'rodando', pref
         localStorage: { getItem: (k) => storage.get(k) || null, setItem: (k, v) => storage.set(k, v), removeItem: (k) => storage.delete(k) },
         GM_getValue: (k, fallback) => k === 'arcAuditSolverToken' ? 'token-apenas-local' : ui.has(k) ? ui.get(k) : fallback,
         GM_setValue: (k, v) => ui.set(k, v),
-        GM_xmlhttpRequest(req) { s.requests.push(req); ready(req); },
+        GM_xmlhttpRequest(req) { const n = s.requests.length; s.requests.push(req); ready(req); pendentes.get(n)?.(req); },
         URL: { createObjectURL: (value) => { blob = value; return 'blob:local'; }, revokeObjectURL() {} },
         atob: (value) => Buffer.from(value, 'base64').toString('binary'),
     };
@@ -81,11 +99,11 @@ module.exports = function observador({ captcha = false, estado = 'rodando', pref
         if (!next) throw new Error('Nenhum temporizador pendente.');
         s.now += next.ms; next.fn(); await Promise.resolve(); return next.ms;
     }
-    const candidato = async () => {
-        const req = await requestReady;
+    const candidato = async (n = 0) => {
+        const req = await request(n);
         const data = JSON.parse(req.data);
         const promise = req.onload({ status: 200, responseText: JSON.stringify({ status: 'candidate', candidate: '4444', sha256: data.sha256, duration_ms: 30 }) });
         return { promise, req };
     };
-    return { s, hooks: context.hooks, storage, ui, painel, header, content, button, emit, userMasterClick, userF8, timer, candidato };
+    return { s, hooks: context.hooks, storage, ui, painel, header, content, button, emit, userMasterClick, userF8, timer, candidato, requestReady, request };
 };

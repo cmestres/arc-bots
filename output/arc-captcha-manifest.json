@@ -11,15 +11,15 @@
   "files": [
     {
       "path": "ARC-Bot-de-Chefes.user.js",
-      "sha256": "b0ce30792244c56307903c8b9a9167226cdca86a1752aaa38e63e13a5eac2ab7"
+      "sha256": "0aa95d2ca22f1c60ef9b679dc13c4c7ec212f02a968e8f4597eab333e19dcc09"
     },
     {
       "path": "audit/README.md",
-      "sha256": "617276cf1295d871580083b4ca0bc623eef99e09830b24c2889f5e9a2a5f041e"
+      "sha256": "2330b1793142198197a55834530fb77e019cd2dd884ad8e9c13471bc9bd5ffcb"
     },
     {
       "path": "audit/RELATORIO.md",
-      "sha256": "36c772f228568ec6b5397ba040e7056fe5d14686aa9d6cbb492d42f763075544"
+      "sha256": "dd364260cdfac13baef9d83bdeaec33be57a958e2e8db09f375845bc782e0990"
     },
     {
       "path": "audit/evidencia-observada.json",
@@ -27,11 +27,11 @@
     },
     {
       "path": "audit/ARC-Observador-Captcha.user.js",
-      "sha256": "8e928f3fd69ae073b06a7ae117f026e73631be0ca192a161ea179451f1796863"
+      "sha256": "93ba1a2ba7534f18afcccf619d17a80ff98c7af691fcb979cc189476cbdcdbb5"
     },
     {
       "path": "audit/captcha_solver.py",
-      "sha256": "a5251910fca7ce2c889a1e8fb5e1387bfd6dc5be789c10f52321bd315b161df6"
+      "sha256": "14189e42a1c8b60ab0dc6bd8132b04afc5b6bc2aeb69bc47586b2894f43302b9"
     },
     {
       "path": "audit/requirements.txt",
@@ -47,11 +47,11 @@
     },
     {
       "path": "audit/gerar_entrega.py",
-      "sha256": "e4fe0a67bcec4872614d07f2eb432f7a269c2e9adbafa2fe1ae01bfdc089a9b6"
+      "sha256": "ab53345a84eaab7f0b7da7d4580c205123b2e6f6f9dbc16444d2603fff2280f2"
     },
     {
       "path": "tests/captcha-auditoria.test.cjs",
-      "sha256": "deb2085650abcc0a6bdeeaf5aebf24515794cb2942b8a5dd30a8d4642623cb80"
+      "sha256": "bc7962a456bedb6526d61199d0d9e5618fa65d786cb1a44479f3515ae4b17d9b"
     },
     {
       "path": "tests/captcha-imagem.test.cjs",
@@ -59,7 +59,7 @@
     },
     {
       "path": "tests/captcha-diagnostico.test.cjs",
-      "sha256": "04720ab21d2a5c50fc8548e3147b1c5f3e5eb052e12fcb85e0a3adec1ccc71af"
+      "sha256": "954e7e0725d265ad4f6d4d12a8f5835a516e6b3ff9ee6d2108499bc246df65de"
     },
     {
       "path": "tests/captcha-controles.test.cjs",
@@ -70,16 +70,20 @@
       "sha256": "65b61fe7e08719ac650d562349f53acfb6bc0cf9fc40472a4c7fe02157dd7875"
     },
     {
+      "path": "tests/captcha-retentativas.test.cjs",
+      "sha256": "3298edc253d99e1c609ddb2377ddb4861c2810be8466428dd2fca5342cc7c828"
+    },
+    {
       "path": "tests/helpers/observador-harness.cjs",
-      "sha256": "01cf0b47458b185f900a496d0b5181865d188a7b4ef88db6f1eec838acdb2889"
+      "sha256": "9bb89a5f152f8a461cd352ee7a1f080e070b2df39174a17566f41ca1f7169702"
     },
     {
       "path": "tests/test_captcha_solver.py",
-      "sha256": "81d46176e5b00ffb4a0cf9bfb8bb2fa2bed7defa482d8cbfaf51efecfba2dad0"
+      "sha256": "0421e96c376940c6a917a733259e6f31b8462e6f7523712ea52549799f957c31"
     },
     {
       "path": "output/pdf/ARC-CAPTCHA-001.pdf",
-      "sha256": "3c5773f35d661ce94f0a1c807db6a4f2699242be73be1eb2704d43bd90e2ad47"
+      "sha256": "fc8338a26f86928ebe223cedabc67894f85d1f2f214b73cffdb1d590b0065cad"
     }
   ]
 }

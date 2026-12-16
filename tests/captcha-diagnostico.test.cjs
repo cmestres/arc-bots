@@ -12,8 +12,9 @@ function montar(estado = 'ocr_absteve', armazenamento, entradasLiberadas = 0) {
     const arquivos = [];
     let blobAtual;
     const el = (tag) => ({
-        style: {}, textContent: '', appendChild() {}, addEventListener() {}, remove() {},
-        click() { if (tag === 'a') arquivos.push({ nome: this.download, blob: blobAtual }); },
+        style: {}, textContent: '', children: [], listeners: new Map(),
+        appendChild(child) { this.children.push(child); }, addEventListener(name, fn) { this.listeners.set(name, fn); }, remove() {},
+        click() { if (tag === 'a') arquivos.push({ nome: this.download, blob: blobAtual }); else this.listeners.get('click')?.(); },
     });
     const document = {
         readyState: 'complete', body: el('body'), createElement: el, addEventListener() {},
@@ -27,22 +28,26 @@ function montar(estado = 'ocr_absteve', armazenamento, entradasLiberadas = 0) {
         GM_getValue() { throw new Error('O diagnóstico não deve acessar o token.'); },
         GM_xmlhttpRequest() { throw new Error('O diagnóstico não deve enviar requisições.'); },
     });
-    return { arquivos, storage, imagem };
+    const painel = document.body.children[0];
+    const button = (nome) => painel.children[1].children.find((b) => b.textContent === nome);
+    return { arquivos, storage, imagem, button };
 }
 
-test('abstenção preserva o diagnóstico local com a imagem e sem acessar token ou OCR', async () => {
-    const { arquivos, imagem } = montar();
+test('exportação manual preserva o estado e hash sem incluir token', async () => {
+    const { arquivos, imagem, button } = montar();
+    assert.equal(arquivos.length, 0);
+    button('Exportar JSON').click();
     assert.equal(arquivos.length, 1);
-    assert.equal(arquivos[0].nome, 'arc-captcha-diagnostico-ensaio-local.json');
+    assert.equal(arquivos[0].nome, 'arc-captcha-ensaio-local.json');
     const registro = JSON.parse(await arquivos[0].blob.text());
     assert.equal(registro.estado, 'ocr_absteve');
-    assert.deepEqual(registro.imagens, [imagem]);
+    assert.deepEqual(registro.imagens, [{ sha256: imagem.sha256 }]);
     assert.equal('token' in registro, false);
 });
 
-test('recarregar um ensaio já exportado não baixa diagnósticos duplicados', () => {
+test('recarregar uma falha não abre a janela de salvar diagnóstico', () => {
     const primeira = montar();
-    assert.equal(primeira.arquivos.length, 1);
+    assert.equal(primeira.arquivos.length, 0);
     assert.equal(montar('ocr_absteve', primeira.storage).arquivos.length, 0);
 });
 

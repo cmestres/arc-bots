@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot de Chefes
 // @namespace    arc-bot-chefes
-// @version      2.8.3
+// @version      2.8.4
 // @description  Entra nos chefes favoritos (prioridade total), usa buffs e poções, mantém a Caçada, choca ovos, vende itens no Valtor e no Ferreiro, e pausa e avisa no celular quando aparece captcha.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -22,7 +22,7 @@
     // ficam na página de verdade (unsafeWindow). Sem isso o bot não enxergava a categoria e não vendia nada.
     const JOGO = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
 
-    const VERSAO = '2.8.3';
+    const VERSAO = '2.8.4';
     const TITULO_ORIG = document.title;
     // ===================== AJUSTES =====================
     const PADRAO = {
@@ -166,10 +166,26 @@
         return el;
     }
 
+    function identificarChefe(botao) {
+        const linha = botao.closest('.wb-row, [data-boss-id], [data-boss], [data-bossid]');
+        if (!linha) return null;
+        const id = ['data-boss-id', 'data-boss', 'data-bossid'].map((k) => linha.getAttribute(k)).find((v) => v && v.trim());
+        const elNome = linha.querySelector('.wb-name, .wb-nome, [data-boss-name], strong');
+        const nome = String(elNome && (elNome.innerText || elNome.textContent) || '').replace(/★/g, '').trim();
+        const normal = (s) => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+        return id ? { chave: 'id:' + normal(id), nome: nome || id } : nome ? { chave: 'nome:' + normal(nome), nome } : null;
+    }
+    function chefeIgnorado(botao) {
+        const chefe = identificarChefe(botao);
+        try {
+            const ignorados = JSON.parse(localStorage.getItem('arcBotChefesIgnorados') || '{}');
+            return Number(ignorados[chefe && chefe.chave || 'nao_identificado']?.ate) > Date.now();
+        } catch (e) { return false; }
+    }
     function botaoEntrar() {
         const jan = janelaChefes();
         if (!jan) return null;
-        return todos('button', jan).find((b) => visivel(b) && !b.disabled && /^\W*(?:Entrar|Enter)\W*$/i.test((b.innerText || '').trim())) || null;
+        return todos('button', jan).find((b) => visivel(b) && !b.disabled && /^\W*(?:Entrar|Enter)\W*$/i.test((b.innerText || '').trim()) && !chefeIgnorado(b)) || null;
     }
 
     function botaoHabilidade(tecla) {

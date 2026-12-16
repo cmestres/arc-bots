@@ -33,7 +33,7 @@ Fluxo: **Observador → Bot de Chefes → CAPTCHA → Observador → OCR Python 
 
 Depois de iniciar, esse fluxo não depende do chat nem de uma API de IA. O Chrome e o serviço Python precisam continuar abertos. O token é a senha do serviço local, não créditos de IA.
 
-O Observador 0.2.5 parte da versão 0.2.3 fornecida no teste local e preserva automaticamente um diagnóstico completo nas falhas. As entradas e imagens também podem ser preservadas pelos botões de exportação. O arquivo contém a imagem do desafio e os eventos locais; não contém o token. Não deve ser confundido com log do servidor do jogo.
+O Bot 2.8.4 e o Observador 0.2.6 partem dos scripts 2.8.2 e 0.2.3 fornecidos no teste local. O Observador acumula eventos e imagens em memória, com uma cópia de recuperação no armazenamento local. Falhas não abrem a janela de salvar arquivo. Ao encerrar, é gerado um único relatório JSON com resumo, todos os eventos e hashes das imagens; as imagens podem ser exportadas separadamente. O token não é incluído. Esse registro não é log do servidor do jogo.
 
 Para atualizar o serviço da mesma demonstração preservando o token já configurado, encerre a instância anterior e execute `python audit/captcha_solver.py --reuse-token` no mesmo ambiente. Sem essa opção, um novo token é gerado na inicialização.
 
@@ -69,16 +69,18 @@ O navegador integrado desta conversa não recebeu esses userscripts. A instalaç
 
 - Duração máxima: **60 minutos**.
 - Teto: **12 tentativas de entrada**.
-- Uma resposta por imagem de CAPTCHA; sem tentativa de combinações.
-- Dois modelos OCR precisam concordar em quatro dígitos. Divergência interrompe o bot.
+- Até **3 tentativas de CAPTCHA por chefe**, contadas desde a captura/leitura. Uma resposta por imagem; sem tentativa de combinações.
+- Dois modelos OCR precisam concordar em quatro dígitos. Se a leitura falhar, há outra tentativa dentro desse teto.
 - Quando o desafio desaparece e a arena fica visível, o evento é registrado e o bot retoma o combate.
-- Erro ou resposta sem entrada observada interrompe o ensaio.
+- Se o jogo recusar a resposta e renovar a imagem, o Observador lê a nova imagem e tenta novamente. Pode usar um botão visível de renovar imagem, quando disponível. Erros transitórios de captura/serviço podem repetir a leitura sem reenviar uma resposta anterior.
+- Depois de 3 falhas, fecha o CAPTCHA e ignora aquele chefe pelo restante do ensaio; o bot volta a aguardar outro favorito. Se não houver nova imagem após uma resposta, desiste antes de repetir a mesma resposta.
+- Falhas ficam acumuladas no registro. Se a janela não fechar, o ensaio aguarda o fechamento; não clica em controles fora do desafio nem conta isso como entrada liberada.
 - Compras e vendas continuam desligadas na configuração do ensaio. Ovos, Caçada e avisos ficam ligados; o tópico ntfy registrado e o filtro de raridades são preservados.
 - O envio após a leitura concordante aguarda um intervalo aleatório de **200–1000 ms**. Antes de preencher, o Observador confirma que o ensaio está ativo, dentro do prazo, sem pausa e com o mesmo desafio.
 - **Pausar/Retomar**, o botão principal do Bot de Chefes e **F8** controlam uma pausa temporária sem criar outro ensaio ou reiniciar seu prazo. Durante a pausa, uma resposta pendente aguarda a retomada.
 - Após encerramento ou expiração, o botão principal pode ligar o bot sob controle manual; para reativar o OCR em outro ensaio, use **Iniciar automático**.
 - O painel pode ser arrastado pelo título e minimizado. A posição e a preferência ficam salvas, e minimizar não pausa o ensaio.
-- **Encerrar** para o bot. **Restaurar configuração anterior** recupera as preferências, mantendo o bot desligado.
+- **Encerrar** para o bot e salva um único relatório final JSON. Os limites de tempo/entradas também geram esse relatório. **Pausar** não encerra nem exporta. **Restaurar configuração anterior** encerra, gera o relatório e recupera as preferências, mantendo o bot desligado.
 
 O limite controla o bot de chefes; recursos nativos do jogo que já estavam ativos podem continuar.
 
@@ -86,25 +88,25 @@ O limite controla o bot de chefes; recursos nativos do jogo que já estavam ativ
 
 Grave a tela desde a configuração até a entrada após a resposta. Mostre o painel e a transição para a arena.
 
-1. Ao final, clique em **Exportar JSON**.
+1. Ao terminar, use **Encerrar** e salve `arc-captcha-relatorio-final-….json`. **Exportar JSON** permite salvar outra cópia manualmente.
 2. Clique em **Exportar imagem** e permita os downloads das imagens do ensaio.
 3. Preserve os arquivos juntos. O JSON contém os hashes SHA-256 das imagens.
-4. Informe desafios, candidatos, entradas liberadas, falhas, abstenções e duração efetiva.
+4. O campo `resumo` compila leituras OCR, respostas, entradas liberadas, desistências, falhas por motivo e duração efetiva. Os eventos detalhados ficam no mesmo arquivo.
 
 “1 acerto em 1 desafio” não deve ser apresentado como “100% de garantia”. Uma sessão de uma hora sem falha demonstra aquele período e aquela amostra.
 
 ## Se aparecer `imagem_indisponivel`
 
-O ensaio foi encerrado antes da chamada ao OCR. A versão 0.2.2 também copia para PNG os pixels de imagens já carregadas por URL, blob ou SVG e espera até dois segundos pelo carregamento. Uma restrição de origem do navegador continua interrompendo a captura.
+Essa tentativa falhou antes da chamada ao OCR. O Observador copia para PNG os pixels de imagens já carregadas por URL, blob ou SVG e espera até dois segundos pelo carregamento. Uma restrição de origem do navegador pode impedir a captura. A falha entra no relatório e respeita o teto de 3 tentativas; não encerra todo o ensaio.
 
-Exporte o JSON da falha, atualize o Observador no Tampermonkey e recarregue o jogo. Cancele o desafio antigo e inicie um novo ensaio. Um estado encerrado não retoma sozinho depois da atualização. O botão **Exportar imagem** também pode preservar um desafio ainda visível, sem enviar resposta.
+Ao atualizar de uma versão anterior, atualize os dois userscripts no Tampermonkey e o Python, reinicie o serviço com `--reuse-token`, recarregue o jogo e inicie um novo ensaio fora da arena e sem CAPTCHA antigo. Um ensaio encerrado não retoma sozinho depois da atualização. **Exportar imagem** também pode preservar um desafio ainda visível, sem enviar resposta.
 
 A captura foi validada no Chrome. Uma abstenção posterior foi reproduzida em uma imagem com transparência; o serviço agora usa png_fix=True. Na rodada seguinte, o painel registrou a primeira entrada após CAPTCHA. Isso não constitui garantia geral de acerto.
 
 ## Verificação local
 
 ```powershell
-node --test tests/bot-chefes-farm.test.cjs tests/captcha-auditoria.test.cjs tests/captcha-imagem.test.cjs tests/captcha-diagnostico.test.cjs tests/captcha-controles.test.cjs
+node --test tests/bot-chefes-farm.test.cjs tests/captcha-auditoria.test.cjs tests/captcha-imagem.test.cjs tests/captcha-diagnostico.test.cjs tests/captcha-controles.test.cjs tests/captcha-retentativas.test.cjs
 .\.venv-audit\Scripts\python.exe -m unittest discover -s tests -p test_captcha_solver.py -v
 .\.venv-audit\Scripts\python.exe audit/smoke_ocr.py
 ```

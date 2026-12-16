@@ -72,7 +72,7 @@ test('ignora chat, elementos escondidos e campos sem imagem', () => {
     assert.equal(detectarCaptcha(docDesafio('captcha', { body: true })), null);
 });
 
-function botOriginal({ textoEntrada = 'Enter', arena = 'Boss · Krumdar', listaAberta = true, disabled = false } = {}) {
+function botOriginal({ textoEntrada = 'Enter', arena = 'Boss · Krumdar', listaAberta = true, disabled = false, ignoradoAte = 0, segundo = false } = {}) {
     const source = fs.readFileSync(path.join(__dirname, '..', 'ARC-Bot-de-Chefes.user.js'), 'utf8');
     const clicks = [];
     const el = (nome) => ({
@@ -83,9 +83,13 @@ function botOriginal({ textoEntrada = 'Enter', arena = 'Boss · Krumdar', listaA
         addEventListener() {}, appendChild() {}, dispatchEvent() {},
         click() { clicks.push(nome); },
         getAttribute: () => null,
+        closest: () => null,
     });
     const entrada = el('entrar'); entrada.innerText = textoEntrada; entrada.disabled = disabled;
-    const lista = el('lista'); lista.querySelectorAll = () => [entrada];
+    const linha = el('linha'); linha.querySelector = () => ({ textContent: 'Krumdar ★' }); entrada.closest = () => linha;
+    const outra = el('entrar2'); outra.innerText = textoEntrada;
+    const outraLinha = el('outraLinha'); outraLinha.querySelector = () => ({ textContent: 'Thalzor' }); outra.closest = () => outraLinha;
+    const lista = el('lista'); lista.querySelectorAll = () => segundo ? [entrada, outra] : [entrada];
     const fav = el('favoritos');
     fav.getBoundingClientRect = () => ({ width: 100, height: 20 }); fav.parentElement = lista;
     const mini = el('minimapa'); mini.innerText = arena;
@@ -109,14 +113,14 @@ function botOriginal({ textoEntrada = 'Enter', arena = 'Boss · Krumdar', listaA
     const window = {}; window.top = window.self = window;
     const context = {
         document, window, Date, console: { error() {}, warn() {} },
-        localStorage: { getItem: () => null, setItem() {} },
+        localStorage: { getItem: (k) => k === 'arcBotChefesIgnorados' ? JSON.stringify({ 'nome:krumdar': { ate: ignoradoAte } }) : null, setItem() {} },
         getComputedStyle: () => ({ visibility: 'visible' }),
         setInterval() {}, setTimeout() {},
         PointerEvent: class {}, MouseEvent: class {},
     };
     const instrumentado = source.replace(/\}\)\(\);\s*$/, 'globalThis.api = { botaoEntrar, naArena, procurarChefe };\n})();');
     vm.runInNewContext(instrumentado, context);
-    return { api: context.api, entrada, clicks };
+    return { api: context.api, entrada, outra, clicks };
 }
 test('bot existente reconhece Entrar e Enter e ignora botão desabilitado', () => {
     for (const textoEntrada of ['Entrar', 'Enter']) {
@@ -134,6 +138,17 @@ test('bot existente abre o botão atual de chefes pelo ID estável', () => {
     const { api, clicks } = botOriginal({ listaAberta: false });
     api.procurarChefe();
     assert.deepEqual(clicks, ['abrir']);
+});
+
+test('chefe ignorado é pulado e outro favorito continua elegível', () => {
+    const h = botOriginal({ ignoradoAte: Date.now() + 60000, segundo: true });
+    assert.equal(h.api.botaoEntrar(), h.outra);
+    assert.equal(botOriginal({ ignoradoAte: Date.now() + 60000 }).api.botaoEntrar(), null);
+});
+
+test('bloqueio expirado deixa o chefe elegível novamente', () => {
+    const h = botOriginal({ ignoradoAte: Date.now() - 1 });
+    assert.equal(h.api.botaoEntrar(), h.entrada);
 });
 
 function observadorCompleto() {
@@ -185,7 +200,7 @@ function observadorCompleto() {
     const context = {
         document, window, Date, crypto: webcrypto, Uint8Array, HTMLInputElement: Input, Event: class {},
         location: { pathname: '/jogar' }, setInterval() {}, setTimeout(fn, ms) { estado.timers.push({ fn, ms }); },
-        localStorage: { getItem: (k) => storage.get(k) || null, setItem: (k, v) => storage.set(k, v) },
+        localStorage: { getItem: (k) => storage.get(k) || null, setItem: (k, v) => storage.set(k, v), removeItem: (k) => storage.delete(k) },
         GM_getValue: () => 'token-local-do-teste', GM_setValue() {},
         GM_xmlhttpRequest(req) { estado.requests.push(req); recebeu(req); },
         atob: (value) => Buffer.from(value, 'base64').toString('binary'),
@@ -218,11 +233,12 @@ test('integração simulada: pausa, lê uma vez, envia e retoma o bot após obse
     hooks.observar();
     assert.equal(estado.botLigado, false);
 });
-test('integração simulada: abstenção do OCR deixa o bot parado e não preenche o CAPTCHA', { timeout: 3000 }, async () => {
-    const { estado, requestReady, hooks } = observadorCompleto();
-    const request = await requestReady;
+test('integração simulada: uma abstenção acumula a falha e aguarda outra tentativa', { timeout: 3000 }, async () => {
+    const h = require('./helpers/observador-harness.cjs')({ captcha: true });
+    const request = await h.requestReady;
     await request.onload({ status: 200, responseText: JSON.stringify({ status: 'abstain', candidate: null }) });
-    assert.equal(estado.value, '');
-    assert.equal(estado.botLigado, false);
-    assert.equal(hooks.getRun().estado, 'ocr_absteve');
+    assert.equal(h.s.value, '');
+    assert.equal(h.s.cancelClicks, 0);
+    assert.equal(h.hooks.getRun().estado, 'aguardando_novo_captcha');
+    assert.equal(h.s.downloads.length, 0);
 });

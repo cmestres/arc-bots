@@ -50,9 +50,9 @@ Fluxo automático preparado:
 - O candidato só é enviado quando os dois modelos concordam em exatamente quatro dígitos.
 - Concordância entre modelos não é confiança calibrada nem garantia de resposta correta.
 - O ensaio tem duração máxima de **60 minutos**, teto de **12 entradas** e uma resposta por imagem de desafio.
-- Divergência entre modelos, erro, mudança de desafio ou ausência de entrada após a resposta interrompem o ensaio.
-- Na configuração atual (Bot 2.8.3 / Observador 0.2.5), compras e vendas ficam desligadas; ovos, Caçada e avisos no tópico ntfy registrado ficam ativos. A configuração antiga dos ensaios iniciais desligava também essas três funções.
-- O relatório JSON distingue tentativas, respostas do OCR e entradas observadas. O operador pode exportar as imagens e seus hashes.
+- Há até 3 tentativas de CAPTCHA por chefe. Uma nova imagem após resposta recusada permite outra leitura. Esgotado o teto, o Observador fecha o desafio, ignora aquele chefe pelo restante do ensaio e deixa o bot aguardar outro favorito. Não repete uma resposta na mesma imagem.
+- Na configuração atual (Bot 2.8.4 / Observador 0.2.6), compras e vendas ficam desligadas; ovos, Caçada e avisos no tópico ntfy registrado ficam ativos. A configuração antiga dos ensaios iniciais desligava também essas três funções.
+- Falhas são acumuladas sem download intermediário. Ao encerrar ou atingir um limite, o relatório final JSON compila leituras, respostas, entradas observadas, desistências e erros por motivo, além dos eventos completos. O operador pode exportar as imagens e seus hashes separadamente.
 
 Esses arquivos são instrumentos para uma nova reprodução. Seu funcionamento combinado em produção precisa ser validado; os testes locais não substituem esse ensaio.
 

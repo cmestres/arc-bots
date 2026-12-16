@@ -16,7 +16,7 @@ from urllib.parse import urlparse
 
 MAX_BODY = 800_000
 MAX_IMAGE_BYTES = 512_000
-MAX_CAPTCHAS_PER_RUN = 12
+MAX_CAPTCHAS_PER_RUN = 36  # 12 entradas, até 3 imagens por chefe.
 
 
 def origin_allowed(origin: str | None) -> bool:

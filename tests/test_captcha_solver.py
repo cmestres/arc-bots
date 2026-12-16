@@ -83,8 +83,9 @@ class SolverTests(unittest.TestCase):
             self.assertEqual(result["candidate"], "6213")
             self.assertNotIn("token", result)
             self.assertEqual(request(body)[1], result)  # Cache, sem nova classificação.
-            for n in range(11):
-                image, digest = fixture((n * 17, 40, 90))
+            self.assertEqual(solver.MAX_CAPTCHAS_PER_RUN, 36)
+            for n in range(solver.MAX_CAPTCHAS_PER_RUN - 1):
+                image, digest = fixture((n * 7, 40, 90))
                 self.assertEqual(request({**body, "image": image, "sha256": digest})[0], 200)
             image, digest = fixture("blue")
             self.assertEqual(request({**body, "image": image, "sha256": digest})[0], 429)

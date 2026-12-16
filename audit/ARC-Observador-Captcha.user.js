@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Observador de CAPTCHA (auditoria)
 // @namespace    arc-auditoria-captcha
-// @version      0.2.5
+// @version      0.2.6
 // @description  Integra o Bot de Chefes ao OCR local em um ensaio limitado e exporta os resultados observados.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -18,9 +18,14 @@
     const RUN_KEY = 'arcAuditoriaCaptchaRun';
     const BACKUP_KEY = 'arcAuditoriaCaptchaBackup';
     const CFG_KEY = 'arcBotCfg';
+    const IGNORADOS_KEY = 'arcBotChefesIgnorados';
     const LIMITE_MS = 60 * 60000;
     const LIMITE_ENTRADAS = 12;
-    const ESTADOS_ATIVOS = ['rodando', 'captcha_detectado', 'ocr_em_andamento', 'resposta_enviada', 'aguardando_resultado'];
+    const LIMITE_TENTATIVAS_CAPTCHA = 3;
+    const ESTADOS_ATIVOS = ['rodando', 'captcha_detectado', 'ocr_em_andamento', 'resposta_enviada', 'aguardando_resultado', 'aguardando_novo_captcha', 'cancelando_chefe'];
+    const FALHAS_CAPTCHA = ['imagem_indisponivel', 'token_local_ausente', 'desafio_repetido', 'erro_no_servico_ocr',
+        'ocr_absteve', 'desafio_mudou', 'erro_ao_enviar_resposta', 'servico_ocr_indisponivel', 'timeout_ocr',
+        'resposta_sem_entrada_observada', 'fechado_sem_entrada_observada', 'imagem_renovada_apos_resposta'];
     const atrasoRespostaCaptcha = (sortear = Math.random) => 200 + Math.floor(sortear() * 801);
     const normalizar = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
     const texto = (el) => String(el && (el.innerText || el.textContent) || '').replace(/\s+/g, ' ').trim();
@@ -42,6 +47,53 @@
         }
         return null;
     }
+    function identificarChefe(botao) {
+        const linha = botao.closest('.wb-row, [data-boss-id], [data-boss], [data-bossid]');
+        if (!linha) return null;
+        const id = ['data-boss-id', 'data-boss', 'data-bossid'].map((k) => linha.getAttribute(k)).find((v) => v && v.trim());
+        const elNome = linha.querySelector('.wb-name, .wb-nome, [data-boss-name], strong');
+        const nome = String(elNome && (elNome.innerText || elNome.textContent) || '').replace(/★/g, '').trim();
+        const normal = (s) => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+        return id ? { chave: 'id:' + normal(id), nome: nome || id } : nome ? { chave: 'nome:' + normal(nome), nome } : null;
+    }
+    function fecharCaptcha(challenge, doc) {
+        for (let jan = challenge.container, n = 0; jan && jan !== doc.body && n < 3; jan = jan.parentElement, n++) {
+            const fechar = Array.from(jan.querySelectorAll('button, [role="button"]')).find((b) =>
+                visivel(b, doc) && !b.disabled && [texto(b), b.getAttribute('aria-label'), b.getAttribute('title')].some((s) =>
+                    /^(?:(?:cancelar|cancel|fechar|close)(?:\s+(?:captcha|desafio|challenge|janela))?|[×✕✖x])$/i.test(normalizar(s || '').trim())));
+            if (fechar) { fechar.click(); return true; }
+        }
+        return false;
+    }
+    function renovarCaptcha(challenge, doc) {
+        for (let jan = challenge.container, n = 0; jan && jan !== doc.body && n < 3; jan = jan.parentElement, n++) {
+            const renovar = Array.from(jan.querySelectorAll('button, [role="button"]')).find((b) =>
+                visivel(b, doc) && !b.disabled && [texto(b), b.getAttribute('aria-label'), b.getAttribute('title')].some((s) =>
+                    /^(?:(?:atualizar|recarregar|renovar|trocar|refresh|reload)(?:\s+(?:imagem|captcha|desafio|image|challenge))?|nova imagem|novo captcha|novo desafio|new image|new captcha|new challenge)$/i.test(normalizar(s || '').trim())));
+            if (renovar) { renovar.click(); return true; }
+        }
+        return false;
+    }
+    function compilarRelatorio(ensaio, agora = Date.now()) {
+        const eventos = ensaio.eventos || [];
+        const falhas = eventos.filter((e) => e.tipo === 'falha_captcha');
+        const falhasPorMotivo = {};
+        for (const e of falhas) falhasPorMotivo[e.motivo] = (falhasPorMotivo[e.motivo] || 0) + 1;
+        return {
+            ...ensaio,
+            imagens: (ensaio.imagens || []).map((i) => ({ sha256: i.sha256 })),
+            resumo: {
+                geradoEm: new Date(agora).toISOString(), estadoFinal: ensaio.estado,
+                duracaoMs: Math.max(0, agora - (Date.parse(ensaio.inicio) || agora)),
+                entradas: ensaio.entradas || 0, entradasLiberadas: ensaio.entradasLiberadas || 0,
+                chefesDesistidos: ensaio.desistencias || 0,
+                leiturasOcr: eventos.filter((e) => e.tipo === 'ocr_solicitado').length,
+                respostasEnviadas: eventos.filter((e) => e.tipo === 'ocr_candidato_enviado').length,
+                falhas: falhas.length, falhasPorMotivo,
+                limiteTentativasPorChefe: LIMITE_TENTATIVAS_CAPTCHA,
+            },
+        };
+    }
     function configuracaoTeste(antiga) {
         return {
             ...antiga, ligado: true, entrarChefes: true, usarSkills: true, usarPocoes: true,
@@ -50,10 +102,11 @@
         };
     }
     function decidir(run, observacao) {
-        if (!run || !['rodando', 'captcha_detectado', 'ocr_em_andamento', 'resposta_enviada', 'aguardando_resultado'].includes(run.estado)) return null;
+        if (!run || !ESTADOS_ATIVOS.includes(run.estado)) return null;
         if (observacao.agora >= run.expiraEm) return 'limite_de_tempo';
         if (run.pausado) return null;
-        if (['captcha_detectado', 'ocr_em_andamento', 'resposta_enviada', 'aguardando_resultado'].includes(run.estado) && !observacao.captcha && observacao.arena) return 'entrada_observada';
+        if (run.estado === 'cancelando_chefe') return null;
+        if (['captcha_detectado', 'ocr_em_andamento', 'resposta_enviada', 'aguardando_resultado', 'aguardando_novo_captcha'].includes(run.estado) && !observacao.captcha && observacao.arena) return 'entrada_observada';
         if (run.estado === 'resposta_enviada' && observacao.agora - run.transicaoEm >= 8000) return 'resposta_sem_entrada_observada';
         if (observacao.captcha) return run.estado === 'rodando' ? 'captcha_detectado' : null;
         if (run.estado === 'captcha_detectado') return 'aguardando_resultado';
@@ -63,7 +116,7 @@
     }
     // As mesmas funções usadas pelo observador ficam disponíveis aos testes locais.
     if (typeof module === 'object' && module.exports) {
-        module.exports = { normalizar, detectarCaptcha, configuracaoTeste, decidir, imagemDoDesafio, aguardarImagem, atrasoRespostaCaptcha, LIMITE_MS, LIMITE_ENTRADAS };
+        module.exports = { normalizar, detectarCaptcha, identificarChefe, fecharCaptcha, renovarCaptcha, compilarRelatorio, configuracaoTeste, decidir, imagemDoDesafio, aguardarImagem, atrasoRespostaCaptcha, LIMITE_MS, LIMITE_ENTRADAS, LIMITE_TENTATIVAS_CAPTCHA };
         return;
     }
     if (window.top !== window.self) return;
@@ -77,7 +130,6 @@
     function registrar(tipo, dados = {}) {
         if (!run) return;
         run.eventos.push({ em: new Date().toISOString(), tipo, ...dados });
-        if (run.eventos.length > 100) run.eventos.shift();
         persistir();
     }
     function pararBot() {
@@ -98,7 +150,8 @@
     function definirPausa(pausado, controlarBot = true) {
         if (!run || !ESTADOS_ATIVOS.includes(run.estado)) return;
         if (Date.now() >= run.expiraEm) {
-            run.estado = 'limite_de_tempo'; registrar('limite_de_tempo'); pararBot(); return;
+            run.estado = 'limite_de_tempo'; registrar('limite_de_tempo'); pararBot();
+            localStorage.removeItem(IGNORADOS_KEY); salvarRelatorioFinal(); return;
         }
         run.pausado = !!pausado;
         registrar(run.pausado ? 'pausa_pelo_operador' : 'retomada_pelo_operador');
@@ -121,6 +174,7 @@
         } else if (ligado) {
             if (ESTADOS_ATIVOS.includes(run.estado)) run.estado = 'limite_de_tempo';
             run.restaurado = true;
+            localStorage.removeItem(IGNORADOS_KEY);
             registrar('controle_manual_devolvido');
             mostrar('Bot sob controle manual. O ensaio está encerrado.');
         }
@@ -131,6 +185,12 @@
         a.href = url; a.download = nome;
         document.body.appendChild(a); a.click(); a.remove();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+    function salvarRelatorioFinal() {
+        if (!run || run.relatorioFinalGeradoEm) return;
+        run.relatorioFinalGeradoEm = new Date(Date.now()).toISOString();
+        registrar('relatorio_final_gerado');
+        baixar('arc-captcha-relatorio-final-' + run.id + '.json', JSON.stringify(compilarRelatorio(run), null, 2), 'application/json');
     }
     function imagemDoDesafio(challenge) {
         const canvas = challenge.container.querySelector('canvas');
@@ -196,30 +256,111 @@
     }
     function falharSolver(estado, dados = {}) {
         if (!run) return;
-        run.estado = estado;
-        registrar(estado, { ...dados, botDesligadoConfirmado: pararBot() });
-        exportarDiagnostico();
-    }
-    function exportarDiagnostico() {
-        const falhas = ['imagem_indisponivel', 'token_local_ausente', 'desafio_repetido', 'erro_no_servico_ocr',
-            'ocr_absteve', 'desafio_mudou', 'erro_ao_enviar_resposta', 'servico_ocr_indisponivel', 'timeout_ocr', 'erro_no_observador'];
-        if (!run || run.diagnosticoExportado || !falhas.includes(run.estado)) return;
-        try {
-            // Evidência local completa, incluindo os pixels capturados. O token
-            // fica no GM_getValue e nunca faz parte do objeto do ensaio.
-            baixar('arc-captcha-diagnostico-' + run.id + '.json', JSON.stringify(run, null, 2), 'application/json');
-            run.diagnosticoExportado = true;
+        if (Date.now() >= run.expiraEm) estado = 'limite_de_tempo';
+        if (FALHAS_CAPTCHA.includes(estado)) {
+            registrar('falha_captcha', { motivo: estado, tentativa: run.tentativasChefe || 1, chefe: run.chefeAtual, ...dados });
+            if ((run.tentativasChefe || 1) >= LIMITE_TENTATIVAS_CAPTCHA) { desistirDoChefe(estado); return; }
+            run.estado = 'aguardando_novo_captcha'; run.transicaoEm = Date.now();
+            run.renovacaoSolicitada = false;
             persistir();
-        } catch (e) { /* A exportação manual continua disponível. */ }
+            return;
+        }
+        run.estado = estado;
+        if (estado === 'limite_de_tempo') localStorage.removeItem(IGNORADOS_KEY);
+        registrar(estado, { ...dados, botDesligadoConfirmado: pararBot() });
+        salvarRelatorioFinal();
+    }
+    function tentarCaptcha(challenge) {
+        run.tentativasChefe = (run.tentativasChefe || 0) + 1;
+        run.estado = 'captcha_detectado'; run.transicaoEm = Date.now();
+        run.hashDesafioAtual = null;
+        const idDaCaptura = run.id, tentativa = run.tentativasChefe;
+        registrar('tentativa_captcha', { numero: tentativa, chefe: run.chefeAtual });
+        guardarImagem(challenge).then((imagem) => {
+            if (run && run.id === idDaCaptura && run.tentativasChefe === tentativa && run.estado === 'captcha_detectado' && run.modo === 'automatico') resolverLocal(challenge, imagem);
+        });
+    }
+    function imagemMudou(challenge) {
+        const antiga = (run.imagens || []).find((i) => i.sha256 === run.hashDesafioAtual);
+        try { return !!antiga && imagemDoDesafio(challenge) !== antiga.dataUrl; }
+        catch (e) { return false; }
+    }
+    function processarRepeticao(challenge, arena) {
+        if ((run.tentativasChefe || 0) >= LIMITE_TENTATIVAS_CAPTCHA) { desistirDoChefe('limite_de_tentativas_captcha'); return; }
+        if (!challenge) {
+            if (!arena && Date.now() - run.transicaoEm >= 3000) desistirDoChefe('desafio_fechado_sem_entrada');
+            return;
+        }
+        if (imagemMudou(challenge)) { tentarCaptcha(challenge); return; }
+        if (!run.renovacaoSolicitada) {
+            run.renovacaoSolicitada = true;
+            if (renovarCaptcha(challenge, document)) registrar('renovacao_de_imagem_solicitada');
+        }
+        if (Date.now() - run.transicaoEm < 3000) return;
+        if ((run.imagensRespondidas || []).includes(run.hashDesafioAtual)) {
+            desistirDoChefe('imagem_nao_renovada'); return;
+        }
+        // Falhas de captura ou serviço podem ser transitórias; nenhuma resposta foi enviada.
+        tentarCaptcha(challenge);
+    }
+    function desistirDoChefe(motivo, dados = {}) {
+        pararBot();
+        run.estado = 'cancelando_chefe';
+        run.transicaoEm = Date.now();
+        const chefe = run.chefeAtual;
+        let bloqueado = false;
+        try {
+            const ignorados = ler(IGNORADOS_KEY) || {};
+            ignorados[chefe && chefe.chave || 'nao_identificado'] = { ate: run.expiraEm, nome: chefe && chefe.nome || 'Chefe não identificado' };
+            localStorage.setItem(IGNORADOS_KEY, JSON.stringify(ignorados));
+            bloqueado = true;
+        } catch (e) { /* Sem bloqueio persistido, não retoma as entradas. */ }
+        run.cancelamento = { chefe, motivo, bloqueado, solicitado: false, em: 0 };
+        registrar('desistencia_do_chefe', { motivo, chefe, bloqueado, ...dados });
+        if (!run.pausado) processarDesistencia();
+    }
+    function processarDesistencia() {
+        const cancelamento = run.cancelamento;
+        const challenge = detectarCaptcha(document);
+        if (!challenge) {
+            const arena = /(?:^|\s)(?:boss|chefe)\s*[·—]/i.test(texto(document.querySelector('.rmp-mini')));
+            if (arena) {
+                run.entradasLiberadas = (run.entradasLiberadas || 0) + 1;
+                registrar('entrada_observada_apos_cancelamento');
+            } else {
+                run.desistencias = (run.desistencias || 0) + 1;
+                registrar('captcha_cancelado', { chefe: cancelamento.chefe, motivo: cancelamento.motivo });
+            }
+            run.cancelamento = null;
+            run.estado = run.entradas >= LIMITE_ENTRADAS ? 'limite_de_entradas' : 'rodando';
+            persistir();
+            if (run.estado === 'rodando') {
+                const b = document.getElementById('arcbot-liga');
+                if (b && !b.classList.contains('on')) b.click();
+            } else { localStorage.removeItem(IGNORADOS_KEY); salvarRelatorioFinal(); }
+            return;
+        }
+        if (!cancelamento.solicitado) {
+            if (!fecharCaptcha(challenge, document)) {
+                if (!cancelamento.erroRegistrado) { cancelamento.erroRegistrado = true; registrar('fechamento_pendente', { motivo: 'botao_nao_encontrado' }); }
+                return;
+            }
+            cancelamento.solicitado = true; cancelamento.em = Date.now();
+            registrar('cancelamento_solicitado', { chefe: cancelamento.chefe });
+        } else if (Date.now() - cancelamento.em >= 3000 && !cancelamento.erroRegistrado) {
+            cancelamento.erroRegistrado = true; registrar('fechamento_pendente', { motivo: 'janela_ainda_visivel' });
+        }
     }
     function resolverLocal(challenge, imagem) {
         if (!imagem) { falharSolver('imagem_indisponivel'); return; }
+        run.hashDesafioAtual = imagem.sha256;
         const token = GM_getValue('arcAuditSolverToken', '');
         if (!token) { falharSolver('token_local_ausente'); return; }
         run.imagensTentadas = run.imagensTentadas || [];
-        if (run.imagensTentadas.includes(imagem.sha256)) { falharSolver('desafio_repetido'); return; }
+        if ((run.imagensRespondidas || []).includes(imagem.sha256)) { falharSolver('desafio_repetido'); return; }
         run.imagensTentadas.push(imagem.sha256);
-        const runId = run.id;
+        const runId = run.id, tentativa = run.tentativasChefe;
+        const atualAinda = () => run && run.id === runId && run.tentativasChefe === tentativa && run.estado === 'ocr_em_andamento';
         run.estado = 'ocr_em_andamento'; run.transicaoEm = Date.now();
         registrar('ocr_solicitado', { sha256: imagem.sha256 });
         GM_xmlhttpRequest({
@@ -227,7 +368,7 @@
             headers: { 'Content-Type': 'application/json', 'X-ARC-Audit-Token': token },
             data: JSON.stringify({ run_id: runId, image: imagem.dataUrl, sha256: imagem.sha256 }),
             onload: async (resposta) => {
-                if (!run || run.id !== runId || run.estado !== 'ocr_em_andamento') return;
+                if (!atualAinda()) return;
                 try {
                     const leitura = JSON.parse(resposta.responseText);
                     if (resposta.status !== 200) { falharSolver('erro_no_servico_ocr'); return; }
@@ -240,10 +381,10 @@
                     const atrasoMs = atrasoRespostaCaptcha();
                     registrar('aguardando_envio_captcha', { atrasoMs, sha256: imagem.sha256 });
                     await new Promise((resolve) => setTimeout(resolve, atrasoMs));
-                    while (run && run.id === runId && run.estado === 'ocr_em_andamento' && run.pausado && Date.now() < run.expiraEm) {
+                    while (atualAinda() && run.pausado && Date.now() < run.expiraEm) {
                         await new Promise((resolve) => setTimeout(resolve, 250));
                     }
-                    if (!run || run.id !== runId || run.estado !== 'ocr_em_andamento') return;
+                    if (!atualAinda()) return;
                     if (Date.now() >= run.expiraEm) { falharSolver('limite_de_tempo'); return; }
                     const atual = detectarCaptcha(document);
                     if (!atual || atual.input !== challenge.input || imagemDoDesafio(atual) !== imagem.dataUrl) {
@@ -256,12 +397,15 @@
                     });
                     // O jogo observado verifica automaticamente ao receber os quatro dígitos.
                     const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+                    run.imagensRespondidas = run.imagensRespondidas || [];
+                    run.imagensRespondidas.push(imagem.sha256);
+                    persistir();
                     set.call(atual.input, leitura.candidate);
                     atual.input.dispatchEvent(new Event('input', { bubbles: true }));
                 } catch (e) { falharSolver('erro_ao_enviar_resposta'); }
             },
-            onerror: () => { if (run && run.id === runId && run.estado === 'ocr_em_andamento') falharSolver('servico_ocr_indisponivel'); },
-            ontimeout: () => { if (run && run.id === runId && run.estado === 'ocr_em_andamento') falharSolver('timeout_ocr'); },
+            onerror: () => { if (atualAinda()) falharSolver('servico_ocr_indisponivel'); },
+            ontimeout: () => { if (atualAinda()) falharSolver('timeout_ocr'); },
         });
     }
     function configurarSolver() {
@@ -272,7 +416,7 @@
         }
     }
     function iniciar(automatico = false) {
-        if (run && ['rodando', 'captcha_detectado', 'ocr_em_andamento', 'resposta_enviada', 'aguardando_resultado'].includes(run.estado)) {
+        if (run && ESTADOS_ATIVOS.includes(run.estado)) {
             mostrar('Encerre e exporte o ensaio atual antes de começar outro.'); return;
         }
         if (!document.getElementById('arcbot-liga')) { mostrar('Instale e habilite também o Bot de Chefes original.'); return; }
@@ -285,11 +429,12 @@
         const anterior = ler(CFG_KEY) || {};
         const backup = ler(BACKUP_KEY) || {};
         const cfg = configuracaoTeste({ ...anterior, ntfy: anterior.ntfy || backup.ntfy || '' });
+        localStorage.removeItem(IGNORADOS_KEY);
         run = {
             esquema: 'arc-captcha-audit/1', id: crypto.randomUUID(), estado: 'rodando',
             inicio: new Date().toISOString(), expiraEm: Date.now() + LIMITE_MS, transicaoEm: Date.now(),
             entradas: 0, limiteEntradas: LIMITE_ENTRADAS, eventos: [],
-            entradasLiberadas: 0, imagens: [], imagensTentadas: [],
+            entradasLiberadas: 0, imagens: [], imagensTentadas: [], imagensRespondidas: [], tentativasChefe: 0,
             modo: automatico ? 'automatico' : 'manual',
             metodo: automatico ? 'Bot de Chefes + OCR local ddddocr, duas leituras concordantes' : 'Bot de Chefes + resposta fornecida pelo operador',
             pausado: false,
@@ -303,8 +448,10 @@
         if (!run) { mostrar('Nenhuma demonstração iniciada.'); return; }
         const confirmado = pararBot();
         run.estado = 'encerrado_pelo_operador';
+        localStorage.removeItem(IGNORADOS_KEY);
         registrar('encerramento', { botDesligadoConfirmado: confirmado });
-        mostrar('Demonstração encerrada. Exporte o JSON.');
+        salvarRelatorioFinal();
+        mostrar('Demonstração encerrada. Relatório final gerado.');
     }
     function restaurar() {
         const antiga = ler(BACKUP_KEY);
@@ -312,7 +459,8 @@
         pararBot();
         localStorage.setItem(CFG_KEY, JSON.stringify({ ...antiga, ligado: false }));
         localStorage.removeItem(BACKUP_KEY);
-        if (run) { run.estado = 'encerrado_pelo_operador'; run.restaurado = true; registrar('configuracao_restaurada'); }
+        localStorage.removeItem(IGNORADOS_KEY);
+        if (run) { run.estado = 'encerrado_pelo_operador'; run.restaurado = true; registrar('configuracao_restaurada'); salvarRelatorioFinal(); }
         location.reload();
     }
     let ocupado = false;
@@ -322,10 +470,11 @@
         try {
             // Se o bot inicializar depois do observador, o estado terminal ainda
             // deve impedir que uma configuração antiga continue rodando.
-            const ativo = ['rodando', 'captcha_detectado', 'ocr_em_andamento', 'resposta_enviada', 'aguardando_resultado'].includes(run.estado);
+            const ativo = ESTADOS_ATIVOS.includes(run.estado);
             if (!ativo) {
                 const b = document.getElementById('arcbot-liga');
                 if (!run.restaurado && b && b.classList.contains('on')) pararBot();
+                if (['encerrado_pelo_operador', 'limite_de_tempo', 'limite_de_entradas', 'entrada_observada', 'erro_no_observador'].includes(run.estado)) salvarRelatorioFinal();
                 mostrar(ultimoErro || (run.restaurado ? 'Bot sob controle manual. Ensaio encerrado.' : run.estado + ' | ensaio encerrado; exporte a evidência'));
                 return;
             }
@@ -334,19 +483,33 @@
                 mostrar('Pausado pelo operador. Use Retomar ou o botão do Bot de Chefes.');
                 return;
             }
+            if (run.estado === 'cancelando_chefe' && Date.now() < run.expiraEm) {
+                processarDesistencia();
+                mostrar(run.estado + ' | chefes ignorados: ' + (run.desistencias || 0));
+                return;
+            }
             const challenge = detectarCaptcha(document);
             const mapa = texto(document.querySelector('.rmp-mini'));
             const arena = /(?:^|\s)(?:boss|chefe)\s*[·—]/i.test(mapa);
+            if (run.estado === 'resposta_enviada' && challenge && imagemMudou(challenge)) {
+                falharSolver('imagem_renovada_apos_resposta');
+            }
+            if (run.estado === 'aguardando_novo_captcha' && Date.now() < run.expiraEm) {
+                processarRepeticao(challenge, arena);
+                if (!arena) {
+                    mostrar('CAPTCHA: tentativa ' + (run.tentativasChefe || 1) + '/' + LIMITE_TENTATIVAS_CAPTCHA + ' | aguardando nova leitura');
+                    return;
+                }
+            }
             const proximo = decidir(run, { captcha: !!challenge, arena, agora: Date.now() });
             if (proximo) {
+                if (FALHAS_CAPTCHA.includes(proximo)) { falharSolver(proximo); return; }
                 run.estado = proximo;
                 run.transicaoEm = Date.now();
                 registrar(proximo, { mapa, botDesligadoConfirmado: pararBot() });
+                if (['limite_de_tempo', 'limite_de_entradas'].includes(proximo)) { localStorage.removeItem(IGNORADOS_KEY); salvarRelatorioFinal(); }
                 if (proximo === 'captcha_detectado') {
-                    const idDaCaptura = run.id;
-                    guardarImagem(challenge).then((imagem) => {
-                        if (run && run.id === idDaCaptura && run.estado === 'captcha_detectado' && run.modo === 'automatico') resolverLocal(challenge, imagem);
-                    });
+                    tentarCaptcha(challenge);
                 }
                 if (proximo === 'entrada_observada') {
                     run.entradasLiberadas = (run.entradasLiberadas || 0) + 1;
@@ -360,11 +523,11 @@
                 }
             }
             // Impede que o bot continue fazendo cliques enquanto o operador examina o desafio.
-            if (challenge && ['captcha_detectado', 'ocr_em_andamento', 'resposta_enviada', 'aguardando_resultado'].includes(run.estado)) {
+            if (challenge && ['captcha_detectado', 'ocr_em_andamento', 'resposta_enviada', 'aguardando_resultado', 'aguardando_novo_captcha'].includes(run.estado)) {
                 const b = document.getElementById('arcbot-liga');
                 if (b && b.classList.contains('on')) pararBot();
             }
-            mostrar(ultimoErro || run.estado + ' | entradas: ' + run.entradas + '/' + LIMITE_ENTRADAS + ' | liberadas após CAPTCHA: ' + (run.entradasLiberadas || 0));
+            mostrar(ultimoErro || run.estado + ' | entradas: ' + run.entradas + '/' + LIMITE_ENTRADAS + ' | CAPTCHA: ' + (run.tentativasChefe || 0) + '/' + LIMITE_TENTATIVAS_CAPTCHA + ' | liberadas: ' + (run.entradasLiberadas || 0) + ' | ignorados: ' + (run.desistencias || 0));
         } catch (e) {
             try { pararBot(); } catch (ignorar) {}
             if (run) { run.estado = 'erro_no_observador'; registrar('erro', { mensagem: 'Observador interrompido; verifique o estado do bot.' }); }
@@ -438,7 +601,7 @@
             ['Encerrar', encerrar],
             ['Exportar JSON', () => {
                 if (!run) { mostrar('Inicie uma demonstração antes de exportar.'); return; }
-                const exportacao = { ...run, imagens: (run.imagens || []).map((imagem) => ({ sha256: imagem.sha256 })) };
+                const exportacao = compilarRelatorio(run);
                 baixar('arc-captcha-' + run.id + '.json', JSON.stringify(exportacao, null, 2), 'application/json');
             }],
             ['Exportar imagem', async () => {
@@ -467,6 +630,11 @@
         }
         document.body.appendChild(painel);
         aplicarMinimo();
+        if (run && run.modo === 'automatico' && ['captcha_detectado', 'ocr_em_andamento'].includes(run.estado)) {
+            run.estado = 'aguardando_novo_captcha'; run.transicaoEm = Date.now();
+            run.renovacaoSolicitada = false;
+            registrar('retomada_apos_recarga');
+        }
         document.addEventListener('click', (e) => {
             if (e.isTrusted && e.target.closest('#arcbot-liga')) Promise.resolve().then(sincronizarControleManual);
         }, true);
@@ -478,7 +646,10 @@
             const b = e.target.closest('button');
             if (!b || !/^(enter|entrar)$/i.test(texto(b)) || !b.closest('#wbList, #wbRows, .wb-abox')) return;
             run.entradas++;
-            registrar('tentativa_de_entrada', { numero: run.entradas });
+            run.chefeAtual = identificarChefe(b);
+            run.tentativasChefe = 0;
+            run.hashDesafioAtual = null;
+            registrar('tentativa_de_entrada', { numero: run.entradas, chefe: run.chefeAtual });
         }, true);
         document.addEventListener('input', (e) => {
             if (!run || !['rodando', 'captcha_detectado'].includes(run.estado)) return;
@@ -489,7 +660,6 @@
         }, true);
         setInterval(observar, 250);
         observar();
-        exportarDiagnostico();
     }
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', montar, { once: true });
     else montar();
