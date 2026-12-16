@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC MMO - Bot de Chefes
 // @namespace    arcbot
-// @version      2.9.6
+// @version      2.9.7
 // @description  Automatiza chefes, caçada, poções, vendas, ovos e captcha no ARC MMO
 // @author       buckydroid
 // @match        https://arcmmo.com/*
@@ -17,7 +17,7 @@
 (function () {
     'use strict';
 
-    const VERSAO = '2.9.6';
+    const VERSAO = '2.9.7';
     const TICK_MS = 500;
     const TITULO_ORIG = document.title;
 
@@ -317,7 +317,7 @@
             evento('captcha: provedor limitou, esperando ' + Math.ceil(faltaPunicao / 1000) + 's');
             await espera(Math.min(faltaPunicao, 20000));
         }
-        const faltaRitmo = 2000 - (Date.now() - ocrUltima);
+        const faltaRitmo = 600 - (Date.now() - ocrUltima);
         if (faltaRitmo > 0) await espera(faltaRitmo);
         ocrUltima = Date.now();
     }
@@ -440,7 +440,7 @@
             captchaUltima = Date.now();
             evento(`captcha: digitei "${gravado}"`);
             if (gravado !== r.txt) evento(`captcha: o campo mostrou "${gravado}" e não "${r.txt}"`);
-            await espera(400);
+            await espera(150);
             if (!(c.inp.value || '').trim()) {
                 evento('captcha: o campo esvaziou antes do envio, marquei a imagem como falha');
                 captchaFalhouNa = chaveAgora; captchaTent++; return;
@@ -469,7 +469,7 @@
     }
 
     function conferirCaptcha() {
-        if (!pode('cap-busca', captchaDesde ? 1500 : 1000)) return !!captchaDesde;
+        if (!pode('cap-busca', captchaDesde ? 1200 : 350)) return !!captchaDesde;
         const c = acharJanelaCaptcha();
         if (!c) {
             if (captchaDesde) {
