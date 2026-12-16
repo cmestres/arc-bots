@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot de Chefes
 // @namespace    arc-bot-chefes
-// @version      2.5
+// @version      2.6
 // @description  Entra nos chefes favoritos (prioridade total), usa buffs e poções, mantém a Caçada, choca ovos e, enquanto espera, vende itens no Valtor e no Ferreiro.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -22,7 +22,7 @@
     // ficam na página de verdade (unsafeWindow). Sem isso o bot não enxergava a categoria e não vendia nada.
     const JOGO = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
 
-    const VERSAO = '2.5';
+    const VERSAO = '2.6';
     // ===================== AJUSTES =====================
     const PADRAO = {
         ligado: false,
@@ -664,24 +664,31 @@
         const x = document.querySelector('.up-city-close');
         if (visivel(x) && paineisCac().some(visivel) && !lerCac().chefe) x.click();
     }
+    // v2.6: a janela da Caçada abre direto no ÚLTIMO continente usado (ex.: Vales Primaveris, Tier 1). Pra escolher
+    // outro, antes é preciso voltar ao "Mapa-múndi". Os continentes ficam no #panelHunt e as dificuldades no #panelMapa.
+    const visiveisCac = (sel) => paineisCac().flatMap((p) => Array.from(p.querySelectorAll(sel))).filter(visivel);
+    async function irMapaMundi() {
+        if (visiveisCac('.world-cont').length) return true;
+        const mm = paineisCac().flatMap((p) => Array.from(p.querySelectorAll('button, a'))).find((b) => visivel(b) && /Mapa-múndi/i.test(txtC(b)));
+        if (mm) { clicar(mm); await espera(800); }
+        return visiveisCac('.world-cont').length > 0;
+    }
     async function ligarCac() {
-        clicar(document.querySelector('.rtp-it[data-k="cacada"]'));
-        await espera(900);
-        const p = paineisCac().find((x) => x.querySelector('.world-cont')) || paineisCac()[0];
-        if (!p) return false;
+        if (!paineisCac().some(visivel)) { clicar(document.querySelector('.rtp-it[data-k="cacada"]')); await espera(1000); }
         // continente mais alto que tenha dificuldade liberada
         for (let k = 4; k >= 1; k--) {
-            const c = p.querySelector(`.world-cont[data-wcont="${k}"]`);
+            if (!(await irMapaMundi())) break;
+            const c = visiveisCac(`.world-cont[data-wcont="${k}"]`)[0];
             if (!c || c.classList.contains('locked')) continue;
-            clicar(c); await espera(800);
-            const nos = Array.from(p.querySelectorAll('.nv-node')).filter((n) => !n.classList.contains('locked'));
-            if (!nos.length) { const mm = Array.from(p.querySelectorAll('button, a')).find((b) => /Mapa-múndi/i.test(txtC(b))); if (mm) { clicar(mm); await espera(600); } continue; }
-            // v2.2: dificuldade escolhida no painel (ou a mais alta); no automático respeita o "teto" de quando morre cedo
+            clicar(c); await espera(900);
+            const nos = visiveisCac('.nv-node').filter((n) => !n.classList.contains('locked'));
+            if (!nos.length) continue;
+            // dificuldade escolhida no painel (ou a mais alta); no automático respeita o "teto" de quando morre cedo
             const limite = cfg.cacadaDif ? cfg.cacadaDif : (Date.now() < cac.tetoAte ? cac.teto : 6);
             const alvo = nos.filter((n) => +n.dataset.nv <= limite).pop() || nos[0];
-            clicar(alvo); await espera(400);
-            const cacar = Array.from(p.querySelectorAll('button')).find((b) => /^Caçar$/.test(txtC(b)));
-            if (!cacar) break;
+            clicar(alvo); await espera(500);
+            const cacar = paineisCac().flatMap((p) => Array.from(p.querySelectorAll('button'))).find((b) => visivel(b) && /^Caçar$/.test(txtC(b)));
+            if (!cacar) { evento('Caçada: botão "Caçar" não apareceu'); break; }
             clicar(cacar); await espera(1500);
             const st = lerCac();
             evento(`Caçada ligada: ${st.dif || DIFS_CAC[+alvo.dataset.nv - 1]}`);
