@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot de Chefes
 // @namespace    arc-bot-chefes
-// @version      2.8.5
+// @version      2.8.6
 // @description  Entra nos chefes favoritos (prioridade total), usa buffs e poções, mantém a Caçada, choca ovos, vende itens no Valtor e no Ferreiro, e pausa e avisa no celular quando aparece captcha.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -1103,10 +1103,7 @@
             evento('CAPTCHA na tela: bot pausado');
             bannerCaptcha(true);
         }
-        if (agora - captchaAvisado > 30000) {
-            captchaAvisado = agora;
-            avisar('ARC: CAPTCHA! bot pausado', 'Abra o jogo e resolva a verificação. O bot volta sozinho depois.', 'rotating_light', 5, true);
-        }
+        // v2.8.6: sem aviso no celular quando o captcha pausa o bot (só o evento no painel)
         return true;
     }
 
