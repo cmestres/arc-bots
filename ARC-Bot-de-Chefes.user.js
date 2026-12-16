@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC MMO - Bot de Chefes
 // @namespace    arcbot
-// @version      2.9.2
+// @version      2.9.3
 // @description  Automatiza chefes, caçada, poções, vendas, ovos e captcha no ARC MMO
 // @author       buckydroid
 // @match        https://arcmmo.com/*
@@ -17,7 +17,7 @@
 (function () {
     'use strict';
 
-    const VERSAO = '2.9.2';
+    const VERSAO = '2.9.3';
     const TICK_MS = 500;
     const TITULO_ORIG = document.title;
 
@@ -28,6 +28,12 @@
     const RARIDADES = ['COMUM', 'RARO', 'ÉPICO', 'LENDÁRIO'];
     const RAR_NOME = { COMUM: 'Comum', RARO: 'Raro', 'ÉPICO': 'Épico', 'LENDÁRIO': 'Lendário' };
     const RAR_VENDA = ['RARO', 'ÉPICO', 'LENDÁRIO'];
+    const RARIDADE_NOMES = [
+        { id: 'LENDÁRIO', nome: 'Lendário', cls: 'lendario' },
+        { id: 'ÉPICO', nome: 'Épico', cls: 'epico' },
+        { id: 'RARO', nome: 'Raro', cls: 'raro' },
+        { id: 'COMUM', nome: 'Comum', cls: 'comum' },
+    ];
     const DIFS_CAC = ['Normal', 'Veterano', 'Elite', 'Pesadelo', 'Calamidade', 'Apocalipse'];
     const POCOES = [
         { id: 'vida', nome: 'Vida', sel: '.rtp-pocao-vida' },
@@ -107,11 +113,14 @@
         return m ? parseInt(m[1].replace(/\./g, ''), 10) : NaN;
     }
 
-    function pctBarra(sel) {
-        const el = document.querySelector(sel);
+    function pctBarra(sel, selPai) {
+        const el = (selPai && document.querySelector(selPai)) || document.querySelector(sel);
         if (!el) return null;
-        const m = (el.getAttribute('style') || '').match(/width:\s*([\d.]+)%/);
-        if (m) return parseFloat(m[1]);
+        const alvo = el.matches('*[style*="width"]') ? el : el.querySelector('*[style*="width"], .rtp-barra, .barra');
+        if (alvo) {
+            const m = (alvo.getAttribute('style') || '').match(/width:\s*([\d.]+)%/);
+            if (m) return parseFloat(m[1]);
+        }
         const n = txtV(el).match(/(\d+)\s*%/);
         return n ? parseInt(n[1], 10) : null;
     }
@@ -164,34 +173,39 @@
         return null;
     }
 
-    function base64DoCanvas(origem) {
-        const S = 4;
-        const w = origem.naturalWidth || origem.width, h = origem.naturalHeight || origem.height;
-        const cv = document.createElement('canvas');
-        cv.width = Math.min(w * S, 1600);
-        cv.height = Math.round(h * (cv.width / w));
-        const cx = cv.getContext('2d', { willReadFrequently: true });
-        cx.imageSmoothingEnabled = true;
-        cx.drawImage(origem, 0, 0, cv.width, cv.height);
-        const d = cx.getImageData(0, 0, cv.width, cv.height);
-        const p = d.data;
-        for (let i = 0; i < p.length; i += 4) {
-            const v = (0.299 * p[i] + 0.587 * p[i + 1] + 0.114 * p[i + 2]) < 150 ? 0 : 255;
-            p[i] = p[i + 1] = p[i + 2] = v;
+    function bufferParaBase64(buf) {
+        const bytes = new Uint8Array(buf);
+        let s = '';
+        for (let i = 0; i < bytes.length; i += 0x8000) {
+            s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
         }
-        cx.putImageData(d, 0, 0);
-        return cv.toDataURL('image/png');
+        return btoa(s);
     }
 
     function baixarImagem(url) {
         return new Promise((resolve) => {
             try {
                 GM_xmlhttpRequest({
-                    method: 'GET', url, responseType: 'arraybuffer',
-                    onload: (r) => { try { resolve(URL.createObjectURL(new Blob([r.response], { type: 'image/png' }))); } catch (e) { resolve(null); } },
-                    onerror: () => resolve(null), ontimeout: () => resolve(null), timeout: 8000,
+                    method: 'GET',
+                    url,
+                    responseType: 'arraybuffer',
+                    headers: { Accept: 'image/png,image/jpeg,image/*;q=0.8,*/*;q=0.5' },
+                    onload: (r) => {
+                        try {
+                            if (!r.response) return resolve({ erro: 'resposta vazia (HTTP ' + r.status + ')' });
+                            const b64 = bufferParaBase64(r.response);
+                            if (b64.length < 200) return resolve({ erro: 'imagem minúscula (' + b64.length + ' bytes)' });
+                            const tipo = (r.responseHeaders || '').match(/content-type:\s*([^\s;]+)/i);
+                            resolve({ dataUrl: 'data:' + (tipo ? tipo[1] : 'image/png') + ';base64,' + b64 });
+                        } catch (e) {
+                            resolve({ erro: 'conversão falhou: ' + (e.message || e.name || e) });
+                        }
+                    },
+                    onerror: (r) => resolve({ erro: 'rede bloqueou (HTTP ' + (r && r.status) + ')' }),
+                    ontimeout: () => resolve({ erro: 'download demorou demais' }),
+                    timeout: 10000,
                 });
-            } catch (e) { resolve(null); }
+            } catch (e) { resolve({ erro: 'GM_xmlhttpRequest indisponível: ' + (e.message || e) }); }
         });
     }
 
@@ -225,28 +239,22 @@
 
     async function lerCaptcha(img) {
         const src = img.currentSrc || img.src || '';
-        if (!/^https?:/i.test(src)) { evento('captcha: imagem sem endereço para baixar'); return null; }
+        if (!/^https?:/i.test(src)) { evento('captcha: imagem sem endereço http'); return null; }
         evento('captcha: baixando a imagem');
-        const obj = await baixarImagem(src);
-        if (!obj) { evento('captcha: não consegui baixar a imagem'); return null; }
-        try {
-            const cru = new Image();
-            await new Promise((ok, ko) => { cru.onload = ok; cru.onerror = ko; cru.src = obj; });
-            let dataUrl;
-            try { dataUrl = base64DoCanvas(cru); } catch (e) { evento('captcha: falha ao preparar a imagem (' + e.message + ')'); return null; }
-            try { localStorage.setItem('arcBotCapImg', dataUrl); } catch (e) {}
-            evento('captcha: enviando para leitura');
-            let r = await pedirOCR(dataUrl, 2);
-            if (r.erro) { evento('captcha: motor 2 falhou (' + r.erro + '), tentando o motor 1'); r = await pedirOCR(dataUrl, 1); }
-            if (r.erro) { evento('captcha: ' + r.erro); return null; }
-            const txt = (r.txt || '').slice(0, 4);
-            evento('captcha: leu "' + (txt || 'nada') + '"');
-            if (txt.length !== 4) return null;
-            return { txt, conf: 100 };
-        } catch (e) {
-            evento('captcha: erro na leitura (' + e.message + ')');
-            return null;
-        } finally { URL.revokeObjectURL(obj); }
+        const dl = await baixarImagem(src);
+        if (dl.erro) { evento('captcha: download falhou (' + dl.erro + ')'); return null; }
+        try { localStorage.setItem('arcBotCapImg', dl.dataUrl); } catch (e) {}
+        evento('captcha: enviando para leitura (' + Math.round(dl.dataUrl.length / 1024) + ' KB)');
+        let r = await pedirOCR(dl.dataUrl, 2);
+        if (r.erro) {
+            evento('captcha: motor 2 falhou (' + r.erro + '), tentando o motor 1');
+            r = await pedirOCR(dl.dataUrl, 1);
+        }
+        if (r.erro) { evento('captcha: ' + r.erro); return null; }
+        const txt = (r.txt || '').slice(0, 4);
+        evento('captcha: leu "' + (txt || 'nada') + '"');
+        if (txt.length !== 4) return null;
+        return { txt, conf: 100 };
     }
 
     async function digitarNoCampo(inp, texto) {
@@ -293,9 +301,8 @@
         if (captchaLendo) { if (forcar) evento('captcha: já estou lendo, aguarde'); return; }
         if (!forcar && captchaTent >= CAP_MAX_TENT) return;
         const chaveAgora = c.img.currentSrc || c.img.src || '';
-        if (!forcar && captchaFalhouNa && chaveAgora && chaveAgora === captchaFalhouNa) {
-            if (pode('log-falhou-mesma', 5000)) evento('captcha: já falhei nesta imagem, esperando trocar');
-            return;
+        if (!forcar && captchaFalhouNa && chaveAgora === captchaFalhouNa) {
+            if (!pode('cap-retry', 5000)) return;
         }
         if ((c.inp.value || '').trim()) { if (forcar) evento('captcha: o campo já tem "' + c.inp.value + '"'); return; }
         if (!cfg.captchaAuto && !forcar) { if (pode('log-cap-off', 4000)) evento('captcha: automático desligado nas Funções'); return; }
@@ -321,7 +328,7 @@
             captchaChave = chaveAgora;
         } catch (e) {
             console.error('[ARC bot] captcha', e);
-            evento('captcha: erro (' + e.message + ')');
+            evento('captcha: erro (' + ((e && (e.message || e.name)) || e) + ')');
             captchaFalhouNa = chaveAgora;
         } finally { captchaLendo = false; }
     }
@@ -382,7 +389,6 @@
         tentarResolverCaptcha(c);
         return true;
     }
-
 
     // ===================== ESTADO DA SESSÃO =====================
     const eventos = [];
@@ -736,7 +742,6 @@
         salvarRel();
     }, 5000);
 
-
     // ===================== AJUDANTES DO JOGO =====================
     function acharBotao(raiz, re) {
         const alvos = (raiz || document).querySelectorAll('button, a, [role="button"], .btn, .rtp-bt');
@@ -808,7 +813,7 @@
         for (const p of POCOES) {
             const el = document.querySelector(p.sel);
             if (!el) continue;
-            const pct = pctBarra(p.sel + ' .rtp-barra, p.sel);
+            const pct = pctBarra(p.sel + ' .rtp-barra', p.sel);
             const alvo = cfg[p.id === 'resistencia' ? 'res' : p.id === 'mana' ? 'mp' : 'hp'];
             if (pct === null || pct > alvo) continue;
             if (qtdNaBarra(p.sel) <= 0) continue;
@@ -938,23 +943,9 @@
         await usarPocoes();
     }
 
-
-    // ===================== CORREÇÃO DO MEDIDOR DE BARRA =====================
-    function pctBarra(sel, selPai) {
-        const el = (selPai && document.querySelector(selPai)) || document.querySelector(sel);
-        if (!el) return null;
-        const alvo = el.matches('*[style*="width"]') ? el : el.querySelector('*[style*="width"], .rtp-barra, .barra');
-        if (alvo) {
-            const m = (alvo.getAttribute('style') || '').match(/width:\s*([\d.]+)%/);
-            if (m) return parseFloat(m[1]);
-        }
-        const n = txtV(el).match(/(\d+)\s*%/);
-        return n ? parseInt(n[1], 10) : null;
-    }
-
     // ===================== VENDAS =====================
     function categoriaDoItem(nome) {
-        if (/anel|colar|brinco|amuleto|orbe|orbe|varinha|relíquia|reliquia/i.test(nome)) return 'B';
+        if (/anel|colar|brinco|amuleto|orbe|varinha|relíquia|reliquia/i.test(nome)) return 'B';
         return 'A';
     }
     function raridadeDoItem(raiz) {
@@ -964,18 +955,12 @@
         }
         return null;
     }
-    const RARIDADE_NOMES = [
-        { id: 'LENDÁRIO', nome: 'Lendário', cls: 'lendario' },
-        { id: 'ÉPICO', nome: 'Épico', cls: 'epico' },
-        { id: 'RARO', nome: 'Raro', cls: 'raro' },
-        { id: 'COMUM', nome: 'Comum', cls: 'comum' },
-    ];
 
     function ocupado() {
         return comprando || captchaDesde;
     }
 
-    async function precificar(nome, cat, rar) {
+    async function precificar(nome) {
         const linha = Array.from(document.querySelectorAll('tr, .rtp-mercado-linha, .linha-mercado'))
             .find((e) => visivel(e) && txtV(e).toLowerCase().includes(nome.toLowerCase()));
         if (!linha) return null;
@@ -1019,7 +1004,7 @@
         const itens = Array.from(document.querySelectorAll('.rtp-item, .item-inventario, [class*="slot"][class*="item"]'))
             .filter((e) => visivel(e) && txtV(e).length > 1 && !e.querySelector('.rtp-item'));
 
-        if (!itens.length) { evento('mochila sem itens visíveis'); }
+        if (!itens.length) evento('mochila sem itens visíveis');
 
         let anunciados = 0, ferreiro = 0;
         for (const it of itens) {
@@ -1027,20 +1012,20 @@
             const nome = txtV(it).split('\n')[0].split('·')[0].trim();
             if (!nome || pulados.has(nome)) continue;
             const rar = raridadeDoItem(it);
-            if (!rar || rar === 'COMUM') {
-                if (cfg.vendaFerreiro && rar === 'COMUM' && /equip|arma|armadura/i.test(it.className)) {
+            if (rar === 'COMUM') {
+                if (cfg.vendaFerreiro && /equip|arma|armadura/i.test(it.className)) {
                     const vender = acharBotao(it, /ferreiro/i);
                     if (vender) { clicar(vender); await espera(400); ferreiro++; }
                 }
                 continue;
             }
-            if (rar === 'COMUM' || !RAR_VENDA.includes(rar)) continue;
+            if (!rar || !RAR_VENDA.includes(rar)) continue;
             const cat = categoriaDoItem(nome);
             const classe = classeDoItem(it);
             if (bloqueadoPorExcecao(classe, cat, rar)) { pulados.add(nome); continue; }
             if (!cfg.vendaLeilao) continue;
 
-            const preco = (await precificar(nome, cat, rar)) || precoTabela(cat, rar);
+            const preco = (await precificar(nome)) || precoTabela(cat, rar);
             if (!preco) { pulados.add(nome); continue; }
             const anunciar = acharBotao(it, /anunciar|valtor|vender no leil/i);
             if (!anunciar) continue;
@@ -1114,7 +1099,8 @@
 
     // ===================== PAINEL: LIGA/DESLIGA =====================
     function lerBanca() {
-        const m = txtV(document.querySelector('.up-panel.rmk-on')).match(/Minha Banca \((\d+)\/(\d+)\)/);
+        const alvo = document.querySelector('.up-panel.rmk-on') || document.body;
+        const m = txtV(alvo).match(/Minha Banca \((\d+)\/(\d+)\)/);
         if (m) bancaVista = `${m[1]}/${m[2]}`;
         return bancaVista;
     }
