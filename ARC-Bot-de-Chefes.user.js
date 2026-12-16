@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC MMO - Bot de Chefes
 // @namespace    arcbot
-// @version      2.9.6
+// @version      2.9.7
 // @description  Automatiza chefes, caçada, poções, vendas, ovos e captcha no ARC MMO
 // @author       buckydroid
 // @match        https://arcmmo.com/*
@@ -12,12 +12,14 @@
 // @connect      ntfy.sh
 // @connect      *
 // @run-at       document-idle
+// @noframes
 // ==/UserScript==
 
 (function () {
     'use strict';
+    if (window.top !== window.self) return;     // só roda na página principal, nunca dentro dos iframes do jogo
 
-    const VERSAO = '2.9.6';
+    const VERSAO = '2.9.7';
     const TICK_MS = 500;
     const TITULO_ORIG = document.title;
 
