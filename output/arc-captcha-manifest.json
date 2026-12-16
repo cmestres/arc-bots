@@ -14,8 +14,16 @@
       "sha256": "227406354d8ed344e0df07438dcccb38c3fbaee8a6260d88cb1124ff36184824"
     },
     {
+      "path": "Iniciar-OCR.bat",
+      "sha256": "ecb378380567cb43cd4512541aa24567cbd1d2f9a7cb3bcdd7091346c716e7fa"
+    },
+    {
+      "path": "audit/iniciar_ocr.py",
+      "sha256": "d441986ed8f9987598e64fe3bbcb68c8fa96415c2e1452f4b98f58675dcc8f37"
+    },
+    {
       "path": "audit/README.md",
-      "sha256": "7485e3620d8c4fe2ceb4787de28f2ba75b2a68aa1b248d2d6431462627d8b5a0"
+      "sha256": "cb4b202962ab3505e389c62027db7937d1a06dc474706b40ed078880aa7a7dfe"
     },
     {
       "path": "audit/RELATORIO.md",
@@ -47,7 +55,7 @@
     },
     {
       "path": "audit/gerar_entrega.py",
-      "sha256": "726c6cd95e6a31236a301f6020e8ad40fbeb6b9c25e649a3fb282498c3f99bbf"
+      "sha256": "a2501db53ab5afdb8f2fbf8d458f17e4bebe4426e40611429b952cbcf9cb8f83"
     },
     {
       "path": "tests/captcha-auditoria.test.cjs",

@@ -130,6 +130,7 @@ for phrase in ["6213", "Krumdar", "Execução contínua", "Pendente", "não sust
 
 files = [
     "ARC-Bot-de-Chefes.user.js",
+    "Iniciar-OCR.bat", "audit/iniciar_ocr.py",
     "audit/README.md", "audit/RELATORIO.md", "audit/evidencia-observada.json",
     "audit/ARC-Observador-Captcha.user.js", "audit/captcha_solver.py",
     "audit/requirements.txt", "audit/requirements-lock.txt",

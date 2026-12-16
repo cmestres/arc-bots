@@ -22,6 +22,8 @@ No ⚙ do painel (no Bot de Dungeons, no campo "ntfy tópico"), informe um tópi
 
 Há duas partes: **os dois scripts do Tampermonkey** e **o serviço OCR Python no mesmo computador**. O uso padrão agora funciona **sem chave e sem cota total de imagens no Python**. Não é necessário configurar uma API de IA.
 
+Com as dependências já preparadas, basta dar dois cliques em **[Iniciar-OCR.bat](Iniciar-OCR.bat)**. Ele inicia o OCR em segundo plano e reutiliza o serviço se já estiver aberto. Após confirmar que está pronto, pode fechar a janela do BAT. Os registros ficam em `audit/.runtime/`. Na primeira instalação, prepare o ambiente pelos comandos abaixo.
+
 O [passo a passo completo, com resultados esperados e diagnóstico](audit/README.md#instalação-inicial-no-windows-do-zero) explica desde baixar a branch `codex/audit-demo-20261216` até testar o serviço. Para quem já tem Python 3.12 de 64 bits com o launcher `py`, abra o PowerShell na pasta do projeto, onde está a subpasta `audit`, e execute:
 
 ```powershell

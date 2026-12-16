@@ -1,6 +1,6 @@
 # Demonstração de CAPTCHA com o Bot de Chefes
 
-O uso padrão agora é: **iniciar o Python, abrir o jogo e clicar em Iniciar automático**. Não precisa gerar, copiar ou colar chave. O Python não tem cota total de imagens e não acumula imagens ou resultados anteriores.
+O uso padrão agora é: **dar dois cliques em `Iniciar-OCR.bat`, abrir o jogo e clicar em Iniciar automático**. Não precisa gerar, copiar ou colar chave. O Python não tem cota total de imagens e não acumula imagens ou resultados anteriores.
 
 A execução é **contínua, sem limite de horas nem de entradas**. Você pode pausar/retomar e usar **Encerrar** para finalizar e salvar o relatório. Continuam as **3 tentativas de CAPTCHA por chefe**: se falharem, fecha o desafio, ignora aquele chefe até encerrar essa sessão e aguarda outro favorito.
 
@@ -11,6 +11,7 @@ A execução é **contínua, sem limite de horas nem de entradas**. Você pode p
 | `ARC-Bot-de-Chefes.user.js` 2.8.5 | Tampermonkey, no Chrome do jogo | Favoritos, entrada, combate, habilidades, poções, ovos, Caçada e avisos ntfy. |
 | `audit/ARC-Observador-Captcha.user.js` 0.2.8 | Tampermonkey, no mesmo perfil | Detecta o CAPTCHA, pede a leitura local, responde, controla tentativas e gera o relatório. |
 | `audit/captcha_solver.py` | Python no mesmo computador | Processa cada imagem com dois modelos ddddocr, devolve o resultado e descarta os dados do pedido. |
+| `Iniciar-OCR.bat` e `audit/iniciar_ocr.py` | Windows | Iniciam o OCR em segundo plano ou reutilizam a instância já pronta, sem abrir outra cópia. |
 
 Não é necessário ChatGPT, API paga ou chave de IA. As dependências/modelos são baixados na instalação; as imagens são processadas no próprio computador, em CPU. O navegador e o processo Python precisam continuar abertos.
 
@@ -58,6 +59,12 @@ Espere a instalação terminar sem erro. Não é preciso executar `Activate.ps1`
 
 ### 3. Iniciar o OCR sem chave
 
+Com a etapa 2 já preparada, dê dois cliques em **`Iniciar-OCR.bat`**, na raiz da pasta extraída/clonada. Ele usa o Python de `.venv-audit` dessa mesma pasta, verifica a porta 8765 e inicia o serviço em segundo plano. Se já estiver pronto, apenas confirma que está rodando. Dois cliques repetidos no atalho não abrem outra instância.
+
+Depois da mensagem de confirmação, pode fechar a janela do BAT: o OCR continua aberto em segundo plano. Os registros ficam em `audit/.runtime/solver-out.log` e `solver-err.log`. O BAT não instala dependências; faça a etapa 2 na primeira instalação.
+
+Se preferir acompanhar o OCR diretamente no terminal, use:
+
 ```powershell
 .\.venv-audit\Scripts\python.exe .\audit\captcha_solver.py
 ```
@@ -70,7 +77,7 @@ Modo local sem chave: no Observador, use Iniciar automático.
 Sem cota total de imagens. Imagens processadas são descartadas; Ctrl+C encerra.
 ```
 
-É normal o terminal ficar ocupado: o serviço está esperando pedidos do navegador. **Não existe etapa de copiar chave no modo padrão.** Inicie sem `--require-token` e sem `--reuse-token`. Se aparecer erro de porta em uso, já existe uma instância na porta 8765; consulte o diagnóstico abaixo.
+Nessa execução direta, é normal o terminal ficar ocupado: o serviço está esperando pedidos do navegador, e esse terminal precisa continuar aberto. **Não existe etapa de copiar chave no modo padrão.** Inicie sem `--require-token` e sem `--reuse-token`. Se aparecer erro de porta em uso, já existe uma instância na porta 8765; consulte o diagnóstico abaixo.
 
 ### 4. Instalar os scripts e iniciar no jogo
 
@@ -109,7 +116,9 @@ Uma instância recém-iniciada deve responder:
 
 ## Uso nos próximos dias e atualização de uma instalação existente
 
-Com as dependências já instaladas, basta iniciar:
+Com as dependências já instaladas, dê dois cliques em **`Iniciar-OCR.bat`**. Ele funciona mesmo se você o abrir a partir de outra pasta, pois usa a localização do próprio arquivo. Para execução por outra ferramenta, `Iniciar-OCR.bat --sem-pausa` termina sem esperar uma tecla.
+
+Também continua disponível a execução direta em um terminal:
 
 ```powershell
 .\.venv-audit\Scripts\python.exe .\audit\captcha_solver.py
@@ -179,6 +188,8 @@ Os limites de tamanho do pedido, resolução e tamanho de cada imagem continuam 
 | `Test-Path` retorna `False` | Abra o PowerShell na pasta extraída/clonada que contém `audit`. |
 | `py` não reconhecido ou Python 3.12 ausente | Prepare Python 3.12 de 64 bits com o launcher, ou use o caminho completo do executável correto para criar o ambiente. |
 | `.venv-audit\Scripts\python.exe` não encontrado | Faça a etapa 2 nessa cópia do projeto. |
+| BAT informa porta ocupada por outro serviço ou OCR antigo | O atalho não encerra processos. Identifique a instância anterior e encerre-a antes de abrir a versão nova; um OCR já saudável é reutilizado. |
+| BAT informa falha ao iniciar | Confira `audit/.runtime/solver-err.log`, a instalação das dependências e o resultado de `/health`. |
 | `No module named ddddocr` ou `PIL` | Instale `requirements-lock.txt` com o Python de `.venv-audit`. |
 | Ainda não apareceu `OCR pronto` | Aguarde a carga dos modelos e confira o erro no terminal, se houver. |
 | `WinError 10048` / porta em uso | Já existe uma instância em 8765. Identifique e encerre a anterior antes de abrir a versão nova, ou use a existente se o teste de saúde confirmar a configuração desejada. |
