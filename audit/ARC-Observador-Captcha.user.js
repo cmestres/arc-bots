@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Observador de CAPTCHA (auditoria)
 // @namespace    arc-auditoria-captcha
-// @version      0.2.2
+// @version      0.2.4
 // @description  Integra o Bot de Chefes ao OCR local em um ensaio limitado e exporta os resultados observados.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -161,6 +161,23 @@
         if (!run) return;
         run.estado = estado;
         registrar(estado, { ...dados, botDesligadoConfirmado: pararBot() });
+        exportarDiagnostico();
+    }
+    function exportarDiagnostico() {
+        const falhas = ['imagem_indisponivel', 'token_local_ausente', 'desafio_repetido', 'erro_no_servico_ocr',
+            'ocr_absteve', 'desafio_mudou', 'erro_ao_enviar_resposta', 'servico_ocr_indisponivel', 'timeout_ocr', 'erro_no_observador'];
+        if (!run) return;
+        const falha = falhas.includes(run.estado) && !run.diagnosticoExportado;
+        const primeiraEntrada = run.estado === 'rodando' && run.entradasLiberadas > 0 && !run.primeiraEntradaExportada;
+        if (!falha && !primeiraEntrada) return;
+        try {
+            // Evidência local completa, incluindo os pixels capturados. O token
+            // fica no GM_getValue e nunca faz parte do objeto do ensaio.
+            baixar('arc-captcha-diagnostico-' + run.id + (primeiraEntrada ? '-entrada' : '') + '.json', JSON.stringify(run, null, 2), 'application/json');
+            if (falha) run.diagnosticoExportado = true;
+            if (primeiraEntrada) run.primeiraEntradaExportada = true;
+            persistir();
+        } catch (e) { /* A exportação manual continua disponível. */ }
     }
     function resolverLocal(challenge, imagem) {
         if (!imagem) { falharSolver('imagem_indisponivel'); return; }
@@ -182,7 +199,10 @@
                     const leitura = JSON.parse(resposta.responseText);
                     if (resposta.status !== 200) { falharSolver('erro_no_servico_ocr'); return; }
                     if (leitura.status !== 'candidate' || !/^[0-9]{4}$/.test(leitura.candidate || '') || leitura.sha256 !== imagem.sha256) {
-                        falharSolver('ocr_absteve', { sha256: imagem.sha256 }); return;
+                        const leituras = Array.isArray(leitura.readings) ? leitura.readings.slice(0, 2).map((r) => ({
+                            modelo: String(r.model || '').slice(0, 50), leitura: String(r.reading || '').slice(0, 20),
+                        })) : [];
+                        falharSolver('ocr_absteve', { sha256: imagem.sha256, leituras, duracaoMs: leitura.duration_ms }); return;
                     }
                     const atual = detectarCaptcha(document);
                     if (!atual || atual.input !== challenge.input || imagemDoDesafio(atual) !== imagem.dataUrl) {
@@ -191,7 +211,7 @@
                     run.estado = 'resposta_enviada'; run.transicaoEm = Date.now();
                     registrar('ocr_candidato_enviado', {
                         candidato: leitura.candidate, sha256: imagem.sha256,
-                        duracaoMs: leitura.duration_ms, criterio: leitura.criterion,
+                        duracaoMs: leitura.duration_ms, criterio: leitura.criterion, preprocessamento: leitura.preprocessing,
                     });
                     // O jogo observado verifica automaticamente ao receber os quatro dígitos.
                     const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
@@ -288,6 +308,7 @@
                         if (b && !b.classList.contains('on')) b.click();
                     }
                     persistir();
+                    exportarDiagnostico();
                 }
             }
             // Impede que o bot continue fazendo cliques enquanto o operador examina o desafio.
@@ -359,6 +380,7 @@
         }, true);
         setInterval(observar, 250);
         observar();
+        exportarDiagnostico();
     }
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', montar, { once: true });
     else montar();

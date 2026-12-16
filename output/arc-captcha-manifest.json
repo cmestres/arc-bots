@@ -8,11 +8,11 @@
     },
     {
       "path": "audit/README.md",
-      "sha256": "c87562200b8bae97a4dd8b8406b3e204874305fb087deeb6f6dad453edcaa359"
+      "sha256": "2cf4b6116fc49ac1a6be5d1bfd8ea5ee4f0ad76f044df38ebc3b645f6ae1d7eb"
     },
     {
       "path": "audit/RELATORIO.md",
-      "sha256": "0f832428cf58576847e762ccdf4ffcb787958ad9b3b8ad2cafeb82dc5ae9dd2d"
+      "sha256": "63f1c8fc3197225428b6c246c90a3caa81423c786058229fbd15a44651d891c6"
     },
     {
       "path": "audit/evidencia-observada.json",
@@ -20,11 +20,11 @@
     },
     {
       "path": "audit/ARC-Observador-Captcha.user.js",
-      "sha256": "14bfb059c59c6e798bfc0a3f02e9ed525b0ae4eeabf05296ac71547529186544"
+      "sha256": "84808ca86453d24aa6c1693afa1a7260d110b37c16c8d6e54320387bbce44af9"
     },
     {
       "path": "audit/captcha_solver.py",
-      "sha256": "85d3b94e9b189414b0c1c63f677ef98bbaa729e90fdcf3bfce2858a6f6730a04"
+      "sha256": "a5251910fca7ce2c889a1e8fb5e1387bfd6dc5be789c10f52321bd315b161df6"
     },
     {
       "path": "audit/requirements.txt",
@@ -40,7 +40,7 @@
     },
     {
       "path": "audit/gerar_entrega.py",
-      "sha256": "5674208aa1fd5de9bdfba9511bebb8f19b085011ae702528863c2e3cc546751d"
+      "sha256": "633dd703f3a1c53e19ce047115e5584513f9419d4bbc5b2fc86947b34e197260"
     },
     {
       "path": "tests/captcha-auditoria.test.cjs",
@@ -51,12 +51,16 @@
       "sha256": "85cc765cabadfda823d6086eb691b9f90996f850fe86cb2ad58409f78adc6646"
     },
     {
+      "path": "tests/captcha-diagnostico.test.cjs",
+      "sha256": "662944317166dc9920fa252d67ffcace60350bfb9a1789d09af476483a8751b2"
+    },
+    {
       "path": "tests/test_captcha_solver.py",
-      "sha256": "a9fc3cf25f9c9ef89fe13035dbd067fdf5f8d99aecc70d33d048d7614cf972d0"
+      "sha256": "81d46176e5b00ffb4a0cf9bfb8bb2fa2bed7defa482d8cbfaf51efecfba2dad0"
     },
     {
       "path": "output/pdf/ARC-CAPTCHA-001.pdf",
-      "sha256": "761cce8345ab1b65adfe1ee624275d736ca5d04ad03330304319401041dce52d"
+      "sha256": "384f368e4c2557b407ffee3c511e37de7af21b53233c6bba56b73fc5be23f8c7"
     }
   ]
 }

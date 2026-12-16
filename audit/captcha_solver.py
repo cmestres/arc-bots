@@ -52,7 +52,7 @@ def decode_image(data_url: str) -> bytes:
 def read_consensus(models, image_bytes: bytes) -> dict:
     """Concordância não é confiança calibrada nem garantia de acerto."""
     readings = [
-        {"model": name, "reading": str(model.classification(image_bytes)).strip()}
+        {"model": name, "reading": str(model.classification(image_bytes, png_fix=True)).strip()}
         for name, model in models
     ]
     values = [reading["reading"] for reading in readings]
@@ -62,6 +62,7 @@ def read_consensus(models, image_bytes: bytes) -> dict:
         "candidate": values[0] if agreed else None,
         "readings": readings,
         "criterion": "two_model_agreement_not_calibrated",
+        "preprocessing": "png_alpha_white",
     }
 
 
@@ -124,7 +125,7 @@ def handler_factory(token: str, models):
                 return self.send_json(403, {"error": "unauthorized"})
             if self.path != "/health":
                 return self.send_json(404, {"error": "not_found"})
-            return self.send_json(200, {"status": "ready", "engine": "ddddocr-1.6.1-consensus"})
+            return self.send_json(200, {"status": "ready", "engine": "ddddocr-1.6.1-consensus-pngfix"})
 
         def do_POST(self):
             if not self.authorized():
@@ -165,18 +166,27 @@ def handler_factory(token: str, models):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--reuse-token", action="store_true", help="Reutiliza o token local ao atualizar o serviço da mesma demonstração.")
     args = parser.parse_args()
     models = load_models()
     token = secrets.token_urlsafe(32)
     runtime = Path(__file__).resolve().parent / ".runtime"
     runtime.mkdir(exist_ok=True)
     token_path = runtime / "solver-token.txt"
+    if args.reuse_token:
+        try:
+            token = token_path.read_text(encoding="utf-8").strip()
+        except OSError:
+            parser.error("Token local inexistente; inicie sem --reuse-token e configure o painel.")
+        if not re.fullmatch(r"[A-Za-z0-9_-]{32,128}", token):
+            parser.error("Formato de token local inválido.")
+    # Uma falha ao abrir a porta não deve substituir o token do serviço ativo.
+    server = HTTPServer(("127.0.0.1", args.port), handler_factory(token, models))
     token_path.write_text(token, encoding="utf-8")
     try:
         token_path.chmod(0o600)
     except OSError:
         pass
-    server = HTTPServer(("127.0.0.1", args.port), handler_factory(token, models))
     print("OCR pronto em http://127.0.0.1:" + str(args.port), flush=True)
     print("Token local salvo em: " + str(token_path), flush=True)
     print("No painel de auditoria, use Configurar OCR local e cole o token. Ctrl+C encerra.", flush=True)

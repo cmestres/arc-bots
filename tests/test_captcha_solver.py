@@ -19,7 +19,9 @@ spec.loader.exec_module(solver)
 class FakeOCR:
     def __init__(self, reading):
         self.reading = reading
-    def classification(self, _):
+    def classification(self, _, *, png_fix=False):
+        if not png_fix:
+            raise AssertionError("A imagem transparente precisa de png_fix=True.")
         return self.reading
 
 

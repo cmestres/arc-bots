@@ -4,7 +4,7 @@ Esta entrega contém a PoC e o relatório da observação inicial. A correção 
 
 **Já observado:** um desafio, uma resposta (`6213`) e entrada liberada na arena do Krumdar.
 **Preparado na PoC:** continuidade automática com o Bot de Chefes e OCR local, por até uma hora e até 12 entradas.
-**Pendente no jogo:** validar o funcionamento combinado da integração e sua taxa real de acerto.
+**Validação adicional:** o painel registrou uma entrada após CAPTCHA no Thalzor, com o bot retomando o ciclo. A taxa geral e uma sessão completa de uma hora continuam não medidas.
 
 ## OCR local e token
 
@@ -20,6 +20,22 @@ O token mencionado abaixo é uma senha aleatória de acesso ao serviço em 127.0
 - `audit/requirements-lock.txt`: versões do ambiente usado para verificação.
 - `audit/RELATORIO.md` e `output/pdf/ARC-CAPTCHA-001.pdf`: relatório para o cliente.
 - `audit/evidencia-observada.json`: registro estruturado da demonstração inicial.
+
+## Quem controla cada parte
+
+| Arquivo | Responsabilidade |
+|---|---|
+| `ARC-Bot-de-Chefes.user.js` | Escolhe chefes favoritos, entra, combate, usa habilidades e poções, aguarda o sorteio e procura outra entrada. |
+| `audit/ARC-Observador-Captcha.user.js` | Coordena o ensaio: configura limites, pausa o bot, detecta e captura o CAPTCHA, pede a leitura ao serviço local, preenche uma resposta e retoma o bot após observar a arena. Também gera evidências. Não é apenas um relatório. |
+| `audit/captcha_solver.py` | Lê a imagem com dois modelos ddddocr locais. Trata transparência do PNG e só devolve candidato quando ambos concordam em quatro dígitos. Não controla combate nem preenche a página. |
+
+Fluxo: **Observador → Bot de Chefes → CAPTCHA → Observador → OCR Python → Observador → retomada do Bot de Chefes**.
+
+Depois de iniciar, esse fluxo não depende do chat nem de uma API de IA. O Chrome e o serviço Python precisam continuar abertos. O token é a senha do serviço local, não créditos de IA.
+
+O Observador 0.2.4 preserva automaticamente um diagnóstico completo na primeira entrada após CAPTCHA e nas falhas. O arquivo contém a imagem do desafio e os eventos locais; não contém o token. Não deve ser confundido com log do servidor do jogo.
+
+Para atualizar o serviço da mesma demonstração preservando o token já configurado, encerre a instância anterior e execute `python audit/captcha_solver.py --reuse-token` no mesmo ambiente. Sem essa opção, um novo token é gerado na inicialização.
 
 ## Preparação no Windows
 
@@ -79,12 +95,12 @@ O ensaio foi encerrado antes da chamada ao OCR. A versão 0.2.2 também copia pa
 
 Exporte o JSON da falha, atualize o Observador no Tampermonkey e recarregue o jogo. Cancele o desafio antigo e inicie um novo ensaio. Um estado encerrado não retoma sozinho depois da atualização. O botão **Exportar imagem** também pode preservar um desafio ainda visível, sem enviar resposta.
 
-Essa correção passou pelos testes locais; a captura e a leitura combinadas ainda precisam de nova validação no Chrome.
+A captura foi validada no Chrome. Uma abstenção posterior foi reproduzida em uma imagem com transparência; o serviço agora usa png_fix=True. Na rodada seguinte, o painel registrou a primeira entrada após CAPTCHA. Isso não constitui garantia geral de acerto.
 
 ## Verificação local
 
 ```powershell
-node --test tests/captcha-auditoria.test.cjs tests/captcha-imagem.test.cjs
+node --test tests/captcha-auditoria.test.cjs tests/captcha-imagem.test.cjs tests/captcha-diagnostico.test.cjs
 .\.venv-audit\Scripts\python.exe -m unittest discover -s tests -p test_captcha_solver.py -v
 .\.venv-audit\Scripts\python.exe audit/smoke_ocr.py
 ```

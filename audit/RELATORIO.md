@@ -81,3 +81,11 @@ Referências:
 - [OWASP - Bot Management and Anti-Automation](https://cheatsheetseries.owasp.org/cheatsheets/Bot_Management_and_Anti-Automation_Cheat_Sheet.html)
 - [OWASP - Authentication / CAPTCHA](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html#captcha)
 - [DdddOcr - documentação do projeto](https://github.com/sml2h3/ddddocr)
+
+## Validação adicional da integração com OCR local
+
+Após a observação inicial, os dois userscripts foram instalados no Chrome e o serviço ddddocr foi executado localmente. Uma falha de captura foi corrigida copiando imagens já carregadas para PNG. Uma abstenção posterior foi reproduzida em uma imagem RGBA com fundo transparente. Ativar png_fix=True nos dois modelos fez ambos concordarem naquela amostra; a chamada local medida devolveu candidato em 43 ms, sem envio ao jogo nesse diagnóstico.
+
+Na nova rodada automática, o painel registrou uma tentativa de entrada e uma liberação após CAPTCHA. A interface mostrou Chefe · Thalzor e, depois, o sorteio do chefe com o bot ligado. O operador também confirmou o funcionamento. O assistente não viu o desafio dessa rodada antes de sua resolução; o registro completo dessa entrada ainda não foi recolhido para este pacote.
+
+Esta é uma validação inicial do fluxo combinado, baseada na interface observada. Não mede acurácia geral, uma hora de farm, ganhos ou a validação interna do servidor. O PDF mantém a observação inicial com visão; este adendo documenta a rodada posterior com OCR local.
