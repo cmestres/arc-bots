@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot de Upar (Arqueira)
 // @namespace    arc-bot-upar
-// @version      0.14
+// @version      0.15
 // @description  Upa a Arqueira sozinho: caça no mapa certo pro nível, distribui atributos e habilidades, troca de mapa, usa poções e habilidades.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -14,7 +14,7 @@
 (function () {
     'use strict';
     if (window.top !== window.self) return;     // só roda na página principal, nunca dentro do iframe do mapa
-    const VERSAO = '0.14';
+    const VERSAO = '0.15';
 
     // ===================== AJUSTES =====================
     const PADRAO = {
@@ -765,6 +765,16 @@
         return true;
     }
     async function iniciarCacada() {
+        // v0.15: quando a Caçada cai, o jogo mostra a tela "Você caiu!" (com "Caçar de novo" / "Voltar ao mapa")
+        // no lugar da lista de dificuldades — antes o bot não achava a lista e ficava parado.
+        // "Caçar de novo" recomeça na mesma dificuldade, sem precisar escolher de novo.
+        const deNovo = document.getElementById('btnHuntAgain');
+        if (visivel(deNovo) && Date.now() >= cacada.tetoAte) {
+            clicar(deNovo); await espera(1500);
+            if (lerCacada().ativa) { log('Caçada caiu; recomecei ("Caçar de novo")'); return; }
+        }
+        const voltar = document.getElementById('btnBackMap');
+        if (visivel(voltar)) { clicar(voltar); await espera(900); }   // sai da tela de resultado e cai na lista
         clicar(document.querySelector('.rtp-it[data-k="cacada"]'));
         await espera(900);
         let cont = null;
