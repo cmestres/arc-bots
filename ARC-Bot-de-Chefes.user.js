@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot de Chefes
 // @namespace    arc-bot-chefes
-// @version      2.3
+// @version      2.4
 // @description  Entra nos chefes favoritos (prioridade total), usa buffs e poções, mantém a Caçada, choca ovos e, enquanto espera, vende itens no Valtor e no Ferreiro.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -22,7 +22,7 @@
     // ficam na página de verdade (unsafeWindow). Sem isso o bot não enxergava a categoria e não vendia nada.
     const JOGO = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
 
-    const VERSAO = '2.3';
+    const VERSAO = '2.4';
     // ===================== AJUSTES =====================
     const PADRAO = {
         ligado: false,
@@ -756,7 +756,12 @@
     const CLASSES = { arqueira: 'Arqueira', cavaleiro: 'Cavaleiro', heroifoice: 'Ceifador', lanceira: 'Lanceira', lutador: 'Lutador', magico: 'Mágico', sacerdotisa: 'Sacerdotisa' };
     const RAR_NOME = { RARO: 'Raro', 'ÉPICO': 'Épico', 'LENDÁRIO': 'Lendário' };
     const txtV = (e) => (e ? (e.innerText || e.textContent || '').replace(/\s+/g, ' ').trim() : '');
+    // v2.4: o aviso mais confiável de chefe novo é a mensagem do chat "X nasceu" — se aparecer uma nova
+    // enquanto vende, larga tudo na hora e volta pra lista de chefes.
+    const ultimoNasceu = () => { const ms = todos('.fc-msg.sys, .rch-msg').filter((m) => /nasceu/i.test(m.textContent || '')); return ms.length ? txtV(ms[ms.length - 1]) : ''; };
+    let baseNasceu = null;
     const chefeChamando = () => naArena() || sorteioAberto() ||
+        (baseNasceu !== null && ultimoNasceu() !== baseNasceu) ||
         todos('button').some((b) => visivel(b) && /^Lutar agora$/i.test(txtV(b)) && !painel.contains(b));
     function infoItem(pbid) {
         const [id, rar] = String(pbid || '').split('#');
@@ -942,13 +947,15 @@
         comprando = true;
         try {
             guardados = [];
+            baseNasceu = ultimoNasceu();
             if (!chefeChamando()) { status('vendendo: equipando os melhores'); await equiparMelhores(); }
             if (cfg.vendaLeilao && !chefeChamando()) { status('vendendo: anunciando no Valtor'); await anunciarNoValtor(); }
             if (cfg.vendaFerreiro && !chefeChamando()) { status('vendendo: comuns no Ferreiro'); await venderNoFerreiro(); }
+            if (baseNasceu !== null && ultimoNasceu() !== baseNasceu) { evento('chefe nasceu: parei as vendas'); ultimo['busca'] = 0; }
             if (guardados.length) evento(`guardei ${guardados.length} item(ns) da sua classe melhores que o equipado: ${guardados.slice(0, 3).join(', ')}${guardados.length > 3 ? '…' : ''}`);
             salvarRel();
         } catch (e) { console.error('[ARC bot] vendas', e); evento('vendas: ' + e.message); fecharServico(); }
-        finally { comprando = false; }
+        finally { comprando = false; baseNasceu = null; }
     }
 
     // ===================== LAÇO PRINCIPAL =====================
