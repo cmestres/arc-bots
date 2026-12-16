@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot de Chefes
 // @namespace    arc-bot-chefes
-// @version      2.4
+// @version      2.5
 // @description  Entra nos chefes favoritos (prioridade total), usa buffs e poções, mantém a Caçada, choca ovos e, enquanto espera, vende itens no Valtor e no Ferreiro.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -22,7 +22,7 @@
     // ficam na página de verdade (unsafeWindow). Sem isso o bot não enxergava a categoria e não vendia nada.
     const JOGO = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
 
-    const VERSAO = '2.4';
+    const VERSAO = '2.5';
     // ===================== AJUSTES =====================
     const PADRAO = {
         ligado: false,
@@ -965,6 +965,10 @@
         try { lerChat(); } catch (e) {}
         if (!cfg.ligado || comprando) return;
         try {
+            // v2.5: com a Caçada ligada, ao entrar no chefe o jogo pergunta "Pausar caçada e enfrentar?". Confirma
+            // (a Caçada volta sozinha depois da luta). Antes o bot ficava parado nessa pergunta.
+            { const box = document.getElementById('cfmBox');
+              if (visivel(box) && /Pausar caçada e enfrentar|caçada será pausada/i.test(txtV(box))) { clicar(document.getElementById('cfmYes')); status('entrando (pausei a Caçada)'); return; } }
             if (pode('popup', 2000)) fecharPopups();
             if (pode('vigia', 5000)) { conferirConexao(); conferirTravamento(); }
             if (pode('mochila', 30000)) conferirMochila();

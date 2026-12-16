@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot de Upar (Arqueira)
 // @namespace    arc-bot-upar
-// @version      0.12
+// @version      0.13
 // @description  Upa a Arqueira sozinho: caça no mapa certo pro nível, distribui atributos e habilidades, troca de mapa, usa poções e habilidades.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -14,7 +14,7 @@
 (function () {
     'use strict';
     if (window.top !== window.self) return;     // só roda na página principal, nunca dentro do iframe do mapa
-    const VERSAO = '0.12';
+    const VERSAO = '0.13';
 
     // ===================== AJUSTES =====================
     const PADRAO = {
@@ -362,7 +362,7 @@
         const texto = txt(box);
         // v0.5.1: só mexe nas caixas de "Ir para ...?". As outras (ex.: "Evoluir custa ouro") são tratadas onde o bot pediu.
         if (!sim && !/Ir para/i.test(texto)) return false;
-        const alvo = Array.from(box.querySelectorAll('button')).find((b) => (sim ? /^Ir$|Sim|Confirmar|Entendi/i : /Cancelar|Não/i).test(txt(b)));
+        const alvo = Array.from(box.querySelectorAll('button')).find((b) => (sim ? /^Ir$|Sim|Confirmar|Entendi|enfrentar|Ir até o líder/i : /Cancelar|Não/i).test(txt(b)));
         if (alvo) clicar(alvo);
         return !!alvo;
     }
@@ -1006,6 +1006,71 @@
         ultimo['grupo'] = 0;                       // procura de novo já (vai pedir pra entrar no melhor)
         return true;
     }
+    // v0.13: GRUPO NO MESMO MAPA. Se a maioria do grupo está em outro mapa (normalmente um mapa anterior,
+    // porque são de nível um pouco menor), o melhor é todo mundo junto: vale mais 6 no mesmo mapa do que
+    // 4 num e 2 noutro. Então:
+    //  • se ela é a líder → "Convocar o grupo" pro mapa dela (o mais avançado);
+    //  • se não → "Seguir o líder" (teleporta até ele) e fica lá caçando com o grupo;
+    //  • se chegar lá e não tiver ninguém do grupo no mapa → volta pro mapa mais avançado (e espera 20 min).
+    let seguir = { ativo: false, mapa: '', chegou: 0, bloqueadoAte: 0 };
+    function membrosLonge() {
+        const ms = Array.from(document.querySelectorAll('.rgp-box .rgp-m')).filter((m) => !m.classList.contains('eu'));
+        return { total: ms.length, longe: ms.filter((m) => m.querySelector('.rgp-tag-longe')).length,
+                 souLider: !!document.querySelector('.rgp-box .rgp-m.eu .rgp-coroa') };
+    }
+    async function cuidarDoGrupoNoMapa() {
+        if (!cfg.grupo || semGrupo()) { if (seguir.ativo) { seguir.ativo = false; log('saí do grupo; volto pro meu mapa'); } return false; }
+        const g = membrosLonge();
+        if (!g.total) return false;
+        // já seguindo: confere se tem alguém do grupo aqui
+        if (seguir.ativo) {
+            if (!mapaAtual().includes(seguir.mapa)) return false;            // ainda indo
+            if (!seguir.chegou) seguir.chegou = Date.now();
+            if (g.longe === g.total && Date.now() - seguir.chegou > 60000) {
+                seguir = { ativo: false, mapa: '', chegou: 0, bloqueadoAte: Date.now() + 20 * 60000 };
+                log('ninguém do grupo neste mapa; volto pro mapa mais avançado');
+            }
+            return false;
+        }
+        if (Date.now() < seguir.bloqueadoAte) return false;
+        if (g.longe * 2 <= g.total) return false;                             // a maioria já está aqui
+        if (g.souLider) {
+            if (!pode('convocar', 10 * 60000)) return false;
+            const conv = document.querySelector('.rgp-bt-convocar');
+            if (!conv) return false;
+            clicar(conv); await espera(800);
+            const ok = document.getElementById('cfmYes'); if (visivel(document.getElementById('cfmBox')) && ok) clicar(ok);
+            log(`a maioria do grupo está em outro mapa; convoquei todos pra ${mapaAtual()}`);
+            return true;
+        }
+        const seg = document.querySelector('.rgp-bt-seguir');
+        if (!seg) return false;
+        if (!seg.classList.contains('on')) { clicar(seg); await espera(1200); }
+        const box = document.getElementById('cfmBox');
+        const t = txt(box);
+        const m = t.match(/está em (.+?)\.\s*Teleportar/i);
+        if (!visivel(box) || !m) { if (seg.classList.contains('on')) clicar(seg); return false; }
+        const destino = m[1].trim();
+        const mapaDest = MAPAS.find((x) => x[1] === destino);
+        // não segue pra mapa muito abaixo (mais de 2 mapas atrás do dela) — ali não rende nem pro grupo
+        const iDest = mapaDest ? MAPAS.indexOf(mapaDest) : -1, iAlvo = MAPAS.indexOf(mapaAlvo(nivel()));
+        if (iDest >= 0 && iAlvo - iDest > 2) {
+            clicar(document.getElementById('cfmNo')); await espera(300);
+            if (seg.classList.contains('on')) clicar(seg);
+            seguir.bloqueadoAte = Date.now() + 20 * 60000;
+            log(`grupo está em ${destino}, muito abaixo do meu mapa; fico aqui`);
+            return false;
+        }
+        pausaAuto = true; setTimeout(() => { pausaAuto = false; }, 12000);
+        clicar(document.getElementById('cfmYes'));
+        await espera(5000);
+        if (seg.classList.contains('on')) { clicar(seg); await espera(300); }       // desliga o "seguir" contínuo; só queria ir até lá
+        const box2 = document.getElementById('cfmBox'); if (visivel(box2)) clicar(document.getElementById('cfmNo'));
+        seguir = { ativo: true, mapa: destino, chegou: 0, bloqueadoAte: 0 };
+        log(`a maioria do grupo está em ${destino}; fui pra lá upar junto`);
+        ultimoXpEm = Date.now();
+        return true;
+    }
     let semGrupoBuscas = 0;
     // v0.8: cria um grupo e anuncia "Caçada: <mapa dela>" no Achar grupo, pra outros pedirem pra entrar
     async function anunciarGrupo(win, alvo) {
@@ -1082,8 +1147,9 @@
         if (pode('cacada', 60000)) { try { if (await cuidarDaCacada()) return; } catch (e) { if (pode('log-cac-erro', 600000)) log('Caçada: ' + e.message); } }
         if (naArenaChefe()) return;                          // lutando com chefe: não sai
         if (cfg.comprarPocoes && pode('pocoes', 120000)) { if (await reporPocoes()) return; }
+        if (pode('grupo-mapa', 120000)) { try { if (await cuidarDoGrupoNoMapa()) return; } catch (e) { log('grupo: ' + e.message); } }
         const alvo = mapaAlvo(nv);
-        if (nv && !mapaAtual().includes(alvo[1]) && pode('teleporte', 30000)) {
+        if (nv && !seguir.ativo && !mapaAtual().includes(alvo[1]) && pode('teleporte', 30000)) {
             try {
                 const r = await irParaMapa(alvo);
                 if (r === 'chefe') {
