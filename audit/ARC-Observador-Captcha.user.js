@@ -1,16 +1,16 @@
 // ==UserScript==
 // @name         ARC - Observador de CAPTCHA (auditoria)
 // @namespace    arc-auditoria-captcha
-// @version      0.2.0
+// @version      0.2.2
 // @description  Integra o Bot de Chefes ao OCR local em um ensaio limitado e exporta os resultados observados.
-// @match        *://arcmmo.com/jogar*
-// @match        *://*.arcmmo.com/jogar*
+// @match        *://arcmmo.com/*
+// @match        *://*.arcmmo.com/*
 // @noframes
 // @grant        GM_xmlhttpRequest
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @connect      127.0.0.1
-// @run-at       document-start
+// @run-at       document-idle
 // ==/UserScript==
 
 (function () {
@@ -60,10 +60,11 @@
     }
     // As mesmas funções usadas pelo observador ficam disponíveis aos testes locais.
     if (typeof module === 'object' && module.exports) {
-        module.exports = { normalizar, detectarCaptcha, configuracaoTeste, decidir, LIMITE_MS, LIMITE_ENTRADAS };
+        module.exports = { normalizar, detectarCaptcha, configuracaoTeste, decidir, imagemDoDesafio, aguardarImagem, LIMITE_MS, LIMITE_ENTRADAS };
         return;
     }
     if (window.top !== window.self) return;
+    if (!/^\/jogar(?:[/.]|$)/.test(location.pathname)) return;
     const ler = (key) => { try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) { return null; } };
     let run = ler(RUN_KEY), painel, statusEl, ultimoErro = '';
     function persistir() {
@@ -96,12 +97,46 @@
     }
     function imagemDoDesafio(challenge) {
         const canvas = challenge.container.querySelector('canvas');
+        if (canvas) return canvas.toDataURL('image/png');
         const img = challenge.container.querySelector('img');
-        return canvas ? canvas.toDataURL('image/png') : img && img.src;
+        if (!img) throw new Error('imagem_ausente');
+        const src = img.currentSrc || img.src || '';
+        if (/^data:image\/(png|jpeg|webp);base64,/.test(src)) return src;
+        // O desafio pode ser um SVG, blob ou uma URL de imagem já carregada.
+        // Copia seus pixels pelo navegador, sem buscar URLs ou ler dados do jogo.
+        const largura = img.naturalWidth, altura = img.naturalHeight;
+        if (!img.complete || !largura || !altura) throw new Error('imagem_nao_carregada');
+        if (largura > 1024 || altura > 1024 || largura * altura > 500000) throw new Error('dimensoes_invalidas');
+        const copia = img.ownerDocument.createElement('canvas');
+        copia.width = largura; copia.height = altura;
+        const contexto = copia.getContext('2d');
+        if (!contexto) throw new Error('canvas_indisponivel');
+        contexto.drawImage(img, 0, 0);
+        return copia.toDataURL('image/png');
+    }
+    async function aguardarImagem(challenge) {
+        if (challenge.container.querySelector('canvas')) return;
+        const img = challenge.container.querySelector('img');
+        if (!img || img.complete) return;
+        await new Promise((resolve, reject) => {
+            const concluir = (erro) => {
+                clearTimeout(timer);
+                img.removeEventListener('load', carregou);
+                img.removeEventListener('error', falhou);
+                erro ? reject(new Error('imagem_nao_carregada')) : resolve();
+            };
+            const carregou = () => concluir(false), falhou = () => concluir(true);
+            const timer = setTimeout(falhou, 2000);
+            img.addEventListener('load', carregou, { once: true });
+            img.addEventListener('error', falhou, { once: true });
+            if (img.complete) concluir(!img.naturalWidth);
+        });
     }
     async function guardarImagem(challenge) {
         const runId = run.id;
         try {
+            await aguardarImagem(challenge);
+            if (!run || run.id !== runId) return null;
             const dataUrl = imagemDoDesafio(challenge);
             if (!dataUrl || !/^data:image\/(png|jpeg|webp);base64,/.test(dataUrl) || dataUrl.length > 200000) {
                 registrar('imagem_nao_exportavel', { motivo: 'Faça uma captura de tela pelo navegador.' });
@@ -116,7 +151,9 @@
             registrar('imagem_preservada', { sha256: imagem.sha256 });
             return imagem;
         } catch (e) {
-            registrar('imagem_nao_exportavel', { motivo: 'Canvas não acessível; use captura de tela manual.' });
+            const motivos = ['imagem_ausente', 'imagem_nao_carregada', 'dimensoes_invalidas', 'canvas_indisponivel'];
+            const motivo = motivos.includes(e.message) ? e.message : e.name === 'SecurityError' ? 'canvas_restrito_por_origem' : 'erro_ao_copiar_imagem';
+            registrar('imagem_nao_exportavel', { motivo });
             return null;
         }
     }
@@ -285,7 +322,11 @@
                 const exportacao = { ...run, imagens: (run.imagens || []).map((imagem) => ({ sha256: imagem.sha256 })) };
                 baixar('arc-captcha-' + run.id + '.json', JSON.stringify(exportacao, null, 2), 'application/json');
             }],
-            ['Exportar imagem', () => {
+            ['Exportar imagem', async () => {
+                if (run && !(run.imagens || []).length) {
+                    const challenge = detectarCaptcha(document);
+                    if (challenge) await guardarImagem(challenge);
+                }
                 if (!run || !(run.imagens || []).length) { mostrar('Imagem indisponível; preserve uma captura de tela manual.'); return; }
                 for (const imagem of run.imagens) {
                     const mime = imagem.dataUrl.split(';')[0].slice(5);

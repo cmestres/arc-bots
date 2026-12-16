@@ -129,7 +129,7 @@ files = [
     "audit/ARC-Observador-Captcha.user.js", "audit/captcha_solver.py",
     "audit/requirements.txt", "audit/requirements-lock.txt",
     "audit/smoke_ocr.py", "audit/gerar_entrega.py",
-    "tests/captcha-auditoria.test.cjs", "tests/test_captcha_solver.py",
+    "tests/captcha-auditoria.test.cjs", "tests/captcha-imagem.test.cjs", "tests/test_captcha_solver.py",
     "output/pdf/ARC-CAPTCHA-001.pdf",
 ]
 manifest = {

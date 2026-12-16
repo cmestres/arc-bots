@@ -73,10 +73,18 @@ Grave a tela desde a configuração até a entrada após a resposta. Mostre o pa
 
 “1 acerto em 1 desafio” não deve ser apresentado como “100% de garantia”. Uma sessão de uma hora sem falha demonstra aquele período e aquela amostra.
 
+## Se aparecer `imagem_indisponivel`
+
+O ensaio foi encerrado antes da chamada ao OCR. A versão 0.2.2 também copia para PNG os pixels de imagens já carregadas por URL, blob ou SVG e espera até dois segundos pelo carregamento. Uma restrição de origem do navegador continua interrompendo a captura.
+
+Exporte o JSON da falha, atualize o Observador no Tampermonkey e recarregue o jogo. Cancele o desafio antigo e inicie um novo ensaio. Um estado encerrado não retoma sozinho depois da atualização. O botão **Exportar imagem** também pode preservar um desafio ainda visível, sem enviar resposta.
+
+Essa correção passou pelos testes locais; a captura e a leitura combinadas ainda precisam de nova validação no Chrome.
+
 ## Verificação local
 
 ```powershell
-node --test tests/captcha-auditoria.test.cjs
+node --test tests/captcha-auditoria.test.cjs tests/captcha-imagem.test.cjs
 .\.venv-audit\Scripts\python.exe -m unittest discover -s tests -p test_captcha_solver.py -v
 .\.venv-audit\Scripts\python.exe audit/smoke_ocr.py
 ```
