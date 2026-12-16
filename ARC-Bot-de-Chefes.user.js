@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC MMO - Bot de Chefes
 // @namespace    arcbot
-// @version      2.9.3
+// @version      2.9.4
 // @description  Automatiza chefes, caçada, poções, vendas, ovos e captcha no ARC MMO
 // @author       buckydroid
 // @match        https://arcmmo.com/*
@@ -17,7 +17,7 @@
 (function () {
     'use strict';
 
-    const VERSAO = '2.9.3';
+    const VERSAO = '2.9.4';
     const TICK_MS = 500;
     const TITULO_ORIG = document.title;
 
@@ -186,20 +186,14 @@
         return new Promise((resolve) => {
             try {
                 GM_xmlhttpRequest({
-                    method: 'GET',
-                    url,
-                    responseType: 'arraybuffer',
+                    method: 'GET', url, responseType: 'arraybuffer',
                     headers: { Accept: 'image/png,image/jpeg,image/*;q=0.8,*/*;q=0.5' },
                     onload: (r) => {
-                        try {
-                            if (!r.response) return resolve({ erro: 'resposta vazia (HTTP ' + r.status + ')' });
-                            const b64 = bufferParaBase64(r.response);
-                            if (b64.length < 200) return resolve({ erro: 'imagem minúscula (' + b64.length + ' bytes)' });
-                            const tipo = (r.responseHeaders || '').match(/content-type:\s*([^\s;]+)/i);
-                            resolve({ dataUrl: 'data:' + (tipo ? tipo[1] : 'image/png') + ';base64,' + b64 });
-                        } catch (e) {
-                            resolve({ erro: 'conversão falhou: ' + (e.message || e.name || e) });
-                        }
+                        if (!r.response) return resolve({ erro: 'resposta vazia (HTTP ' + r.status + ')' });
+                        const bytes = new Uint8Array(r.response);
+                        if (bytes.length < 200) return resolve({ erro: 'imagem minúscula (' + bytes.length + ' bytes)' });
+                        const tipo = ((r.responseHeaders || '').match(/content-type:\s*([^\s;]+)/i) || [])[1] || 'image/png';
+                        resolve({ buf: bytes, tipo });
                     },
                     onerror: (r) => resolve({ erro: 'rede bloqueou (HTTP ' + (r && r.status) + ')' }),
                     ontimeout: () => resolve({ erro: 'download demorou demais' }),
@@ -207,6 +201,63 @@
                 });
             } catch (e) { resolve({ erro: 'GM_xmlhttpRequest indisponível: ' + (e.message || e) }); }
         });
+    }
+
+    async function preparar(bytes, tipo) {
+        let bmp;
+        try {
+            bmp = await createImageBitmap(new Blob([bytes], { type: tipo || 'image/png' }));
+        } catch (e) { return null; }
+        try {
+            const larg0 = bmp.width || 278;
+            const W = Math.min(larg0 * 5, 1800);
+            const H = Math.max(1, Math.round((bmp.height || 60) * (W / larg0)));
+            const cv = document.createElement('canvas');
+            cv.width = W; cv.height = H;
+            const cx = cv.getContext('2d', { willReadFrequently: true });
+            cx.imageSmoothingEnabled = true;
+            cx.imageSmoothingQuality = 'high';
+            cx.drawImage(bmp, 0, 0, W, H);
+            const d = cx.getImageData(0, 0, W, H);
+            const p = d.data;
+            for (let i = 0; i < p.length; i += 4) {
+                const r = p[i], g = p[i + 1], b = p[i + 2];
+                const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+                const azul = b > 110 && b - r > 35 && b - g > 25;
+                const t = (lum < 120 && !azul) ? 0 : 255;
+                p[i] = p[i + 1] = p[i + 2] = t;
+            }
+            const copia = new Uint8Array(p);
+            for (let y = 1; y < H - 1; y++) {
+                for (let x = 1; x < W - 1; x++) {
+                    const i = (y * W + x) * 4;
+                    if (copia[i] !== 0) continue;
+                    let viz = 0;
+                    for (let dy = -1; dy <= 1; dy++) {
+                        for (let dx = -1; dx <= 1; dx++) {
+                            if (!dx && !dy) continue;
+                            if (copia[((y + dy) * W + (x + dx)) * 4] === 0) viz++;
+                        }
+                    }
+                    if (viz < 2) { p[i] = p[i + 1] = p[i + 2] = 255; }
+                }
+            }
+            cx.putImageData(d, 0, 0);
+            return cv.toDataURL('image/png');
+        } finally { if (bmp.close) bmp.close(); }
+    }
+
+    let ocrCastigo = 0, ocrUltima = 0;
+
+    async function ocrPausa() {
+        const faltaPunicao = ocrCastigo - Date.now();
+        if (faltaPunicao > 0) {
+            evento('captcha: provedor limitou, esperando ' + Math.ceil(faltaPunicao / 1000) + 's');
+            await espera(Math.min(faltaPunicao, 20000));
+        }
+        const faltaRitmo = 2000 - (Date.now() - ocrUltima);
+        if (faltaRitmo > 0) await espera(faltaRitmo);
+        ocrUltima = Date.now();
     }
 
     function pedirOCR(dataUrl, motor) {
@@ -220,19 +271,23 @@
                 headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
                 data: corpo,
                 onload: (r) => {
-                    try {
-                        const j = JSON.parse(r.responseText);
-                        if (j.IsErroredOnProcessing) {
-                            const msg = Array.isArray(j.ErrorMessage) ? j.ErrorMessage.join(' ') : (j.ErrorMessage || 'serviço recusou');
-                            resolve({ erro: msg });
-                            return;
-                        }
-                        resolve({ txt: ((j.ParsedResults && j.ParsedResults[0] && j.ParsedResults[0].ParsedText) || '').replace(/\D/g, '') });
-                    } catch (e) { resolve({ erro: 'resposta ilegível (HTTP ' + r.status + ')' }); }
+                    let j;
+                    try { j = JSON.parse(r.responseText); }
+                    catch (e) { resolve({ erro: 'resposta ilegível (HTTP ' + r.status + ': ' + (r.responseText || '').slice(0, 100) + ')' }); return; }
+                    if (j.IsOverRateLimit) { ocrCastigo = Date.now() + 25000; resolve({ erro: 'limite do provedor' }); return; }
+                    if (j.IsErroredOnProcessing) {
+                        const msg = Array.isArray(j.ErrorMessage) ? j.ErrorMessage.join(' ') : (j.ErrorMessage || 'serviço recusou');
+                        if (/rate|limit|quota/i.test(msg)) ocrCastigo = Date.now() + 25000;
+                        resolve({ erro: msg });
+                        return;
+                    }
+                    const pr = (j.ParsedResults || [])[0] || {};
+                    const txt = String(pr.ParsedText || '').replace(/\D/g, '');
+                    resolve({ txt });
                 },
                 onerror: () => resolve({ erro: 'a rede bloqueou a chamada do OCR' }),
                 ontimeout: () => resolve({ erro: 'o serviço de OCR demorou demais' }),
-                timeout: 20000,
+                timeout: 25000,
             });
         });
     }
@@ -243,12 +298,22 @@
         evento('captcha: baixando a imagem');
         const dl = await baixarImagem(src);
         if (dl.erro) { evento('captcha: download falhou (' + dl.erro + ')'); return null; }
-        try { localStorage.setItem('arcBotCapImg', dl.dataUrl); } catch (e) {}
-        evento('captcha: enviando para leitura (' + Math.round(dl.dataUrl.length / 1024) + ' KB)');
-        let r = await pedirOCR(dl.dataUrl, 2);
+        let dataUrl = null;
+        try { dataUrl = await preparar(dl.buf, dl.tipo); } catch (e) { dataUrl = null; }
+        if (!dataUrl) {
+            evento('captcha: tratamento falhou, envio a imagem crua');
+            dataUrl = 'data:' + (dl.tipo || 'image/png') + ';base64,' + bufferParaBase64(dl.buf);
+        }
+        try { localStorage.setItem('arcBotCapImg', dataUrl); } catch (e) {}
+        await ocrPausa();
+        evento('captcha: enviando para leitura (' + Math.round(dataUrl.length / 1024) + ' KB)');
+        let r = await pedirOCR(dataUrl, 2);
         if (r.erro) {
-            evento('captcha: motor 2 falhou (' + r.erro + '), tentando o motor 1');
-            r = await pedirOCR(dl.dataUrl, 1);
+            evento('captcha: motor 2 falhou (' + r.erro + '), tento o 1');
+            r = await pedirOCR(dataUrl, 1);
+        } else if (!r.txt) {
+            evento('captcha: o motor 2 não achou número, tento o 1');
+            r = await pedirOCR(dataUrl, 1);
         }
         if (r.erro) { evento('captcha: ' + r.erro); return null; }
         const txt = (r.txt || '').slice(0, 4);
