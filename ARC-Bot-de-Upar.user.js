@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot de Upar (Arqueira)
 // @namespace    arc-bot-upar
-// @version      0.18
+// @version      0.19
 // @description  Upa a Arqueira sozinho: caça no mapa certo pro nível, distribui atributos e habilidades, troca de mapa, usa poções e habilidades.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -14,7 +14,7 @@
 (function () {
     'use strict';
     if (window.top !== window.self) return;     // só roda na página principal, nunca dentro do iframe do mapa
-    const VERSAO = '0.18';
+    const VERSAO = '0.19';
 
     // ===================== AJUSTES =====================
     const PADRAO = {
@@ -106,6 +106,20 @@
         let alvo = MAPAS[0];
         for (const m of MAPAS) if (nv >= m[2]) alvo = m;   // o mapa mais alto que o nível já libera
         return alvo;
+    }
+    // v0.19: pergunta pro próprio jogo (window.arcTpEstado) se dá pra ir, sem abrir a janela do mapa.
+    // Chefe de mapa só é enfrentado no Tier 1 ou do Nv 100 pra cima. No Tier 2+ abaixo do 100 os mapas são
+    // repetidos e não precisam de chefe: se algum pedir, o bot fica no melhor mapa liberado em vez de lutar.
+    const estadoMapa = (id) => { try { return typeof window.arcTpEstado === 'function' ? (window.arcTpEstado(id) || { ok: true }) : { ok: true }; } catch (e) { return { ok: true }; } };
+    function mapaDestino(nv) {
+        const podeChefe = tier() < 2 || nv >= 100;
+        const cand = MAPAS.filter((m) => nv >= m[2]).reverse();
+        for (const m of cand) {
+            const e = estadoMapa(m[0]);
+            if (e.ok) return { m, chefe: false };
+            if (/Chefe/i.test(e.rot || e.msg || '') && podeChefe) return { m, chefe: true };
+        }
+        return { m: MAPAS[0], chefe: false };
     }
 
     // ===================== ATRIBUTOS =====================
@@ -266,8 +280,10 @@
 
     // v0.8: fecha janelas que o bot abriu e que ficavam na tela (Caçada, Achar grupo)
     function fecharJanelasSoltas() {
-        const ach = document.getElementById('rgpAchar');
-        if (visivel(ach)) { const x = ach.querySelector('.rgp-win-x'); if (x) x.click(); }
+        for (const id of ['rgpAchar', 'rgpConvite', 'rgpAuto']) {
+            const w = document.getElementById(id);
+            if (visivel(w)) { const x = w.querySelector('.rgp-win-x'); if (x) x.click(); }
+        }
         const cc = document.querySelector('.up-city-close');
         if (visivel(cc) && paineisCacada().some(visivel) && !lerCacada().chefe) cc.click();   // v0.12: na luta de chefe, não fecha
     }
@@ -533,9 +549,15 @@
         if (!spot.desde || longe) {
             const a = spot.lista[spot.i];
             if (longe || !spot.desde) {
+                // v0.19: andando até o spot: não manda de novo a cada 5s (antes repetia o "indo pro spot" 4x)
+                const chave = `${spot.mapa}|${a.x},${a.y}`;
+                if (spot.enviado === chave && Date.now() - spot.enviadoEm < 45000) { if (longe) return false; }
+                else {
+                spot.enviado = chave; spot.enviadoEm = Date.now();
                 log(`indo pro spot ${a.x},${a.y} (${a.n} monstros por perto)`);
                 await irAteCoordenada(a.x, a.y);
                 await espera(3000);
+                }
             }
             spot.desde = Date.now(); spot.xp0 = xpTotal();
             ultimoXpEm = Date.now();
@@ -952,6 +974,7 @@
     // Membro "útil" = mesmo servidor e até 20 níveis de diferença. Um Nv 100 em outro servidor só ocupa vaga.
     const GAP_NIVEL = 20;
     function lerMembros() {
+        if (semGrupo()) return [];
         return Array.from(document.querySelectorAll('.rgp-box .rgp-m')).filter((m) => !m.classList.contains('eu')).map((m) => {
             const t = txt(m), tag = txt(m.querySelector('.rgp-tag-longe'));
             return { nick: txt(m.querySelector('.rgp-nome')) || t.split(' ')[0], nv: +((t.match(/Nv\s*(\d+)/) || [])[1] || 0),
@@ -987,7 +1010,7 @@
             }
             if (!grupos.length && cfg.criarGrupo) {
                 semGrupoBuscas++;
-                if (semGrupoBuscas >= 2 && semGrupo()) { await anunciarGrupo(win, alvo); return true; }
+                if (semGrupoBuscas >= 1 && semGrupo()) { return await anunciarGrupo(win, alvo); }
             } else semGrupoBuscas = 0;
             const aqui = grupos.filter((g) => !g.outroServ).sort(porNota)[0];
             const fora = grupos.filter((g) => g.outroServ).sort(porNota)[0];
@@ -1122,19 +1145,42 @@
     }
     let semGrupoBuscas = 0, ajustouAuto = false;
     // v0.8: cria um grupo e anuncia "Caçada: <mapa dela>" no Achar grupo, pra outros pedirem pra entrar
+    // v0.19: no jogo, "Criar Grupo" abre "Convidar para o grupo" com quem está POR PERTO; o grupo só nasce quando
+    // alguém aceita (aí ela vira líder). Antes o bot procurava um formulário de anúncio que não existe sem grupo,
+    // dava "não consegui anunciar o grupo" e deixava a janela aberta.
+    const convidados = {};                 // nick → quando convidei (não repete por 20 min)
     async function anunciarGrupo(win, alvo) {
-        if (!pode('anunciar', 15 * 60000)) return false;
+        if (win && visivel(win)) { const x = win.querySelector('.rgp-win-x'); if (x) x.click(); await espera(300); }
+        if (!semGrupo()) return await publicarGrupo(alvo);
+        if (!pode('convidar-perto', 3 * 60000)) return false;
         clicar(document.querySelector('.rgp-a-criar')); await espera(900);
-        let w = document.getElementById('rgpAchar');
-        if (!visivel(w)) { clicar(document.querySelector('.rgp-a-achar')); await espera(900); w = document.getElementById('rgpAchar'); }
+        const w = document.getElementById('rgpConvite');
+        if (!visivel(w)) return false;
+        let n = 0;
+        try {
+            const nv = nivel();
+            const linhas = Array.from(w.querySelectorAll('button')).filter((b) => /^Convidar$/.test(txt(b)) && b.parentElement)
+                .map((b) => { const t = txt(b.parentElement); const m = t.match(/^(.+?)\s*Nv\s*(\d+)/); return m ? { b, nick: m[1].trim(), nv: +m[2] } : null; })
+                .filter((x) => x && x.nick !== 'Convidar' && Math.abs(x.nv - nv) <= GAP_NIVEL && !(Date.now() - (convidados[x.nick] || 0) < 20 * 60000))
+                .sort((a, b) => Math.abs(a.nv - nv) - Math.abs(b.nv - nv));
+            for (const x of linhas.slice(0, 3)) { clicar(x.b); convidados[x.nick] = Date.now(); n++; await espera(500); }
+            if (n) log('convidei por perto: ' + linhas.slice(0, n).map((x) => `${x.nick} Nv ${x.nv}`).join(', '));
+        } finally { const x = w.querySelector('.rgp-win-x'); if (x && visivel(w)) x.click(); }
+        return n > 0;
+    }
+    // líder: publica o grupo no "Achar membros" pra quem procura no mapa pedir pra entrar
+    async function publicarGrupo(alvo) {
+        if (!souLider() || lerMembros().length >= 5 || !pode('anunciar', 15 * 60000)) return false;
+        clicar(document.querySelector('.rgp-bt-achar')); await espera(900);
+        const w = document.getElementById('rgpAchar');
         const sel = w && w.querySelector('.rgp-post select');
         const pub = w && Array.from(w.querySelectorAll('button')).find((b) => /^Publicar$/.test(txt(b)));
-        if (!sel || !pub) { log('não consegui anunciar o grupo'); return false; }
+        if (!sel || !pub) { const x = w && w.querySelector('.rgp-win-x'); if (x && visivel(w)) x.click(); if (pode('log-anunciar', 600000)) log('não achei onde anunciar o grupo'); return false; }
         const op = Array.from(sel.options).find((o) => o.text.includes(alvo[1]));
         if (op) { sel.value = op.value; sel.dispatchEvent(new Event('change', { bubbles: true })); }
         await espera(300);
         clicar(pub); await espera(800);
-        log(`criei e anunciei grupo: Caçada ${alvo[1]}`);
+        log(`anunciei o grupo: Caçada ${alvo[1]}`);
         rel.grupos++; salvarRel();
         const x = w.querySelector('.rgp-win-x'); if (x && visivel(w)) x.click();
         return true;
@@ -1255,6 +1301,7 @@
         }
         const m = mapaAtual();
         if (m && !/^Arena|Praça/.test(m) && rel.mapas[rel.mapas.length - 1] !== m) { rel.mapas.push(m); salvarRel(); }
+        if (pode('janelas-soltas', 30000)) fecharJanelasSoltas();      // v0.19
         if (lerStatus().pontos > 0) { await distribuirAtributos(); return; }
         if (pode('hab', 15000)) { if (await distribuirHabilidades()) return; }
         if (pode('equip', 300000)) { await equiparMelhores(); }
@@ -1265,15 +1312,15 @@
         if (naArenaChefe()) return;                          // lutando com chefe: não sai
         if (cfg.comprarPocoes && pode('pocoes', 120000)) { if (await reporPocoes()) return; }
         if (pode('grupo-mapa', 120000)) { try { if (await cuidarDoGrupoNoMapa()) return; } catch (e) { log('grupo: ' + e.message); } }
-        const alvo = mapaAlvo(nv);
+        const dest = mapaDestino(nv), alvo = dest.m;
         if (nv && !seguir.ativo && !mapaAtual().includes(alvo[1]) && pode('teleporte', 30000)) {
             try {
-                const r = await irParaMapa(alvo);
-                if (r === 'chefe') {
+                const r = dest.chefe ? 'chefe' : await irParaMapa(alvo);
+                if (r === 'chefe' && (tier() < 2 || nv >= 100)) {
                     // o mapa novo pede o chefe do mapa anterior
                     const anterior = MAPAS[MAPAS.indexOf(alvo) - 1];
                     if (anterior) await enfrentarChefe(anterior);
-                }
+                } else if (r === 'chefe' && pode('log-t2-chefe', 600000)) log(`Tier ${tier()}: ${alvo[1]} pede chefe, mas abaixo do Nv 100 não enfrento; fico onde dá`);
                 ultimoXpEm = Date.now();
             } catch (e) { log('teleporte: ' + e.message); fecharMundo(); }
             return;
@@ -1281,6 +1328,7 @@
         if (pode('grupo', 180000)) { try { if (await procurarGrupo()) return; } catch (e) { log('grupo: ' + e.message); } }
         if (cfg.grupo && !ajustouAuto && pode('grupo-auto', 60000)) { try { ajustouAuto = await ajustarGrupoAutomatico(); } catch (e) {} }
         if (pode('grupo-avaliar', 60000)) { try { if (await avaliarGrupo()) return; } catch (e) { log('grupo: ' + e.message); } }
+        if (cfg.grupo && cfg.criarGrupo && !semGrupo() && souLider() && pode('grupo-publicar', 60000)) { try { if (await publicarGrupo(mapaAlvo(nv))) return; } catch (e) {} }
         if (!semGrupo() && pode('grupo-melhor', 5 * 60000)) { try { if (await conferirGrupoMelhor()) return; } catch (e) { log('grupo: ' + e.message); } }
         if (pode('spot', 5000)) { try { await cuidarDoSpot(); } catch (e) { log('spot: ' + e.message); } }
     }
