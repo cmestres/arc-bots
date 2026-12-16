@@ -1,12 +1,13 @@
 // ==UserScript==
 // @name         ARC - Bot de Chefes
 // @namespace    arc-bot-chefes
-// @version      2.2
+// @version      2.3
 // @description  Entra nos chefes favoritos (prioridade total), usa buffs e poções, mantém a Caçada, choca ovos e, enquanto espera, vende itens no Valtor e no Ferreiro.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
 // @noframes
 // @grant        GM_xmlhttpRequest
+// @grant        unsafeWindow
 // @connect      ntfy.sh
 // @run-at       document-idle
 // ==/UserScript==
@@ -17,8 +18,11 @@
     // na página principal — dentro do iframe ele não acha o minimapa, acha que "o jogo não carregou"
     // e fica mandando aviso falso no celular. (@noframes já cobre isso; esta linha é a garantia extra.)
     if (window.top !== window.self) return;
+    // v2.3: o Tampermonkey roda o script numa "caixa" separada; as funções do jogo (itens, categoria, poder)
+    // ficam na página de verdade (unsafeWindow). Sem isso o bot não enxergava a categoria e não vendia nada.
+    const JOGO = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
 
-    const VERSAO = '2.2';
+    const VERSAO = '2.3';
     // ===================== AJUSTES =====================
     const PADRAO = {
         ligado: false,
@@ -756,10 +760,10 @@
         todos('button').some((b) => visivel(b) && /^Lutar agora$/i.test(txtV(b)) && !painel.contains(b));
     function infoItem(pbid) {
         const [id, rar] = String(pbid || '').split('#');
-        const d = (window.ITEM_DATA || {})[id];
+        const d = (JOGO.ITEM_DATA || {})[id];
         let cat = '', classes = null;
-        try { cat = typeof window.arcItemCategoria === 'function' ? window.arcItemCategoria(id) : ''; } catch (e) {}
-        try { classes = typeof window.classesForItem === 'function' ? window.classesForItem(id) : null; } catch (e) {}
+        try { cat = typeof JOGO.arcItemCategoria === 'function' ? JOGO.arcItemCategoria(id) : ''; } catch (e) {}
+        try { classes = typeof JOGO.classesForItem === 'function' ? JOGO.classesForItem(id) : null; } catch (e) {}
         return { id, rar: rar || '', cat: cat || '', classes, nome: d ? d.name : id, noSell: !!(d && (d.noSell || d.semTroca)), equip: String(pbid).includes('#') };
     }
     // a regra de exceção bate? (classe '' = qualquer; cat '' = A ou B; rar '' = qualquer)
@@ -774,8 +778,8 @@
     // maior que o do pior item equipado naquele tipo de vaga. Vaga vazia ou dúvida → guarda (não vende).
     function minhaClasse() {
         try {
-            const a = window.ArcChar && window.ArcChar.equippedAt('arma_1m');
-            const c = a && window.classesForItem(String(a).split('#')[0]);
+            const a = JOGO.ArcChar && JOGO.ArcChar.equippedAt('arma_1m');
+            const c = a && JOGO.classesForItem(String(a).split('#')[0]);
             if (c && c.length === 1) return c[0];
         } catch (e) {}
         return localStorage.getItem('arc_ultimo_heroi') || '';
@@ -784,22 +788,23 @@
         const cl = minhaClasse();
         if (it.classes && cl && !it.classes.includes(cl)) return false;        // não é da sua classe
         try {
-            const AC = window.ArcChar;
+            const AC = JOGO.ArcChar;
             const slots = AC.slotsOfCategory(AC.categoryOf(pbid)) || [];
             if (!slots.length) return false;
-            const poder = window.itemPowerValue(pbid);
+            const poder = JOGO.itemPowerValue(pbid);
             let pior = Infinity;
             for (const sl of slots) {
                 const eq = AC.equippedAt(sl);
                 if (!eq) return true;                                         // vaga vazia: pode servir
-                pior = Math.min(pior, window.itemPowerValue(eq));
+                pior = Math.min(pior, JOGO.itemPowerValue(eq));
             }
             return poder > pior;
         } catch (e) { return true; }                                          // na dúvida, guarda
     }
+    let guardados = [];
     function guardar(el, it, motivo) {
         pulados.add(el.dataset.pbid);
-        if (motivo) evento(`guardei ${it.nome} (${motivo})`);
+        guardados.push(it.nome);
         return false;
     }
     function precoTabela(it) {
@@ -936,9 +941,11 @@
     async function rodarVendas() {
         comprando = true;
         try {
+            guardados = [];
             if (!chefeChamando()) { status('vendendo: equipando os melhores'); await equiparMelhores(); }
             if (cfg.vendaLeilao && !chefeChamando()) { status('vendendo: anunciando no Valtor'); await anunciarNoValtor(); }
             if (cfg.vendaFerreiro && !chefeChamando()) { status('vendendo: comuns no Ferreiro'); await venderNoFerreiro(); }
+            if (guardados.length) evento(`guardei ${guardados.length} item(ns) da sua classe melhores que o equipado: ${guardados.slice(0, 3).join(', ')}${guardados.length > 3 ? '…' : ''}`);
             salvarRel();
         } catch (e) { console.error('[ARC bot] vendas', e); evento('vendas: ' + e.message); fecharServico(); }
         finally { comprando = false; }
