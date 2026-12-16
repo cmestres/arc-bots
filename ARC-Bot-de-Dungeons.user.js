@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot de Dungeons
 // @namespace    arc-bot-dungeons
-// @version      1.1.0
+// @version      1.2.0
 // @description  Faz as dungeons sozinho: pega moedas, baús, alavancas (na ordem certa), runas, câmara secreta e chefe; entra de novo até acabar as chaves e avisa no ntfy.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -34,7 +34,11 @@
     ntfyCadaRun: false,      // avisa também a cada dungeon concluída
     assist: false,           // v1.1: modo Assistência (você anda; o bot solta skills e bebe poções)
   };
+  // Dungeons já mapeadas: o automático só mostra e só entra nestas. Cada dungeon nova entra aqui depois de
+  // uma run feita na mão com o Claude observando (Tumba, etc. têm estátuas, selos e câmaras próprias).
+  const SUPORTADAS = ['fornalha'];
   let cfg = Object.assign({}, cfgPadrao, lerJSON(CFG_KEY, {}));
+  if (!SUPORTADAS.includes(cfg.dungeon)) cfg.dungeon = SUPORTADAS[0];
   if (!cfg.ntfyTopico) { cfg.ntfyTopico = 'arc-dg-' + Math.random().toString(36).slice(2, 10); salvaCfg(); }
   function lerJSON(k, d) { try { return JSON.parse(root.localStorage.getItem(k)) || d; } catch (e) { return d; } }
   function salvaCfg() { try { root.localStorage.setItem(CFG_KEY, JSON.stringify(cfg)); } catch (e) {} }
@@ -374,8 +378,6 @@
   }
   function fechaModal() { const b = [...doc.querySelectorAll('button')].find(b => b.offsetParent && /^Fechar$/.test((b.getAttribute('aria-label') || b.title || b.textContent || '').trim())); if (b) b.click(); }
 
-  // v1.1: só entra sozinho nas dungeons que o bot já sabe completar (as outras têm estátuas, selos etc.)
-  const SUPORTADAS = ['fornalha'];
   async function entrar() {
     const info = listaDgs()[cfg.dungeon]; if (!info) { log('dungeon desconhecida: ' + cfg.dungeon); return 'erro'; }
     if (!SUPORTADAS.includes(cfg.dungeon)) { log(info.nome + ': o modo automático ainda não sabe fazer essa — use a Assistência (F7)'); return 'naosuportada'; }
@@ -496,7 +498,7 @@
       const $ = s => el.querySelector(s);
       logEl = $('.lg'); stEl = $('.st'); btn = $('.tg');
       const sel = $('.dg'); const L = listaDgs();
-      for (const k of Object.keys(L)) { const o = doc.createElement('option'); o.value = k; o.textContent = L[k].nome; sel.appendChild(o); }
+      for (const k of Object.keys(L)) { if (!SUPORTADAS.includes(k)) continue; const o = doc.createElement('option'); o.value = k; o.textContent = L[k].nome; sel.appendChild(o); }
       sel.value = cfg.dungeon; sel.onchange = () => { cfg.dungeon = sel.value; salvaCfg(); atualiza(); };
       const num = (s, k) => { const i = $(s); i.value = cfg[k]; i.onchange = () => { cfg[k] = Math.max(0, +i.value || 0); salvaCfg(); }; };
       num('.hp', 'hpPct'); num('.mp', 'mpPct'); num('.mx', 'maxRuns');
