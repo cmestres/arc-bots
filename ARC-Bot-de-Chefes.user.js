@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot de Chefes
 // @namespace    arc-bot-chefes
-// @version      2.0
+// @version      2.1
 // @description  Entra nos chefes favoritos (prioridade total), usa buffs e poções, mantém a Caçada, choca ovos e, enquanto espera, vende itens no Valtor e no Ferreiro.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -18,7 +18,7 @@
     // e fica mandando aviso falso no celular. (@noframes já cobre isso; esta linha é a garantia extra.)
     if (window.top !== window.self) return;
 
-    const VERSAO = '2.0';
+    const VERSAO = '2.1';
     // ===================== AJUSTES =====================
     const PADRAO = {
         ligado: false,
@@ -40,7 +40,7 @@
         vendaIntervalo: 10,      // minutos entre rodadas de venda
         descontoMercado: 5,      // % abaixo da média do mercado
         precoB: 1500, precoBLend: 5000, precoA: 3000, precoALend: 10000,   // tabela quando ninguém vende
-        excecoes: [{ classe: 'arqueira', cat: '', rar: 'LENDÁRIO' }, { classe: 'arqueira', cat: 'A', rar: '' }],   // nunca vender (classe, categoria, raridade)
+        excecoes: [],            // nunca vender: [{classe, cat, rar}] — você escolhe na aba Vendas
         cacada: true,            // v1.8: mantém a Caçada sempre rodando (religa se parar/falhar; sobe a dificuldade)
         ovos: true,              // v1.7: a cada 5 min (fora do chefe) choca os ovos prontos e coloca novos (V → Fox → Chocar)
     };
@@ -56,6 +56,12 @@
     try { Object.assign(cfg, JSON.parse(localStorage.getItem('arcBotCfg') || '{}')); } catch (e) {}
     const salvar = () => { try { localStorage.setItem('arcBotCfg', JSON.stringify(cfg)); } catch (e) {} };
     // v1.4.1: novos padrões (vida <70%, mana <50%) valem também pra quem já tinha a config salva
+    if ((cfg.cfgVer || 0) < 210) {
+        // v2.1: a v2.0 vinha com 2 exceções de exemplo (Arqueira); agora começa vazio — você escolhe no painel
+        if (JSON.stringify(cfg.excecoes) === JSON.stringify([{ classe: 'arqueira', cat: '', rar: 'LENDÁRIO' }, { classe: 'arqueira', cat: 'A', rar: '' }])) cfg.excecoes = [];
+        cfg.cfgVer = Math.max(cfg.cfgVer || 0, 210);
+        try { localStorage.setItem('arcBotCfg', JSON.stringify(cfg)); } catch (e) {}
+    }
     if ((cfg.cfgVer || 0) < 141) {
         cfg.hp = PADRAO.hp;
         cfg.mp = PADRAO.mp;
@@ -738,6 +744,39 @@
             (!r.cat || r.cat === it.cat) &&
             (!r.rar || r.rar === it.rar));
     }
+    // v2.1: nunca vende item que sirva na SUA classe e seja MELHOR que o que você está usando no mesmo lugar.
+    // Classe: a da arma equipada (ou a última usada no jogo). "Melhor": Poder do item (o mesmo número do jogo)
+    // maior que o do pior item equipado naquele tipo de vaga. Vaga vazia ou dúvida → guarda (não vende).
+    function minhaClasse() {
+        try {
+            const a = window.ArcChar && window.ArcChar.equippedAt('arma_1m');
+            const c = a && window.classesForItem(String(a).split('#')[0]);
+            if (c && c.length === 1) return c[0];
+        } catch (e) {}
+        return localStorage.getItem('arc_ultimo_heroi') || '';
+    }
+    function melhorQueEquipado(pbid, it) {
+        const cl = minhaClasse();
+        if (it.classes && cl && !it.classes.includes(cl)) return false;        // não é da sua classe
+        try {
+            const AC = window.ArcChar;
+            const slots = AC.slotsOfCategory(AC.categoryOf(pbid)) || [];
+            if (!slots.length) return false;
+            const poder = window.itemPowerValue(pbid);
+            let pior = Infinity;
+            for (const sl of slots) {
+                const eq = AC.equippedAt(sl);
+                if (!eq) return true;                                         // vaga vazia: pode servir
+                pior = Math.min(pior, window.itemPowerValue(eq));
+            }
+            return poder > pior;
+        } catch (e) { return true; }                                          // na dúvida, guarda
+    }
+    function guardar(el, it, motivo) {
+        pulados.add(el.dataset.pbid);
+        if (motivo) evento(`guardei ${it.nome} (${motivo})`);
+        return false;
+    }
     function precoTabela(it) {
         const lend = it.rar === 'LENDÁRIO';
         if (it.cat === 'A') return lend ? cfg.precoALend : cfg.precoA;
@@ -793,6 +832,7 @@
         const r = await percorrerMochila(p, async (el, it) => {
             if (!it.equip || it.rar !== 'COMUM' || it.noSell || pulados.has(el.dataset.pbid)) return false;
             if (/\+\d/.test(txtV(el))) { pulados.add(el.dataset.pbid); return false; }      // refinado (+N): não vende no Ferreiro
+            if (melhorQueEquipado(el.dataset.pbid, it)) return guardar(el, it, 'da sua classe e melhor que o equipado');
             const antes = todos('.char-inv-item[data-pbid]', p).length;
             clicar(el); await espera(450);
             const box = document.getElementById('cfmBox');
@@ -816,6 +856,7 @@
             resultado = await percorrerMochila(p, async (el, it) => {
                 if (!it.equip || it.rar !== rar || !/^[AB]$/.test(it.cat) || it.noSell || pulados.has(el.dataset.pbid)) return false;
                 if (ehExcecao(it)) { pulados.add(el.dataset.pbid); return false; }
+                if (melhorQueEquipado(el.dataset.pbid, it)) return guardar(el, it, 'da sua classe e melhor que o equipado');
                 const [n, max] = banca();
                 if (n >= max) { evento(`Valtor: banca cheia (${n}/${max})`); return 'parar'; }
                 clicar(el); await espera(1100);
