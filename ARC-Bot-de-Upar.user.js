@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot de Upar (Arqueira)
 // @namespace    arc-bot-upar
-// @version      0.11
+// @version      0.12
 // @description  Upa a Arqueira sozinho: caça no mapa certo pro nível, distribui atributos e habilidades, troca de mapa, usa poções e habilidades.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -14,7 +14,7 @@
 (function () {
     'use strict';
     if (window.top !== window.self) return;     // só roda na página principal, nunca dentro do iframe do mapa
-    const VERSAO = '0.11';
+    const VERSAO = '0.12';
 
     // ===================== AJUSTES =====================
     const PADRAO = {
@@ -269,7 +269,7 @@
         const ach = document.getElementById('rgpAchar');
         if (visivel(ach)) { const x = ach.querySelector('.rgp-win-x'); if (x) x.click(); }
         const cc = document.querySelector('.up-city-close');
-        if (visivel(cc) && paineisCacada().some(visivel)) cc.click();
+        if (visivel(cc) && paineisCacada().some(visivel) && !lerCacada().chefe) cc.click();   // v0.12: na luta de chefe, não fecha
     }
     // fecha a janela do mapa (M) se ela estiver aberta — v0.4: antes ela às vezes ficava aberta e travava o Automático
     function fecharMapa() {
@@ -353,7 +353,7 @@
         confirmarDialogo(true);
         return true;
     }
-    const naArenaChefe = () => /^Arena/i.test(mapaAtual());
+    const naArenaChefe = () => /^Arena/i.test(mapaAtual()) || /Chefe\s*—/.test(mapaAtual());
 
     // caixas "Ir para X?": confirma só quando o próprio bot pediu; senão cancela
     function confirmarDialogo(sim) {
@@ -371,7 +371,7 @@
     async function confirmarCustoOuro() {
         await espera(250);
         const box = document.getElementById('cfmBox');
-        if (visivel(box) && /custa ouro|Evoluir/i.test(txt(box))) {
+        if (visivel(box) && /custa ouro|Evoluir|rank máximo|Fechar no máximo/i.test(txt(box))) {
             const sim = document.getElementById('cfmYes') || Array.from(box.querySelectorAll('button')).find((b) => /Entendi|continuar|Sim/i.test(txt(b)));
             if (sim) { clicar(sim); await espera(400); }
         }
@@ -732,6 +732,38 @@
         return { ativa: !!parar || chefe, chefe, parar, desistir, texto: t.slice(0, 120), dif: m ? m[1] : '', onda: m ? +m[2] : 0 };
     }
     let cacadaLiberaNv = 0, chefePainel = { texto: '', desde: 0 };
+    // v0.12: LUTA DE CHEFE NO PAINEL ("Chefe — Nome … Desistir"). Antes o bot seguia fazendo outras coisas
+    // (fechava a janela, abria mapa, tentava teleportar) e a luta congelava. Agora, enquanto ela durar:
+    // a janela fica aberta, nada de mapa/spot/grupo/missão/ovo, Automático e habilidades ligados.
+    // Se o cronômetro e o dano ficarem parados 60s → Desistir. Se nem assim sair, recarrega a página (no máx. 1x a cada 15 min).
+    const naLutaPainel = () => lerCacada().chefe || /Chefe\s*—/.test(txt(document.querySelector('.rmp-mini')));
+    let lutaPainel = { marca: '', desde: 0, desistiuEm: 0 };
+    async function cuidarDoChefePainel() {
+        const st = lerCacada();
+        if (!st.chefe) { lutaPainel = { marca: '', desde: 0, desistiuEm: 0 }; return false; }
+        const p = paineisCacada().find((x) => /Chefe\s*—/.test(txt(x)));
+        if (p && !visivel(p)) { clicar(document.querySelector('.rtp-it[data-k="cacada"]')); await espera(800); }
+        const nome = (st.texto.match(/Chefe\s*—\s*(\S+)/) || [])[1] || 'chefe';
+        const marca = txt(p && p.querySelector('.boss-timer')) + '|' + txt(p && p.querySelector('.boss-hpbar'));
+        status(`lutando com ${nome} (painel) · ${marca.replace('|', ' · ')}`);
+        if (marca !== lutaPainel.marca) { lutaPainel.marca = marca; lutaPainel.desde = Date.now(); return true; }
+        const parado = Date.now() - lutaPainel.desde;
+        if (lutaPainel.desistiuEm && Date.now() - lutaPainel.desistiuEm > 15000) {
+            const ultimaRec = parseInt(localStorage.getItem('arcUpRecarga') || '0', 10);
+            if (Date.now() - ultimaRec > 15 * 60000) {
+                localStorage.setItem('arcUpRecarga', String(Date.now()));
+                log(`luta com ${nome} continua travada mesmo depois de desistir; recarregando a página`);
+                salvarRel(); location.reload(); return true;
+            }
+        }
+        if (parado > 60000 && !lutaPainel.desistiuEm) {
+            log(`luta com ${nome} travou (nada mudou em 60s); desisti`);
+            clicar(st.desistir); await espera(800);
+            const ok = document.getElementById('cfmYes'); if (visivel(document.getElementById('cfmBox')) && ok) clicar(ok);
+            lutaPainel.desistiuEm = Date.now();
+        }
+        return true;
+    }
     async function iniciarCacada() {
         clicar(document.querySelector('.rtp-it[data-k="cacada"]'));
         await espera(900);
@@ -761,12 +793,7 @@
         if (aviso) cacadaLiberaNv = Math.max(cacadaLiberaNv, +aviso.match(/Nível\s*(\d+)/)[1]);
         if (cacadaLiberaNv && nivel() < cacadaLiberaNv) { if (pode('log-cac-nv', 600000)) log(`Caçada só libera no Nv ${cacadaLiberaNv}; espero`); return false; }
         const st = lerCacada();
-        // luta de chefe no painel: se ficar CONGELADA (mesmo texto) por 3 min, desiste pra destravar
-        if (st.chefe) {
-            if (st.texto !== chefePainel.texto) { chefePainel = { texto: st.texto, desde: Date.now() }; return false; }
-            if (Date.now() - chefePainel.desde > 180000) { log('luta de chefe da Caçada travada; desisti pra destravar'); clicar(st.desistir); await espera(1500); chefePainel = { texto: '', desde: 0 }; }
-            return false;
-        }
+        if (st.chefe) return false;          // v0.12: luta de chefe no painel é cuidada por cuidarDoChefePainel()
         if (cacada.ativa && !st.ativa) {
             // a Caçada parou sozinha (perdeu?). Se parou cedo 2x na mesma dificuldade, desce 1 por 30 min.
             const d = cacada.dif;
@@ -942,12 +969,14 @@
         if (trocarPara) return await trocarServidor(trocarPara);
         return false;
     }
-    // v0.11: se está num grupo pequeno (≤3), a cada 10 min confere se existe um bem melhor
-    // (mesmo mapa, nível parecido, pelo menos 2 pessoas a mais). Se existir, sai e pede pra entrar nele.
+    // v0.12: a cada 30 min (com grupo incompleto) procura um grupo MAIS EFETIVO em QUALQUER servidor:
+    // mesmo mapa, nível parecido (até 10 níveis) e mais gente que o atual. Achou → sai e troca na hora
+    // (troca de servidor se precisar). "Mais gente" = pelo menos 1 a mais no mesmo servidor, 2 a mais em outro.
     async function conferirGrupoMelhor() {
         if (!cfg.grupo || semGrupo()) return false;
-        const tamanho = membrosGrupo().size;
-        if (tamanho >= 4) return false;
+        const meus = membrosGrupo();
+        const tamanho = meus.size;
+        if (tamanho >= 6) return false;
         const nv = nivel(), alvo = mapaAlvo(nv);
         clicar(document.querySelector('.rgp-bt-achar, .rgp-a-achar'));
         await espera(900);
@@ -955,21 +984,26 @@
         let melhor = null;
         try {
             if (!visivel(win)) return false;
-            const meus = membrosGrupo();
-            const grupos = lerGrupos(win, nv, alvo[1]).filter((g) => !meus.has(g.lider.split(' · ')[0]) && g.n >= tamanho + 2)
-                .filter((g) => !g.outroServ || cfg.trocarServidor).sort(porNota);
-            melhor = grupos.find((g) => !g.outroServ) || grupos[0] || null;
+            const grupos = lerGrupos(win, nv, alvo[1])
+                .filter((g) => !meus.has(g.lider.split(' · ')[0]))
+                .filter((g) => g.n >= tamanho + (g.outroServ ? 2 : 1))
+                .filter((g) => !g.outroServ || cfg.trocarServidor)
+                .sort(porNota);
+            melhor = grupos[0] || null;
+            log(`conferi grupos (o meu tem ${tamanho}/6): ` + (melhor ? `achei melhor — ${melhor.lider} ${melhor.n}/6 no ${melhor.serv}` : 'nenhum melhor'));
         } finally {
             const x = win && win.querySelector('.rgp-win-x'); if (x && visivel(win)) clicar(x);
         }
         if (!melhor) return false;
-        log(`grupo bem melhor: ${melhor.lider} ${melhor.n}/6 em ${melhor.serv} (o meu tem ${tamanho}) — saindo pra entrar nele`);
         const sair = document.querySelector('.rgp-bt-sair');
         if (!sair) return false;
         clicar(sair); await espera(800);
         const ok = document.querySelector('#cfmYes') || Array.from(document.querySelectorAll('#cfmBox button, .cfm-box button')).find((b) => /Sair|Confirmar|Sim/i.test(txt(b)));
-        if (ok) { clicar(ok); await espera(800); }
-        ultimo['grupo'] = 0;                       // procura de novo já
+        if (ok && visivel(ok)) { clicar(ok); await espera(800); }
+        if (!semGrupo()) { log('não consegui sair do grupo atual'); return false; }
+        rel.trocasGrupo = (rel.trocasGrupo || 0) + 1; salvarRel();
+        if (melhor.outroServ) { localStorage.setItem('arcUpTrocaSrv', '0'); return await trocarServidor(melhor); }
+        ultimo['grupo'] = 0;                       // procura de novo já (vai pedir pra entrar no melhor)
         return true;
     }
     let semGrupoBuscas = 0;
@@ -1029,6 +1063,7 @@
     let pausaAuto = false;          // true enquanto o bot anda/teleporta (aí o Automático fica desligado de propósito)
     let ultimoXp = '', ultimoXpEm = Date.now(), ultimoNivel = 0;
     async function tarefas() {
+        if (naLutaPainel()) { ultimoXpEm = Date.now(); await cuidarDoChefePainel(); return; }   // v0.12
         // coisas demoradas, uma de cada vez
         const nv = nivel();
         if (nv && nv !== ultimoNivel) {
@@ -1061,7 +1096,7 @@
             return;
         }
         if (pode('grupo', 180000)) { try { if (await procurarGrupo()) return; } catch (e) { log('grupo: ' + e.message); } }
-        if (!semGrupo() && pode('grupo-melhor', 600000)) { try { if (await conferirGrupoMelhor()) return; } catch (e) { log('grupo: ' + e.message); } }
+        if (!semGrupo() && pode('grupo-melhor', 30 * 60000)) { try { if (await conferirGrupoMelhor()) return; } catch (e) { log('grupo: ' + e.message); } }
         if (pode('spot', 5000)) { try { await cuidarDoSpot(); } catch (e) { log('spot: ' + e.message); } }
     }
     async function tick() {
