@@ -152,12 +152,6 @@
     }
 
 // ===================== CAPTCHA v2.9.11 =====================
-// Substitui o bloco inteiro: de "// ===================== CAPTCHA ====================="
-// até a linha antes de "// ===================== ESTADO DA SESSÃO ====================="
-// Requer no topo do userscript:  @connect api.ocr.space
-// Requer no HTML do painel, na aba Ajustes, este botão extra:
-//   <button class="bt sec" id="arcbot-cap-apagar">Apagar aprendizado do captcha</button>
-
 const CAP_TITULO = /Confirme que (é |e )?voc[eê]/i;
 const CAP_INSTR = /digite os n[uú]meros/i;
 let CAP_MAX_TENT = 6;
