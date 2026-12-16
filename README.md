@@ -2,7 +2,7 @@
 
 | Script | Versão | O que faz |
 |---|---|---|
-| `ARC-Bot-de-Chefes.user.js` | 1.7 | Entra nos chefes de mundo favoritos, usa buffs/habilidades/poções, repõe poções no Magnus, avisa drops épicos+ e mochila cheia pelo ntfy, cuida dos ovos (Fox) a cada 5 min. Liga/desliga: **F8**. |
+| `ARC-Bot-de-Chefes.user.js` | 1.8 | Entra nos chefes de mundo favoritos, usa buffs/habilidades/poções, repõe poções no Magnus, avisa drops épicos+ e mochila cheia pelo ntfy, cuida dos ovos (Fox) a cada 5 min e mantém a Caçada sempre ligada. Liga/desliga: **F8**. |
 | `ARC-Bot-de-Upar.user.js` | 0.12 | Upa o personagem sozinho: distribui atributos e habilidades (Ritmo de Caça primeiro), troca de mapa, enfrenta o chefe do mapa, escolhe spot cheio e sem outros jogadores, procura grupo do mesmo mapa e nível, mantém a Caçada na maior dificuldade, entrega e aceita missões, choca ovos. Liga/desliga: **F9**. |
 
 ## Instalar

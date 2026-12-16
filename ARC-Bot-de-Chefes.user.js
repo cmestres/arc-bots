@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot de Chefes
 // @namespace    arc-bot-chefes
-// @version      1.7
+// @version      1.8
 // @description  Entra nos chefes favoritos, liga o automático, usa buffs e poções, espera o sorteio e repete.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -18,7 +18,7 @@
     // e fica mandando aviso falso no celular. (@noframes já cobre isso; esta linha é a garantia extra.)
     if (window.top !== window.self) return;
 
-    const VERSAO = '1.7';
+    const VERSAO = '1.8';
     // ===================== AJUSTES =====================
     const PADRAO = {
         ligado: false,
@@ -30,6 +30,7 @@
         ntfy: '',                // v1.4: tópico do ntfy (ex.: arc-cayetano-8k2p). Vazio = sem avisos no celular
         avisarRaridades: 'ÉPICO,LENDÁRIO,MÍTICO',   // v1.4: avisa no celular quando ganhar item dessas raridades
         mochilaAviso: 90,        // v1.4: avisa no celular quando a mochila passar desse %
+        cacada: true,            // v1.8: mantém a Caçada sempre rodando (religa se parar/falhar; sobe a dificuldade)
         ovos: true,              // v1.7: a cada 5 min (fora do chefe) choca os ovos prontos e coloca novos (V → Fox → Chocar)
     };
     const TICK_MS = 250;          // v1.3: laço mais rápido pra soltar habilidade assim que sai da recarga
@@ -617,6 +618,86 @@
         try { status('cuidando dos ovos (Fox)'); await cuidarDosOvos(); } finally { comprando = false; }
     }
 
+    // ===================== CAÇADA (v1.8) =====================
+    // Mantém a Caçada (ondas) sempre rodando: a cada 1 min, fora do chefe, confere se ela está ativa.
+    // Parada/falhou → liga de novo no continente mais alto liberado, na maior dificuldade liberada.
+    // Passou da onda 30 → recomeça na próxima dificuldade (se já liberou).
+    const DIFS_CAC = ['Normal', 'Veterano', 'Elite', 'Pesadelo', 'Calamidade', 'Apocalipse'];
+    const paineisCac = () => ['panelHunt', 'panelMapa'].map((id) => document.getElementById(id)).filter(Boolean);
+    const txtC = (e) => (e ? (e.innerText || e.textContent || '').replace(/\s+/g, ' ').trim() : '');
+    const cac = { ativa: false, dif: '', onda: 0, semSubir: {}, chefeMarca: '', chefeDesde: 0, falhas: 0 };
+    function lerCac() {
+        const ps = paineisCac();
+        const t = ps.map(txtC).join(' ');
+        const bts = ps.flatMap((p) => Array.from(p.querySelectorAll('button')));
+        const parar = bts.find((b) => /Parar caçada/.test(txtC(b)));
+        const desistir = bts.find((b) => /^Desistir$/.test(txtC(b)));
+        const m = t.match(/·\s*(Normal|Veterano|Elite|Pesadelo|Calamidade|Apocalipse)\s*·\s*Onda\s*(\d+)/);
+        const chefe = /^Chefe\s*—/.test(t) && !!desistir;
+        return { ativa: !!m || !!parar || chefe, chefe, parar, desistir, dif: m ? m[1] : '', onda: m ? +m[2] : 0 };
+    }
+    function fecharCac() {
+        const x = document.querySelector('.up-city-close');
+        if (visivel(x) && paineisCac().some(visivel) && !lerCac().chefe) x.click();
+    }
+    async function ligarCac() {
+        clicar(document.querySelector('.rtp-it[data-k="cacada"]'));
+        await espera(900);
+        const p = paineisCac().find((x) => x.querySelector('.world-cont')) || paineisCac()[0];
+        if (!p) return false;
+        // continente mais alto que tenha dificuldade liberada
+        for (let k = 4; k >= 1; k--) {
+            const c = p.querySelector(`.world-cont[data-wcont="${k}"]`);
+            if (!c || c.classList.contains('locked')) continue;
+            clicar(c); await espera(800);
+            const nos = Array.from(p.querySelectorAll('.nv-node')).filter((n) => !n.classList.contains('locked'));
+            if (!nos.length) { const mm = Array.from(p.querySelectorAll('button, a')).find((b) => /Mapa-múndi/i.test(txtC(b))); if (mm) { clicar(mm); await espera(600); } continue; }
+            const alvo = nos[nos.length - 1];
+            clicar(alvo); await espera(400);
+            const cacar = Array.from(p.querySelectorAll('button')).find((b) => /^Caçar$/.test(txtC(b)));
+            if (!cacar) break;
+            clicar(cacar); await espera(1500);
+            const st = lerCac();
+            ultimoEvento = `Caçada ligada: ${st.dif || DIFS_CAC[+alvo.dataset.nv - 1]} ${hora(Date.now())}`;
+            fecharCac();
+            return st.ativa;
+        }
+        fecharCac();
+        return false;
+    }
+    async function cuidarDaCacada() {
+        const st = lerCac();
+        if (st.chefe) {
+            // luta de chefe da Caçada no painel: se nada mudar em 60s, desiste pra não travar
+            const p = paineisCac().find((x) => /Chefe\s*—/.test(txtC(x)));
+            const marca = txtC(p && p.querySelector('.boss-timer')) + '|' + txtC(p && p.querySelector('.boss-hpbar'));
+            if (marca !== cac.chefeMarca) { cac.chefeMarca = marca; cac.chefeDesde = Date.now(); return false; }
+            if (Date.now() - cac.chefeDesde > 60000) {
+                clicar(st.desistir); await espera(800);
+                const ok = document.getElementById('cfmYes'); if (ok && visivel(ok)) clicar(ok);
+                ultimoEvento = 'luta de chefe da Caçada travou; desisti ' + hora(Date.now());
+                cac.chefeMarca = ''; cac.chefeDesde = 0;
+            }
+            return false;
+        }
+        if (cac.ativa && !st.ativa) { cac.falhas++; ultimoEvento = `Caçada parou na onda ${cac.onda} (${cac.dif}); religando ${hora(Date.now())}`; }
+        cac.ativa = st.ativa; if (st.ativa) { cac.dif = st.dif || cac.dif; cac.onda = st.onda; }
+        if (!st.ativa) return await ligarCac();
+        const idx = DIFS_CAC.indexOf(st.dif);
+        if (st.onda > 30 && idx >= 0 && idx < 5 && !cac.semSubir[st.dif] && st.parar) {
+            clicar(st.parar); await espera(1500);
+            cac.ativa = false;
+            await ligarCac();
+            if (lerCac().dif === st.dif) cac.semSubir[st.dif] = true;    // a próxima ainda não liberou
+            return true;
+        }
+        return false;
+    }
+    async function rodarCacada() {
+        comprando = true;               // pausa o laço enquanto mexe na janela da Caçada
+        try { await cuidarDaCacada(); } catch (e) { console.error('[ARC bot] caçada', e); } finally { comprando = false; }
+    }
+
     // ===================== LAÇO PRINCIPAL =====================
     let entradas = 0;
     let ultimoEvento = '';     // v1.6.1: mostrado no painel (não some como o status)
@@ -640,6 +721,7 @@
             fecharLuta();                      // saiu da arena: guarda o resultado no relatório
             autoLigadoNestaArena = false;      // saiu da arena: na próxima entrada liga de novo
             if (cfg.ovos && pode('ovos', 300000)) { rodarOvos(); return; }
+            if (cfg.cacada && pode('cacada', 60000)) { rodarCacada(); return; }
             procurarChefe();
         } catch (e) {
             status('erro: ' + e.message);
@@ -713,7 +795,7 @@
         elLiga.textContent = cfg.ligado ? 'LIGADO' : 'DESLIGADO';
         elLiga.style.background = cfg.ligado ? '#3fa34d' : '#8a2b2b';
         elLiga.style.color = '#fff';
-        elInfo.textContent = `poções: vida <${cfg.hp}% · mana <${cfg.mp}% · resist. <${cfg.res}% · buffs ${cfg.buffs} · skills ${cfg.skills} · entradas ${entradas}` + (cfg.ovos ? ' · ovos a cada 5 min' : '') +
+        elInfo.textContent = `poções: vida <${cfg.hp}% · mana <${cfg.mp}% · resist. <${cfg.res}% · buffs ${cfg.buffs} · skills ${cfg.skills} · entradas ${entradas}` + (cfg.ovos ? ' · ovos a cada 5 min' : '') + (cfg.cacada ? ` · caçada: ${cac.ativa ? (cac.dif || 'ligada') + ' onda ' + cac.onda : 'conferindo'}` : '') +
             (ultimoEvento ? ` · ${ultimoEvento}` : '') + ' · v' + VERSAO;
         if (!cfg.ligado) status('parado (F8 ou o botão liga)');
     }
@@ -738,6 +820,7 @@
         const r = prompt('Avisar no celular quando ganhar item destas raridades (vírgula):', cfg.avisarRaridades);
         if (r !== null) cfg.avisarRaridades = r.toUpperCase().replace(/\s/g, '');
         cfg.mochilaAviso = n('Avisar quando a mochila passar de quantos %?', cfg.mochilaAviso);
+        cfg.cacada = confirm('Manter a Caçada sempre ligada (religa se parar, sobe a dificuldade)?\nOK = sim · Cancelar = não');
         cfg.ovos = confirm('Chocar ovos sozinho a cada 5 min, fora do chefe (V → Fox → Chocar)?\nOK = sim · Cancelar = não');
         salvar();
         if (t !== null && cfg.ntfy) avisar('ARC: teste do bot', 'Se chegou no celular, os avisos estão funcionando.', 'white_check_mark', 3);
