@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         ARC - Bot de Chefes
 // @namespace    arc-bot-chefes
-// @version      1.8
-// @description  Entra nos chefes favoritos, liga o automático, usa buffs e poções, espera o sorteio e repete.
+// @version      2.0
+// @description  Entra nos chefes favoritos (prioridade total), usa buffs e poções, mantém a Caçada, choca ovos e, enquanto espera, vende itens no Valtor e no Ferreiro.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
 // @noframes
@@ -18,7 +18,7 @@
     // e fica mandando aviso falso no celular. (@noframes já cobre isso; esta linha é a garantia extra.)
     if (window.top !== window.self) return;
 
-    const VERSAO = '1.8';
+    const VERSAO = '2.0';
     // ===================== AJUSTES =====================
     const PADRAO = {
         ligado: false,
@@ -30,6 +30,17 @@
         ntfy: '',                // v1.4: tópico do ntfy (ex.: arc-cayetano-8k2p). Vazio = sem avisos no celular
         avisarRaridades: 'ÉPICO,LENDÁRIO,MÍTICO',   // v1.4: avisa no celular quando ganhar item dessas raridades
         mochilaAviso: 90,        // v1.4: avisa no celular quando a mochila passar desse %
+        entrarChefes: true,      // v2.0: chaves liga/desliga de cada função (aba Funções do painel)
+        usarSkills: true,
+        usarPocoes: true,
+        comprarPocoes: true,
+        avisos: true,
+        vendaLeilao: true,       // v2.0: anuncia Raro/Épico/Lendário Cat. A/B no Valtor, por ouro
+        vendaFerreiro: true,     // v2.0: vende equipamentos comuns (verdes) no Ferreiro
+        vendaIntervalo: 10,      // minutos entre rodadas de venda
+        descontoMercado: 5,      // % abaixo da média do mercado
+        precoB: 1500, precoBLend: 5000, precoA: 3000, precoALend: 10000,   // tabela quando ninguém vende
+        excecoes: [{ classe: 'arqueira', cat: '', rar: 'LENDÁRIO' }, { classe: 'arqueira', cat: 'A', rar: '' }],   // nunca vender (classe, categoria, raridade)
         cacada: true,            // v1.8: mantém a Caçada sempre rodando (religa se parar/falhar; sobe a dificuldade)
         ovos: true,              // v1.7: a cada 5 min (fora do chefe) choca os ovos prontos e coloca novos (V → Fox → Chocar)
     };
@@ -291,14 +302,16 @@
         } else {
             // sem chefe pra entrar agora: aproveita pra repor poções se alguma estiver abaixo de 50
             const lista = faltando();
-            if (lista.length && pode('compra', 60000)) { reporPocoes(lista); return; }
+            if (cfg.comprarPocoes && lista.length && pode('compra', 60000)) { reporPocoes(lista); return; }
+            // v2.0: sem chefe agora → rodada de vendas (para sozinha se aparecer chefe)
+            if ((cfg.vendaLeilao || cfg.vendaFerreiro) && pode('vendas', Math.max(3, cfg.vendaIntervalo) * 60000)) { rodarVendas(); return; }
             status('aguardando um chefe favorito nascer');
         }
     }
 
     // ===================== v1.4: AVISOS NO CELULAR (ntfy) =====================
-    function avisar(titulo, texto, tags = 'crossed_swords', prioridade = 3) {
-        if (!cfg.ntfy) return;
+    function avisar(titulo, texto, tags = 'crossed_swords', prioridade = 3, forcar = false) {
+        if (!cfg.ntfy || (!cfg.avisos && !forcar)) return;
         const url = 'https://ntfy.sh/' + encodeURIComponent(cfg.ntfy) +
             '?title=' + encodeURIComponent(titulo) + '&tags=' + encodeURIComponent(tags) + '&priority=' + prioridade;
         try {
@@ -312,9 +325,9 @@
 
     // ===================== v1.4: RELATÓRIO DA SESSÃO =====================
     const PRECO_POCAO = { pocao_hp: 5, pocao_mp: 3, pocao_st: 2 };   // ouro por unidade (visto na loja)
-    const relNovo = () => ({ inicio: Date.now(), chefes: [], premios: [], pocoes: { vida: 0, mana: 0, resistencia: 0 }, ouro: 0, lotes: 0 });
+    const relNovo = () => ({ inicio: Date.now(), chefes: [], premios: [], pocoes: { vida: 0, mana: 0, resistencia: 0 }, ouro: 0, lotes: 0, vendas: { leilao: 0, ferreiro: 0, lista: [] } });
     let rel = relNovo();
-    try { const r = JSON.parse(localStorage.getItem('arcBotRel') || 'null'); if (r && r.inicio) rel = Object.assign(relNovo(), r); } catch (e) {}
+    try { const r = JSON.parse(localStorage.getItem('arcBotRel') || 'null'); if (r && r.inicio) rel = Object.assign(relNovo(), r); if (!rel.vendas || !rel.vendas.lista) rel.vendas = { leilao: 0, ferreiro: 0, lista: [] }; } catch (e) {}
     const salvarRel = () => { try { localStorage.setItem('arcBotRel', JSON.stringify(rel)); } catch (e) {} };
 
     // luta em andamento (nome do chefe, meu dano, minha posição, prêmio)
@@ -462,7 +475,7 @@
 
     // ===================== v1.4: DESTRAVAR SOZINHO =====================
     // estados normais (podem durar muito): esperando chefe nascer, lutando, parado, sorteio
-    const NORMAL = /^(aguardando um chefe|lutando|parado|na arena|poções repostas|comprando|poções acabando)/;
+    const NORMAL = /^(aguardando um chefe|lutando|parado|na arena|poções repostas|comprando|poções acabando|vendendo|cuidando dos ovos|entrada em chefes desligada)/;
     let statusDesde = Date.now(), sorteioDesde = 0, destravadas = [];
     function destravar(motivo) {
         status('destravando: ' + motivo);
@@ -555,7 +568,7 @@
         if (fechar) {
             clicar(fechar);
             popupTentativas++;
-            ultimoEvento = 'fechei o Cupom Relâmpago ' + hora(Date.now());
+            evento('fechei o Cupom Relâmpago');
             if (popupTentativas === 3) console.warn('[ARC bot] cliquei 3x no X do cupom e ele não fechou:', fechar, jan);
         } else if (pode('log-popup', 60000)) {
             console.warn('[ARC bot] achei o Cupom Relâmpago mas não achei o X:', jan);
@@ -565,7 +578,7 @@
     // ===================== OVOS (V → Fox → Chocar) =====================
     // A cada 5 min: abre o Estábulo, choca os prontos e coloca ovos nos espaços livres. Não usa o botão de acelerar (custa).
     const txt = (e) => (e ? (e.innerText || e.textContent || '').replace(/\s+/g, ' ').trim() : '');
-    const log = (m) => { ultimoEvento = m + ' ' + hora(Date.now()); };
+    const log = (m) => evento(m);
     const ovosInfo = { estoque: null, chocando: '', ultimo: '', em: 0 };
     async function cuidarDosOvos() {
         if (!cfg.ovos) return false;
@@ -658,7 +671,7 @@
             if (!cacar) break;
             clicar(cacar); await espera(1500);
             const st = lerCac();
-            ultimoEvento = `Caçada ligada: ${st.dif || DIFS_CAC[+alvo.dataset.nv - 1]} ${hora(Date.now())}`;
+            evento(`Caçada ligada: ${st.dif || DIFS_CAC[+alvo.dataset.nv - 1]}`);
             fecharCac();
             return st.ativa;
         }
@@ -675,12 +688,12 @@
             if (Date.now() - cac.chefeDesde > 60000) {
                 clicar(st.desistir); await espera(800);
                 const ok = document.getElementById('cfmYes'); if (ok && visivel(ok)) clicar(ok);
-                ultimoEvento = 'luta de chefe da Caçada travou; desisti ' + hora(Date.now());
+                evento('luta de chefe da Caçada travou; desisti');
                 cac.chefeMarca = ''; cac.chefeDesde = 0;
             }
             return false;
         }
-        if (cac.ativa && !st.ativa) { cac.falhas++; ultimoEvento = `Caçada parou na onda ${cac.onda} (${cac.dif}); religando ${hora(Date.now())}`; }
+        if (cac.ativa && !st.ativa) { cac.falhas++; evento(`Caçada parou na onda ${cac.onda} (${cac.dif}); religando`); }
         cac.ativa = st.ativa; if (st.ativa) { cac.dif = st.dif || cac.dif; cac.onda = st.onda; }
         if (!st.ativa) return await ligarCac();
         const idx = DIFS_CAC.indexOf(st.dif);
@@ -698,9 +711,160 @@
         try { await cuidarDaCacada(); } catch (e) { console.error('[ARC bot] caçada', e); } finally { comprando = false; }
     }
 
+    // ===================== VENDAS (v2.0) =====================
+    // Enquanto espera chefe: anuncia no Valtor (por OURO) os equipamentos Raro/Épico/Lendário de Categoria A/B
+    // e vende no Ferreiro os equipamentos Comuns (verdes). Trabalha em rodadas curtas e PARA NA HORA se
+    // aparecer chefe ("Lutar agora") — o chefe sempre tem prioridade.
+    //  • Preço: se outros vendem o mesmo item, usa a média de mercado (em ouro) que o jogo mostra, menos o desconto (%).
+    //    Ninguém vendendo → tabela fixa (configurável).
+    //  • Exceções: regras "classe + categoria + raridade" que nunca são vendidas (ex.: Arqueira · qualquer · Lendário).
+    const CLASSES = { arqueira: 'Arqueira', cavaleiro: 'Cavaleiro', heroifoice: 'Ceifador', lanceira: 'Lanceira', lutador: 'Lutador', magico: 'Mágico', sacerdotisa: 'Sacerdotisa' };
+    const RAR_NOME = { RARO: 'Raro', 'ÉPICO': 'Épico', 'LENDÁRIO': 'Lendário' };
+    const txtV = (e) => (e ? (e.innerText || e.textContent || '').replace(/\s+/g, ' ').trim() : '');
+    const chefeChamando = () => naArena() || sorteioAberto() ||
+        todos('button').some((b) => visivel(b) && /^Lutar agora$/i.test(txtV(b)) && !painel.contains(b));
+    function infoItem(pbid) {
+        const [id, rar] = String(pbid || '').split('#');
+        const d = (window.ITEM_DATA || {})[id];
+        let cat = '', classes = null;
+        try { cat = typeof window.arcItemCategoria === 'function' ? window.arcItemCategoria(id) : ''; } catch (e) {}
+        try { classes = typeof window.classesForItem === 'function' ? window.classesForItem(id) : null; } catch (e) {}
+        return { id, rar: rar || '', cat: cat || '', classes, nome: d ? d.name : id, noSell: !!(d && (d.noSell || d.semTroca)), equip: String(pbid).includes('#') };
+    }
+    // a regra de exceção bate? (classe '' = qualquer; cat '' = A ou B; rar '' = qualquer)
+    function ehExcecao(it) {
+        return (cfg.excecoes || []).some((r) =>
+            (!r.classe || (it.classes || []).includes(r.classe)) &&
+            (!r.cat || r.cat === it.cat) &&
+            (!r.rar || r.rar === it.rar));
+    }
+    function precoTabela(it) {
+        const lend = it.rar === 'LENDÁRIO';
+        if (it.cat === 'A') return lend ? cfg.precoALend : cfg.precoA;
+        return lend ? cfg.precoBLend : cfg.precoB;
+    }
+    const setValor = (inp, v) => {
+        const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+        inp.focus(); set.call(inp, String(v));
+        inp.dispatchEvent(new Event('input', { bubbles: true }));
+        inp.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+    async function abrirServico(svc) {
+        const fechar = document.querySelector('.up-city-close');
+        if (visivel(fechar)) { clicar(fechar); await espera(400); }
+        if (!visivel(document.querySelector(`.svc-row[data-svc="${svc}"]`))) { clicar(document.querySelector('.rtp-servicos')); await espera(900); }
+        const row = document.querySelector(`.svc-row[data-svc="${svc}"]`);
+        if (!visivel(row)) return null;
+        clicar(row); await espera(1300);
+        return todos('.up-panel').filter(visivel).pop() || null;
+    }
+    function fecharServico() { const x = document.querySelector('.up-city-close'); if (visivel(x)) clicar(x); }
+    // percorre mochilas liberadas × páginas; chama fn(item) pra cada item visível. fn devolve true se mexeu no item.
+    async function percorrerMochila(p, fn, filtro) {
+        const views = todos('.kv-btn', p).filter((b) => !b.classList.contains('locked')).map((b) => b.dataset.pbview);
+        for (const v of (views.length ? views : ['1'])) {
+            const bv = p.querySelector(`.kv-btn[data-pbview="${v}"]`);
+            if (bv && !bv.classList.contains('active')) { clicar(bv); await espera(600); }
+            if (filtro) { const f = p.querySelector(`.inv-filter[data-pbfilter="${filtro}"]`); if (f && !f.classList.contains('active')) { clicar(f); await espera(500); } }
+            const pags = todos('.inv-aba[data-pbpage]', p).map((b) => b.dataset.pbpage);
+            for (const pg of (pags.length ? pags : ['1'])) {
+                const bp = p.querySelector(`.inv-aba[data-pbpage="${pg}"]`);
+                if (bp && !bp.classList.contains('active')) { clicar(bp); await espera(500); }
+                for (let guarda = 0; guarda < 40; guarda++) {
+                    if (chefeChamando() || !cfg.ligado) return 'chefe';
+                    const itens = todos('.char-inv-item[data-pbid]', p).filter(visivel);
+                    let mexeu = false;
+                    for (const el of itens) {
+                        const r = await fn(el, infoItem(el.dataset.pbid));
+                        if (r === 'parar') return 'parar';
+                        if (r === true) { mexeu = true; break; }      // a grade mudou: lê de novo
+                    }
+                    if (!mexeu) break;
+                }
+            }
+        }
+        return 'ok';
+    }
+    const pulados = new Set();       // itens que já decidimos não vender nesta sessão (pra não reabrir)
+    async function venderNoFerreiro() {
+        const p = await abrirServico('ferreiro');
+        if (!p || !/Ferreiro/.test(txtV(p))) { fecharServico(); return 0; }
+        let vendidos = 0;
+        const r = await percorrerMochila(p, async (el, it) => {
+            if (!it.equip || it.rar !== 'COMUM' || it.noSell || pulados.has(el.dataset.pbid)) return false;
+            if (/\+\d/.test(txtV(el))) { pulados.add(el.dataset.pbid); return false; }      // refinado (+N): não vende no Ferreiro
+            const antes = todos('.char-inv-item[data-pbid]', p).length;
+            clicar(el); await espera(450);
+            const box = document.getElementById('cfmBox');
+            if (visivel(box) && /vend/i.test(txtV(box))) { clicar(document.getElementById('cfmYes')); await espera(400); }
+            if (todos('.char-inv-item[data-pbid]', p).length < antes || !document.contains(el)) { vendidos++; rel.vendas.ferreiro++; return true; }
+            pulados.add(el.dataset.pbid); return false;
+        });
+        fecharServico();
+        if (vendidos) evento(`Ferreiro: vendi ${vendidos} item(ns) comum(ns)`);
+        return r === 'chefe' ? -1 : vendidos;
+    }
+    async function anunciarNoValtor() {
+        const p = await abrirServico('valtor');
+        if (!p || !p.querySelector('.rmk-fita[data-rview="vender"]')) { fecharServico(); return 0; }
+        clicar(p.querySelector('.rmk-htab[data-mtab="comprar"]')); await espera(500);
+        clicar(p.querySelector('.rmk-fita[data-rview="vender"]')); await espera(1100);
+        const banca = () => { const m = txtV(p).match(/Minha Banca \((\d+)\/(\d+)\)/); return m ? [+m[1], +m[2]] : [0, 20]; };
+        let anunciados = 0;
+        let resultado = 'ok';
+        for (const rar of ['LENDÁRIO', 'ÉPICO', 'RARO']) {
+            resultado = await percorrerMochila(p, async (el, it) => {
+                if (!it.equip || it.rar !== rar || !/^[AB]$/.test(it.cat) || it.noSell || pulados.has(el.dataset.pbid)) return false;
+                if (ehExcecao(it)) { pulados.add(el.dataset.pbid); return false; }
+                const [n, max] = banca();
+                if (n >= max) { evento(`Valtor: banca cheia (${n}/${max})`); return 'parar'; }
+                clicar(el); await espera(1100);
+                const f = p.querySelector('.rmk-form');
+                if (!f || !f.querySelector('#btnMktSell')) { pulados.add(el.dataset.pbid); return false; }
+                clicar(f.querySelector('[data-rmodo="venda"]')); await espera(250);
+                clicar(f.querySelector('[data-mcur="gold"]')); await espera(800);
+                const media = parseFloat((txtV(f.querySelector('.rmk-media .rmk-preco')) || '').replace(/\./g, '').replace(',', '.'));
+                let preco, como;
+                if (media > 0 && !/Ninguém mais está vendendo/i.test(txtV(f))) {
+                    preco = Math.max(1, Math.floor(media * (1 - cfg.descontoMercado / 100)));
+                    como = `mercado ${Math.round(media)} −${cfg.descontoMercado}%`;
+                } else { preco = precoTabela(it); como = 'tabela'; }
+                const inp = f.querySelector('input[type=number]');
+                if (!inp) { pulados.add(el.dataset.pbid); return false; }
+                setValor(inp, preco); await espera(300);
+                if (chefeChamando()) return 'parar';
+                const antes = n;
+                clicar(f.querySelector('#btnMktSell')); await espera(1300);
+                const box = document.getElementById('cfmBox');
+                if (visivel(box) && /anunci|vender|confirm/i.test(txtV(box))) { clicar(document.getElementById('cfmYes')); await espera(800); }
+                if (banca()[0] > antes) {
+                    anunciados++; rel.vendas.leilao++; rel.vendas.lista.push({ hora: Date.now(), nome: it.nome, rar: it.rar, cat: it.cat, preco, como });
+                    if (rel.vendas.lista.length > 100) rel.vendas.lista.shift();
+                    evento(`Valtor: ${it.nome} (${RAR_NOME[it.rar] || it.rar} ${it.cat}) por ${num(preco)} ouro · ${como}`);
+                    return true;
+                }
+                pulados.add(el.dataset.pbid); return false;
+            }, rar);
+            if (resultado !== 'ok') break;
+        }
+        // volta o filtro pra "Todos" e fecha
+        const todosF = p.querySelector('.inv-filter[data-pbfilter=""]'); if (todosF) clicar(todosF);
+        fecharServico();
+        return resultado === 'chefe' ? -1 : anunciados;
+    }
+    async function rodarVendas() {
+        comprando = true;
+        try {
+            if (cfg.vendaLeilao && !chefeChamando()) { status('vendendo: anunciando no Valtor'); await anunciarNoValtor(); }
+            if (cfg.vendaFerreiro && !chefeChamando()) { status('vendendo: comuns no Ferreiro'); await venderNoFerreiro(); }
+            salvarRel();
+        } catch (e) { console.error('[ARC bot] vendas', e); evento('vendas: ' + e.message); fecharServico(); }
+        finally { comprando = false; }
+    }
+
     // ===================== LAÇO PRINCIPAL =====================
     let entradas = 0;
-    let ultimoEvento = '';     // v1.6.1: mostrado no painel (não some como o status)
+    let ultimoEvento = '';     // v1.6.1: último evento (o painel mostra a lista)
     function tick() {
         try { lerChat(); } catch (e) {}
         if (!cfg.ligado || comprando) return;
@@ -713,8 +877,8 @@
                 acompanharLuta();
                 fecharJanelaChefe();
                 garantirAutomatico();
-                usarPocoes();
-                usarHabilidades();
+                if (cfg.usarPocoes) usarPocoes();
+                if (cfg.usarSkills) usarHabilidades();
                 status('lutando');
                 return;
             }
@@ -722,6 +886,11 @@
             autoLigadoNestaArena = false;      // saiu da arena: na próxima entrada liga de novo
             if (cfg.ovos && pode('ovos', 300000)) { rodarOvos(); return; }
             if (cfg.cacada && pode('cacada', 60000)) { rodarCacada(); return; }
+            if (!cfg.entrarChefes) {
+                status('entrada em chefes desligada');
+                if ((cfg.vendaLeilao || cfg.vendaFerreiro) && pode('vendas', cfg.vendaIntervalo * 60000)) rodarVendas();
+                return;
+            }
             procurarChefe();
         } catch (e) {
             status('erro: ' + e.message);
@@ -730,37 +899,208 @@
     }
     setInterval(tick, TICK_MS);
 
-    // ===================== PAINEL NA TELA =====================
-    const painel = document.createElement('div');
-    painel.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:2147483647;background:rgba(20,16,10,.92);' +
-        'color:#f3e6c4;font:12px/1.4 Arial,sans-serif;padding:8px 10px;border:1px solid #c9a24a;border-radius:8px;' +
-        'min-width:210px;box-shadow:0 2px 8px rgba(0,0,0,.5)';
-    painel.innerHTML =
-        '<div style="display:flex;align-items:center;gap:8px">' +
-        '<b style="color:#e8c063">Bot de Chefes</b>' +
-        '<button id="arcbot-liga" style="margin-left:auto;cursor:pointer;border:0;border-radius:5px;padding:3px 10px;font-weight:bold"></button>' +
-        '<button id="arcbot-rel" title="Relatório da sessão" style="cursor:pointer;border:0;border-radius:5px;padding:3px 6px">📊</button>' +
-        '<button id="arcbot-cfg" title="Ajustar poções, habilidades e avisos" style="cursor:pointer;border:0;border-radius:5px;padding:3px 6px">⚙</button>' +
-        '</div>' +
-        '<div id="arcbot-st" style="margin-top:4px;opacity:.9"></div>' +
-        '<div id="arcbot-info" style="margin-top:2px;opacity:.6;font-size:11px"></div>' +
-        '<div id="arcbot-relbox" style="display:none;margin-top:6px;padding-top:6px;border-top:1px solid #5a4a2a;max-height:320px;overflow:auto;font-size:11px;max-width:360px"></div>';
-    document.body.appendChild(painel);
+    // ===================== PAINEL (v2.0) =====================
+    const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const hora = (t) => new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+    const num = (n) => Number(n || 0).toLocaleString('pt-BR');
+    const estilo = document.createElement('style');
+    estilo.textContent = `
+#arcbot{position:fixed;left:12px;bottom:12px;z-index:2147483647;width:340px;font:12px/1.45 "Segoe UI",Roboto,Arial,sans-serif;color:#e9e4d8;
+ background:linear-gradient(180deg,rgba(28,26,34,.97),rgba(17,16,22,.97));border:1px solid rgba(214,174,90,.45);border-radius:14px;
+ box-shadow:0 10px 30px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.04);user-select:none;overflow:hidden}
+#arcbot *{box-sizing:border-box}
+#arcbot .cab{display:flex;align-items:center;gap:8px;padding:10px 12px;cursor:move;background:linear-gradient(90deg,rgba(214,174,90,.18),transparent)}
+#arcbot .logo{width:26px;height:26px;border-radius:8px;display:grid;place-items:center;background:#2a2418;border:1px solid rgba(214,174,90,.5);font-size:14px}
+#arcbot .tit{font-weight:700;color:#f1d48b;letter-spacing:.2px}#arcbot .ver{font-size:10px;opacity:.5;margin-left:2px}
+#arcbot .sp{flex:1}
+#arcbot .ib{all:unset;cursor:pointer;width:24px;height:24px;display:grid;place-items:center;border-radius:7px;color:#cfc7b4;font-size:13px}
+#arcbot .ib:hover{background:rgba(255,255,255,.08)}
+#arcbot .mestre{all:unset;cursor:pointer;font-weight:700;font-size:11px;padding:4px 10px;border-radius:999px;letter-spacing:.4px}
+#arcbot .mestre.on{background:#1f7a3f;color:#fff;box-shadow:0 0 0 1px #2fa35a inset}
+#arcbot .mestre.off{background:#5a2323;color:#ffd9d9;box-shadow:0 0 0 1px #8a3434 inset}
+#arcbot .corpo{padding:0 12px 12px}
+#arcbot .st{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:10px;background:rgba(255,255,255,.04);margin-bottom:8px}
+#arcbot .dot{width:8px;height:8px;border-radius:50%;flex:none;background:#777}
+#arcbot .dot.luta{background:#ff6b5a;box-shadow:0 0 8px #ff6b5a}#arcbot .dot.ok{background:#4cd07d;box-shadow:0 0 8px #4cd07d}#arcbot .dot.job{background:#f2c14e;box-shadow:0 0 8px #f2c14e}
+#arcbot .st b{font-weight:600}
+#arcbot .cards{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:8px}
+#arcbot .card{background:rgba(255,255,255,.04);border-radius:10px;padding:6px 4px;text-align:center}
+#arcbot .card b{display:block;font-size:15px;color:#f1d48b}#arcbot .card i{font-style:normal;font-size:10px;opacity:.6}
+#arcbot .abas{display:flex;gap:4px;margin-bottom:8px;background:rgba(255,255,255,.04);padding:3px;border-radius:10px}
+#arcbot .aba{all:unset;flex:1;text-align:center;cursor:pointer;padding:5px 0;border-radius:8px;font-size:11px;opacity:.7}
+#arcbot .aba.on{background:rgba(214,174,90,.22);opacity:1;color:#f6e2ad}
+#arcbot .pag{display:none;max-height:300px;overflow:auto;padding-right:2px}#arcbot .pag.on{display:block}
+#arcbot .lin{display:flex;justify-content:space-between;gap:8px;padding:5px 2px;border-bottom:1px solid rgba(255,255,255,.05)}
+#arcbot .lin span:first-child{opacity:.6}
+#arcbot .tg{display:flex;align-items:center;justify-content:space-between;padding:6px 2px;border-bottom:1px solid rgba(255,255,255,.05);cursor:pointer}
+#arcbot .tg small{display:block;opacity:.5;font-size:10px}
+#arcbot .sw{width:34px;height:18px;border-radius:999px;background:#3a3742;position:relative;flex:none;transition:.15s}
+#arcbot .sw:after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#bbb;transition:.15s}
+#arcbot .sw.on{background:#2e8b57}#arcbot .sw.on:after{left:18px;background:#fff}
+#arcbot .fld{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 2px}
+#arcbot .fld span{opacity:.7}
+#arcbot input,#arcbot select{background:#23212b;border:1px solid #3d3a47;color:#eee;border-radius:7px;padding:3px 6px;font:inherit;width:110px}
+#arcbot input:focus,#arcbot select:focus{outline:1px solid #d6ae5a}
+#arcbot .sec{margin:8px 0 4px;font-size:10px;letter-spacing:.8px;text-transform:uppercase;color:#d6ae5a;opacity:.85}
+#arcbot .bt{all:unset;cursor:pointer;padding:5px 10px;border-radius:8px;background:rgba(214,174,90,.2);color:#f6e2ad;font-size:11px;text-align:center}
+#arcbot .bt:hover{background:rgba(214,174,90,.32)}#arcbot .bt.sec{background:rgba(255,255,255,.07);color:#ddd}
+#arcbot .exc{display:flex;align-items:center;justify-content:space-between;padding:4px 8px;margin:3px 0;border-radius:8px;background:rgba(255,255,255,.05)}
+#arcbot .exc .x{all:unset;cursor:pointer;opacity:.6;padding:0 4px}#arcbot .exc .x:hover{opacity:1;color:#ff8a80}
+#arcbot .add{display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:4px;margin-top:6px}#arcbot .add select{width:100%}
+#arcbot .log div{padding:3px 2px;border-bottom:1px solid rgba(255,255,255,.04);font-size:11px}#arcbot .log em{font-style:normal;opacity:.45;margin-right:6px}
+#arcbot table{width:100%;border-collapse:collapse;font-size:11px}#arcbot td{padding:3px 2px;border-bottom:1px solid rgba(255,255,255,.04)}
+#arcbot.min .corpo{display:none}#arcbot.min{width:auto}
+#arcbot ::-webkit-scrollbar{width:6px}#arcbot ::-webkit-scrollbar-thumb{background:#3d3a47;border-radius:3px}`;
+    document.head.appendChild(estilo);
 
-    const elLiga = painel.querySelector('#arcbot-liga');
-    const elSt = painel.querySelector('#arcbot-st');
-    const elInfo = painel.querySelector('#arcbot-info');
-    const elRel = painel.querySelector('#arcbot-relbox');
+    const painel = document.createElement('div');
+    painel.id = 'arcbot';
+    painel.innerHTML = `
+<div class="cab"><div class="logo">⚔</div><div><span class="tit">Bot de Chefes</span><span class="ver">v${VERSAO}</span></div><div class="sp"></div>
+ <button class="mestre" id="arcbot-liga"></button><button class="ib" id="arcbot-min" title="Minimizar">–</button></div>
+<div class="corpo">
+ <div class="st"><span class="dot" id="arcbot-dot"></span><b id="arcbot-st">–</b></div>
+ <div class="cards"><div class="card"><b id="c-ent">0</b><i>chefes</i></div><div class="card"><b id="c-pre">0</b><i>prêmios</i></div>
+  <div class="card"><b id="c-anu">0</b><i>anunciados</i></div><div class="card"><b id="c-fer">0</b><i>no ferreiro</i></div></div>
+ <div class="abas"><button class="aba on" data-p="inicio">Início</button><button class="aba" data-p="func">Funções</button><button class="aba" data-p="venda">Vendas</button><button class="aba" data-p="ajus">Ajustes</button><button class="aba" data-p="rel">Relatório</button></div>
+ <div class="pag on" data-p="inicio">
+  <div class="lin"><span>Caçada</span><span id="l-cac">–</span></div>
+  <div class="lin"><span>Poções (vida/mana/resist.)</span><span id="l-pot">–</span></div>
+  <div class="lin"><span>Mochila</span><span id="l-moc">–</span></div>
+  <div class="lin"><span>Banca no Valtor</span><span id="l-banca">–</span></div>
+  <div class="sec">Últimos eventos</div><div class="log" id="arcbot-log"></div>
+ </div>
+ <div class="pag" data-p="func" id="arcbot-func"></div>
+ <div class="pag" data-p="venda">
+  <div class="sec">Preço</div>
+  <div class="fld"><span>Abaixo da média do mercado (%)</span><input type="number" min="0" max="50" data-cfg="descontoMercado"></div>
+  <div class="sec">Sem ninguém vendendo (tabela, em ouro)</div>
+  <div class="fld"><span>Categoria B · Raro/Épico</span><input type="number" data-cfg="precoB"></div>
+  <div class="fld"><span>Categoria B · Lendário</span><input type="number" data-cfg="precoBLend"></div>
+  <div class="fld"><span>Categoria A · Raro/Épico</span><input type="number" data-cfg="precoA"></div>
+  <div class="fld"><span>Categoria A · Lendário</span><input type="number" data-cfg="precoALend"></div>
+  <div class="fld"><span>Vender a cada (min)</span><input type="number" min="3" data-cfg="vendaIntervalo"></div>
+  <div class="sec">Exceções — nunca vender</div><div id="arcbot-exc"></div>
+  <div class="add"><select id="ex-cl"></select><select id="ex-cat"><option value="">Cat. A ou B</option><option value="A">Categoria A</option><option value="B">Categoria B</option></select>
+   <select id="ex-rar"><option value="">Qualquer rar.</option><option value="RARO">Raro</option><option value="ÉPICO">Épico</option><option value="LENDÁRIO">Lendário</option></select><button class="bt" id="ex-add">+</button></div>
+  <div style="margin-top:8px;display:flex;gap:6px"><button class="bt" id="arcbot-vender">Vender agora</button></div>
+ </div>
+ <div class="pag" data-p="ajus">
+  <div class="sec">Poções (abaixo de %)</div>
+  <div class="fld"><span>Vida</span><input type="number" min="0" max="100" data-cfg="hp"></div>
+  <div class="fld"><span>Mana</span><input type="number" min="0" max="100" data-cfg="mp"></div>
+  <div class="fld"><span>Resistência</span><input type="number" min="0" max="100" data-cfg="res"></div>
+  <div class="sec">Teclas</div>
+  <div class="fld"><span>Buffs</span><input type="text" data-cfg="buffs"></div>
+  <div class="fld"><span>Habilidades</span><input type="text" data-cfg="skills"></div>
+  <div class="sec">Celular (ntfy)</div>
+  <div class="fld"><span>Tópico</span><input type="text" data-cfg="ntfy" placeholder="vazio = sem aviso"></div>
+  <div class="fld"><span>Avisar raridades</span><input type="text" data-cfg="avisarRaridades"></div>
+  <div class="fld"><span>Mochila acima de (%)</span><input type="number" min="0" max="100" data-cfg="mochilaAviso"></div>
+  <div style="margin-top:8px"><button class="bt sec" id="arcbot-teste">Testar aviso no celular</button></div>
+ </div>
+ <div class="pag" data-p="rel" id="arcbot-relbox"></div>
+</div>`;
+    document.body.appendChild(painel);
+    const $ = (id) => painel.querySelector('#' + id);
+    const elLiga = $('arcbot-liga'), elSt = $('arcbot-st'), elRel = $('arcbot-relbox');
 
     function status(msg) {
         if (elSt.textContent !== msg) statusDesde = Date.now();
         elSt.textContent = msg;
+        const d = $('arcbot-dot');
+        d.className = 'dot ' + (/lutando|na arena|entrando/.test(msg) ? 'luta' : /vendendo|caçada|ovos|comprando|poções/.test(msg) ? 'job' : cfg.ligado ? 'ok' : '');
+    }
+    const eventos = [];
+    function evento(msg) {
+        ultimoEvento = msg;
+        eventos.unshift({ t: Date.now(), msg });
+        if (eventos.length > 30) eventos.pop();
+        desenharLog();
+    }
+    function desenharLog() {
+        $('arcbot-log').innerHTML = eventos.slice(0, 10).map((e) => `<div><em>${hora(e.t)}</em>${esc(e.msg)}</div>`).join('') || '<div style="opacity:.5">nada ainda</div>';
     }
 
+    // ----- funções liga/desliga -----
+    const FUNCOES = [
+        ['entrarChefes', 'Entrar nos chefes favoritos', 'abre a lista e entra assim que nascer'],
+        ['usarSkills', 'Usar buffs e habilidades', 'na arena, assim que saem da recarga'],
+        ['usarPocoes', 'Tomar poções', 'vida, mana e resistência'],
+        ['comprarPocoes', 'Comprar poções no Magnus', 'repõe abaixo de 50, até 500'],
+        ['cacada', 'Manter a Caçada ligada', 'religa se cair e sobe a dificuldade'],
+        ['ovos', 'Chocar ovos (Fox)', 'a cada 5 min, fora do chefe'],
+        ['vendaLeilao', 'Anunciar no Valtor', 'Raro/Épico/Lendário · Categoria A e B · por ouro'],
+        ['vendaFerreiro', 'Vender comuns no Ferreiro', 'equipamentos verdes'],
+        ['avisos', 'Avisos no celular (ntfy)', 'drops, mochila cheia, recarga'],
+    ];
+    function desenharFuncoes() {
+        $('arcbot-func').innerHTML = FUNCOES.map(([k, t, s]) =>
+            `<div class="tg" data-k="${k}"><div>${t}<small>${s}</small></div><div class="sw ${cfg[k] ? 'on' : ''}"></div></div>`).join('');
+    }
+    $('arcbot-func').addEventListener('click', (e) => {
+        const tg = e.target.closest('.tg'); if (!tg) return;
+        const k = tg.dataset.k; cfg[k] = !cfg[k]; salvar(); desenharFuncoes();
+        evento(`${FUNCOES.find((f) => f[0] === k)[1]}: ${cfg[k] ? 'ligado' : 'desligado'}`);
+    });
+
+    // ----- campos de ajuste -----
+    painel.querySelectorAll('[data-cfg]').forEach((inp) => {
+        const k = inp.dataset.cfg;
+        inp.value = cfg[k] == null ? '' : cfg[k];
+        inp.addEventListener('change', () => {
+            if (inp.type === 'number') { const v = parseFloat(inp.value); if (!isNaN(v)) cfg[k] = v; inp.value = cfg[k]; }
+            else cfg[k] = /buffs|skills|avisarRaridades/.test(k) ? inp.value.toUpperCase().replace(/\s/g, '') : inp.value.trim().replace(/^https?:\/\/ntfy\.sh\//i, '');
+            salvar();
+        });
+        inp.addEventListener('keydown', (e) => e.stopPropagation(), true);    // não deixa a digitação virar tecla do jogo
+    });
+    $('arcbot-teste').addEventListener('click', () => {
+        if (!cfg.ntfy) { evento('defina o tópico do ntfy primeiro'); return; }
+        avisar('ARC: teste do bot', 'Se chegou no celular, os avisos estão funcionando.', 'white_check_mark', 3, true);
+        evento('aviso de teste enviado');
+    });
+
+    // ----- exceções -----
+    $('ex-cl').innerHTML = '<option value="">Qualquer classe</option>' + Object.entries(CLASSES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
+    const descExc = (r) => `${r.classe ? CLASSES[r.classe] : 'Qualquer classe'} · ${r.cat ? 'Categoria ' + r.cat : 'Cat. A ou B'} · ${r.rar ? RAR_NOME[r.rar] : 'qualquer raridade'}`;
+    function desenharExc() {
+        $('arcbot-exc').innerHTML = (cfg.excecoes || []).map((r, i) => `<div class="exc"><span>${esc(descExc(r))}</span><button class="x" data-i="${i}" title="remover">✕</button></div>`).join('') ||
+            '<div style="opacity:.5;padding:4px 2px">nenhuma — tudo que se encaixa é vendido</div>';
+    }
+    $('arcbot-exc').addEventListener('click', (e) => {
+        const b = e.target.closest('.x'); if (!b) return;
+        cfg.excecoes.splice(+b.dataset.i, 1); salvar(); desenharExc(); pulados.clear();
+    });
+    $('ex-add').addEventListener('click', () => {
+        const r = { classe: $('ex-cl').value, cat: $('ex-cat').value, rar: $('ex-rar').value };
+        if (!r.classe && !r.cat && !r.rar && !confirm('Essa exceção bloqueia TODAS as vendas no Valtor. Continuar?')) return;
+        cfg.excecoes = cfg.excecoes || []; cfg.excecoes.push(r); salvar(); desenharExc();
+    });
+    $('arcbot-vender').addEventListener('click', () => {
+        if (comprando) { evento('já estou ocupado; tento já já'); return; }
+        if (chefeChamando()) { evento('tem chefe agora; vendo depois'); return; }
+        pulados.clear(); ultimo['vendas'] = Date.now(); rodarVendas();
+    });
+
+    // ----- abas, minimizar, arrastar -----
+    painel.querySelector('.abas').addEventListener('click', (e) => {
+        const a = e.target.closest('.aba'); if (!a) return;
+        painel.querySelectorAll('.aba').forEach((x) => x.classList.toggle('on', x === a));
+        painel.querySelectorAll('.pag').forEach((x) => x.classList.toggle('on', x.dataset.p === a.dataset.p));
+        if (a.dataset.p === 'rel') desenharRelatorio();
+    });
+    $('arcbot-min').addEventListener('click', () => { painel.classList.toggle('min'); localStorage.setItem('arcBotMin', painel.classList.contains('min') ? '1' : ''); });
+    if (localStorage.getItem('arcBotMin')) painel.classList.add('min');
+    (() => {
+        const cab = painel.querySelector('.cab'); let dx = 0, dy = 0, arr = false;
+        try { const pos = JSON.parse(localStorage.getItem('arcBotPos') || 'null'); if (pos) Object.assign(painel.style, { left: pos.l + 'px', top: pos.t + 'px', bottom: 'auto' }); } catch (e) {}
+        cab.addEventListener('mousedown', (e) => { if (e.target.closest('button')) return; arr = true; const r = painel.getBoundingClientRect(); dx = e.clientX - r.left; dy = e.clientY - r.top; e.preventDefault(); });
+        document.addEventListener('mousemove', (e) => { if (!arr) return; painel.style.left = Math.max(0, e.clientX - dx) + 'px'; painel.style.top = Math.max(0, e.clientY - dy) + 'px'; painel.style.bottom = 'auto'; });
+        document.addEventListener('mouseup', () => { if (!arr) return; arr = false; const r = painel.getBoundingClientRect(); localStorage.setItem('arcBotPos', JSON.stringify({ l: r.left, t: r.top })); });
+    })();
+
     // ----- relatório -----
-    const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-    const hora = (t) => new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-    const num = (n) => Number(n || 0).toLocaleString('pt-BR');
     function desenharRelatorio() {
         const dur = Math.max(1, Math.round((Date.now() - rel.inicio) / 60000));
         const ch = rel.chefes;
@@ -770,33 +1110,43 @@
         const porRar = {};
         rel.premios.forEach((p) => { porRar[p.rar || '?'] = (porRar[p.rar || '?'] || 0) + 1; });
         const rars = RARIDADES.filter((r) => porRar[r]).map((r) => `${porRar[r]} ${r.toLowerCase()}`).join(' · ') || 'nenhum ainda';
-        const linhas = ch.slice(-12).reverse().map((c) =>
+        const linhas = ch.slice(-10).reverse().map((c) =>
             `<tr><td>${hora(c.hora)}</td><td>${esc(c.nome)}</td><td style="text-align:right">${c.pct ? c.pct.toFixed(1) + '%' : '–'}</td>` +
             `<td style="text-align:center">${c.pos ? c.pos + 'º' : '–'}</td><td>${c.premio ? esc(c.premio) : '<span style="opacity:.5">–</span>'}</td></tr>`).join('');
+        const vendas = (rel.vendas.lista || []).slice(-8).reverse().map((v) =>
+            `<tr><td>${hora(v.hora)}</td><td>${esc(v.nome)}</td><td>${esc((RAR_NOME[v.rar] || v.rar) + ' ' + v.cat)}</td><td style="text-align:right">${num(v.preco)}</td></tr>`).join('');
         elRel.innerHTML =
-            `<div><b>Sessão:</b> desde ${hora(rel.inicio)} (${dur} min)</div>` +
-            `<div><b>Chefes:</b> ${ch.length} · média do seu dano ${media}% · ${primeiro}x em 1º</div>` +
-            `<div><b>Prêmios:</b> ${rel.premios.length} (${rars})</div>` +
-            `<div><b>Poções usadas:</b> vida ${num(rel.pocoes.vida)} · mana ${num(rel.pocoes.mana)} · resist. ${num(rel.pocoes.resistencia)}</div>` +
-            `<div><b>Compras no Magnus:</b> ${rel.lotes} lote(s) · ${num(rel.ouro)} de ouro</div>` +
-            (linhas ? `<table style="width:100%;margin-top:6px;border-collapse:collapse"><tr style="opacity:.6"><td>hora</td><td>chefe</td><td style="text-align:right">dano</td><td style="text-align:center">pos.</td><td>prêmio</td></tr>${linhas}</table>` : '') +
-            `<div style="margin-top:6px"><button id="arcbot-zerar" style="cursor:pointer;border:0;border-radius:4px;padding:2px 8px">zerar relatório</button></div>`;
-        elRel.querySelector('#arcbot-zerar').onclick = () => {
-            if (confirm('Zerar o relatório da sessão?')) { rel = relNovo(); salvarRel(); desenharRelatorio(); }
-        };
+            `<div class="lin"><span>Sessão</span><span>desde ${hora(rel.inicio)} (${dur} min)</span></div>` +
+            `<div class="lin"><span>Chefes</span><span>${ch.length} · dano médio ${media}% · ${primeiro}x em 1º</span></div>` +
+            `<div class="lin"><span>Prêmios</span><span>${rel.premios.length} (${rars})</span></div>` +
+            `<div class="lin"><span>Poções usadas</span><span>${num(rel.pocoes.vida)} / ${num(rel.pocoes.mana)} / ${num(rel.pocoes.resistencia)}</span></div>` +
+            `<div class="lin"><span>Compras no Magnus</span><span>${rel.lotes} lote(s) · ${num(rel.ouro)} ouro</span></div>` +
+            `<div class="lin"><span>Vendas</span><span>${rel.vendas.leilao} no Valtor · ${rel.vendas.ferreiro} no Ferreiro</span></div>` +
+            (linhas ? `<div class="sec">Últimos chefes</div><table>${linhas}</table>` : '') +
+            (vendas ? `<div class="sec">Últimos anúncios</div><table>${vendas}</table>` : '') +
+            `<div style="margin-top:8px"><button class="bt sec" id="arcbot-zerar">Zerar relatório</button></div>`;
+        elRel.querySelector('#arcbot-zerar').onclick = () => { if (confirm('Zerar o relatório da sessão?')) { rel = relNovo(); salvarRel(); desenharRelatorio(); } };
     }
-    painel.querySelector('#arcbot-rel').addEventListener('click', () => {
-        const abrir = elRel.style.display === 'none';
-        elRel.style.display = abrir ? 'block' : 'none';
-        if (abrir) desenharRelatorio();
-    });
-    setInterval(() => { if (elRel.style.display !== 'none') desenharRelatorio(); salvarRel(); }, 5000);
+    setInterval(() => { if (elRel.parentElement && elRel.classList.contains('on')) desenharRelatorio(); salvarRel(); }, 5000);
+
+    function lerBanca() {
+        const m = txtV(document.querySelector('.up-panel.rmk-on') || null).match(/Minha Banca \((\d+)\/(\d+)\)/);
+        if (m) bancaVista = `${m[1]}/${m[2]}`;
+        return bancaVista;
+    }
+    let bancaVista = '–';
     function atualizarPainel() {
         elLiga.textContent = cfg.ligado ? 'LIGADO' : 'DESLIGADO';
-        elLiga.style.background = cfg.ligado ? '#3fa34d' : '#8a2b2b';
-        elLiga.style.color = '#fff';
-        elInfo.textContent = `poções: vida <${cfg.hp}% · mana <${cfg.mp}% · resist. <${cfg.res}% · buffs ${cfg.buffs} · skills ${cfg.skills} · entradas ${entradas}` + (cfg.ovos ? ' · ovos a cada 5 min' : '') + (cfg.cacada ? ` · caçada: ${cac.ativa ? (cac.dif || 'ligada') + ' onda ' + cac.onda : 'conferindo'}` : '') +
-            (ultimoEvento ? ` · ${ultimoEvento}` : '') + ' · v' + VERSAO;
+        elLiga.className = 'mestre ' + (cfg.ligado ? 'on' : 'off');
+        $('c-ent').textContent = num(rel.chefes.length);
+        $('c-pre').textContent = num(rel.premios.length);
+        $('c-anu').textContent = num(rel.vendas.leilao);
+        $('c-fer').textContent = num(rel.vendas.ferreiro);
+        $('l-cac').textContent = !cfg.cacada ? 'desligada' : cac.ativa ? `${cac.dif || 'ligada'} · onda ${cac.onda}` : 'conferindo';
+        $('l-pot').textContent = POCOES.map((p) => { const q = qtdNaBarra(p.botao); return isNaN(q) ? '–' : q; }).join(' / ');
+        const mb = document.querySelector('.rtp-mochila');
+        $('l-moc').textContent = mb ? ((mb.title || '').match(/\d+% cheia[^—]*—\s*\d+ de \d+/) || [txtV(mb)])[0] : '–';
+        $('l-banca').textContent = lerBanca();
         if (!cfg.ligado) status('parado (F8 ou o botão liga)');
     }
     function alternar() {
@@ -804,31 +1154,13 @@
         salvar();
         atualizarPainel();
         if (cfg.ligado) status('ligado');
+        evento(cfg.ligado ? 'bot ligado' : 'bot desligado');
     }
     elLiga.addEventListener('click', alternar);
-    painel.querySelector('#arcbot-cfg').addEventListener('click', () => {
-        const n = (msg, atual) => { const v = prompt(msg, atual); const x = parseInt(v, 10); return isNaN(x) ? atual : Math.max(0, Math.min(100, x)); };
-        cfg.hp = n('Tomar poção de VIDA abaixo de quantos %?', cfg.hp);
-        cfg.mp = n('Tomar poção de MANA abaixo de quantos %?', cfg.mp);
-        cfg.res = n('Tomar poção de RESISTÊNCIA abaixo de quantos %?', cfg.res);
-        const b = prompt('Teclas de buff, separadas por vírgula:', cfg.buffs);
-        if (b !== null) cfg.buffs = b.toUpperCase().replace(/\s/g, '');
-        const s = prompt('Teclas das habilidades de ataque, separadas por vírgula:', cfg.skills);
-        if (s !== null) cfg.skills = s.toUpperCase().replace(/\s/g, '');
-        const t = prompt('Tópico do ntfy pra avisos no celular (deixe vazio pra desligar):', cfg.ntfy);
-        if (t !== null) cfg.ntfy = t.trim().replace(/^https?:\/\/ntfy\.sh\//i, '');
-        const r = prompt('Avisar no celular quando ganhar item destas raridades (vírgula):', cfg.avisarRaridades);
-        if (r !== null) cfg.avisarRaridades = r.toUpperCase().replace(/\s/g, '');
-        cfg.mochilaAviso = n('Avisar quando a mochila passar de quantos %?', cfg.mochilaAviso);
-        cfg.cacada = confirm('Manter a Caçada sempre ligada (religa se parar, sobe a dificuldade)?\nOK = sim · Cancelar = não');
-        cfg.ovos = confirm('Chocar ovos sozinho a cada 5 min, fora do chefe (V → Fox → Chocar)?\nOK = sim · Cancelar = não');
-        salvar();
-        if (t !== null && cfg.ntfy) avisar('ARC: teste do bot', 'Se chegou no celular, os avisos estão funcionando.', 'white_check_mark', 3);
-        atualizarPainel();
-    });
     document.addEventListener('keydown', (e) => {
         if (e.key === 'F8' && e.isTrusted) { e.preventDefault(); alternar(); }
     }, true);
-    setInterval(atualizarPainel, 3000);
+    desenharFuncoes(); desenharExc(); desenharLog();
+    setInterval(atualizarPainel, 2000);
     atualizarPainel();
 })();
