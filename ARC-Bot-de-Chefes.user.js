@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC MMO - Bot de Chefes
 // @namespace    arcbot
-// @version      2.9.4
+// @version      2.9.5
 // @description  Automatiza chefes, caçada, poções, vendas, ovos e captcha no ARC MMO
 // @author       buckydroid
 // @match        https://arcmmo.com/*
@@ -17,7 +17,7 @@
 (function () {
     'use strict';
 
-    const VERSAO = '2.9.4';
+    const VERSAO = '2.9.5';
     const TICK_MS = 500;
     const TITULO_ORIG = document.title;
 
@@ -143,7 +143,7 @@
     // ===================== CAPTCHA =====================
     const CAP_TITULO = /Confirme que (é |e )?voc[eê]/i;
     const CAP_INSTR = /digite os n[uú]meros/i;
-    const CAP_MAX_TENT = 4;
+    const CAP_MAX_TENT = 5;
     const OCR_URL = 'https://api.ocr.space/parse/image';
     const OCR_CHAVE = 'helloworld';
     let captchaDesde = 0, captchaAvisado = 0;
@@ -209,9 +209,11 @@
             bmp = await createImageBitmap(new Blob([bytes], { type: tipo || 'image/png' }));
         } catch (e) { return null; }
         try {
-            const larg0 = bmp.width || 278;
-            const W = Math.min(larg0 * 5, 1800);
-            const H = Math.max(1, Math.round((bmp.height || 60) * (W / larg0)));
+            const lw = bmp.width || 0, lh = bmp.height || 0;
+            if (!lw || !lh) return null;
+            const escala = Math.min(12, Math.max(2, 800 / lw));
+            const W = Math.max(1, Math.round(lw * escala));
+            const H = Math.max(1, Math.round(lh * escala));
             const cv = document.createElement('canvas');
             cv.width = W; cv.height = H;
             const cx = cv.getContext('2d', { willReadFrequently: true });
@@ -220,31 +222,58 @@
             cx.drawImage(bmp, 0, 0, W, H);
             const d = cx.getImageData(0, 0, W, H);
             const p = d.data;
-            for (let i = 0; i < p.length; i += 4) {
-                const r = p[i], g = p[i + 1], b = p[i + 2];
-                const lum = 0.299 * r + 0.587 * g + 0.114 * b;
-                const azul = b > 110 && b - r > 35 && b - g > 25;
-                const t = (lum < 120 && !azul) ? 0 : 255;
-                p[i] = p[i + 1] = p[i + 2] = t;
+            const tinta = new Uint8Array(W * H);
+            let minX = W, minY = H, maxX = -1, maxY = -1;
+            for (let y = 0; y < H; y++) {
+                for (let x = 0; x < W; x++) {
+                    const i = (y * W + x) * 4;
+                    const r = p[i], g = p[i + 1], b = p[i + 2];
+                    const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+                    const sat = Math.max(r, g, b) - Math.min(r, g, b);
+                    const forte = sat > 45 || lum < 105;
+                    if (!forte) continue;
+                    tinta[y * W + x] = 1;
+                    if (x < minX) minX = x;
+                    if (x > maxX) maxX = x;
+                    if (y < minY) minY = y;
+                    if (y > maxY) maxY = y;
+                }
             }
-            const copia = new Uint8Array(p);
+            if (maxX < 0) return null;
+            const copia = tinta.slice();
             for (let y = 1; y < H - 1; y++) {
                 for (let x = 1; x < W - 1; x++) {
-                    const i = (y * W + x) * 4;
-                    if (copia[i] !== 0) continue;
+                    const k = y * W + x;
+                    if (!copia[k]) continue;
                     let viz = 0;
                     for (let dy = -1; dy <= 1; dy++) {
                         for (let dx = -1; dx <= 1; dx++) {
                             if (!dx && !dy) continue;
-                            if (copia[((y + dy) * W + (x + dx)) * 4] === 0) viz++;
+                            if (copia[k + dy * W + dx]) viz++;
                         }
                     }
-                    if (viz < 2) { p[i] = p[i + 1] = p[i + 2] = 255; }
+                    if (viz < 3) tinta[k] = 0;
                 }
             }
+            for (let k = 0; k < W * H; k++) {
+                const i = k * 4;
+                const v = tinta[k] ? 0 : 255;
+                p[i] = p[i + 1] = p[i + 2] = v;
+            }
             cx.putImageData(d, 0, 0);
-            return cv.toDataURL('image/png');
-        } finally { if (bmp.close) bmp.close(); }
+            const margem = 30;
+            const lx = Math.max(0, minX - margem);
+            const ly = Math.max(0, minY - margem);
+            const aw = Math.max(1, Math.min(W - lx, maxX - minX + margem * 2));
+            const ah = Math.max(1, Math.min(H - ly, maxY - minY + margem * 2));
+            const fim = document.createElement('canvas');
+            fim.width = aw; fim.height = ah;
+            const fx = fim.getContext('2d');
+            fx.fillStyle = '#fff';
+            fx.fillRect(0, 0, aw, ah);
+            fx.drawImage(cv, lx, ly, aw, ah, 0, 0, aw, ah);
+            return { dataUrl: fim.toDataURL('image/png'), larg: lw };
+        } catch (e) { return null; } finally { if (bmp.close) bmp.close(); }
     }
 
     let ocrCastigo = 0, ocrUltima = 0;
@@ -298,22 +327,26 @@
         evento('captcha: baixando a imagem');
         const dl = await baixarImagem(src);
         if (dl.erro) { evento('captcha: download falhou (' + dl.erro + ')'); return null; }
-        let dataUrl = null;
-        try { dataUrl = await preparar(dl.buf, dl.tipo); } catch (e) { dataUrl = null; }
+        let dataUrl = null, larg = 0;
+        try {
+            const p = await preparar(dl.buf, dl.tipo);
+            if (p) { dataUrl = p.dataUrl; larg = p.larg; }
+        } catch (e) { dataUrl = null; }
         if (!dataUrl) {
             evento('captcha: tratamento falhou, envio a imagem crua');
             dataUrl = 'data:' + (dl.tipo || 'image/png') + ';base64,' + bufferParaBase64(dl.buf);
         }
         try { localStorage.setItem('arcBotCapImg', dataUrl); } catch (e) {}
         await ocrPausa();
-        evento('captcha: enviando para leitura (' + Math.round(dataUrl.length / 1024) + ' KB)');
+        evento('captcha: enviando imagem de ' + (larg ? larg + 'px' : '?') + ' (' + Math.round(dataUrl.length / 1024) + ' KB)');
         let r = await pedirOCR(dataUrl, 2);
         if (r.erro) {
             evento('captcha: motor 2 falhou (' + r.erro + '), tento o 1');
             r = await pedirOCR(dataUrl, 1);
-        } else if (!r.txt) {
-            evento('captcha: o motor 2 não achou número, tento o 1');
-            r = await pedirOCR(dataUrl, 1);
+        } else if ((r.txt || '').length !== 4) {
+            evento('captcha: motor 2 leu "' + (r.txt || 'nada') + '", tento o 1');
+            const r2 = await pedirOCR(dataUrl, 1);
+            if (!r2.erro && (r2.txt || '').length === 4) r = r2;
         }
         if (r.erro) { evento('captcha: ' + r.erro); return null; }
         const txt = (r.txt || '').slice(0, 4);
@@ -373,7 +406,8 @@
         if (!cfg.captchaAuto && !forcar) { if (pode('log-cap-off', 4000)) evento('captcha: automático desligado nas Funções'); return; }
         captchaLendo = true;
         try {
-            evento(`captcha: lendo <${c.img.tagName.toLowerCase()}> de ${Math.round(c.img.getBoundingClientRect().width)}px (tentativa ${captchaTent + 1}/${CAP_MAX_TENT})`);
+            const largTela = Math.round(c.img.getBoundingClientRect().width);
+            evento(`captcha: lendo <${c.img.tagName.toLowerCase()}> na tela ${largTela}px (tentativa ${captchaTent + 1}/${CAP_MAX_TENT})`);
             const r = await lerCaptcha(c.img);
             if (!r) { evento('captcha: nenhuma leitura deu 4 dígitos'); captchaFalhouNa = chaveAgora; captchaTent++; return; }
             if ((c.inp.value || '').trim()) { evento('captcha: o campo foi preenchido por você, não sobrescrevo'); return; }
@@ -434,9 +468,11 @@
         const atual = c.img.currentSrc || c.img.src || '';
         if (captchaChave && atual && atual !== captchaChave) {
             captchaChave = atual;
+            captchaTent = 0;
+            captchaFalhouNa = '';
             if ((c.inp.value || '').trim() === captchaMeuValor) setValor(c.inp, '');
             captchaMeuValor = '';
-            if (pode('log-trocou', 2500)) evento('captcha: a imagem trocou');
+            if (pode('log-trocou', 2500)) evento('captcha: a imagem trocou, contador zerado');
         }
         if (captchaMeuValor && captchaTent >= 1 && captchaTent < CAP_MAX_TENT &&
             agora - captchaUltima > 8000 && (c.inp.value || '').trim() === captchaMeuValor) {
@@ -622,7 +658,7 @@
         ['vendaLeilao', 'Anunciar no Valtor', 'Raro/Épico/Lendário · Categoria A e B · por ouro'],
         ['vendaFerreiro', 'Vender comuns no Ferreiro', 'equipamentos verdes'],
         ['avisos', 'Avisos no celular (ntfy)', 'drops, mochila cheia, recarga, CAPTCHA'],
-        ['captchaAuto', 'Resolver captcha por OCR', 'lê os números pela rede; 4 tentativas e depois chama você'],
+        ['captchaAuto', 'Resolver captcha por OCR', 'lê os números pela rede; 5 tentativas e depois chama você'],
     ];
 
     function desenharFuncoes() {
