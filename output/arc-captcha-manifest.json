@@ -15,7 +15,7 @@
     },
     {
       "path": "audit/README.md",
-      "sha256": "2330b1793142198197a55834530fb77e019cd2dd884ad8e9c13471bc9bd5ffcb"
+      "sha256": "b7123844cb2556aa0e771a3448ee5a0399d63e23bf2c993441ad6776f743c76b"
     },
     {
       "path": "audit/RELATORIO.md",
@@ -27,7 +27,7 @@
     },
     {
       "path": "audit/ARC-Observador-Captcha.user.js",
-      "sha256": "93ba1a2ba7534f18afcccf619d17a80ff98c7af691fcb979cc189476cbdcdbb5"
+      "sha256": "1cb978c42e666692fa34d15a259eb7763c76206b63183a329c340c7b46f65632"
     },
     {
       "path": "audit/captcha_solver.py",
