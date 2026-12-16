@@ -1,0 +1,91 @@
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const { webcrypto } = require('node:crypto');
+
+module.exports = function observador({ captcha = false, estado = 'rodando', preferencias = new Map(), registro = true } = {}) {
+    const s = { now: 20000, captcha, arena: false, botLigado: true, value: '', requests: [], timers: [], downloads: [] };
+    const docListeners = new Map();
+    const ui = preferencias;
+    const run = { id: webcrypto.randomUUID(), estado, modo: 'automatico', entradas: 1, entradasLiberadas: 0,
+        expiraEm: s.now + 3600000, transicaoEm: s.now, eventos: [], imagens: [], imagensTentadas: [] };
+    const storage = new Map([['arcBotCfg', JSON.stringify({ ligado: true })]]);
+    if (registro) storage.set('arcAuditoriaCaptchaRun', JSON.stringify(run));
+    class El {
+        constructor(tag) { this.tag = tag; this.children = []; this.style = {}; this.listeners = new Map(); this.textContent = ''; }
+        appendChild(el) { this.children.push(el); el.parentElement = this; }
+        addEventListener(name, fn) { this.listeners.set(name, fn); }
+        remove() {}
+        querySelector() { return null; }
+        getBoundingClientRect() {
+            return { left: parseFloat(this.style.left) || 12, top: parseFloat(this.style.top) || 12,
+                width: parseFloat(this.style.width) || 310, height: this.children[1]?.hidden ? 46 : 350 };
+        }
+        closest(sel) {
+            if (sel === 'button' && this.tag === 'button') return this;
+            if (sel === '#arcbot-liga' && this === botao) return this;
+            return this.parentElement?.closest(sel) || null;
+        }
+        click() { this.listeners.get('click')?.({ target: this, isTrusted: false }); }
+    }
+    const body = new El('body');
+    const container = new El('div');
+    container.innerText = "Confirm it's you. Type the numbers in the image.";
+    container.parentElement = body;
+    container.querySelector = (sel) => ['canvas', 'canvas, img'].includes(sel) ? { toDataURL: () => 'data:image/png;base64,cGl4ZWxz' } : null;
+    class Input extends El {
+        get value() { return s.value; }
+        set value(value) { s.value = value; }
+        getBoundingClientRect() { return { width: s.captcha ? 100 : 0, height: s.captcha ? 30 : 0 }; }
+        dispatchEvent() { s.captcha = false; s.arena = true; }
+    }
+    const input = new Input('input'); input.parentElement = container;
+    const botao = new El('button');
+    botao.classList = { contains: () => s.botLigado };
+    botao.click = () => { s.botLigado = !s.botLigado; storage.set('arcBotCfg', JSON.stringify({ ligado: s.botLigado })); };
+    const document = {
+        body, readyState: 'complete', createElement: (tag) => new El(tag),
+        defaultView: { getComputedStyle: () => ({ visibility: 'visible', display: 'block' }) },
+        addEventListener(name, fn) { if (!docListeners.has(name)) docListeners.set(name, []); docListeners.get(name).push(fn); },
+        getElementById: (id) => id === 'arcbot-liga' ? botao : null,
+        querySelectorAll: () => s.captcha ? [input] : [],
+        querySelector: (sel) => sel === '.rmp-mini' ? { innerText: s.arena ? '51,48 Boss · Krumdar' : 'Praça' } : null,
+    };
+    const window = { innerWidth: 800, innerHeight: 600, addEventListener() {} }; window.top = window.self = window;
+    class Clock extends Date { static now() { return s.now; } }
+    let ready;
+    const requestReady = new Promise((resolve) => { ready = resolve; });
+    let blob;
+    const context = {
+        document, window, Date: Clock, Blob, crypto: webcrypto, Uint8Array, HTMLInputElement: Input, Event: class {},
+        location: { pathname: '/jogar', reload() {} }, prompt: () => null,
+        Math: Object.assign(Object.create(Math), { random: () => 0 }),
+        setInterval() {}, setTimeout(fn, ms) { s.timers.push({ fn, ms }); return s.timers.length; }, clearTimeout() {},
+        localStorage: { getItem: (k) => storage.get(k) || null, setItem: (k, v) => storage.set(k, v), removeItem: (k) => storage.delete(k) },
+        GM_getValue: (k, fallback) => k === 'arcAuditSolverToken' ? 'token-apenas-local' : ui.has(k) ? ui.get(k) : fallback,
+        GM_setValue: (k, v) => ui.set(k, v),
+        GM_xmlhttpRequest(req) { s.requests.push(req); ready(req); },
+        URL: { createObjectURL: (value) => { blob = value; return 'blob:local'; }, revokeObjectURL() {} },
+        atob: (value) => Buffer.from(value, 'base64').toString('binary'),
+    };
+    const source = fs.readFileSync(path.join(__dirname, '../../audit/ARC-Observador-Captcha.user.js'), 'utf8');
+    vm.runInNewContext(source.replace(/\}\)\(\);\s*$/, 'globalThis.hooks = { observar, definirPausa, getRun: () => run };\n})();'), context);
+    const painel = body.children[0];
+    const header = painel.children[0], content = painel.children[1];
+    const button = (label) => content.children.find((el) => el.tag === 'button' && el.textContent === label);
+    const emit = (name, event) => (docListeners.get(name) || []).forEach((fn) => fn(event));
+    async function userMasterClick() { emit('click', { target: botao, isTrusted: true }); botao.click(); await Promise.resolve(); }
+    async function userF8() { botao.click(); emit('keydown', { key: 'F8', isTrusted: true }); await Promise.resolve(); }
+    async function timer() {
+        const next = s.timers.shift();
+        if (!next) throw new Error('Nenhum temporizador pendente.');
+        s.now += next.ms; next.fn(); await Promise.resolve(); return next.ms;
+    }
+    const candidato = async () => {
+        const req = await requestReady;
+        const data = JSON.parse(req.data);
+        const promise = req.onload({ status: 200, responseText: JSON.stringify({ status: 'candidate', candidate: '4444', sha256: data.sha256, duration_ms: 30 }) });
+        return { promise, req };
+    };
+    return { s, hooks: context.hooks, storage, ui, painel, header, content, button, emit, userMasterClick, userF8, timer, candidato };
+};

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot de Chefes
 // @namespace    arc-bot-chefes
-// @version      2.8.2
+// @version      2.8.3
 // @description  Entra nos chefes favoritos (prioridade total), usa buffs e poções, mantém a Caçada, choca ovos, vende itens no Valtor e no Ferreiro, e pausa e avisa no celular quando aparece captcha.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -22,7 +22,7 @@
     // ficam na página de verdade (unsafeWindow). Sem isso o bot não enxergava a categoria e não vendia nada.
     const JOGO = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
 
-    const VERSAO = '2.8.2';
+    const VERSAO = '2.8.3';
     const TITULO_ORIG = document.title;
     // ===================== AJUSTES =====================
     const PADRAO = {
@@ -50,17 +50,22 @@
         cacadaDif: 0,            // v2.2: 0 = sempre a mais alta liberada; 1..6 = Normal..Apocalipse
         ovos: true,              // v1.7: a cada 5 min (fora do chefe) choca os ovos prontos e coloca novos (V → Fox → Chocar)
     };
-    const TICK_MS = 250;          // v1.3: laço mais rápido pra soltar habilidade assim que sai da recarga
+    const TICK_MS = 200;          // verifica poções e habilidades a cada 200 ms
     const BUSCA_MS = 1000;        // v1.3: confere os Favoritos a cada 1s (entra mais rápido)
-    const SKILL_GAP_MS = 300;     // intervalo mínimo entre duas habilidades
+    const SKILL_GAP_MS = 200;     // intervalo mínimo entre duas habilidades
     const POCAO_MIN = 50;         // abaixo disso compra
     const POCAO_ALVO = 500;       // compra de 50 em 50 até chegar perto disso, sem passar
     const MAX_LOTES = 10;         // trava de segurança: no máximo 10 lotes (500 poções) por tipo, por vez
-    const POCAO_CD_MS = 900;      // intervalo mínimo entre duas poções do mesmo tipo
+    const POCAO_CD_MS = 200;      // intervalo mínimo entre duas poções do mesmo tipo
 
     let cfg = Object.assign({}, PADRAO);
     try { Object.assign(cfg, JSON.parse(localStorage.getItem('arcBotCfg') || '{}')); } catch (e) {}
     const salvar = () => { try { localStorage.setItem('arcBotCfg', JSON.stringify(cfg)); } catch (e) {} };
+    // Ativa uma vez os cuidados pedidos, inclusive em perfis configurados pelo ensaio antigo.
+    if ((cfg.farmVer || 0) < 283) {
+        Object.assign(cfg, { ovos: true, cacada: true, usarPocoes: true, farmVer: 283 });
+        salvar();
+    }
     // v1.4.1: novos padrões (vida <70%, mana <50%) valem também pra quem já tinha a config salva
     if ((cfg.cfgVer || 0) < 210) {
         // v2.1: a v2.0 vinha com 2 exceções de exemplo (Arqueira); agora começa vazio — você escolhe no painel
@@ -176,6 +181,7 @@
 
     // ===================== AÇÕES =====================
     function usarPocoes() {
+        if (porcentagem('rpv-hp') <= 0) return; // poções não ressuscitam o herói
         const tipos = [
             { nome: 'vida', barra: 'rpv-hp', botao: '.rcb-pot.rcb-hp', limite: cfg.hp },
             { nome: 'mana', barra: 'rpv-mp', botao: '.rcb-pot.rcb-mp', limite: cfg.mp },
@@ -184,7 +190,7 @@
         for (const t of tipos) {
             if (porcentagem(t.barra) >= t.limite) continue;
             const b = document.querySelector(t.botao);
-            if (!b || b.classList.contains('zero')) continue;      // acabou essa poção
+            if (!b || b.disabled || b.classList.contains('zero') || b.classList.contains('rcb-recarga')) continue;
             if (pode('pot-' + t.nome, POCAO_CD_MS)) clicar(b);
         }
     }
@@ -192,12 +198,16 @@
     // v1.3: usa buffs (Z,X) E todas as habilidades de ataque assim que saem da recarga.
     // O Automático do jogo só solta uma a cada ~5s; aqui nenhuma fica parada esperando.
     const lista = (txt) => String(txt || '').split(',').map((s) => s.trim().toUpperCase()).filter(Boolean);
+    const avisarRaridade = (rar) => {
+        const filtro = lista(cfg.avisarRaridades);
+        return filtro.includes('ALL') || (!!rar && filtro.includes(rar.toUpperCase()));
+    };
     function usarHabilidades() {
         if (!pode('qualquer-skill', SKILL_GAP_MS)) return;          // uma por vez, pra o jogo não engolir o clique
         for (const tecla of [...lista(cfg.buffs), ...lista(cfg.skills)]) {
             const b = botaoHabilidade(tecla);
             if (!b || b.classList.contains('rcb-recarga')) continue;
-            if (!pode('sk-' + tecla, 800)) continue;
+            if (b.disabled || !pode('sk-' + tecla, SKILL_GAP_MS)) continue;
             clicar(b);
             return;                                                    // próxima no próximo ciclo
         }
@@ -418,8 +428,8 @@
                 rel.premios.push({ item, rar, chefe, hora: Date.now() });
                 if (luta) luta.premio = item;
                 salvarRel();
-                if (rar && lista(cfg.avisarRaridades).includes(rar)) {
-                    avisar('ARC: drop ' + rar.toLowerCase() + '!', `${item} (chefe ${chefe})`, 'tada,gem', rar === 'COMUM' ? 3 : 4);
+                if (avisarRaridade(rar)) {
+                    avisar('ARC: drop ' + (rar ? rar.toLowerCase() : 'recebido') + '!', `${item} (chefe ${chefe})`, 'tada,gem', rar === 'COMUM' ? 3 : 4);
                 }
                 continue;
             }
@@ -601,8 +611,9 @@
     const txt = (e) => (e ? (e.innerText || e.textContent || '').replace(/\s+/g, ' ').trim() : '');
     const log = (m) => evento(m);
     const ovosInfo = { estoque: null, chocando: '', ultimo: '', em: 0 };
+    const manutencaoPermitida = () => cfg.ligado && !captchaDesde && !naArena() && !sorteioAberto();
     async function cuidarDosOvos() {
-        if (!cfg.ovos) return false;
+        if (!cfg.ovos || !manutencaoPermitida()) return false;
         const vis = (e) => { if (!e) return false; const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
         const tecla = (k, c) => { for (const ty of ['keydown', 'keyup']) document.dispatchEvent(new KeyboardEvent(ty, { key: k, code: c, keyCode: k.toUpperCase().charCodeAt(0), bubbles: true })); };
         try {
@@ -615,18 +626,21 @@
             const fox = document.querySelector('.svc-row[data-svc="fox"]');
             if (!vis(fox)) return false;
             clicar(fox); await espera(1000);
+            if (!cfg.ovos || !manutencaoPermitida()) return false;
             const aba = document.querySelector('.rst-aba[data-rsttab="ovos"]');
             if (!aba) return false;
             clicar(aba); await espera(800);
+            if (!cfg.ovos || !manutencaoPermitida()) return false;
             const painel = () => document.querySelector('.rst-corpo.rst-ovos');
             if (!painel()) return false;
             let chocou = 0, colocou = 0;
             // 1) choca os que já estão prontos
             const todos = document.querySelector('#rstHatchAll');
             const prontos = painel().querySelectorAll('[data-rsthatch]').length;
-            if (prontos && todos) { clicar(todos); chocou = prontos; await espera(1200); }
+            if (prontos && todos && !todos.disabled) { clicar(todos); chocou = prontos; await espera(1200); }
             // 2) coloca ovo enquanto tiver ovo e espaço livre (máx. 14 espaços)
             for (let i = 0; i < 14; i++) {
+                if (!cfg.ovos || !manutencaoPermitida()) break;
                 const put = painel() && painel().querySelector('[data-rstput]');
                 if (!put || put.disabled) break;
                 clicar(put); colocou++; await espera(900);
@@ -684,9 +698,11 @@
         return visiveisCac('.world-cont').length > 0;
     }
     async function ligarCac() {
+        if (!cfg.cacada || !manutencaoPermitida()) return false;
         if (!paineisCac().some(visivel)) { clicar(document.querySelector('.rtp-it[data-k="cacada"]')); await espera(1000); }
         // continente mais alto que tenha dificuldade liberada
         for (let k = 4; k >= 1; k--) {
+            if (!cfg.cacada || !manutencaoPermitida()) break;
             if (!(await irMapaMundi())) break;
             const c = visiveisCac(`.world-cont[data-wcont="${k}"]`)[0];
             if (!c || c.classList.contains('locked')) continue;
@@ -699,6 +715,7 @@
             clicar(alvo); await espera(500);
             const cacar = paineisCac().flatMap((p) => Array.from(p.querySelectorAll('button'))).find((b) => visivel(b) && /^Caçar$/.test(txtC(b)));
             if (!cacar) { evento('Caçada: botão "Caçar" não apareceu'); break; }
+            if (!cfg.cacada || !manutencaoPermitida()) break;
             clicar(cacar); await espera(1500);
             const st = lerCac();
             evento(`Caçada ligada: ${st.dif || DIFS_CAC[+alvo.dataset.nv - 1]}`);
@@ -709,6 +726,7 @@
         return false;
     }
     async function cuidarDaCacada() {
+        if (!cfg.cacada || !manutencaoPermitida()) return false;
         const st = lerCac();
         if (st.chefe) {
             // luta de chefe da Caçada no painel: se nada mudar em 60s, desiste pra não travar
@@ -1049,6 +1067,8 @@
         try { lerChat(); } catch (e) {}
         if (!cfg.ligado) return;
         try { if (conferirCaptcha()) { status('CAPTCHA na tela: aguardando você'); return; } } catch (e) { console.error('[ARC bot] captcha', e); }
+        // Também cuida do HP no sorteio, na espera e durante as tarefas assíncronas.
+        try { if (cfg.usarPocoes) usarPocoes(); } catch (e) { console.error('[ARC bot] poções', e); }
         if (comprando) return;
         try {
             // v2.5: com a Caçada ligada, ao entrar no chefe o jogo pergunta "Pausar caçada e enfrentar?". Confirma
@@ -1063,7 +1083,6 @@
                 acompanharLuta();
                 fecharJanelaChefe();
                 garantirAutomatico();
-                if (cfg.usarPocoes) usarPocoes();
                 if (cfg.usarSkills) usarHabilidades();
                 status('lutando');
                 return;
@@ -1186,7 +1205,8 @@
   <div class="fld"><span>Habilidades</span><input type="text" data-cfg="skills"></div>
   <div class="sec">Celular (ntfy)</div>
   <div class="fld"><span>Tópico</span><input type="text" data-cfg="ntfy" placeholder="vazio = sem aviso"></div>
-  <div class="fld"><span>Avisar raridades</span><input type="text" data-cfg="avisarRaridades"></div>
+  <div class="fld"><span>Avisar raridades</span><input type="text" data-cfg="avisarRaridades" placeholder="ALL ou ÉPICO,LENDÁRIO"></div>
+  <div><button class="bt sec" id="arcbot-ntfy-all">ALL · qualquer item recebido</button></div>
   <div class="fld"><span>Mochila acima de (%)</span><input type="number" min="0" max="100" data-cfg="mochilaAviso"></div>
   <div style="margin-top:8px"><button class="bt sec" id="arcbot-teste">Testar aviso no celular</button></div>
  </div>
@@ -1236,6 +1256,12 @@
     });
 
     // ----- campos de ajuste -----
+    $('arcbot-ntfy-all').addEventListener('click', () => {
+        cfg.avisarRaridades = 'ALL';
+        painel.querySelector('[data-cfg="avisarRaridades"]').value = 'ALL';
+        salvar();
+        evento('ntfy: avisar qualquer item recebido (ALL)');
+    });
     painel.querySelectorAll('[data-cfg]').forEach((inp) => {
         const k = inp.dataset.cfg;
         inp.value = cfg[k] == null ? '' : cfg[k];

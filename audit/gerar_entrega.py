@@ -129,12 +129,20 @@ files = [
     "audit/ARC-Observador-Captcha.user.js", "audit/captcha_solver.py",
     "audit/requirements.txt", "audit/requirements-lock.txt",
     "audit/smoke_ocr.py", "audit/gerar_entrega.py",
-    "tests/captcha-auditoria.test.cjs", "tests/captcha-imagem.test.cjs", "tests/captcha-diagnostico.test.cjs", "tests/test_captcha_solver.py",
+    "tests/captcha-auditoria.test.cjs", "tests/captcha-imagem.test.cjs", "tests/captcha-diagnostico.test.cjs", "tests/captcha-controles.test.cjs", "tests/bot-chefes-farm.test.cjs",
+    "tests/helpers/observador-harness.cjs", "tests/test_captcha_solver.py",
     "output/pdf/ARC-CAPTCHA-001.pdf",
 ]
 manifest = {
     "case_id": "ARC-CAPTCHA-001",
     "baseline_git_commit": "3714e13aecbf5119e97f41fde99b764529fae42b",
+    "local_script_base": {
+        "source": "scripts anexados pelo operador durante o teste local",
+        "boss_version": "2.8.2",
+        "boss_attachment_sha256": "b202116dd6be4571b545a3a3e8ebaadc974763eab0937158eb2a07671e39b8bd",
+        "observer_version": "0.2.3",
+        "observer_attachment_sha256": "db373e737934bb5fb78e9b1e63771482cd74a25ec0cc660252af1afa32459a44",
+    },
     "files": [{"path": name, "sha256": hashlib.sha256((ROOT / name).read_bytes()).hexdigest()} for name in files],
 }
 manifest_path = OUT / "arc-captcha-manifest.json"

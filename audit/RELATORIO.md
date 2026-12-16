@@ -51,7 +51,7 @@ Fluxo automático preparado:
 - Concordância entre modelos não é confiança calibrada nem garantia de resposta correta.
 - O ensaio tem duração máxima de **60 minutos**, teto de **12 entradas** e uma resposta por imagem de desafio.
 - Divergência entre modelos, erro, mudança de desafio ou ausência de entrada após a resposta interrompem o ensaio.
-- Compras, vendas, ovos, gestão da Caçada e notificações externas do bot ficam desligados na configuração da demonstração.
+- Na configuração atual (Bot 2.8.3 / Observador 0.2.5), compras e vendas ficam desligadas; ovos, Caçada e avisos no tópico ntfy registrado ficam ativos. A configuração antiga dos ensaios iniciais desligava também essas três funções.
 - O relatório JSON distingue tentativas, respostas do OCR e entradas observadas. O operador pode exportar as imagens e seus hashes.
 
 Esses arquivos são instrumentos para uma nova reprodução. Seu funcionamento combinado em produção precisa ser validado; os testes locais não substituem esse ensaio.

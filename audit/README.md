@@ -33,7 +33,7 @@ Fluxo: **Observador → Bot de Chefes → CAPTCHA → Observador → OCR Python 
 
 Depois de iniciar, esse fluxo não depende do chat nem de uma API de IA. O Chrome e o serviço Python precisam continuar abertos. O token é a senha do serviço local, não créditos de IA.
 
-O Observador 0.2.4 preserva automaticamente um diagnóstico completo na primeira entrada após CAPTCHA e nas falhas. O arquivo contém a imagem do desafio e os eventos locais; não contém o token. Não deve ser confundido com log do servidor do jogo.
+O Observador 0.2.5 parte da versão 0.2.3 fornecida no teste local e preserva automaticamente um diagnóstico completo nas falhas. As entradas e imagens também podem ser preservadas pelos botões de exportação. O arquivo contém a imagem do desafio e os eventos locais; não contém o token. Não deve ser confundido com log do servidor do jogo.
 
 Para atualizar o serviço da mesma demonstração preservando o token já configurado, encerre a instância anterior e execute `python audit/captcha_solver.py --reuse-token` no mesmo ambiente. Sem essa opção, um novo token é gerado na inicialização.
 
@@ -73,7 +73,11 @@ O navegador integrado desta conversa não recebeu esses userscripts. A instalaç
 - Dois modelos OCR precisam concordar em quatro dígitos. Divergência interrompe o bot.
 - Quando o desafio desaparece e a arena fica visível, o evento é registrado e o bot retoma o combate.
 - Erro ou resposta sem entrada observada interrompe o ensaio.
-- Compras, vendas, ovos, gestão da Caçada e avisos externos do bot ficam desligados.
+- Compras e vendas continuam desligadas na configuração do ensaio. Ovos, Caçada e avisos ficam ligados; o tópico ntfy registrado e o filtro de raridades são preservados.
+- O envio após a leitura concordante aguarda um intervalo aleatório de **200–1000 ms**. Antes de preencher, o Observador confirma que o ensaio está ativo, dentro do prazo, sem pausa e com o mesmo desafio.
+- **Pausar/Retomar**, o botão principal do Bot de Chefes e **F8** controlam uma pausa temporária sem criar outro ensaio ou reiniciar seu prazo. Durante a pausa, uma resposta pendente aguarda a retomada.
+- Após encerramento ou expiração, o botão principal pode ligar o bot sob controle manual; para reativar o OCR em outro ensaio, use **Iniciar automático**.
+- O painel pode ser arrastado pelo título e minimizado. A posição e a preferência ficam salvas, e minimizar não pausa o ensaio.
 - **Encerrar** para o bot. **Restaurar configuração anterior** recupera as preferências, mantendo o bot desligado.
 
 O limite controla o bot de chefes; recursos nativos do jogo que já estavam ativos podem continuar.
@@ -100,7 +104,7 @@ A captura foi validada no Chrome. Uma abstenção posterior foi reproduzida em u
 ## Verificação local
 
 ```powershell
-node --test tests/captcha-auditoria.test.cjs tests/captcha-imagem.test.cjs tests/captcha-diagnostico.test.cjs
+node --test tests/bot-chefes-farm.test.cjs tests/captcha-auditoria.test.cjs tests/captcha-imagem.test.cjs tests/captcha-diagnostico.test.cjs tests/captcha-controles.test.cjs
 .\.venv-audit\Scripts\python.exe -m unittest discover -s tests -p test_captcha_solver.py -v
 .\.venv-audit\Scripts\python.exe audit/smoke_ocr.py
 ```

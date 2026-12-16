@@ -1,0 +1,168 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+function bot({ config = {}, sorteio = false, busy = false, hp = 30, ovos = false, cacada = false } = {}) {
+    const s = { now: 20000, hp, clicks: [], requests: [], mensagens: [], prontos: 2, vagas: 2, huntActive: false };
+    const storage = new Map([['arcBotCfg', JSON.stringify({ ligado: true, farmVer: 283,
+        ovos: false, cacada: false, entrarChefes: false, vendaLeilao: false, vendaFerreiro: false, ...config })]]);
+    const el = (nome, text = '') => ({
+        innerText: text, textContent: text, style: {}, title: '', disabled: false, children: [], childNodes: [], listeners: new Map(),
+        classList: { values: new Set(), contains(c) { return this.values.has(c); }, add(c) { this.values.add(c); }, remove(c) { this.values.delete(c); }, toggle() {} },
+        getBoundingClientRect: () => ({ width: 300, height: 400 }), getAttribute: () => null,
+        querySelector: () => null, querySelectorAll: () => [], closest: () => null,
+        addEventListener(name, fn) { this.listeners.set(name, fn); }, appendChild() {}, dispatchEvent() {},
+        click() { s.clicks.push(nome); this.listeners.get('click')?.({ target: this }); },
+    });
+    const painel = el('painel'), ids = new Map();
+    painel.querySelector = (sel) => { if (!ids.has(sel)) ids.set(sel, el(sel)); return ids.get(sel); };
+    const vida = el('vida'), mana = el('mana'), resistencia = el('resistencia');
+    const skills = [el('skill-Z', 'Z'), el('skill-4', '4')];
+    const fechar = el('fechar'), fox = el('fox'), abaOvos = el('aba-ovos'), hatch = el('chocar'), put = el('colocar');
+    hatch.click = () => { s.clicks.push('chocar'); s.prontos = 0; };
+    put.click = () => { s.clicks.push('colocar'); s.vagas--; };
+    const ovosPainel = el('ovos');
+    ovosPainel.querySelector = (sel) => sel === '[data-rstput]' && s.vagas > 0 ? put : null;
+    ovosPainel.querySelectorAll = (sel) => sel === '[data-rsthatch]' ? Array.from({ length: s.prontos }, () => el('pronto')) : [];
+    const continente = el('continente'), dificuldade = el('dificuldade'); dificuldade.dataset = { nv: '6' };
+    const cacar = el('cacar', 'Caçar'), parar = el('parar', 'Parar caçada');
+    cacar.click = () => { s.clicks.push('cacar'); s.huntActive = true; };
+    const hunt = el('hunt');
+    Object.defineProperty(hunt, 'innerText', { get: () => s.huntActive ? '· Apocalipse · Onda 1' : '' });
+    hunt.querySelectorAll = (sel) => {
+        if (sel === 'button') return [s.huntActive ? parar : cacar];
+        if (sel === '.world-cont' || sel === '.world-cont[data-wcont="4"]') return [continente];
+        if (sel === '.nv-node') return [dificuldade];
+        return [];
+    };
+    const document = {
+        title: 'ARC', head: el('head'), body: el('body'),
+        createElement: (tag) => tag === 'style' ? el('style') : painel, addEventListener() {},
+        evaluate: () => ({ snapshotLength: 0 }),
+        getElementById: (id) => cacada && id === 'panelHunt' ? hunt : null,
+        querySelectorAll(sel) {
+            if (sel === '.fc-msg.sys') return s.mensagens;
+            if (sel === 'button.rcb-sk') return skills;
+            return [];
+        },
+        querySelector(sel) {
+            if (sel === '.rpv-hp') return { firstElementChild: { style: { width: s.hp + '%' } } };
+            if (sel === '.rpv-mp' || sel === '.rpv-st') return { firstElementChild: { style: { width: '100%' } } };
+            if (sel === '.rcb-pot.rcb-hp') return vida;
+            if (sel === '.rcb-pot.rcb-mp') return mana;
+            if (sel === '.rcb-pot.rcb-stp') return resistencia;
+            if (sel === '.wbr-in' && sorteio) return el('sorteio');
+            if (sel === '.svc-row[data-svc="fox"]' && ovos) return fox;
+            if (sel === '.rst-aba[data-rsttab="ovos"]' && ovos) return abaOvos;
+            if (sel === '.rst-corpo.rst-ovos' && ovos) return ovosPainel;
+            if (sel === '#rstHatchAll' && ovos) return hatch;
+            if (sel === '.up-city-close') return fechar;
+            return null;
+        },
+    };
+    const window = {}; window.top = window.self = window;
+    class Clock extends Date { static now() { return s.now; } }
+    const context = {
+        document, window, Date: Clock, console,
+        XPathResult: { ORDERED_NODE_SNAPSHOT_TYPE: 1 }, getComputedStyle: () => ({ visibility: 'visible' }),
+        PointerEvent: class {}, MouseEvent: class {}, KeyboardEvent: class {},
+        setInterval() {}, setTimeout(fn, ms) { s.now += ms; fn(); },
+        localStorage: { getItem: (k) => storage.get(k) || null, setItem: (k, v) => storage.set(k, v), removeItem: (k) => storage.delete(k) },
+        GM_xmlhttpRequest: (req) => s.requests.push(req),
+    };
+    const source = fs.readFileSync(path.join(__dirname, '../ARC-Bot-de-Chefes.user.js'), 'utf8');
+    vm.runInNewContext(source.replace(/\}\)\(\);\s*$/, `
+      globalThis.api = { cfg, tick, usarPocoes, usarHabilidades, lerChat, cuidarDosOvos, ligarCac,
+        setBusy: (v) => { comprando = v; }, TICK_MS, SKILL_GAP_MS, POCAO_CD_MS };
+    })();`), context);
+    context.api.setBusy(busy);
+    return { s, api: context.api, ids, storage, vida, skills, put, mensagem: (texto) => el('mensagem', texto) };
+}
+
+test('as poções continuam na espera, no sorteio e enquanto uma tarefa de fundo está ocupada', () => {
+    for (const opcoes of [{}, { sorteio: true }, { busy: true }]) {
+        const h = bot(opcoes);
+        h.api.tick();
+        assert.equal(h.s.clicks.filter((n) => n === 'vida').length, 1);
+    }
+});
+
+test('skills e poções têm intervalo de 200 ms e respeitam a recarga visível', () => {
+    const h = bot();
+    assert.equal(h.api.TICK_MS, 200);
+    h.api.usarPocoes(); h.api.usarHabilidades();
+    h.s.now += 199;
+    h.api.usarPocoes(); h.api.usarHabilidades();
+    assert.equal(h.s.clicks.filter((n) => n === 'vida').length, 1);
+    assert.equal(h.s.clicks.filter((n) => n.startsWith('skill')).length, 1);
+    h.s.now++;
+    h.api.usarPocoes(); h.api.usarHabilidades();
+    assert.equal(h.s.clicks.filter((n) => n === 'vida').length, 2);
+    assert.equal(h.s.clicks.filter((n) => n.startsWith('skill')).length, 2);
+    h.vida.classList.add('rcb-recarga'); h.skills.forEach((b) => b.classList.add('rcb-recarga'));
+    h.s.now += 200;
+    h.api.usarPocoes(); h.api.usarHabilidades();
+    assert.equal(h.s.clicks.filter((n) => n === 'vida').length, 2);
+    assert.equal(h.s.clicks.filter((n) => n.startsWith('skill')).length, 2);
+});
+
+test('pausar o bot, desativar poções ou estar morto impede a tentativa de cura', () => {
+    for (const opts of [{ config: { ligado: false } }, { config: { usarPocoes: false } }, { hp: 0 }]) {
+        const h = bot(opts); h.api.tick();
+        assert.equal(h.s.clicks.includes('vida'), false);
+    }
+});
+
+test('ALL avisa prêmios comuns e sem raridade reconhecida sem repetir mensagens', () => {
+    const h = bot({ config: { avisarRaridades: 'all', ntfy: 'topico-do-teste' } });
+    h.s.now += 16000;
+    h.s.mensagens = [h.mensagem('10:00 Você ganhou Espada COMUM no sorteio'), h.mensagem('10:01 Você ganhou Item especial no sorteio')];
+    h.api.lerChat(); h.api.lerChat();
+    assert.equal(h.s.requests.length, 2);
+    assert.ok(h.s.requests.every((req) => req.url.startsWith('https://ntfy.sh/topico-do-teste')));
+    const filtrado = bot({ config: { avisarRaridades: 'ÉPICO', ntfy: 'topico-do-teste' } });
+    filtrado.s.now += 16000;
+    filtrado.s.mensagens = [filtrado.mensagem('10:00 Você ganhou Espada COMUM no sorteio')];
+    filtrado.api.lerChat();
+    assert.equal(filtrado.s.requests.length, 0);
+});
+
+test('o atalho ALL altera somente o filtro e conserva o tópico registrado', () => {
+    const h = bot({ config: { ntfy: 'topico-do-teste' } });
+    h.ids.get('#arcbot-ntfy-all').click();
+    assert.equal(h.api.cfg.avisarRaridades, 'ALL');
+    assert.equal(JSON.parse(h.storage.get('arcBotCfg')).ntfy, 'topico-do-teste');
+});
+
+test('a atualização ativa ovos, Caçada e poções uma vez sem perder o restante da configuração', () => {
+    const h = bot({ config: { farmVer: 0, ovos: false, cacada: false, usarPocoes: false, hp: 82, ntfy: 'topico-do-teste' } });
+    assert.equal(h.api.cfg.ovos, true); assert.equal(h.api.cfg.cacada, true); assert.equal(h.api.cfg.usarPocoes, true);
+    assert.equal(h.api.cfg.hp, 82); assert.equal(h.api.cfg.ntfy, 'topico-do-teste');
+    const posterior = bot({ config: { farmVer: 283, ovos: false } });
+    assert.equal(posterior.api.cfg.ovos, false);
+});
+
+test('Fox choca os ovos prontos e preenche os espaços disponíveis', async () => {
+    const h = bot({ ovos: true, config: { ovos: true } });
+    assert.equal(await h.api.cuidarDosOvos(), true);
+    assert.equal(h.s.prontos, 0); assert.equal(h.s.vagas, 0);
+    assert.equal(h.s.clicks.filter((n) => n === 'chocar').length, 1);
+    assert.equal(h.s.clicks.filter((n) => n === 'colocar').length, 2);
+});
+
+test('a tarefa de ovos respeita uma pausa feita durante a colocação', async () => {
+    const h = bot({ ovos: true, config: { ovos: true } });
+    h.put.click = () => { h.s.clicks.push('colocar'); h.api.cfg.ligado = false; };
+    await h.api.cuidarDosOvos();
+    assert.equal(h.s.clicks.filter((n) => n === 'colocar').length, 1);
+});
+
+test('a Caçada seleciona uma dificuldade liberada e aciona Caçar', async () => {
+    const h = bot({ cacada: true, config: { cacada: true } });
+    assert.equal(await h.api.ligarCac(), true);
+    assert.ok(h.s.clicks.includes('continente'));
+    assert.ok(h.s.clicks.includes('dificuldade'));
+    assert.ok(h.s.clicks.includes('cacar'));
+});

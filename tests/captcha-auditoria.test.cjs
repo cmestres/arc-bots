@@ -36,12 +36,13 @@ test('estado encerrado não reinicia sozinho', () => {
     assert.equal(decidir(run('ocr_absteve'), obs(true)), null);
     assert.equal(decidir(run('encerrado_pelo_operador'), obs(false, true)), null);
 });
-test('configuração de demonstração desativa compras, vendas e notificações externas', () => {
+test('configuração do ensaio ativa ovos, Caçada e avisos preservando o tópico registrado', () => {
     const anterior = { vendaLeilao: true, ntfy: 'topico-privado', hp: 70 };
     const cfg = configuracaoTeste(anterior);
     assert.equal(cfg.ligado, true);
-    for (const key of ['comprarPocoes', 'vendaLeilao', 'vendaFerreiro', 'cacada', 'ovos', 'avisos']) assert.equal(cfg[key], false);
-    assert.equal(cfg.ntfy, '');
+    for (const key of ['comprarPocoes', 'vendaLeilao', 'vendaFerreiro']) assert.equal(cfg[key], false);
+    for (const key of ['cacada', 'ovos', 'avisos', 'usarPocoes']) assert.equal(cfg[key], true);
+    assert.equal(cfg.ntfy, 'topico-privado');
     assert.equal(anterior.ntfy, 'topico-privado');
 });
 function docDesafio(mensagem, { visible = true, imagem = true, body = false } = {}) {
@@ -137,7 +138,7 @@ test('bot existente abre o botão atual de chefes pelo ID estável', () => {
 
 function observadorCompleto() {
     const source = fs.readFileSync(path.join(__dirname, '..', 'audit', 'ARC-Observador-Captcha.user.js'), 'utf8');
-    const estado = { captcha: true, arena: false, botLigado: true, value: '', requests: [] };
+    const estado = { captcha: true, arena: false, botLigado: true, value: '', requests: [], timers: [] };
     const registro = {
         id: webcrypto.randomUUID(), estado: 'rodando', modo: 'automatico', entradas: 1,
         entradasLiberadas: 0, expiraEm: Date.now() + 3600000, transicaoEm: Date.now(),
@@ -183,7 +184,7 @@ function observadorCompleto() {
     const requestReady = new Promise((resolve) => { recebeu = resolve; });
     const context = {
         document, window, Date, crypto: webcrypto, Uint8Array, HTMLInputElement: Input, Event: class {},
-        location: { pathname: '/jogar' }, setInterval() {}, setTimeout() {},
+        location: { pathname: '/jogar' }, setInterval() {}, setTimeout(fn, ms) { estado.timers.push({ fn, ms }); },
         localStorage: { getItem: (k) => storage.get(k) || null, setItem: (k, v) => storage.set(k, v) },
         GM_getValue: () => 'token-local-do-teste', GM_setValue() {},
         GM_xmlhttpRequest(req) { estado.requests.push(req); recebeu(req); },
@@ -198,9 +199,13 @@ test('integração simulada: pausa, lê uma vez, envia e retoma o bot após obse
     assert.equal(estado.botLigado, false);
     const body = JSON.parse(request.data);
     assert.deepEqual(Object.keys(body).sort(), ['image', 'run_id', 'sha256']);
-    request.onload({ status: 200, responseText: JSON.stringify({
+    const envio = request.onload({ status: 200, responseText: JSON.stringify({
         status: 'candidate', candidate: '6213', sha256: body.sha256, duration_ms: 10, criterion: 'consensus',
     }) });
+    assert.equal(estado.value, '');
+    assert.ok(estado.timers[0].ms >= 200 && estado.timers[0].ms <= 1000);
+    estado.timers.shift().fn();
+    await envio;
     assert.equal(estado.value, '6213');
     hooks.observar();
     assert.equal(hooks.getRun().entradasLiberadas, 1);
@@ -216,7 +221,7 @@ test('integração simulada: pausa, lê uma vez, envia e retoma o bot após obse
 test('integração simulada: abstenção do OCR deixa o bot parado e não preenche o CAPTCHA', { timeout: 3000 }, async () => {
     const { estado, requestReady, hooks } = observadorCompleto();
     const request = await requestReady;
-    request.onload({ status: 200, responseText: JSON.stringify({ status: 'abstain', candidate: null }) });
+    await request.onload({ status: 200, responseText: JSON.stringify({ status: 'abstain', candidate: null }) });
     assert.equal(estado.value, '');
     assert.equal(estado.botLigado, false);
     assert.equal(hooks.getRun().estado, 'ocr_absteve');

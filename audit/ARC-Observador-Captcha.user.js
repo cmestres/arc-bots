@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Observador de CAPTCHA (auditoria)
 // @namespace    arc-auditoria-captcha
-// @version      0.2.4
+// @version      0.2.5
 // @description  Integra o Bot de Chefes ao OCR local em um ensaio limitado e exporta os resultados observados.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -20,6 +20,8 @@
     const CFG_KEY = 'arcBotCfg';
     const LIMITE_MS = 60 * 60000;
     const LIMITE_ENTRADAS = 12;
+    const ESTADOS_ATIVOS = ['rodando', 'captcha_detectado', 'ocr_em_andamento', 'resposta_enviada', 'aguardando_resultado'];
+    const atrasoRespostaCaptcha = (sortear = Math.random) => 200 + Math.floor(sortear() * 801);
     const normalizar = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
     const texto = (el) => String(el && (el.innerText || el.textContent) || '').replace(/\s+/g, ' ').trim();
     function visivel(el, doc) {
@@ -44,12 +46,13 @@
         return {
             ...antiga, ligado: true, entrarChefes: true, usarSkills: true, usarPocoes: true,
             comprarPocoes: false, vendaLeilao: false, vendaFerreiro: false,
-            cacada: false, ovos: false, avisos: false, ntfy: '',
+            cacada: true, ovos: true, avisos: true, ntfy: antiga.ntfy || '',
         };
     }
     function decidir(run, observacao) {
         if (!run || !['rodando', 'captcha_detectado', 'ocr_em_andamento', 'resposta_enviada', 'aguardando_resultado'].includes(run.estado)) return null;
         if (observacao.agora >= run.expiraEm) return 'limite_de_tempo';
+        if (run.pausado) return null;
         if (['captcha_detectado', 'ocr_em_andamento', 'resposta_enviada', 'aguardando_resultado'].includes(run.estado) && !observacao.captcha && observacao.arena) return 'entrada_observada';
         if (run.estado === 'resposta_enviada' && observacao.agora - run.transicaoEm >= 8000) return 'resposta_sem_entrada_observada';
         if (observacao.captcha) return run.estado === 'rodando' ? 'captcha_detectado' : null;
@@ -60,13 +63,13 @@
     }
     // As mesmas funções usadas pelo observador ficam disponíveis aos testes locais.
     if (typeof module === 'object' && module.exports) {
-        module.exports = { normalizar, detectarCaptcha, configuracaoTeste, decidir, imagemDoDesafio, aguardarImagem, LIMITE_MS, LIMITE_ENTRADAS };
+        module.exports = { normalizar, detectarCaptcha, configuracaoTeste, decidir, imagemDoDesafio, aguardarImagem, atrasoRespostaCaptcha, LIMITE_MS, LIMITE_ENTRADAS };
         return;
     }
     if (window.top !== window.self) return;
     if (!/^\/jogar(?:[/.]|$)/.test(location.pathname)) return;
     const ler = (key) => { try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) { return null; } };
-    let run = ler(RUN_KEY), painel, statusEl, ultimoErro = '';
+    let run = ler(RUN_KEY), painel, statusEl, pausaEl, ultimoErro = '';
     function persistir() {
         try { if (run) localStorage.setItem(RUN_KEY, JSON.stringify(run)); }
         catch (e) { ultimoErro = 'Não consegui salvar a evidência local. Exporte o JSON antes de fechar.'; }
@@ -87,6 +90,40 @@
     }
     function mostrar(mensagem) {
         if (statusEl && statusEl.textContent !== mensagem) statusEl.textContent = mensagem;
+        if (pausaEl) {
+            pausaEl.textContent = run && ESTADOS_ATIVOS.includes(run.estado) && run.pausado ? 'Retomar' : 'Pausar';
+            pausaEl.disabled = !run || !ESTADOS_ATIVOS.includes(run.estado);
+        }
+    }
+    function definirPausa(pausado, controlarBot = true) {
+        if (!run || !ESTADOS_ATIVOS.includes(run.estado)) return;
+        if (Date.now() >= run.expiraEm) {
+            run.estado = 'limite_de_tempo'; registrar('limite_de_tempo'); pararBot(); return;
+        }
+        run.pausado = !!pausado;
+        registrar(run.pausado ? 'pausa_pelo_operador' : 'retomada_pelo_operador');
+        if (controlarBot) {
+            if (run.pausado) pararBot();
+            else if (run.estado === 'rodando' && !detectarCaptcha(document)) {
+                const b = document.getElementById('arcbot-liga');
+                if (b && !b.classList.contains('on')) b.click();
+            }
+        }
+        mostrar(run.pausado ? 'Pausado pelo operador. Use Retomar ou o botão do Bot de Chefes.' : 'Ensaio retomado.');
+    }
+    function sincronizarControleManual() {
+        if (!run) return;
+        const b = document.getElementById('arcbot-liga');
+        if (!b) return;
+        const ligado = b.classList.contains('on');
+        if (ESTADOS_ATIVOS.includes(run.estado) && Date.now() < run.expiraEm) {
+            definirPausa(!ligado, false);
+        } else if (ligado) {
+            if (ESTADOS_ATIVOS.includes(run.estado)) run.estado = 'limite_de_tempo';
+            run.restaurado = true;
+            registrar('controle_manual_devolvido');
+            mostrar('Bot sob controle manual. O ensaio está encerrado.');
+        }
     }
     function baixar(nome, conteudo, tipo) {
         const url = URL.createObjectURL(new Blob([conteudo], { type: tipo }));
@@ -166,16 +203,12 @@
     function exportarDiagnostico() {
         const falhas = ['imagem_indisponivel', 'token_local_ausente', 'desafio_repetido', 'erro_no_servico_ocr',
             'ocr_absteve', 'desafio_mudou', 'erro_ao_enviar_resposta', 'servico_ocr_indisponivel', 'timeout_ocr', 'erro_no_observador'];
-        if (!run) return;
-        const falha = falhas.includes(run.estado) && !run.diagnosticoExportado;
-        const primeiraEntrada = run.estado === 'rodando' && run.entradasLiberadas > 0 && !run.primeiraEntradaExportada;
-        if (!falha && !primeiraEntrada) return;
+        if (!run || run.diagnosticoExportado || !falhas.includes(run.estado)) return;
         try {
             // Evidência local completa, incluindo os pixels capturados. O token
             // fica no GM_getValue e nunca faz parte do objeto do ensaio.
-            baixar('arc-captcha-diagnostico-' + run.id + (primeiraEntrada ? '-entrada' : '') + '.json', JSON.stringify(run, null, 2), 'application/json');
-            if (falha) run.diagnosticoExportado = true;
-            if (primeiraEntrada) run.primeiraEntradaExportada = true;
+            baixar('arc-captcha-diagnostico-' + run.id + '.json', JSON.stringify(run, null, 2), 'application/json');
+            run.diagnosticoExportado = true;
             persistir();
         } catch (e) { /* A exportação manual continua disponível. */ }
     }
@@ -193,7 +226,7 @@
             method: 'POST', url: 'http://127.0.0.1:8765/solve', timeout: 20000,
             headers: { 'Content-Type': 'application/json', 'X-ARC-Audit-Token': token },
             data: JSON.stringify({ run_id: runId, image: imagem.dataUrl, sha256: imagem.sha256 }),
-            onload: (resposta) => {
+            onload: async (resposta) => {
                 if (!run || run.id !== runId || run.estado !== 'ocr_em_andamento') return;
                 try {
                     const leitura = JSON.parse(resposta.responseText);
@@ -204,6 +237,14 @@
                         })) : [];
                         falharSolver('ocr_absteve', { sha256: imagem.sha256, leituras, duracaoMs: leitura.duration_ms }); return;
                     }
+                    const atrasoMs = atrasoRespostaCaptcha();
+                    registrar('aguardando_envio_captcha', { atrasoMs, sha256: imagem.sha256 });
+                    await new Promise((resolve) => setTimeout(resolve, atrasoMs));
+                    while (run && run.id === runId && run.estado === 'ocr_em_andamento' && run.pausado && Date.now() < run.expiraEm) {
+                        await new Promise((resolve) => setTimeout(resolve, 250));
+                    }
+                    if (!run || run.id !== runId || run.estado !== 'ocr_em_andamento') return;
+                    if (Date.now() >= run.expiraEm) { falharSolver('limite_de_tempo'); return; }
                     const atual = detectarCaptcha(document);
                     if (!atual || atual.input !== challenge.input || imagemDoDesafio(atual) !== imagem.dataUrl) {
                         falharSolver('desafio_mudou'); return;
@@ -211,7 +252,7 @@
                     run.estado = 'resposta_enviada'; run.transicaoEm = Date.now();
                     registrar('ocr_candidato_enviado', {
                         candidato: leitura.candidate, sha256: imagem.sha256,
-                        duracaoMs: leitura.duration_ms, criterio: leitura.criterion, preprocessamento: leitura.preprocessing,
+                        duracaoMs: leitura.duration_ms, criterio: leitura.criterion,
                     });
                     // O jogo observado verifica automaticamente ao receber os quatro dígitos.
                     const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
@@ -241,7 +282,9 @@
         if (detectarCaptcha(document)) { mostrar('Já existe um CAPTCHA aberto. Exporte ou encerre esse caso primeiro.'); return; }
         if (automatico && !GM_getValue('arcAuditSolverToken', '')) { mostrar('Use Configurar OCR local antes de iniciar o modo automático.'); return; }
         if (!localStorage.getItem(BACKUP_KEY)) localStorage.setItem(BACKUP_KEY, JSON.stringify(ler(CFG_KEY) || {}));
-        const cfg = configuracaoTeste(ler(CFG_KEY) || {});
+        const anterior = ler(CFG_KEY) || {};
+        const backup = ler(BACKUP_KEY) || {};
+        const cfg = configuracaoTeste({ ...anterior, ntfy: anterior.ntfy || backup.ntfy || '' });
         run = {
             esquema: 'arc-captcha-audit/1', id: crypto.randomUUID(), estado: 'rodando',
             inicio: new Date().toISOString(), expiraEm: Date.now() + LIMITE_MS, transicaoEm: Date.now(),
@@ -249,7 +292,8 @@
             entradasLiberadas: 0, imagens: [], imagensTentadas: [],
             modo: automatico ? 'automatico' : 'manual',
             metodo: automatico ? 'Bot de Chefes + OCR local ddddocr, duas leituras concordantes' : 'Bot de Chefes + resposta fornecida pelo operador',
-            configuracao: { compras: false, vendas: false, cacada: false, ovos: false, notificacoesExternas: false },
+            pausado: false,
+            configuracao: { compras: false, vendas: false, cacada: true, ovos: true, notificacoesExternas: !!cfg.ntfy },
         };
         registrar('inicio', { caminho: location.pathname, limiteMinutos: 60 });
         localStorage.setItem(CFG_KEY, JSON.stringify(cfg));
@@ -282,7 +326,12 @@
             if (!ativo) {
                 const b = document.getElementById('arcbot-liga');
                 if (!run.restaurado && b && b.classList.contains('on')) pararBot();
-                mostrar(ultimoErro || run.estado + ' | ensaio encerrado; exporte a evidência');
+                mostrar(ultimoErro || (run.restaurado ? 'Bot sob controle manual. Ensaio encerrado.' : run.estado + ' | ensaio encerrado; exporte a evidência'));
+                return;
+            }
+            if (run.pausado && Date.now() < run.expiraEm) {
+                pararBot();
+                mostrar('Pausado pelo operador. Use Retomar ou o botão do Bot de Chefes.');
                 return;
             }
             const challenge = detectarCaptcha(document);
@@ -308,7 +357,6 @@
                         if (b && !b.classList.contains('on')) b.click();
                     }
                     persistir();
-                    exportarDiagnostico();
                 }
             }
             // Impede que o bot continue fazendo cliques enquanto o operador examina o desafio.
@@ -327,16 +375,66 @@
         painel = document.createElement('section');
         painel.id = 'arc-audit-captcha';
         painel.style.cssText = 'position:fixed;right:12px;top:12px;z-index:2147483647;width:310px;background:#132433;color:#fff;padding:12px;border:1px solid #75cbd4;border-radius:10px;font:12px/1.5 Arial';
+        const cabecalho = document.createElement('div');
+        cabecalho.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:move;user-select:none;touch-action:none';
         const titulo = document.createElement('strong');
         titulo.textContent = 'ARC | Auditoria de CAPTCHA';
-        painel.appendChild(titulo);
+        cabecalho.appendChild(titulo);
+        const minimizar = document.createElement('button');
+        minimizar.type = 'button';
+        minimizar.style.cssText = 'cursor:pointer;padding:3px 6px';
+        cabecalho.appendChild(minimizar);
+        painel.appendChild(cabecalho);
+        const conteudo = document.createElement('div');
+        painel.appendChild(conteudo);
+        let minimizado = false, posicao = null, arrasto = null;
+        try {
+            minimizado = GM_getValue('arcAuditPanelMinimized', false) === true;
+            const p = GM_getValue('arcAuditPanelPos', null);
+            if (p && Number.isFinite(p.left) && Number.isFinite(p.top)) posicao = p;
+        } catch (e) { /* Usa a posição padrão. */ }
+        const posicionar = (p) => {
+            const r = painel.getBoundingClientRect();
+            const left = Math.max(0, Math.min(p.left, (window.innerWidth || 1024) - r.width));
+            const top = Math.max(0, Math.min(p.top, (window.innerHeight || 768) - r.height));
+            painel.style.left = left + 'px'; painel.style.top = top + 'px'; painel.style.right = 'auto';
+            posicao = { left, top };
+        };
+        const aplicarMinimo = () => {
+            conteudo.hidden = minimizado;
+            painel.style.width = minimizado ? '260px' : '310px';
+            minimizar.textContent = minimizado ? 'Expandir' : 'Minimizar';
+            minimizar.ariaLabel = minimizar.textContent + ' painel de auditoria';
+            if (posicao) posicionar(posicao);
+        };
+        minimizar.addEventListener('click', () => {
+            minimizado = !minimizado;
+            GM_setValue('arcAuditPanelMinimized', minimizado);
+            aplicarMinimo();
+        });
+        cabecalho.addEventListener('pointerdown', (e) => {
+            if (e.button !== 0 || e.target.closest('button')) return;
+            const r = painel.getBoundingClientRect();
+            arrasto = { x: e.clientX - r.left, y: e.clientY - r.top };
+            e.preventDefault();
+        });
+        document.addEventListener('pointermove', (e) => {
+            if (arrasto) posicionar({ left: e.clientX - arrasto.x, top: e.clientY - arrasto.y });
+        });
+        document.addEventListener('pointerup', () => {
+            if (!arrasto) return;
+            arrasto = null;
+            if (posicao) GM_setValue('arcAuditPanelPos', posicao);
+        });
+        window.addEventListener?.('resize', () => { if (posicao) posicionar(posicao); });
         statusEl = document.createElement('p');
         statusEl.textContent = run ? run.estado : 'Pronto. Duração máxima: 1 hora; até 12 entradas.';
-        painel.appendChild(statusEl);
+        conteudo.appendChild(statusEl);
         for (const [rotulo, acao] of [
             ['Configurar OCR local', configurarSolver],
             ['Iniciar automático', () => iniciar(true)],
             ['Iniciar com resposta manual', () => iniciar(false)],
+            ['Pausar', () => definirPausa(!(run && run.pausado))],
             ['Encerrar', encerrar],
             ['Exportar JSON', () => {
                 if (!run) { mostrar('Inicie uma demonstração antes de exportar.'); return; }
@@ -361,9 +459,20 @@
             const b = document.createElement('button');
             b.type = 'button'; b.textContent = rotulo;
             b.style.cssText = 'margin:3px;padding:5px 7px;cursor:pointer';
-            b.addEventListener('click', acao); painel.appendChild(b);
+            b.addEventListener('click', acao); conteudo.appendChild(b);
+            if (rotulo === 'Pausar') {
+                pausaEl = b;
+                pausaEl.disabled = !run || !ESTADOS_ATIVOS.includes(run.estado);
+            }
         }
         document.body.appendChild(painel);
+        aplicarMinimo();
+        document.addEventListener('click', (e) => {
+            if (e.isTrusted && e.target.closest('#arcbot-liga')) Promise.resolve().then(sincronizarControleManual);
+        }, true);
+        document.addEventListener('keydown', (e) => {
+            if (e.isTrusted && e.key === 'F8') Promise.resolve().then(sincronizarControleManual);
+        }, true);
         document.addEventListener('click', (e) => {
             if (!run || run.estado !== 'rodando') return;
             const b = e.target.closest('button');

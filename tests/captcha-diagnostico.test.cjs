@@ -51,17 +51,3 @@ test('o diagnóstico automático não altera nem exporta um ensaio em andamento'
     assert.equal(arquivos.length, 0);
     assert.equal(JSON.parse(storage.get('arcAuditoriaCaptchaRun')).estado, 'rodando');
 });
-
-test('a primeira entrada após CAPTCHA preserva a imagem uma vez e mantém o ensaio ativo', async () => {
-    const primeira = montar('rodando', undefined, 1);
-    assert.equal(primeira.arquivos.length, 1);
-    assert.equal(primeira.arquivos[0].nome, 'arc-captcha-diagnostico-ensaio-local-entrada.json');
-    const registro = JSON.parse(await primeira.arquivos[0].blob.text());
-    assert.equal(registro.entradasLiberadas, 1);
-    assert.equal(registro.estado, 'rodando');
-    assert.equal(montar('rodando', primeira.storage, 1).arquivos.length, 0);
-    const atual = JSON.parse(primeira.storage.get('arcAuditoriaCaptchaRun'));
-    atual.estado = 'ocr_absteve';
-    primeira.storage.set('arcAuditoriaCaptchaRun', JSON.stringify(atual));
-    assert.equal(montar('ocr_absteve', primeira.storage).arquivos.length, 1);
-});
