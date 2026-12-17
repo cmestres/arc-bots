@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         ARC - Bot de Upar (Arqueira)
 // @namespace    arc-bot-upar
-// @version      0.19
-// @description  Upa a Arqueira sozinho: caça no mapa certo pro nível, distribui atributos e habilidades, troca de mapa, usa poções e habilidades.
+// @version      0.20
+// @description  Upa qualquer classe sozinho (perfil de cada classe): caça no mapa certo pro nível, distribui atributos e habilidades, troca de mapa, usa poções e habilidades.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
 // @noframes
@@ -14,7 +14,7 @@
 (function () {
     'use strict';
     if (window.top !== window.self) return;     // só roda na página principal, nunca dentro do iframe do mapa
-    const VERSAO = '0.19';
+    const VERSAO = '0.20';
 
     // ===================== AJUSTES =====================
     const PADRAO = {
@@ -72,6 +72,86 @@
         ['vt_a_foco', 2], ['a_mira', 2], ['vt_a_trovao', 3], ['vt_a_perfura', 3], ['a_olho_aguia', 3],
         ['vt_a_lanca', 3], ['vt_a_tempestade', 3], ['vt_a_fenix', 3], ['vt_a_leque', 4],
     ];
+
+
+    // ===================== PERFIS DE CLASSE (v0.20) =====================
+    // Cada classe com os próprios dados, lidos do cliente do jogo (SKILL_TREES): técnica, nível de liberar e
+    // DANO POR SEGUNDO de recarga (dano % ÷ recarga, no rank 1). Mesma lógica da Arqueira:
+    //  rank 1 em tudo que libera → Ritmo de Caça 5 → crítico + as técnicas de maior dano/s → Mente Afiada → resto.
+    // B = reforço (fica ligado o tempo todo). Curas e utilidades sem dano ficam fora da barra.
+    const PERFIS = {
+        arqueira: { nome: 'Arqueira', magico: false,
+            t1: { buff: 'vt_a_foco', crit: 'a_olho_aguia', dano: 'a_mira',
+                  tec: [['vt_a_perfura', 1, 53], ['vt_a_leque', 5, 83], ['vt_a_veneno', 10, 41], ['vt_a_chuva', 15, 36], ['vt_a_salto', 20, 42],
+                        ['vt_a_glacial', 25, 23], ['vt_a_trovao', 35, 60], ['vt_a_tempestade', 45, 44], ['vt_a_lanca', 55, 46], ['vt_a_fenix', 65, 42]] },
+            t2: { buff: 'vt2_a_vento', crit: 'a2_falcao', dano: 'a2_mira',
+                  tec: [['vt2_a_rajada', 1, 83], ['vt2_a_espinhos', 10, 67], ['vt2_a_glacial', 20, 70], ['vt2_a_falcao', 45, 59], ['vt2_a_cometa', 60, 65]] } },
+        lutador: { nome: 'Lutador', magico: false,
+            t1: { buff: 'vt_l_grito', crit: 'l_furia', dano: 'l_braco',
+                  tec: [['vt_l_soco', 1, 78], ['vt_l_pisao', 5, 23], ['vt_l_rajada', 10, 39], ['vt_l_quebra', 15, 38], ['vt_l_salto', 20, 34],
+                        ['vt_l_gancho', 25, 46], ['vt_l_chamas', 35, 23], ['vt_l_onda', 45, 52], ['vt_l_furia', 55, 37], ['vt_l_meteoro', 65, 57]] },
+            t2: { buff: 'vt2_l_vulcao', crit: 'l2_furia', dano: 'l2_braco',
+                  tec: [['vt2_l_dragao', 1, 93], ['vt2_l_pilares', 10, 58], ['vt2_l_brasas', 20, 75], ['vt2_l_massacre', 45, 69], ['vt2_l_cataclismo', 60, 75]] } },
+        heroifoice: { nome: 'Ceifador', magico: false,
+            t1: { buff: 'vt_f_pacto', crit: 'f_sede', dano: 'f_gume',
+                  tec: [['vt_f_ceifa', 1, 66], ['vt_f_gancho', 5, 28], ['vt_f_colheita', 10, 26], ['vt_f_turbilhao', 15, 39], ['vt_f_marca', 20, 38],
+                        ['vt_f_costas', 25, 49], ['vt_f_sangria', 35, 25], ['vt_f_espectro', 45, 59], ['vt_f_necropole', 55, 42], ['vt_f_execucao', 65, 65]] },
+            t2: { buff: 'vt2_f_ritual', crit: 'f2_sede', dano: 'f2_gume',
+                  tec: [['vt2_f_rasgo', 1, 90], ['vt2_f_abismo', 10, 65], ['vt2_f_cadaver', 20, 82], ['vt2_f_furia', 45, 78], ['vt2_f_juizo', 60, 85]] } },
+        sacerdotisa: { nome: 'Sacerdotisa', magico: true,
+            t1: { buff: 'vt_s_bencao', crit: 's_fe', dano: 's_luz', extra: ['vt_s_cura'],
+                  tec: [['vt_s_raio', 1, 51], ['vt_s_castigo', 10, 23], ['vt_s_nova', 15, 16], ['vt_s_purifica', 20, 27], ['vt_s_fonte', 25, 14],
+                        ['vt_s_danca', 35, 21], ['vt_s_milagre', 45, 27], ['vt_s_julgamento', 55, 33], ['vt_s_ira', 65, 50]] },
+            t2: { buff: 'vt2_s_aurora', crit: 's2_fe', dano: 's2_luz',
+                  tec: [['vt2_s_lanca', 1, 69], ['vt2_s_prisao', 10, 41], ['vt2_s_florescer', 20, 45], ['vt2_s_revoada', 45, 41], ['vt2_s_juizo', 60, 65]] } },
+        magico: { nome: 'Mágico', magico: true,
+            t1: { buff: 'vt_m_manto', crit: 'mg_foco', dano: 'mg_poder_arcano', extra: ['mg_fluxo_mana'],
+                  tec: [['vt_m_lanca', 1, 43], ['vt_m_dreno', 5, 26], ['vt_m_inverno', 10, 16], ['vt_m_meteoros', 15, 55], ['vt_m_singular', 25, 28],
+                        ['vt_m_portas', 35, 67], ['vt_m_sol', 55, 54]] },
+            t2: { buff: 'vt2_m_coroa', crit: 'm2_foco', dano: 'm2_arcano', extra: ['m2_mente'],
+                  tec: [['vt2_m_cometa', 1, 61], ['vt2_m_nevasca', 10, 57], ['vt2_m_corrente', 20, 90], ['vt2_m_fenda', 45, 64], ['vt2_m_apocalipse', 60, 73]] } },
+        cavaleiro: { nome: 'Cavaleiro', magico: false,
+            t1: { buff: 'vt_egide', crit: null, dano: 'c_fe_sagrada',
+                  tec: [['vt_corte', 1, 52], ['vt_estocada', 5, 50], ['vt_tormenta', 10, 63], ['vt_lua', 15, 29], ['vt_anel', 20, 32], ['vt_prisao', 25, 38],
+                        ['vt_juizo', 35, 40], ['vt_ciclone', 45, 54], ['vt_cortes', 55, 44], ['vt_orbita', 65, 51], ['vt_iai', 75, 50]] },
+            t2: { buff: 'vt2_c_bastiao', crit: 'c2_ira', dano: 'c2_fe',
+                  tec: [['vt2_c_ruptura', 1, 78], ['vt2_c_vendaval', 10, 77], ['vt2_c_martelo', 20, 56], ['vt2_c_espectral', 45, 79], ['vt2_c_cataclismo', 60, 75]] } },
+    };
+    // ordem de compra de um Tier: rank 1 em tudo (na ordem que libera) → crítico e as de maior dano/s
+    function planoTier(T) {
+        if (!T) return [];
+        const L = [];
+        for (const [id] of T.tec) L.push([id, 1]);
+        L.push([T.buff, 1]);
+        for (const x of (T.extra || [])) L.push([x, 1]);
+        const top = T.tec.slice().sort((a, b) => b[2] - a[2]).map((x) => x[0]);
+        const c = T.crit || T.dano;
+        L.push([c, 1], [top[0], 2], [top[1], 2], [c, 2], [top[2], 2], [top[0], 3], [top[1], 3], [T.dano, 1], [c, 3],
+               [top[2], 3], [top[3], 2], [top[4], 2], [T.buff, 2], [top[0], 4], [top[1], 4], [c, 4], [top[2], 4], [T.dano, 2], [top[3], 3]);
+        return L.filter((x) => x[0]);
+    }
+    let classeCache = '';
+    function classe() {
+        if (classeCache) return classeCache;
+        const ids = Array.from(document.querySelectorAll('.rhb-sk[data-rhbid^="vt"], button.rcb-sk img'))
+            .map((e) => e.dataset && e.dataset.rhbid ? e.dataset.rhbid : (e.getAttribute('src') || '').split('/').pop());
+        for (const id of ids) {
+            const m = String(id).match(/^vt\d?_([alfsm])_/);
+            if (m) { classeCache = { a: 'arqueira', l: 'lutador', f: 'heroifoice', s: 'sacerdotisa', m: 'magico' }[m[1]]; break; }
+            if (/^vt2?_?c?_?(corte|estocada|tormenta|ruptura|vendaval)/.test(id)) { classeCache = 'cavaleiro'; break; }
+        }
+        if (classeCache) log(`classe: ${PERFIS[classeCache].nome}`);
+        return classeCache || 'arqueira';
+    }
+    const perfil = () => PERFIS[classe()] || PERFIS.arqueira;
+    // barra: reforços primeiro, depois o maior dano/s (Tier atual + anteriores)
+    function prioridadeBarra() {
+        const P = perfil(), tr = tier();
+        const ts = [P.t1].concat(tr >= 2 ? [P.t2] : []);
+        const buffs = ts.map((t) => t.buff).reverse();
+        const tec = ts.flatMap((t) => t.tec).sort((a, b) => b[2] - a[2]).map((x) => x[0]);
+        return buffs.concat(tec);
+    }
 
     // ===================== UTILITÁRIOS =====================
     const visivel = (el) => {
@@ -144,7 +224,8 @@
         let gastos = 0;
         while (s.pontos > 0 && gastos < 50) {
             let attr = 'forca';
-            if (tr >= 2 && s.fisico >= LIMITE_FISICO[tr] && s.int < 95) attr = 'inteligencia';
+            if (perfil().magico) attr = 'inteligencia';          // v0.20: Mágico e Sacerdotisa: dano vem da Inteligência
+            else if (tr >= 2 && s.fisico >= LIMITE_FISICO[tr] && s.int < 95) attr = 'inteligencia';
             clicar(st.querySelector(`.attr-btn[data-attr="${attr}"]`));
             gastos++;
             await espera(120);
@@ -207,12 +288,17 @@
             // a Mente Afiada fica mais vantajosa por ponto.
             const comprarTecnicas = async (filtro, maxCusto, reservaPts, reservaOuro) => {
                 let n = 0;
-                await abrirAba(/^I$/);
+                // v0.20: plano da classe, Tier a Tier — no Tier 2+ as técnicas do Tier 2 (aba II) vêm primeiro
+                const P = perfil();
+                const abas = [[/^I$/, classe() === 'arqueira' ? HAB_T1 : planoTier(P.t1)]];
+                if (tier() >= 2 && P.t2) abas.unshift([/^II$/, planoTier(P.t2)]);
+                for (const [reAba, PLANO] of abas) {
+                if (!(await abrirAba(reAba))) continue;
                 for (let volta = 0; volta < 40; volta++) {
                     const livre = pontosHab() - reservaPts;
                     if (livre <= 0) break;
                     if (nv >= 20 && ouro() - reservaOuro < custoOuroHab) break;    // habilidade custa ouro a partir do Nv 20
-                    const item = HAB_T1.filter(filtro).find(([id, alvo]) => {
+                    const item = PLANO.filter(filtro).find(([id, alvo]) => {
                         const el = document.querySelector(`.rhb-sk[data-rhbid="${id}"]`);
                         if (!el || rankNo(el) >= alvo) return false;
                         const b = el.querySelector('.rhb-mais');
@@ -228,6 +314,7 @@
                     const gasto = ouroAntes - ouro();
                     if (gasto > 0) custoOuroHab = Math.max(custoOuroHab, gasto);
                     n++;
+                }
                 }
                 return n;
             };
@@ -248,7 +335,7 @@
                 return { r: rankNo(no), travado: !no || no.classList.contains('is-lock') };
             };
             // 1º
-            compras += await comprarTecnicas(([id, alvo]) => id.startsWith('vt_') && alvo === 1, 99, 0, 0);
+            compras += await comprarTecnicas(([id, alvo]) => /^vt/.test(id) && alvo === 1, 99, 0, 0);
             // 2º Ritmo de Caça
             let reservaPts = 0, reservaOuro = 0;
             if (nv >= 10) {
@@ -273,6 +360,7 @@
             try {
                 await abrirAba(/^I$/);
                 aprendidas = Array.from(document.querySelectorAll('.rhb-sk[data-rhbid^="vt_"]')).filter((el) => rankNo(el) >= 1).map((el) => el.dataset.rhbid);
+                if (tier() >= 2 && await abrirAba(/^II$/)) aprendidas = aprendidas.concat(Array.from(document.querySelectorAll('.rhb-sk[data-rhbid^="vt2_"]')).filter((el) => rankNo(el) >= 1).map((el) => el.dataset.rhbid));
             } catch (e) {}
             if (abriu) { clicar(document.querySelector('.rhb-x')); await espera(300); }
         }
@@ -351,7 +439,7 @@
         const [id, nome] = m;
         tentativasChefe[id] = (tentativasChefe[id] || 0) + 1;
         if (tentativasChefe[id] > 3) {
-            if (tentativasChefe[id] === 4) { log('perdi 3x pro chefe de ' + nome + '; vou upar mais antes'); avisar('ARC Arqueira: chefe difícil', 'Não consegui vencer o chefe de ' + nome + ' em 3 tentativas. Continuo caçando.'); }
+            if (tentativasChefe[id] === 4) { log('perdi 3x pro chefe de ' + nome + '; vou upar mais antes'); avisar('ARC ' + perfil().nome + ': chefe difícil', 'Não consegui vencer o chefe de ' + nome + ' em 3 tentativas. Continuo caçando.'); }
             if (tentativasChefe[id] > 3 + 20) tentativasChefe[id] = 0;    // tenta de novo mais tarde
             return false;
         }
@@ -582,8 +670,7 @@
     // usa qualquer habilidade da barra que esteja pronta (uma a cada 0,3s)
     // v0.9: a barra só tem 8 teclas. Ordem de prioridade (mais dano primeiro; Foco é o reforço, sempre ligado).
     // Fonte: tabela de técnicas do guia (dano % do Físico ÷ recarga).
-    const PRIORIDADE_BARRA = ['vt_a_foco', 'vt_a_fenix', 'vt_a_lanca', 'vt_a_tempestade', 'vt_a_trovao', 'vt_a_leque',
-        'vt_a_perfura', 'vt_a_chuva', 'vt_a_glacial', 'vt_a_veneno', 'vt_a_salto'];
+    // v0.20: a prioridade vem do perfil da classe (prioridadeBarra)
     const skillDoBotao = (b) => ((b && b.querySelector('img') && b.querySelector('img').getAttribute('src')) || '').split('?')[0].split('/').pop().replace(/\.png$/, '');
     // usa as habilidades na ORDEM DE PRIORIDADE (antes ia na ordem da barra e as das teclas Z/X quase nunca saíam)
     const falhou = {};
@@ -598,7 +685,7 @@
         const prontas = Array.from(document.querySelectorAll('button.rcb-sk')).filter((x) =>
             !x.classList.contains('vazio') && !x.classList.contains('rcb-recarga'));
         if (!prontas.length) return;
-        const ordem = (b) => { const i = PRIORIDADE_BARRA.indexOf(skillDoBotao(b)); return i < 0 ? 99 : i; };
+        const PB = prioridadeBarra(); const ordem = (b) => { const i = PB.indexOf(skillDoBotao(b)); return i < 0 ? 99 : i; };
         prontas.sort((a, b) => ordem(a) - ordem(b));
         const b = prontas.find((x) => Date.now() - (falhou[skillDoBotao(x)] || 0) > 2000);
         if (!b) return;
@@ -615,7 +702,7 @@
         for (let volta = 0; volta < 8; volta++) {
             const slots = Array.from(document.querySelectorAll('button.rcb-sk'));
             const naBarra = slots.map((b) => (b.classList.contains('vazio') ? '' : skillDoBotao(b)));
-            const desejadas = PRIORIDADE_BARRA.filter((id) => aprendidas.includes(id)).slice(0, slots.length);
+            const PRIORIDADE_BARRA = prioridadeBarra(); const desejadas = PRIORIDADE_BARRA.filter((id) => aprendidas.includes(id)).slice(0, slots.length);
             const falta = desejadas.find((id) => !naBarra.includes(id));
             if (!falta) break;                                       // barra já tem as melhores
             // tecla a trocar: uma vazia, senão a que tem a técnica de menor prioridade que não está nas desejadas
@@ -636,7 +723,7 @@
             if (!ico) { document.body.click(); break; }
             ico.click(); await espera(500);
             trocas++;
-            log(`barra: ${antiga} → ${falta}`.replace(/vt_a_/g, ''));
+            log(`barra: ${antiga} → ${falta}`.replace(/vt\d?_[a-z]_/g, ''));
         }
         return trocas > 0;
     }
@@ -940,7 +1027,7 @@
             if (msgsVistas.has(t)) continue;
             msgsVistas.add(t);
             const c = t.match(/(\S+) derrotado! Pegue o baú/);
-            if (c) { rel.chefes.push({ nome: c[1], hora: Date.now(), mapa: spot.mapa || '' }); salvarRel(); log('chefe ' + c[1] + ' vencido!'); avisar('ARC Arqueira: chefe vencido', c[1] + ' — próximo mapa liberado.'); }
+            if (c) { rel.chefes.push({ nome: c[1], hora: Date.now(), mapa: spot.mapa || '' }); salvarRel(); log('chefe ' + c[1] + ' vencido!'); avisar('ARC ' + perfil().nome + ': chefe vencido', c[1] + ' — próximo mapa liberado.'); }
         }
         if (msgsVistas.size > 3000) msgsVistas.clear();
     }
@@ -1204,7 +1291,7 @@
         if (item.classList.contains('atual')) { clicar(document.querySelector('.srv-win .srv-x')); return false; }
         const antes = servidorAtual();
         clicar(item); await espera(400);
-        avisar('ARC Arqueira: trocando de servidor', `Indo pro ${g.serv} pra entrar no grupo de ${g.lider} (${g.n}/6).`);
+        avisar('ARC ' + perfil().nome + ': trocando de servidor', `Indo pro ${g.serv} pra entrar no grupo de ${g.lider} (${g.n}/6).`);
         clicar(document.querySelector('.srv-win .srv-entrar'));
         // v0.14: o jogo pergunta "Trocar de servidor? O jogo vai recarregar…" — antes o bot não respondia
         // e as duas janelas ficavam abertas na tela. Agora ele clica em "Trocar".
@@ -1218,7 +1305,7 @@
         if (servidorAtual() && servidorAtual() !== antes) { ultimo['grupo'] = Date.now() - 170000; return true; }
         fecharServidores();
         log(`não consegui trocar pro servidor ${g.serv}; fico no ${antes || 'atual'} (tento de novo só daqui a 20 min)`);
-        avisar('ARC Arqueira: troca de servidor falhou', `Não consegui ir pro ${g.serv}. Continuo no ${antes || 'servidor atual'}.`);
+        avisar('ARC ' + perfil().nome + ': troca de servidor falhou', `Não consegui ir pro ${g.serv}. Continuo no ${antes || 'servidor atual'}.`);
         ultimo['grupo'] = 0;                        // procura grupo aqui mesmo (pode ter saído do grupo antes)
         return false;
     }
@@ -1295,7 +1382,7 @@
         // coisas demoradas, uma de cada vez
         const nv = nivel();
         if (nv && nv !== ultimoNivel) {
-            if (ultimoNivel && nv > ultimoNivel) { log('subiu para o Nv ' + nv); if (nv % 10 === 0) avisar('ARC Arqueira: Nv ' + nv, 'Subiu para o nível ' + nv + ' em ' + mapaAtual()); }
+            if (ultimoNivel && nv > ultimoNivel) { log('subiu para o Nv ' + nv); if (nv % 10 === 0) avisar('ARC ' + perfil().nome + ': Nv ' + nv, 'Subiu para o nível ' + nv + ' em ' + mapaAtual()); }
             if (ultimoNivel && nv > ultimoNivel) { rel.niveis.push({ nv, hora: Date.now() }); if (rel.niveis.length > 400) rel.niveis.shift(); salvarRel(); }
             ultimoNivel = nv;
         }
@@ -1507,7 +1594,7 @@
         const t = prompt('Tópico do ntfy (vazio = sem aviso):', cfg.ntfy);
         if (t !== null) cfg.ntfy = t.trim().replace(/^https?:\/\/ntfy\.sh\//i, '');
         salvar(); atualizar();
-        if (t !== null && cfg.ntfy) avisar('ARC Arqueira: teste', 'Avisos do Bot de Upar funcionando.');
+        if (t !== null && cfg.ntfy) avisar('ARC ' + perfil().nome + ': teste', 'Avisos do Bot de Upar funcionando.');
     });
     // arrastar o painel pelo cabeçalho
     (() => { const cab = painel.querySelector('.cab'); let dx = 0, dy = 0, arr = false;
