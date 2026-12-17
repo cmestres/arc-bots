@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      1.1.2
-// @description  Bot de Chefes e Observador de CAPTCHA em um único painel, com OCR local.
+// @version      2.0.0
+// @description  Upar, chefes globais, dungeons mapeadas e chefes de mapa, com painel e OCR local compartilhados.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
 // @noframes
@@ -15,6 +15,84 @@
 // @run-at       document-idle
 // ==/UserScript==
 
+(function (factory) {
+    const api = factory();
+    if (typeof module === 'object' && module.exports) module.exports = api;
+    else globalThis.ARCCompletoRuntime = api.criarRuntime({ storage: localStorage });
+})(function () {
+    'use strict';
+    const CHAVE = 'arcCompletoModosV1';
+    const MODOS = { globais: 'Chefes globais', upar: 'Upar', dungeon: 'Dungeon', mapa: 'Chefes de mapa' };
+    function normalizarConfig(valor = {}) {
+        return {
+            modo: Object.hasOwn(MODOS, valor.modo) ? valor.modo : 'globais',
+            dungeon: String(valor.dungeon || 'fornalha'),
+            mapa: String(valor.mapa || ''),
+            anteriores: Math.max(0, Math.min(99, Math.trunc(Number(valor.anteriores) || 0))),
+            pararReliquia: valor.pararReliquia !== false,
+        };
+    }
+    function selecionarMapa(mapas, nivel, config) {
+        if (!(nivel > 0)) return null;
+        const liberados = mapas.filter(m => m[2] <= nivel);
+        if (config.mapa) return liberados.find(m => m[0] === config.mapa) || null;
+        return liberados[Math.max(0, liberados.length - 1 - config.anteriores)] || null;
+    }
+    function criarRuntime({ storage, timer = setTimeout } = {}) {
+        let salvo = {};
+        try { salvo = JSON.parse(storage.getItem(CHAVE) || '{}') || {}; } catch (_) {}
+        const config = normalizarConfig(salvo);
+        const motores = {};
+        let core = null, geracao = 0, ligadoAnterior = false;
+        const api = {
+            config, MODOS, motores,
+            registrarCore(valor) { core = valor; ligadoAnterior = !!core.cfg.ligado; },
+            registrar(modo, motor) { motores[modo] = motor; },
+            get core() { return core; },
+            enabled(modos) {
+                return !!core?.cfg.ligado && (Array.isArray(modos) ? modos : [modos]).includes(config.modo);
+            },
+            canAct(modos) { return api.enabled(modos) && !core.bloqueado(); },
+            sync() {
+                const ligado = !!core?.cfg.ligado;
+                if (ligado !== ligadoAnterior) {
+                    ligadoAnterior = ligado; geracao++;
+                    if (!ligado) motores[config.modo]?.parar?.();
+                    else api.aoLigar?.();
+                }
+            },
+            esperar(ms, modos, permitirOcupado = false) {
+                const inicio = geracao;
+                return new Promise((resolve, reject) => timer(() => {
+                    if (inicio !== geracao || !(permitirOcupado ? api.enabled(modos) : api.canAct(modos))) {
+                        const erro = new Error('Modo pausado'); erro.name = 'ArcPausa'; reject(erro);
+                    } else resolve();
+                }, ms));
+            },
+            pausar(motivo) { core?.pausar(); api.sync(); if (motivo) api.log(motivo); },
+            status(mensagem) { core?.status(mensagem); },
+            log(mensagem) { core?.log(mensagem); },
+            atacar() { if (core?.cfg.usarSkills && core.cfg.ligado && !core.bloqueado()) core.atacar(); },
+            manutencao() { return !!core?.manutencao(); },
+            emEncontro() { return config.modo === 'globais' ? !!core?.emEncontro() : !!motores[config.modo]?.emEncontro?.(); },
+            salvar(valor) {
+                const proxima = normalizarConfig(valor);
+                if (proxima.modo === 'dungeon' && !motores.dungeon?.dungeons?.some(d => d.id === proxima.dungeon)) {
+                    throw new Error('Escolha uma dungeon já mapeada. Aguarde o jogo carregar.');
+                }
+                if (api.emEncontro()) throw new Error('Saia da luta antes de trocar o modo.');
+                api.pausar();
+                // O recarregamento descarta rotas e tarefas pendentes do modo anterior.
+                storage.setItem(CHAVE, JSON.stringify(proxima));
+                return proxima;
+            },
+            selecionarMapa(mapas, nivel) { return selecionarMapa(mapas, nivel, config); },
+        };
+        return api;
+    }
+    return { criarRuntime, normalizarConfig, selecionarMapa, CHAVE, MODOS };
+});
+
 (function () {
     'use strict';
     // v1.6.3: o jogo roda o mapa dentro de um "iframe" (uma página dentro da página). O bot só pode rodar
@@ -25,7 +103,8 @@
     // ficam na página de verdade (unsafeWindow). Sem isso o bot não enxergava a categoria e não vendia nada.
     const JOGO = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
 
-    const VERSAO = '2.8.9';
+    const VERSAO = '2.9.0';
+    const RT = globalThis.ARCCompletoRuntime;
     const TITULO_ORIG = document.title;
     // ===================== AJUSTES =====================
     const PADRAO = {
@@ -53,13 +132,14 @@
         cacadaDif: 0,            // v2.2: 0 = sempre a mais alta liberada; 1..6 = Normal..Apocalipse
         ovos: true,              // v1.7: a cada 5 min (fora do chefe) choca os ovos prontos e coloca novos (V → Fox → Chocar)
     };
-    const TICK_MS = 200;          // verifica poções e habilidades a cada 200 ms
+    const TICK_MS = 200;          // combate e navegação; vida tem vigia independente
+    const VIDA_MS = 100;          // vida e tentativa de poção a cada 100 ms
     const BUSCA_MS = 1000;        // v1.3: confere os Favoritos a cada 1s (entra mais rápido)
     const SKILL_GAP_MS = 200;     // intervalo mínimo entre duas habilidades
     const POCAO_MIN = 50;         // abaixo disso compra
     const POCAO_ALVO = 500;       // compra de 50 em 50 até chegar perto disso, sem passar
     const MAX_LOTES = 10;         // trava de segurança: no máximo 10 lotes (500 poções) por tipo, por vez
-    const POCAO_CD_MS = 200;      // intervalo mínimo entre duas poções do mesmo tipo
+    const POCAO_CD_MS = 100;      // intervalo mínimo entre duas poções do mesmo tipo
 
     let cfg = Object.assign({}, PADRAO);
     try { Object.assign(cfg, JSON.parse(localStorage.getItem('arcBotCfg') || '{}')); } catch (e) {}
@@ -101,6 +181,7 @@
 
     // clique "completo" (o jogo aceita: testado no botão Z)
     function clicar(el) {
+        if (RT && !cfg.ligado) return false;
         if (!el) return false;
         const o = { bubbles: true, cancelable: true, pointerId: 1, isPrimary: true, button: 0 };
         el.dispatchEvent(new PointerEvent('pointerdown', o));
@@ -234,7 +315,7 @@
     }
 
     // ===================== COMPRA DE POÇÕES NO MAGNUS =====================
-    const espera = (ms) => new Promise((r) => setTimeout(r, ms));
+    const espera = (ms) => RT ? RT.esperar(ms, RT.config.modo, true) : new Promise((r) => setTimeout(r, ms));
     const POCOES = [
         { id: 'pocao_hp', nome: 'vida', botao: '.rcb-pot.rcb-hp' },
         { id: 'pocao_mp', nome: 'mana', botao: '.rcb-pot.rcb-mp' },
@@ -297,11 +378,10 @@
             }
             status(`poções repostas (${gastos} lote(s) de 50)`);
         } catch (e) {
-            status('compra parou: ' + e.message);
-            console.error('[ARC bot] compra', e);
+            if (e.name !== 'ArcPausa') { status('compra parou: ' + e.message); console.error('[ARC bot] compra', e); }
         } finally {
             clicar(document.querySelector('.up-city-close'));            // fecha a loja
-            await espera(400);
+            try { await espera(400); } catch (e) { if (e.name !== 'ArcPausa') console.error('[ARC bot] fechar loja', e); }
             comprando = false;
         }
     }
@@ -718,7 +798,9 @@
 
     async function rodarOvos() {
         comprando = true;               // pausa o laço enquanto mexe no Estábulo
-        try { status('cuidando dos ovos (Fox)'); await cuidarDosOvos(); } finally { comprando = false; }
+        try { status('cuidando dos ovos (Fox)'); await cuidarDosOvos(); }
+        catch (e) { if (e.name !== 'ArcPausa') console.error('[ARC bot] ovos', e); }
+        finally { comprando = false; }
     }
 
     // ===================== CAÇADA (v1.8) =====================
@@ -833,7 +915,7 @@
     }
     async function rodarCacada() {
         comprando = true;               // pausa o laço enquanto mexe na janela da Caçada
-        try { await cuidarDaCacada(); } catch (e) { console.error('[ARC bot] caçada', e); } finally { comprando = false; }
+        try { await cuidarDaCacada(); } catch (e) { if (e.name !== 'ArcPausa') console.error('[ARC bot] caçada', e); } finally { comprando = false; }
     }
 
     // ===================== VENDAS (v2.0) =====================
@@ -1120,7 +1202,8 @@
         if (!cfg.ligado) return;
         try { if (conferirCaptcha()) { status('CAPTCHA na tela: aguardando você'); return; } } catch (e) { console.error('[ARC bot] captcha', e); }
         // Também cuida do HP no sorteio, na espera e durante as tarefas assíncronas.
-        try { if (cfg.usarPocoes) usarPocoes(); } catch (e) { console.error('[ARC bot] poções', e); }
+        try { vigiarVida(); } catch (e) { console.error('[ARC bot] poções', e); }
+        if (RT && RT.config.modo !== 'globais') return;
         if (comprando) return;
         try {
             // v2.5: com a Caçada ligada, ao entrar no chefe o jogo pergunta "Pausar caçada e enfrentar?". Confirma
@@ -1154,6 +1237,13 @@
             console.error('[ARC bot]', e);
         }
     }
+    function vigiarVida() {
+        if (!cfg.ligado || !cfg.usarPocoes || captchaDesde) return;
+        // A dungeon pode ler a vida diretamente no iframe; os demais usam a barra do HUD.
+        if (RT?.config.modo === 'dungeon' && RT.motores.dungeon?.vida) RT.motores.dungeon.vida();
+        else usarPocoes();
+    }
+    setInterval(vigiarVida, VIDA_MS);
     setInterval(tick, TICK_MS);
 
     // ===================== PAINEL (v2.0) =====================
@@ -1162,6 +1252,7 @@
     const num = (n) => Number(n || 0).toLocaleString('pt-BR');
     const estilo = document.createElement('style');
     estilo.textContent = `
+      #arcbot [hidden]{display:none!important}
 #arcbot{position:fixed;left:12px;bottom:12px;z-index:2147483647;width:340px;font:12px/1.45 "Segoe UI",Roboto,Arial,sans-serif;color:#e9e4d8;
  background:linear-gradient(180deg,rgba(28,26,34,.97),rgba(17,16,22,.97));border:1px solid rgba(214,174,90,.45);border-radius:14px;
  box-shadow:0 10px 30px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.04);user-select:none;overflow:hidden}
@@ -1428,6 +1519,7 @@
     }
     function alternar() {
         cfg.ligado = !cfg.ligado;
+        RT?.sync();
         salvar();
         atualizarPainel();
         if (cfg.ligado) status('ligado');
@@ -1440,11 +1532,1999 @@
     desenharFuncoes(); desenharExc(); desenharLog();
     setInterval(atualizarPainel, 2000);
     atualizarPainel();
+    if (RT) RT.registrarCore({
+        cfg, status, log: evento, atacar: usarHabilidades, curar: usarPocoes,
+        captcha: () => !!captchaDesde,
+        liberarCaptcha() { captchaDesde = 0; captchaAvisado = 0; bannerCaptcha(false); },
+        emEncontro: naArena,
+        bloqueado: () => !!captchaDesde || comprando,
+        pausar() { if (cfg.ligado) alternar(); },
+        manutencao() {
+            if (!cfg.ligado || comprando || captchaDesde || RT.emEncontro() || sorteioAberto()) return false;
+            if (cfg.ovos && pode('ovos', 300000)) { rodarOvos(); return true; }
+            if (cfg.cacada && pode('cacada', 60000)) { rodarCacada(); return true; }
+            if (cfg.comprarPocoes && pode('compra', 60000)) {
+                const lista = faltando(); if (lista.length) { reporPocoes(lista); return true; }
+            }
+            return false;
+        },
+    });
 })();
 
 (function () {
     'use strict';
-    const VERSAO = '0.3.2';
+    if (window.top !== window.self) return;     // só roda na página principal, nunca dentro do iframe do mapa
+    const VERSAO = '0.15';
+    const RT = globalThis.ARCCompletoRuntime;
+    const MODOS = ['upar', 'mapa'];
+
+    // ===================== AJUSTES =====================
+    const PADRAO = {
+        ligado: false,
+        hp: 70, mp: 50, res: 40,      // % pra tomar poção
+        ntfy: '',                     // tópico do ntfy (avisos no celular)
+        grupo: true,                  // v0.4: procura grupo do mesmo mapa e aceita convite
+        trocarServidor: true,         // v0.5: troca de servidor se lá tiver um grupo bem melhor
+        comprarPocoes: false,         // v0.5.3: desligado — no farm cai muita poção no chão
+        cacada: true,                 // v0.6: mantém a Caçada (ondas) sempre ligada, na maior dificuldade
+        criarGrupo: true,
+        ovos: true,                   // v0.10: a cada 5 min choca os ovos prontos e coloca novos (V → Fox → Chocar)             // v0.8: sem grupo no mapa dela, cria e anuncia o próprio grupo
+    };
+    let cfg = Object.assign({}, PADRAO);
+    try { Object.assign(cfg, JSON.parse(localStorage.getItem('arcUpCfg') || '{}')); } catch (e) {}
+    const salvar = () => { try { localStorage.setItem('arcUpCfg', JSON.stringify(cfg)); } catch (e) {} };
+
+    if (RT) {
+        Object.defineProperty(cfg, 'ligado', { get: () => RT.canAct(MODOS) });
+        for (const k of ['hp', 'mp', 'res']) Object.defineProperty(cfg, k, { get: () => RT.core.cfg[k] });
+        Object.defineProperty(cfg, 'ntfy', { get: () => RT.core.cfg.avisos ? RT.core.cfg.ntfy : '' });
+        Object.assign(cfg, { grupo: false, trocarServidor: false, criarGrupo: false, ovos: false, cacada: false, comprarPocoes: false });
+    }
+    const TICK_MS = 300;
+    const SEM_XP_MS = 25000;          // sem ganhar XP por 25s → anda pelo mapa procurando monstro
+    const POCAO_MIN = 50, POCAO_ALVO = 500, MAX_LOTES = 10;
+
+    // Mapas de up (lidos na Amanda). Ordem crescente de nível.
+    const MAPAS = [
+        ['portal4', 'Clareira do Alvorecer', 1, 10], ['portal6', 'Trilha dos Ventos', 11, 16],
+        ['portal23', 'Bosque das Miragens', 17, 23], ['portal24', 'Vale Sereno', 24, 30],
+        ['portal25', 'Bambuzal Prateado', 31, 35], ['portal26', 'Retiro dos Anciãos', 36, 39],
+        ['portal27', 'Mata dos Sussurros', 40, 43], ['portal28', 'Ruínas de Elbeth', 44, 47],
+        ['portal29', 'Vilarejo Soterrado', 48, 51], ['portal30', 'Enseada de Kazan', 52, 55],
+        ['portal31', 'Ermo Rachado', 56, 60], ['portal32', 'Dunas Silentes', 61, 63],
+        ['portal33', 'Catacumbas de Kazan', 64, 66], ['portal34', 'Areia Esquecida', 67, 69],
+        ['portal35', 'Espinhal Seco', 70, 71], ['portal36', 'Catacumbas Profundas', 72, 74],
+        ['portal38', 'Fossa Cinérea', 75, 77], ['portal39', 'Terra Interdita', 78, 82],
+        ['portal40', 'Oásis de Cinzas', 83, 85], ['portal41', 'Campo dos Caídos', 86, 88],
+        ['portal42', 'Colmeia do Abismo', 89, 91], ['portal43', 'Grutas Fúngicas', 92, 94],
+        ['portal44', 'Templo Profanado', 95, 97], ['portal45', 'Santuário das Trevas', 98, 100],
+        ['portal46', 'Salinas dos Ossos', 101, 120], ['portal47', 'Picos Gelados', 121, 140],
+        ['portal48', 'Ermos Vulcânicos', 141, 160], ['portal49', 'Cidadela Sombria', 161, 180],
+        ['portal50', 'Trono das Cinzas', 181, 200], ['portal51', 'Salinas Malditas', 201, 250],
+        ['portal52', 'Geleira Eterna', 251, 300], ['portal53', 'Forja do Abismo', 301, 350],
+        ['portal54', 'Trono do Caos', 351, 400], ['portal95', 'Jardins Celestes', 401, 420],
+        ['portal96', 'Pântano das Raízes', 421, 440], ['portal97', 'Floresta de Cristal', 441, 460],
+        ['portal98', 'Ossário dos Titãs', 461, 480], ['portal99', 'Fenda do Vazio', 481, 500],
+    ];
+
+    // Ordem de pontos de habilidade (Tier 1), baseada no guia da Arqueira.
+    // [id da habilidade, rank desejado]. O bot percorre a lista e compra o 1º que puder.
+    const HAB_T1 = [
+        // 1) 1 ponto em cada técnica assim que liberar
+        ['vt_a_perfura', 1], ['vt_a_leque', 1], ['vt_a_veneno', 1], ['vt_a_chuva', 1], ['vt_a_salto', 1],
+        ['vt_a_glacial', 1], ['vt_a_foco', 1], ['vt_a_trovao', 1], ['vt_a_tempestade', 1],
+        ['vt_a_lanca', 1], ['vt_a_fenix', 1],
+        // 2) ordem do guia (Nv 50 → Nv 100)
+        ['a_olho_aguia', 1], ['vt_a_leque', 2], ['a_mira', 1], ['vt_a_trovao', 2], ['vt_a_perfura', 2],
+        ['a_olho_aguia', 2], ['vt_a_leque', 3], ['vt_a_tempestade', 2], ['vt_a_lanca', 2], ['vt_a_fenix', 2],
+        ['vt_a_foco', 2], ['a_mira', 2], ['vt_a_trovao', 3], ['vt_a_perfura', 3], ['a_olho_aguia', 3],
+        ['vt_a_lanca', 3], ['vt_a_tempestade', 3], ['vt_a_fenix', 3], ['vt_a_leque', 4],
+    ];
+
+    // ===================== UTILITÁRIOS =====================
+    const visivel = (el) => {
+        if (!el) return false;
+        const r = el.getBoundingClientRect();
+        return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden';
+    };
+    const txt = (e) => (e ? (e.innerText || e.textContent || '') : '').replace(/\s+/g, ' ').trim();
+    const espera = (ms) => RT ? RT.esperar(ms, MODOS) : new Promise((r) => setTimeout(r, ms));
+    const ultimo = {};
+    const pode = (k, ms) => { const a = Date.now(); if ((ultimo[k] || 0) + ms > a) return false; ultimo[k] = a; return true; };
+    function clicar(el) {
+        if (RT && !RT.canAct(MODOS)) return false;
+        if (!el) return false;
+        const o = { bubbles: true, cancelable: true, pointerId: 1, isPrimary: true, button: 0 };
+        el.dispatchEvent(new PointerEvent('pointerdown', o));
+        el.dispatchEvent(new MouseEvent('mousedown', o));
+        el.dispatchEvent(new PointerEvent('pointerup', o));
+        el.dispatchEvent(new MouseEvent('mouseup', o));
+        el.click();
+        return true;
+    }
+
+    // ===================== LEITURA DO JOGO =====================
+    const nivel = () => { const m = txt(document.querySelector('.rpv-par')).match(/Nv\s*(\d+)/); return m ? +m[1] : 0; };
+    const mapaAtual = () => txt(document.querySelector('.rmp-mini')).replace(/^[\d,\s]+/, '');
+    const pctBarra = (sel) => { const i = document.querySelector(sel); const w = i && i.firstElementChild && parseFloat(i.firstElementChild.style.width); return isNaN(w) ? 100 : w; };
+    const xpTexto = () => txt(document.querySelector('.hc-xp'));
+    const ouro = () => parseInt(txt(document.querySelector('.cw-gold')).replace(/\D/g, ''), 10) || 0;
+    // Tier = quantas abas de "Luta" (I, II, III, IV) estão liberadas na janela de habilidades
+    const tier = () => Math.max(1, Array.from(document.querySelectorAll('.rhb-aba')).slice(0, 4).filter((a) => !a.classList.contains('is-lock')).length);
+    function mapaAlvo(nv) {
+        let alvo = MAPAS[0];
+        for (const m of MAPAS) if (nv >= m[2]) alvo = m;   // o mapa mais alto que o nível já libera
+        return alvo;
+    }
+
+    // ===================== ATRIBUTOS =====================
+    // Tier 1: tudo em Força. Tier 2+: Força até o Dano Físico passar do limite, depois Inteligência até 95, depois Força.
+    const LIMITE_FISICO = { 1: 999999, 2: 560, 3: 1100, 4: 1100 };
+    function lerStatus() {
+        const st = document.getElementById('panelStatus');
+        const t = txt(st);
+        const n = (re) => { const m = t.match(re); return m ? parseFloat(m[1].replace(',', '.')) : 0; };
+        return {
+            pontos: n(/Pontos disponíveis:\s*(\d+)/),
+            fisico: n(/Dano Físico\s*([\d.,]+)/),
+            int: n(/Inteligência\s*(\d+)/),
+        };
+    }
+    async function distribuirAtributos() {
+        const st = document.getElementById('panelStatus');
+        if (!st) return false;
+        let s = lerStatus();
+        if (s.pontos <= 0) return false;
+        const tr = tier();
+        let gastos = 0;
+        while (s.pontos > 0 && gastos < 50) {
+            let attr = 'forca';
+            if (tr >= 2 && s.fisico >= LIMITE_FISICO[tr] && s.int < 95) attr = 'inteligencia';
+            clicar(st.querySelector(`.attr-btn[data-attr="${attr}"]`));
+            gastos++;
+            await espera(120);
+            s = lerStatus();
+        }
+        await espera(300);
+        clicar(document.querySelector('.ric-ok'));          // confirma os pontos
+        await espera(500);
+        log(`atributos: +${gastos} ponto(s)`);
+        return true;
+    }
+
+    // ===================== HABILIDADES E MAESTRIAS =====================
+    // Os pontos são os mesmos pra técnicas e maestrias. Maestria custa ouro também.
+    // Prioridade: rank 1 nas técnicas novas → Ritmo de Caça 5 e Mente Afiada 5 → resto das técnicas.
+    const MAESTRIAS = [            // [aba, id, rank desejado] na ordem do guia
+        ['Mestre do Up', 'u_ritmo_caca', 5],
+        ['Arcanista', 'a_mente_afiada', 5],
+        ['Arcanista', 'a_poder_arcano', 5],
+        ['Arcanista', 'a_barreira', 2],
+        ['Arcanista', 'a_tempestade', 1],
+    ];
+    const CUSTO_MAESTRIA = [0, 1, 2, 4, 6, 9];     // pontos acumulados até o rank N (1,1,2,2,3)
+    const PTS_RANK_MAESTRIA = [1, 1, 2, 2, 3];      // pontos de cada rank (1º ao 5º)
+    const OURO_RANK_MAESTRIA = [150, 250, 400, 600, 900];   // ouro de cada rank (1º ao 5º)
+    let custoOuroHab = 50;                          // estimativa do ouro de 1 rank de habilidade (vai se ajustando)
+    const pontosHab = () => parseInt(txt(document.querySelector('.rhb-pts b')), 10) || 0;
+    const rankNo = (el) => { const m = txt(el && el.querySelector('.rhb-lv, .rmm-lv')).match(/(\d+)\s*\/\s*(\d)/); return m ? +m[1] : 0; };
+    const custoDoBotao = (b) => { const m = (b && b.title || '').match(/custa\s*(\d+)/); return m ? +m[1] : 1; };
+    async function abrirAba(re) {
+        const aba = Array.from(document.querySelectorAll('.rhb-aba')).find((a) => re.test(txt(a)));
+        if (!aba || aba.classList.contains('is-lock')) return false;
+        if (!aba.classList.contains('is-on')) { clicar(aba); await espera(600); }
+        return true;
+    }
+    // v0.3.1: só abre a janela de habilidades quando algo mudou (pontos, ouro ou nível) desde a última
+    // tentativa sem compra. Antes ela abria a cada 15s à toa quando os pontos estavam guardados p/ maestria.
+    let ultimaTentativaHab = '';
+    async function distribuirHabilidades() {
+        // v0.7.1: com a janela fechada o jogo NÃO mostra os pontos (fica vazio) — antes o bot achava que eram 0
+        // e nunca abria a janela. Agora ele abre quando o nível ou o ouro mudam, ou a cada 5 min.
+        const chave = `${nivel()}|${Math.floor(ouro() / 200)}`;
+        if (chave === ultimaTentativaHab && !pode('hab-forcado', 300000)) return false;
+        const ov = document.getElementById('rhbOverlay');
+        const abriu = !ov || !visivel(ov);
+        if (abriu) { clicar(document.querySelector('.rtp-hab')); await espera(700); }
+        let compras = 0;
+        try {
+            if (pontosHab() <= 0) { ultimaTentativaHab = `${nivel()}|${Math.floor(ouro() / 200)}`; return false; }
+            const nv = nivel();
+            // PRIORIDADE (v0.7, combinado com o jogador):
+            //   1º) rank 1 em toda técnica de dano que liberar
+            //   2º) RITMO DE CAÇA até o 5 (Mestre do Up, +10% de XP) — guarda ponto e ouro só pra ele
+            //   3º) técnicas "baratas" (rank que custa até 4 pontos), na ordem do guia
+            //   4º) Mente Afiada (Arcanista, crítico) — quando o que sobrou nas técnicas é caro (8+ pontos)
+            //   5º) técnicas caras (rank 4, 8 pontos)
+            //   6º) Poder Arcano, Barreira e Tempestade Arcana
+            // Por quê: no começo, 1 rank de técnica dá ~+10% de dano numa magia por 2–4 pontos; o rank de
+            // Mente Afiada dá ~+1,5% no dano total. Quando os ranks de técnica passam a custar 8 pontos,
+            // a Mente Afiada fica mais vantajosa por ponto.
+            const comprarTecnicas = async (filtro, maxCusto, reservaPts, reservaOuro) => {
+                let n = 0;
+                await abrirAba(/^I$/);
+                for (let volta = 0; volta < 40; volta++) {
+                    const livre = pontosHab() - reservaPts;
+                    if (livre <= 0) break;
+                    if (nv >= 20 && ouro() - reservaOuro < custoOuroHab) break;    // habilidade custa ouro a partir do Nv 20
+                    const item = HAB_T1.filter(filtro).find(([id, alvo]) => {
+                        const el = document.querySelector(`.rhb-sk[data-rhbid="${id}"]`);
+                        if (!el || rankNo(el) >= alvo) return false;
+                        const b = el.querySelector('.rhb-mais');
+                        const c = custoDoBotao(b);
+                        return b && !b.disabled && c <= livre && c <= maxCusto;
+                    });
+                    if (!item) break;
+                    const antes = pontosHab(), ouroAntes = ouro();
+                    clicar(document.querySelector(`.rhb-sk[data-rhbid="${item[0]}"] .rhb-mais`));
+                    await confirmarCustoOuro();
+                    await espera(300);
+                    if (pontosHab() >= antes) break;          // não comprou (falta ouro?): para aqui
+                    const gasto = ouroAntes - ouro();
+                    if (gasto > 0) custoOuroHab = Math.max(custoOuroHab, gasto);
+                    n++;
+                }
+                return n;
+            };
+            // compra ranks de uma maestria até o alvo; devolve {r, travado}
+            const comprarMaestria = async (nomeAba, id, alvo) => {
+                if (!(await abrirAba(new RegExp(nomeAba)))) return { r: 0, travado: true };
+                let no = document.querySelector(`.rmm-no[data-rhbid="${id}"]`);
+                for (let i = 0; i < 5 && no && rankNo(no) < alvo; i++) {
+                    const b = no.querySelector('.rhb-mais');
+                    if (!b || b.disabled) break;                       // falta nível, ponto ou ouro
+                    const antes = pontosHab();
+                    clicar(b); await confirmarCustoOuro(); await espera(400);
+                    if (pontosHab() >= antes) break;
+                    compras++;
+                    no = document.querySelector(`.rmm-no[data-rhbid="${id}"]`);
+                    log(`maestria: ${txt(no && no.querySelector('.rmm-nm')) || id} → rank ${rankNo(no)}`);
+                }
+                return { r: rankNo(no), travado: !no || no.classList.contains('is-lock') };
+            };
+            // 1º
+            compras += await comprarTecnicas(([id, alvo]) => id.startsWith('vt_') && alvo === 1, 99, 0, 0);
+            // 2º Ritmo de Caça
+            let reservaPts = 0, reservaOuro = 0;
+            if (nv >= 10) {
+                const rc = await comprarMaestria('Mestre do Up', 'u_ritmo_caca', 5);
+                if (!rc.travado && rc.r < 5) { reservaPts = PTS_RANK_MAESTRIA[rc.r]; reservaOuro = OURO_RANK_MAESTRIA[rc.r]; }
+            }
+            // 3º técnicas baratas (guardando o próximo rank do Ritmo)
+            compras += await comprarTecnicas(() => true, 4, reservaPts, reservaOuro);
+            // 4º, 5º e 6º só depois do Ritmo de Caça completo
+            if (nv >= 10 && reservaPts === 0) {
+                await comprarMaestria('Arcanista', 'a_mente_afiada', 5);
+                compras += await comprarTecnicas(() => true, 99, 0, 0);
+                for (const [aba, id, alvo] of MAESTRIAS.filter((m) => !['u_ritmo_caca', 'a_mente_afiada'].includes(m[1]))) {
+                    await comprarMaestria(aba, id, alvo);
+                }
+            }
+            const reserva = reservaPts;
+            if (compras) log(`habilidades/maestrias: ${compras} compra(s)` + (reserva ? ` · guardando ${reserva} ponto(s) e ${reservaOuro} de ouro p/ o Ritmo de Caça` : ''));
+            else ultimaTentativaHab = `${nivel()}|${Math.floor(ouro() / 200)}`;
+            return compras > 0;
+        } finally {
+            try {
+                await abrirAba(/^I$/);
+                aprendidas = Array.from(document.querySelectorAll('.rhb-sk[data-rhbid^="vt_"]')).filter((el) => rankNo(el) >= 1).map((el) => el.dataset.rhbid);
+            } catch (e) {}
+            if (abriu) { clicar(document.querySelector('.rhb-x')); await espera(300); }
+        }
+    }
+
+    // v0.8: fecha janelas que o bot abriu e que ficavam na tela (Caçada, Achar grupo)
+    function fecharJanelasSoltas() {
+        const ach = document.getElementById('rgpAchar');
+        if (visivel(ach)) { const x = ach.querySelector('.rgp-win-x'); if (x) x.click(); }
+        const cc = document.querySelector('.up-city-close');
+        if (visivel(cc) && paineisCacada().some(visivel) && !lerCacada().chefe) cc.click();   // v0.12: na luta de chefe, não fecha
+    }
+    // fecha a janela do mapa (M) se ela estiver aberta — v0.4: antes ela às vezes ficava aberta e travava o Automático
+    function fecharMapa() {
+        const ov = document.getElementById('rmpOverlay');
+        if (ov && getComputedStyle(ov).display !== 'none') { const x = ov.querySelector('.rmp-x'); if (x) x.click(); }
+    }
+
+    // ===================== TELEPORTE (Mapa → Mundo) =====================
+    // Abre o mapa (M) → "Mundo" → escolhe o mapa na lista. Funciona sem VIP.
+    async function abrirMundo() {
+        clicar(document.querySelector('.rmp-ob[title="Mapa (M)"]'));
+        await espera(800);
+        const mundo = Array.from(document.querySelectorAll('.rmp-at')).find((b) => /Mundo/.test(txt(b) + ' ' + (b.title || '')));
+        if (!mundo) throw new Error('não achei o botão "Mundo" no mapa');
+        clicar(mundo);
+        await espera(900);
+        const tela = document.getElementById('amuTela');
+        if (!visivel(tela)) throw new Error('a lista de mapas não abriu');
+        return tela;
+    }
+    function fecharMundo() {
+        for (const s of ['.amf-x', '.amut-x']) { const b = document.querySelector(s); if (visivel(b)) clicar(b); }
+        fecharMapa();
+    }
+    async function selecionarNaLista(tela, id, nome) {
+        let li = tela.querySelector(`.amut-li[data-li="${id}"]`);
+        const pags = tela.querySelectorAll('.amu-pags i');
+        for (let i = 0; !li && i < pags.length; i++) {
+            clicar(tela.querySelector(`.amu-pags i[data-ip="${i}"]`));
+            await espera(400);
+            li = tela.querySelector(`.amut-li[data-li="${id}"]`);
+        }
+        if (!li) throw new Error('não achei ' + nome + ' na lista de mapas');
+        clicar(li);
+        await espera(600);
+    }
+    // devolve: 'ok', 'chefe' (precisa vencer o chefe do mapa anterior) ou lança erro
+    async function irParaMapa(m) {
+        const [id, nome] = m;
+        log('indo para ' + nome);
+        pausaAuto = true;
+        setTimeout(() => { pausaAuto = false; }, 12000);
+        const tela = await abrirMundo();
+        await selecionarNaLista(tela, id, nome);
+        const ir = Array.from(document.querySelectorAll('.amf-ir')).find((b) => !b.classList.contains('amf-enf'));
+        if (!ir || ir.classList.contains('off')) {
+            const motivo = txt(ir);
+            fecharMundo();
+            if (/Chefe/i.test(motivo)) return 'chefe';
+            throw new Error(nome + ' bloqueado: ' + motivo);
+        }
+        clicar(ir);
+        await espera(4000);
+        confirmarDialogo(true);
+        await espera(3000);
+        return 'ok';
+    }
+
+    // ===================== CHEFE DO MAPA =====================
+    // Pra liberar o próximo mapa é preciso vencer o chefe do mapa atual (ex.: Krolgar na Clareira).
+    let tentativasChefe = {};
+    async function enfrentarChefe(m) {
+        const [id, nome] = m;
+        tentativasChefe[id] = (tentativasChefe[id] || 0) + 1;
+        if (tentativasChefe[id] > 3 && !(RT?.config.modo === 'mapa')) {
+            if (tentativasChefe[id] === 4) { log('perdi 3x pro chefe de ' + nome + '; vou upar mais antes'); avisar('ARC Arqueira: chefe difícil', 'Não consegui vencer o chefe de ' + nome + ' em 3 tentativas. Continuo caçando.'); }
+            if (tentativasChefe[id] > 3 + 20) tentativasChefe[id] = 0;    // tenta de novo mais tarde
+            return false;
+        }
+        log('enfrentando o chefe de ' + nome + ' (tentativa ' + tentativasChefe[id] + ')');
+        pausaAuto = true;
+        setTimeout(() => { pausaAuto = false; }, 9000);
+        const tela = await abrirMundo();
+        await selecionarNaLista(tela, id, nome);
+        const aba = Array.from(document.querySelectorAll('.amf-aba')).find((a) => txt(a) === 'Chefe');
+        if (aba) { clicar(aba); await espera(500); }
+        const enf = document.querySelector('.amf-ir.amf-enf');
+        if (!enf || enf.classList.contains('off')) { fecharMundo(); throw new Error('chefe de ' + nome + ' ainda não liberou'); }
+        clicar(enf);
+        await espera(5000);
+        confirmarDialogo(true);
+        return true;
+    }
+    const naArenaChefe = () => /^Arena/i.test(mapaAtual()) || /(?:Boss|Chefe)\s*[·—]/i.test(mapaAtual());
+
+    // caixas "Ir para X?": confirma só quando o próprio bot pediu; senão cancela
+    function confirmarDialogo(sim) {
+        const box = document.getElementById('cfmBox');
+        if (!visivel(box)) return false;
+        const texto = txt(box);
+        // v0.5.1: só mexe nas caixas de "Ir para ...?". As outras (ex.: "Evoluir custa ouro") são tratadas onde o bot pediu.
+        if (!sim && !/Ir para/i.test(texto)) return false;
+        const alvo = Array.from(box.querySelectorAll('button')).find((b) => (sim ? /^Ir$|Sim|Confirmar|Entendi|enfrentar|Ir até o líder/i : /Cancelar|Não/i).test(txt(b)));
+        if (alvo) clicar(alvo);
+        return !!alvo;
+    }
+    // v0.5.1: a partir do Nv 20 evoluir habilidade custa OURO e o jogo pergunta "Evoluir custa ouro… Entendi, continuar".
+    // Quando é o bot que está comprando, ele confirma.
+    async function confirmarCustoOuro() {
+        await espera(250);
+        const box = document.getElementById('cfmBox');
+        if (visivel(box) && /custa ouro|Evoluir|rank máximo|Fechar no máximo/i.test(txt(box))) {
+            const sim = document.getElementById('cfmYes') || Array.from(box.querySelectorAll('button')).find((b) => /Entendi|continuar|Sim/i.test(txt(b)));
+            if (sim) { clicar(sim); await espera(400); }
+        }
+    }
+
+    // ===================== ANDAR PELO MAPA =====================
+    // clica no chão (no canvas do jogo, que fica num iframe) numa direção aleatória
+    let direcao = Math.random() * Math.PI * 2;
+    function andarAleatorio() {
+        const f = document.querySelector('iframe');
+        if (!f || !f.contentDocument) return false;
+        const W = f.contentWindow, d = f.contentDocument;
+        const w = W.innerWidth, h = W.innerHeight;
+        direcao += (Math.random() - 0.5) * 1.6;               // muda um pouco a direção a cada vez
+        const raio = Math.min(w, h) * 0.42;
+        const x = Math.round(w / 2 + Math.cos(direcao) * raio), y = Math.round(h / 2 + Math.sin(direcao) * raio);
+        const alvo = d.elementFromPoint(x, y);
+        if (!alvo) return false;
+        const o = { bubbles: true, cancelable: true, clientX: x, clientY: y, pointerId: 1, isPrimary: true, button: 0, buttons: 1, view: W };
+        alvo.dispatchEvent(new W.PointerEvent('pointerdown', o));
+        alvo.dispatchEvent(new W.MouseEvent('mousedown', o));
+        const o2 = Object.assign({}, o, { buttons: 0 });
+        alvo.dispatchEvent(new W.PointerEvent('pointerup', o2));
+        alvo.dispatchEvent(new W.MouseEvent('mouseup', o2));
+        alvo.dispatchEvent(new W.MouseEvent('click', o2));
+        return true;
+    }
+
+    // ===================== ESCOLHER O SPOT (v0.3) =====================
+    // O jogo guarda onde os monstros de cada mapa nascem. O bot acha os pontos com MAIS monstros
+    // perto um do outro, longe da entrada, e vai até o melhor pelo campo "Ir até a coordenada" do mapa.
+    // Depois mede o XP por minuto: se o spot render pouco (outros jogadores matando, poucos monstros),
+    // troca pro próximo spot da lista.
+    const TILE = 26;                                    // 1 casa do mapa = 26 pixels
+    let spot = { mapa: '', lista: [], i: 0, desde: 0, xp0: 0, melhor: 0 };
+    function dadosDoMapa() {
+        try { return document.querySelector('iframe').contentWindow.VT_MAPA || null; } catch (e) { return null; }
+    }
+    function calcularSpots() {
+        const M = dadosDoMapa();
+        if (!M || !Array.isArray(M.mobs) || !M.mobs.length) return [];
+        const mobs = M.mobs.map((m) => [m[1], m[2]]);
+        const R = 9 * TILE;
+        const ent = Array.isArray(M.spawn) ? M.spawn : [0, 0];
+        const notas = mobs.map(([x, y]) => ({ x, y, n: mobs.filter(([a, b]) => Math.hypot(a - x, b - y) <= R).length }))
+            .filter((s) => Math.hypot(s.x - ent[0], s.y - ent[1]) > 15 * TILE)      // longe da entrada
+            .sort((a, b) => b.n - a.n);
+        const lista = [];
+        for (const s of notas) {
+            if (lista.every((p) => Math.hypot(p.x - s.x, p.y - s.y) > 14 * TILE)) lista.push(s);
+            if (lista.length >= 10) break;
+        }
+        return lista.map((s) => ({ x: Math.round(s.x / TILE), y: Math.round(s.y / TILE), n: s.n }));
+    }
+    // v0.11: o jogo manda pro mapa a lista dos outros jogadores (nick, x, y em pixels). O bot escuta essa lista.
+    let outros = { lista: [], em: 0 };
+    function escutarJogadores() {
+        try {
+            const f = Array.from(document.querySelectorAll('iframe')).find((i) => /valterra/.test(i.src || ''));
+            const M = f && f.contentWindow && f.contentWindow.VT_MP;
+            if (!M || typeof M.outros !== 'function' || M.outros.__arcUp) return;
+            const orig = M.outros;
+            const novo = function (lista) { try { if (Array.isArray(lista)) outros = { lista, em: Date.now() }; } catch (e) {} return orig.apply(this, arguments); };
+            novo.__arcUp = true;
+            M.outros = novo;
+        } catch (e) {}
+    }
+    setInterval(() => { if (!RT || RT.canAct('upar')) escutarJogadores(); }, 3000);
+    const membrosGrupo = () => new Set(Array.from(document.querySelectorAll('.rgp-box .rgp-nome')).map(txt));
+    // jogadores (fora do meu grupo) a até `raio` casas de x,y
+    function jogadoresPerto(x, y, raio = 9) {
+        if (Date.now() - outros.em > 10000) return [];
+        const meus = membrosGrupo();
+        return outros.lista.filter((j) => j && j.nick && !meus.has(j.nick) && !j.pesca &&
+            Math.hypot(j.x / TILE - x, j.y / TILE - y) <= raio).map((j) => j.nick);
+    }
+    // escolhe o próximo spot SEM jogador; se todos tiverem gente, o com menos gente
+    function proximoSpotLivre(de) {
+        const L = spot.lista; if (!L.length) return 0;
+        let melhor = -1, menos = 1e9;
+        for (let k = 1; k <= L.length; k++) {
+            const i = (de + k) % L.length;
+            const q = jogadoresPerto(L[i].x, L[i].y).length;
+            if (q === 0) return i;
+            if (q < menos) { menos = q; melhor = i; }
+        }
+        return melhor < 0 ? (de + 1) % L.length : melhor;
+    }
+    let estranhoDesde = 0;
+    const posicao = () => { const m = txt(document.querySelector('.rmp-mini')).match(/(\d+)\s*,\s*(\d+)/); return m ? [+m[1], +m[2]] : null; };
+    // "pontos de XP" contínuos: nível*100 + % da barra (pra medir XP/min mesmo quando sobe de nível)
+    const xpTotal = () => { const m = xpTexto().match(/\((\d+(?:[.,]\d+)?)%\)/); return nivel() * 100 + (m ? parseFloat(m[1].replace(',', '.')) : 0); };
+    async function irAteCoordenada(x, y) {
+        pausaAuto = true;
+        setTimeout(() => { pausaAuto = false; }, 5000);       // depois de andar, o vigia religa o Automático
+        const ov = document.getElementById('rmpOverlay');
+        if (!ov || getComputedStyle(ov).display === 'none') { clicar(document.querySelector('.rmp-ob[title="Mapa (M)"]')); await espera(700); }
+        const ins = Array.from(document.querySelectorAll('#rmpOverlay input.rmp-cin'));
+        if (ins.length < 2) throw new Error('não achei o campo de coordenada do mapa');
+        const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+        for (const [inp, v] of [[ins[0], x], [ins[1], y]]) {
+            inp.focus(); set.call(inp, String(v));
+            inp.dispatchEvent(new InputEvent('input', { bubbles: true, data: String(v), inputType: 'insertText' }));
+            inp.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        await espera(200);
+        clicar(document.querySelector('#rmpOverlay .rmp-ir'));
+        await espera(400);
+        fecharMapa();
+    }
+    // chamado nas tarefas: escolhe/troca o spot
+    async function cuidarDoSpot() {
+        const mapa = mapaAtual();
+        if (!mapa || naArenaChefe() || /Praça/.test(mapa)) return false;
+        const nomeMapa = mapa.replace(/^[\d,\s]+/, '');
+        if (spot.mapa !== nomeMapa) {
+            spot = { mapa: nomeMapa, lista: calcularSpots(), i: 0, desde: 0, xp0: 0, melhor: 0 };
+            if (!spot.lista.length) return false;
+            spot.i = proximoSpotLivre(spot.lista.length - 1);
+            log(`spots em ${nomeMapa}: ` + spot.lista.map((s) => `${s.x},${s.y}(${s.n})`).join(' '));
+        }
+        if (!spot.lista.length) return false;
+        const alvo = spot.lista[spot.i];
+        const pos = posicao();
+        const longe = pos && Math.hypot(pos[0] - alvo.x, pos[1] - alvo.y) > 18;
+        // v0.11: jogador de fora do grupo no meu spot por 15s → não compete, vai pra um spot livre
+        if (pos && !longe && spot.desde) {
+            const perto = jogadoresPerto(pos[0], pos[1]);
+            if (perto.length) {
+                if (!estranhoDesde) estranhoDesde = Date.now();
+                if (Date.now() - estranhoDesde > 15000) {
+                    const antes = spot.i;
+                    spot.i = proximoSpotLivre(spot.i);
+                    estranhoDesde = 0;
+                    if (spot.i !== antes) { log(`tem jogador no spot (${perto.slice(0, 3).join(', ')}); procurando um livre`); rel.trocasSpot = (rel.trocasSpot || 0) + 1; spot.desde = 0; }
+                }
+            } else estranhoDesde = 0;
+        }
+        // mede o rendimento do spot a cada 3 min
+        if (spot.desde && Date.now() - spot.desde > 180000) {
+            const porMin = (xpTotal() - spot.xp0) / ((Date.now() - spot.desde) / 60000);
+            spot.melhor = Math.max(spot.melhor, porMin);
+            if (porMin < spot.melhor * 0.6 || porMin <= 0) {
+                spot.i = proximoSpotLivre(spot.i);
+                log(`spot rendendo pouco (${porMin.toFixed(1)}%/min); indo pro próximo`);
+                spot.desde = 0;
+            } else {
+                spot.desde = Date.now(); spot.xp0 = xpTotal();
+            }
+        }
+        if (!spot.desde || longe) {
+            const a = spot.lista[spot.i];
+            if (longe || !spot.desde) {
+                log(`indo pro spot ${a.x},${a.y} (${a.n} monstros por perto)`);
+                await irAteCoordenada(a.x, a.y);
+                await espera(3000);
+            }
+            spot.desde = Date.now(); spot.xp0 = xpTotal();
+            ultimoXpEm = Date.now();
+            return true;
+        }
+        return false;
+    }
+
+    // ===================== COMBATE =====================
+    const botaoAuto = () => document.querySelector('button.rcb-auto');
+    const autoLigado = () => { const b = botaoAuto(); return !!b && b.classList.contains('is-on'); };
+    function ligarAuto() { if (!autoLigado() && pode('auto', 2500)) clicar(botaoAuto()); }
+    function usarPocoes() {
+        if (RT) return; // vigia compartilhada de 100 ms
+        const tipos = [['.rpv-hp', '.rcb-pot.rcb-hp', cfg.hp, 'v'], ['.rpv-mp', '.rcb-pot.rcb-mp', cfg.mp, 'm'], ['.rpv-st', '.rcb-pot.rcb-stp', cfg.res, 'r']];
+        for (const [barra, botao, lim, k] of tipos) {
+            if (pctBarra(barra) >= lim) continue;
+            const b = document.querySelector(botao);
+            if (!b || b.classList.contains('zero')) continue;
+            if (pode('pot' + k, 900)) clicar(b);
+        }
+    }
+    // usa qualquer habilidade da barra que esteja pronta (uma a cada 0,3s)
+    // v0.9: a barra só tem 8 teclas. Ordem de prioridade (mais dano primeiro; Foco é o reforço, sempre ligado).
+    // Fonte: tabela de técnicas do guia (dano % do Físico ÷ recarga).
+    const PRIORIDADE_BARRA = ['vt_a_foco', 'vt_a_fenix', 'vt_a_lanca', 'vt_a_tempestade', 'vt_a_trovao', 'vt_a_leque',
+        'vt_a_perfura', 'vt_a_chuva', 'vt_a_glacial', 'vt_a_veneno', 'vt_a_salto'];
+    const skillDoBotao = (b) => ((b && b.querySelector('img') && b.querySelector('img').getAttribute('src')) || '').split('?')[0].split('/').pop().replace(/\.png$/, '');
+    // usa as habilidades na ORDEM DE PRIORIDADE (antes ia na ordem da barra e as das teclas Z/X quase nunca saíam)
+    const falhou = {};
+    let ultimoCast = null;
+    function usarHabilidades() {
+        if (RT) return RT.atacar();
+        // confere se o último clique pegou (a tecla entrou em recarga); se não pegou, deixa ela de lado 2s
+        if (ultimoCast && Date.now() - ultimoCast.em > 500) {
+            if (!ultimoCast.b.classList.contains('rcb-recarga')) falhou[ultimoCast.id] = Date.now();
+            ultimoCast = null;
+        }
+        if (!pode('sk', 450)) return;
+        const prontas = Array.from(document.querySelectorAll('button.rcb-sk')).filter((x) =>
+            !x.classList.contains('vazio') && !x.classList.contains('rcb-recarga'));
+        if (!prontas.length) return;
+        const ordem = (b) => { const i = PRIORIDADE_BARRA.indexOf(skillDoBotao(b)); return i < 0 ? 99 : i; };
+        prontas.sort((a, b) => ordem(a) - ordem(b));
+        const b = prontas.find((x) => Date.now() - (falhou[skillDoBotao(x)] || 0) > 2000);
+        if (!b) return;
+        clicar(b);
+        ultimoCast = { b, id: skillDoBotao(b), em: Date.now() };
+    }
+
+    // v0.9: monta a barra com as 8 melhores técnicas aprendidas (troca as fracas pelas fortes que ficaram fora).
+    // A lista de aprendidas vem da janela de habilidades (rank 1+), lida em distribuirHabilidades.
+    let aprendidas = [];
+    async function arrumarBarra() {
+        if (!aprendidas.length) return false;
+        let trocas = 0;
+        for (let volta = 0; volta < 8; volta++) {
+            const slots = Array.from(document.querySelectorAll('button.rcb-sk'));
+            const naBarra = slots.map((b) => (b.classList.contains('vazio') ? '' : skillDoBotao(b)));
+            const desejadas = PRIORIDADE_BARRA.filter((id) => aprendidas.includes(id)).slice(0, slots.length);
+            const falta = desejadas.find((id) => !naBarra.includes(id));
+            if (!falta) break;                                       // barra já tem as melhores
+            // tecla a trocar: uma vazia, senão a que tem a técnica de menor prioridade que não está nas desejadas
+            let alvo = slots.find((b) => b.classList.contains('vazio'));
+            if (!alvo) {
+                alvo = slots.filter((b) => !desejadas.includes(skillDoBotao(b)))
+                    .sort((a, b) => PRIORIDADE_BARRA.indexOf(skillDoBotao(b)) - PRIORIDADE_BARRA.indexOf(skillDoBotao(a)))[0];
+                if (!alvo) break;
+                alvo.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 }));
+                await espera(400);
+                const tira = document.querySelector('.rcbp-tira');
+                if (!tira) break;
+                tira.click(); await espera(500);
+            }
+            const antiga = alvo.classList.contains('vazio') ? '(vazia)' : skillDoBotao(alvo);
+            clicar(alvo); await espera(600);                          // tecla vazia abre o seletor
+            const ico = Array.from(document.querySelectorAll('.rcbp-ico')).find((b) => skillDoBotao(b) === falta);
+            if (!ico) { document.body.click(); break; }
+            ico.click(); await espera(500);
+            trocas++;
+            log(`barra: ${antiga} → ${falta}`.replace(/vt_a_/g, ''));
+        }
+        return trocas > 0;
+    }
+
+    // ===================== OVOS (V → Fox → Chocar) =====================
+    // A cada 5 min: abre o Estábulo, choca os prontos e coloca ovos nos espaços livres. Não usa o botão de acelerar (custa).
+    const ovosInfo = { estoque: null, chocando: '', ultimo: '', em: 0 };
+    async function cuidarDosOvos() {
+        if (!cfg.ovos) return false;
+        const vis = (e) => { if (!e) return false; const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+        const tecla = (k, c) => { for (const ty of ['keydown', 'keyup']) document.dispatchEvent(new KeyboardEvent(ty, { key: k, code: c, keyCode: k.toUpperCase().charCodeAt(0), bubbles: true })); };
+        try {
+            if (!vis(document.querySelector('.svc-row[data-svc="fox"]'))) {
+                const sv = document.querySelector('.rtp-servicos');
+                if (sv) clicar(sv); else tecla('v', 'KeyV');
+                await espera(800);
+                if (!vis(document.querySelector('.svc-row[data-svc="fox"]'))) { tecla('v', 'KeyV'); await espera(800); }
+            }
+            const fox = document.querySelector('.svc-row[data-svc="fox"]');
+            if (!vis(fox)) return false;
+            clicar(fox); await espera(1000);
+            const aba = document.querySelector('.rst-aba[data-rsttab="ovos"]');
+            if (!aba) return false;
+            clicar(aba); await espera(800);
+            const painel = () => document.querySelector('.rst-corpo.rst-ovos');
+            if (!painel()) return false;
+            let chocou = 0, colocou = 0;
+            // 1) choca os que já estão prontos
+            const todos = document.querySelector('#rstHatchAll');
+            const prontos = painel().querySelectorAll('[data-rsthatch]').length;
+            if (prontos && todos) { clicar(todos); chocou = prontos; await espera(1200); }
+            // 2) coloca ovo enquanto tiver ovo e espaço livre (máx. 14 espaços)
+            for (let i = 0; i < 14; i++) {
+                const put = painel() && painel().querySelector('[data-rstput]');
+                if (!put || put.disabled) break;
+                clicar(put); colocou++; await espera(900);
+            }
+            const p = painel();
+            ovosInfo.estoque = parseInt(txt(p && p.querySelector('.rst-estoque')), 10);
+            ovosInfo.chocando = p ? Array.from(p.querySelectorAll('.rst-pod:not(.travado) small')).map(txt).filter((s) => /Chocando/.test(s)).map((s) => s.replace('Chocando', '').trim()).join(', ') : '';
+            const ult = txt(p && p.querySelector('.rst-ovos-ficha')).match(/Último nascimento (.*?) Sem ovo/);
+            if (ult) ovosInfo.ultimo = ult[1];
+            ovosInfo.em = Date.now();
+            if (chocou || colocou) log(`ovos: ${chocou ? `choquei ${chocou}` : ''}${chocou && colocou ? ', ' : ''}${colocou ? `coloquei ${colocou}` : ''}${ovosInfo.ultimo ? ' · nasceu: ' + ovosInfo.ultimo : ''}`);
+            return chocou + colocou > 0;
+        } catch (e) {
+            log('ovos: ' + e.message); return false;
+        } finally {
+            const x = document.querySelector('.up-city-close');
+            if (x && vis(x)) { clicar(x); await espera(400); }
+        }
+    }
+
+    // ===================== POÇÕES NO MAGNUS (VIP) =====================
+    const qtdBarra = (sel) => { const b = document.querySelector(sel); if (!b) return NaN; if (b.classList.contains('zero')) return 0; return parseInt(txt(b).split(' ')[0], 10); };
+    const qtdLoja = (loja, id) => { const row = loja.querySelector(`.lj2-row[data-lj2="${id}"]`); const m = row && txt(row).match(/×\s*([\d.]+)/); return m ? parseInt(m[1].replace(/\./g, ''), 10) : (row ? 0 : NaN); };
+    const POCOES = [['pocao_hp', 'vida', '.rcb-pot.rcb-hp', 5], ['pocao_mp', 'mana', '.rcb-pot.rcb-mp', 3], ['pocao_st', 'resistência', '.rcb-pot.rcb-stp', 2]];
+    async function reporPocoes() {
+        const faltam = POCOES.filter(([, , sel]) => { const q = qtdBarra(sel); return !isNaN(q) && q < POCAO_MIN; });
+        if (!faltam.length) return false;
+        if (ouro() < 250) return false;                         // sem ouro pra um lote
+        log('comprando poções no Magnus');
+        try {
+            clicar(document.querySelector('.rtp-servicos')); await espera(700);
+            const svc = document.querySelector('button.svc-row[data-svc="loja"]');
+            if (!svc) throw new Error('Magnus não apareceu em Serviços');
+            clicar(svc); await espera(800);
+            const loja = document.getElementById('panelLoja');
+            if (!visivel(loja)) throw new Error('a loja não abriu');
+            clicar(loja.querySelector('.lj2-aba[data-lj2aba="pocoes"]')); await espera(600);
+            for (const [id, nome, , preco] of faltam) {
+                for (let n = 0; n < MAX_LOTES && cfg.ligado; n++) {
+                    const antes = qtdLoja(loja, id);
+                    if (isNaN(antes) || antes + 50 > POCAO_ALVO || ouro() < preco * 50) break;
+                    clicar(loja.querySelector(`.lj2-row[data-lj2="${id}"]`)); await espera(350);
+                    clicar(loja.querySelector('.lj2-atal button[data-lqn="50"]')); await espera(300);
+                    if ((loja.querySelector('.lj2-qtd input') || {}).value !== '50') throw new Error('não marcou 50');
+                    clicar(loja.querySelector('.lj2-comprar')); await espera(1100);
+                    if (!(qtdLoja(loja, id) > antes)) throw new Error('compra de ' + nome + ' não entrou');
+                }
+            }
+        } catch (e) { log('compra parou: ' + e.message); }
+        finally { clicar(document.querySelector('.up-city-close')); await espera(400); }
+        return true;
+    }
+
+    // ===================== PRESENTES E JANELAS DO JOGO =====================
+    // Aceita presentes do Ancião Eldrin (tutorial), fecha os "OK" de recompensa e as telas de "novo pet/skin".
+    // Fecha o Cupom Relâmpago no X. Nunca clica em compra, resgate, Discord ou doação.
+    function janelasDoJogo() {
+        const botoes = Array.from(document.querySelectorAll('button')).filter(visivel);
+        const aceitar = botoes.find((b) => /^Aceitar os presentes$/.test(txt(b)));
+        if (aceitar) { clicar(aceitar); log('aceitei os presentes do Ancião'); return true; }
+        const ok = botoes.find((b) => b.classList.contains('eld-g-ok') || (/^OK$/.test(txt(b)) && b.closest('[class*="eld"]')));
+        if (ok) { clicar(ok); return true; }
+        // v0.5.1: falas do Ancião só com informação (ex.: "Nível 20! Chefes do Mundo…") → fecha no X
+        const eldX = document.querySelector('.eld-box .eld-x');
+        if (visivel(eldX)) { clicar(eldX); return true; }
+        const un = document.querySelector('.elo-unlock');
+        if (visivel(un)) { clicar(un.querySelector('.elo-unlock-card') || un); return true; }
+        return false;
+    }
+
+    // ===================== CAÇADA (v0.6) =====================
+    // A Caçada é a luta em ondas que roda em paralelo (painel "Caçada"), sem tirar o herói do mapa.
+    // Ela dá Presa e conta pra evolução de Tier ("Mapas da Caçada"). Dificuldades: Normal → Veterano →
+    // Elite → Pesadelo → Calamidade → Apocalipse; cada uma abre vencendo 30 ondas na anterior.
+    // O bot deixa a Caçada sempre ligada, sempre na MAIOR dificuldade liberada. Quando passa da onda 30
+    // (o que libera a próxima), ele para e recomeça na nova dificuldade.
+    const DIFS = ['Normal', 'Veterano', 'Elite', 'Pesadelo', 'Calamidade', 'Apocalipse'];
+    let cacada = { ativa: false, dif: '', onda: 0, falhas: {}, tetoAte: 0, teto: 6, semSubir: {} };
+    // v0.8: a tela da Caçada às vezes fica no #panelHunt e às vezes no #panelMapa — olha os dois
+    const paineisCacada = () => ['panelHunt', 'panelMapa'].map((id) => document.getElementById(id)).filter(Boolean);
+    function lerCacada() {
+        const ps = paineisCacada();
+        const t = ps.map((p) => txt(p)).join(' ');
+        const bts = ps.flatMap((p) => Array.from(p.querySelectorAll('button')));
+        const parar = bts.find((b) => /Parar caçada/.test(txt(b)));
+        const desistir = bts.find((b) => /^Desistir$/.test(txt(b)));
+        const m = t.match(/·\s*(Normal|Veterano|Elite|Pesadelo|Calamidade|Apocalipse)\s*·\s*Onda\s*(\d+)/);
+        // v0.7.1: o mesmo painel às vezes mostra uma luta de chefe ("Chefe — Nome … Desistir")
+        const chefe = /^Chefe\s*—/.test(t) && !!desistir;
+        return { ativa: !!parar || chefe, chefe, parar, desistir, texto: t.slice(0, 120), dif: m ? m[1] : '', onda: m ? +m[2] : 0 };
+    }
+    let cacadaLiberaNv = 0, chefePainel = { texto: '', desde: 0 };
+    // v0.12: LUTA DE CHEFE NO PAINEL ("Chefe — Nome … Desistir"). Antes o bot seguia fazendo outras coisas
+    // (fechava a janela, abria mapa, tentava teleportar) e a luta congelava. Agora, enquanto ela durar:
+    // a janela fica aberta, nada de mapa/spot/grupo/missão/ovo, Automático e habilidades ligados.
+    // Se o cronômetro e o dano ficarem parados 60s → Desistir. Se nem assim sair, recarrega a página (no máx. 1x a cada 15 min).
+    const naLutaPainel = () => lerCacada().chefe || /Chefe\s*—/.test(txt(document.querySelector('.rmp-mini')));
+    let lutaPainel = { marca: '', desde: 0, desistiuEm: 0 };
+    async function cuidarDoChefePainel() {
+        const st = lerCacada();
+        if (!st.chefe) { lutaPainel = { marca: '', desde: 0, desistiuEm: 0 }; return false; }
+        const p = paineisCacada().find((x) => /Chefe\s*—/.test(txt(x)));
+        if (p && !visivel(p)) { clicar(document.querySelector('.rtp-it[data-k="cacada"]')); await espera(800); }
+        const nome = (st.texto.match(/Chefe\s*—\s*(\S+)/) || [])[1] || 'chefe';
+        const marca = txt(p && p.querySelector('.boss-timer')) + '|' + txt(p && p.querySelector('.boss-hpbar'));
+        status(`lutando com ${nome} (painel) · ${marca.replace('|', ' · ')}`);
+        if (marca !== lutaPainel.marca) { lutaPainel.marca = marca; lutaPainel.desde = Date.now(); return true; }
+        const parado = Date.now() - lutaPainel.desde;
+        if (lutaPainel.desistiuEm && Date.now() - lutaPainel.desistiuEm > 15000) {
+            const ultimaRec = parseInt(localStorage.getItem('arcUpRecarga') || '0', 10);
+            if (Date.now() - ultimaRec > 15 * 60000) {
+                localStorage.setItem('arcUpRecarga', String(Date.now()));
+                log(`luta com ${nome} continua travada mesmo depois de desistir; recarregando a página`);
+                salvarRel(); location.reload(); return true;
+            }
+        }
+        if (parado > 60000 && !lutaPainel.desistiuEm) {
+            log(`luta com ${nome} travou (nada mudou em 60s); desisti`);
+            clicar(st.desistir); await espera(800);
+            const ok = document.getElementById('cfmYes'); if (visivel(document.getElementById('cfmBox')) && ok) clicar(ok);
+            lutaPainel.desistiuEm = Date.now();
+        }
+        return true;
+    }
+    async function iniciarCacada() {
+        // v0.15: quando a Caçada cai, o jogo mostra a tela "Você caiu!" (com "Caçar de novo" / "Voltar ao mapa")
+        // no lugar da lista de dificuldades — antes o bot não achava a lista e ficava parado.
+        // "Caçar de novo" recomeça na mesma dificuldade, sem precisar escolher de novo.
+        const deNovo = document.getElementById('btnHuntAgain');
+        if (visivel(deNovo) && Date.now() >= cacada.tetoAte) {
+            clicar(deNovo); await espera(1500);
+            if (lerCacada().ativa) { log('Caçada caiu; recomecei ("Caçar de novo")'); return; }
+        }
+        const voltar = document.getElementById('btnBackMap');
+        if (visivel(voltar)) { clicar(voltar); await espera(900); }   // sai da tela de resultado e cai na lista
+        clicar(document.querySelector('.rtp-it[data-k="cacada"]'));
+        await espera(900);
+        let cont = null;
+        for (const p of paineisCacada()) { cont = cont || p.querySelector(`.world-cont[data-wcont="${tier()}"]`); }
+        if (cont && !paineisCacada().some((p) => visivel(p.querySelector('.nv-node')))) { clicar(cont); await espera(800); }
+        // o painel que tem os nós de dificuldade visíveis
+        const h = paineisCacada().find((p) => Array.from(p.querySelectorAll('.nv-node')).some(visivel)) ||
+                  paineisCacada().find((p) => p.querySelector('.nv-node'));
+        const nos = h ? Array.from(h.querySelectorAll('.nv-node')).filter((n) => !n.classList.contains('locked')) : [];
+        if (!nos.length) { fecharJanelasSoltas(); throw new Error('não achei as dificuldades da Caçada'); }
+        // maior dificuldade liberada (respeitando um "teto" temporário se ela estiver perdendo)
+        let alvo = nos.filter((n) => +n.dataset.nv <= (Date.now() < cacada.tetoAte ? cacada.teto : 6)).pop() || nos[0];
+        clicar(alvo); await espera(400);
+        const cacar = Array.from(h.querySelectorAll('button')).find((b) => /^Caçar$/.test(txt(b)));
+        if (!cacar) throw new Error('botão "Caçar" não apareceu');
+        clicar(cacar); await espera(1500);
+        const st = lerCacada();
+        log(`Caçada ligada: ${st.dif || DIFS[+alvo.dataset.nv - 1]}`);
+        fecharJanelasSoltas();
+        return st.ativa;
+    }
+    async function cuidarDaCacada() {
+        if (!cfg.cacada) return false;
+        // o jogo avisa "Caçada libera no Nível N": espera chegar nesse nível
+        const aviso = Array.from(document.querySelectorAll('.fc-msg.sys')).reverse().map((m) => txt(m)).find((t) => /Caçada libera no Nível\s*\d+/.test(t));
+        if (aviso) cacadaLiberaNv = Math.max(cacadaLiberaNv, +aviso.match(/Nível\s*(\d+)/)[1]);
+        if (cacadaLiberaNv && nivel() < cacadaLiberaNv) { if (pode('log-cac-nv', 600000)) log(`Caçada só libera no Nv ${cacadaLiberaNv}; espero`); return false; }
+        const st = lerCacada();
+        if (st.chefe) return false;          // v0.12: luta de chefe no painel é cuidada por cuidarDoChefePainel()
+        if (cacada.ativa && !st.ativa) {
+            // a Caçada parou sozinha (perdeu?). Se parou cedo 2x na mesma dificuldade, desce 1 por 30 min.
+            const d = cacada.dif;
+            if (cacada.onda < 5 && d) {
+                cacada.falhas[d] = (cacada.falhas[d] || 0) + 1;
+                if (cacada.falhas[d] >= 2) { cacada.teto = Math.max(1, DIFS.indexOf(d)); cacada.tetoAte = Date.now() + 30 * 60000; cacada.falhas[d] = 0; log(`Caçada difícil em ${d}; vou numa abaixo por 30 min`); }
+            }
+            log(`Caçada parou na onda ${cacada.onda} (${d})`);
+        }
+        cacada.ativa = st.ativa; if (st.ativa) { cacada.dif = st.dif; cacada.onda = st.onda; }
+        if (!st.ativa) { await iniciarCacada(); return true; }
+        // passou da onda 30 e não está na última dificuldade → recomeça na próxima (que acabou de liberar)
+        const idx = DIFS.indexOf(st.dif);
+        if (st.onda > 30 && idx >= 0 && idx < 5 && Date.now() >= cacada.tetoAte && !cacada.semSubir[st.dif]) {
+            log(`onda ${st.onda} em ${st.dif}: subindo a dificuldade da Caçada`);
+            clicar(st.parar); await espera(1500);
+            cacada.ativa = false;
+            await iniciarCacada();
+            // se voltou na mesma dificuldade, a próxima ainda não liberou: não fica parando à toa
+            const novo = lerCacada();
+            if (novo.dif === st.dif) { cacada.semSubir[st.dif] = true; log(`${DIFS[idx + 1]} ainda não liberou; sigo em ${st.dif}`); }
+            return true;
+        }
+        return false;
+    }
+
+    // ===================== ENTREGAR MISSÕES PRONTAS (v0.6) =====================
+    // Não vai atrás de missão: só entrega as que ficaram prontas sozinhas durante o farm.
+    // Livro de Missões → cada aba (Iniciantes, Diárias, Semanais, Chefes, Jornada) → missão "✔ pronta" → "Entregar".
+    async function entregarMissoes() {
+        if (!document.querySelector('.rqs-card.is-pronta') && !pode('missao-forcada', 900000)) return false;
+        const abrir = document.querySelector('.rqs-abre');
+        if (!abrir) return false;
+        clicar(abrir); await espera(900);
+        const ov = document.getElementById('lvmOv');
+        if (!visivel(ov)) return false;
+        const ouro0 = ouro(); let n = 0, aceitas = 0;
+        try {
+            for (const cap of ['inicial', 'diaria', 'semanal', 'boss', 'jornada']) {
+                const f = ov.querySelector(`.lvm-fita[data-lvm-cap="${cap}"]`);
+                if (!f) continue;
+                f.click(); await espera(600);
+                // v0.6.1: pega (Aceitar) todas as missões disponíveis — muitas completam sozinhas upando
+                for (let k = 0; k < 15; k++) {
+                    const q = ov.querySelector('.lvm-q.disp');
+                    if (!q) break;
+                    const nome = txt(q).slice(0, 30);
+                    q.click(); await espera(400);
+                    const ac = Array.from(ov.querySelectorAll('.lvm-bt')).find((x) => /^Aceitar$/.test(txt(x)));
+                    if (!ac) break;
+                    ac.click(); await espera(700);
+                    if (Array.from(ov.querySelectorAll('.lvm-q.disp')).some((x) => txt(x).slice(0, 30) === nome)) break;
+                    aceitas++;
+                }
+                for (let k = 0; k < 20; k++) {
+                    const q = Array.from(ov.querySelectorAll('.lvm-q')).find((x) => /pronta/.test(txt(x)));
+                    if (!q) break;
+                    const nome = txt(q);
+                    q.click(); await espera(400);
+                    const b = Array.from(ov.querySelectorAll('.lvm-bt')).find((x) => /^Entregar$/.test(txt(x)));
+                    if (!b) break;
+                    b.click(); await espera(900);
+                    if (Array.from(ov.querySelectorAll('.lvm-q')).some((x) => txt(x) === nome)) break;   // não saiu: para
+                    n++;
+                }
+            }
+        } finally { const x = ov.querySelector('.lvm-x'); if (x) x.click(); await espera(300); }
+        if (aceitas) log(`peguei ${aceitas} missão(ões) nova(s)`);
+        if (n) { log(`entreguei ${n} missão(ões) · +${fmt(ouro() - ouro0)} de ouro`); rel.missoes = (rel.missoes || 0) + n; salvarRel(); }
+        return n > 0 || aceitas > 0;
+    }
+
+    // ===================== EQUIPAR O MELHOR =====================
+    async function equiparMelhores() {
+        const b = Array.from(document.querySelectorAll('button')).find((x) => /Equipar os melhores/.test(txt(x)));
+        if (!b) return;
+        clicar(b);
+        await espera(500);
+    }
+
+    // ===================== AVISOS (ntfy) =====================
+    function avisar(titulo, texto, prioridade = 3) {
+        if (!cfg.ntfy) return;
+        const url = 'https://ntfy.sh/' + encodeURIComponent(cfg.ntfy) + '?title=' + encodeURIComponent(titulo) + '&priority=' + prioridade;
+        try {
+            if (typeof GM_xmlhttpRequest === 'function') GM_xmlhttpRequest({ method: 'POST', url, data: texto });
+            else fetch(url, { method: 'POST', body: texto });
+        } catch (e) {}
+    }
+
+    // ===================== RELATÓRIO DA SESSÃO (v0.4) =====================
+    const relNovo = () => ({ inicio: Date.now(), nv0: nivel(), xp0: 0, ouro0: ouro(), chefes: [], mapas: [], niveis: [], grupos: 0 });
+    let rel = relNovo();
+    try { const r = JSON.parse(localStorage.getItem('arcUpRel') || 'null'); if (r && r.inicio) rel = Object.assign(relNovo(), r); } catch (e) {}
+    const salvarRel = () => { try { localStorage.setItem('arcUpRel', JSON.stringify(rel)); } catch (e) {} };
+    if (!rel.xp0) { rel.xp0 = 0; }
+    // registra chefe vencido lendo o chat do sistema ("Krolgar derrotado!")
+    const msgsVistas = new Set();
+    function lerChat() {
+        for (const m of document.querySelectorAll('.fc-msg.sys')) {
+            const t = (m.textContent || '').replace(/\s+/g, ' ').trim();
+            if (msgsVistas.has(t)) continue;
+            msgsVistas.add(t);
+            const c = t.match(/(\S+) derrotado! Pegue o baú/);
+            if (c) { rel.chefes.push({ nome: c[1], hora: Date.now(), mapa: spot.mapa || '' }); salvarRel(); log('chefe ' + c[1] + ' vencido!'); avisar('ARC Arqueira: chefe vencido', c[1] + ' — próximo mapa liberado.'); }
+        }
+        if (msgsVistas.size > 3000) msgsVistas.clear();
+    }
+    document.querySelectorAll('.fc-msg.sys').forEach((m) => msgsVistas.add((m.textContent || '').replace(/\s+/g, ' ').trim()));
+
+    // ===================== GRUPO (v0.4) =====================
+    // Upar em grupo de 6 dá bônus de XP (até +10%) e cada um ganha o XP dos monstros dos outros.
+    // O bot procura, no "Achar grupo", um grupo do MESMO servidor, caçando o MESMO mapa que ele,
+    // que aceite o nível dele, e pede pra entrar (dá preferência ao mais cheio). Cada um continua no seu spot.
+    const semGrupo = () => { const b = document.querySelector('.rgp-box'); return !b || b.classList.contains('sem-grupo'); };
+    // v0.5: também considera grupos de OUTRO servidor. Se o grupo de lá for bem melhor (mais cheio),
+    // o bot volta pra cidade, troca de servidor e pede pra entrar. Troca no máximo 1 vez a cada 20 min.
+    const servidorAtual = () => txt(document.querySelector('.rpv-srv'));
+    function lerGrupos(win, nv, mapaAlvoNome) {
+        return Array.from(win.querySelectorAll('.rgp-ac-row')).map((r) => {
+            const t = txt(r);
+            const mapa = (t.match(/Caçada:\s*(.+?)\s*\(Nv/) || [])[1] || '';
+            const ac = t.match(/Aceita Nv\s*(\d+)\s*[–-]\s*(\d+)/);
+            const n = t.match(/(\d)\/6/);
+            const serv = txt(r.querySelector('.rgp-ac-serv'));
+            // v0.11: nível dos membros ("· Nv 70–73" ou "· Nv 56")
+            const nvs = t.match(/·\s*Nv\s*(\d+)(?:\s*[–-]\s*(\d+))?/);
+            const nvMin = nvs ? +nvs[1] : nv, nvMax = nvs && nvs[2] ? +nvs[2] : nvMin;
+            const dif = nv < nvMin ? nvMin - nv : nv > nvMax ? nv - nvMax : 0;
+            return { r, mapa, serv, min: ac ? +ac[1] : 0, max: ac ? +ac[2] : 999, n: n ? +n[1] : 0, outroServ: /Troque para/.test(t),
+                lider: txt(r.querySelector('.rgp-ac-l2')), dif, nota: (n ? +n[1] : 0) * 10 - dif * 2 };
+        }).filter((g) => g.mapa === mapaAlvoNome && nv >= g.min && nv <= g.max && g.n < 6 && g.dif <= 10);
+    }
+    const porNota = (a, b) => b.nota - a.nota;
+    async function procurarGrupo() {
+        if (!cfg.grupo || !semGrupo()) return false;
+        const nv = nivel(), alvo = mapaAlvo(nv);
+        clicar(document.querySelector('.rgp-a-achar'));
+        await espera(900);
+        const win = document.getElementById('rgpAchar');
+        let trocarPara = null;
+        try {
+            if (!visivel(win)) return false;
+            let grupos = lerGrupos(win, nv, alvo[1]);
+            // v0.8: se não tem grupo no mapa dela, aceita o mapa logo abaixo (até 10 níveis) se o grupo tiver 4+
+            if (!grupos.length) {
+                const abaixo = MAPAS.filter((m) => m[2] < alvo[2] && m[2] >= nv - 10).map((m) => m[1]);
+                grupos = abaixo.flatMap((nome) => lerGrupos(win, nv, nome)).filter((g) => g.n >= 4);
+            }
+            if (!grupos.length && cfg.criarGrupo) {
+                semGrupoBuscas++;
+                if (semGrupoBuscas >= 2 && semGrupo()) { await anunciarGrupo(win, alvo); return true; }
+            } else semGrupoBuscas = 0;
+            const aqui = grupos.filter((g) => !g.outroServ).sort(porNota)[0];
+            const fora = grupos.filter((g) => g.outroServ).sort(porNota)[0];
+            log(`grupos no mapa: aqui ${aqui ? `${aqui.lider} ${aqui.n}/6` : 'nenhum'} · outros servidores ${fora ? `${fora.serv} ${fora.lider} ${fora.n}/6` : 'nenhum'}`);
+            // vale trocar de servidor? só se lá o grupo for "interessante" (3+ pessoas) e bem melhor que o daqui
+            const valeTrocar = cfg.trocarServidor && fora && fora.n >= 3 && (!aqui || fora.n >= aqui.n + 2) &&
+                Date.now() - (parseInt(localStorage.getItem('arcUpTrocaSrv') || '0', 10)) > 20 * 60000;
+            if (valeTrocar) {
+                trocarPara = fora;
+            } else if (aqui) {
+                const pedir = Array.from(aqui.r.querySelectorAll('button')).find((b) => /^Pedir$/.test(txt(b)));
+                if (!pedir) return false;
+                clicar(pedir);
+                rel.grupos++; salvarRel();
+                log(`pedi pra entrar no grupo de ${aqui.lider} (${aqui.n}/6) em ${aqui.mapa}`);
+                return true;
+            } else return false;
+        } finally {
+            const x = win && win.querySelector('.rgp-win-x'); if (x && visivel(win)) clicar(x);
+        }
+        if (trocarPara) return await trocarServidor(trocarPara);
+        return false;
+    }
+    // v0.12: a cada 30 min (com grupo incompleto) procura um grupo MAIS EFETIVO em QUALQUER servidor:
+    // mesmo mapa, nível parecido (até 10 níveis) e mais gente que o atual. Achou → sai e troca na hora
+    // (troca de servidor se precisar). "Mais gente" = pelo menos 1 a mais no mesmo servidor, 2 a mais em outro.
+    async function conferirGrupoMelhor() {
+        if (!cfg.grupo || semGrupo()) return false;
+        const meus = membrosGrupo();
+        const tamanho = meus.size;
+        if (tamanho >= 6) return false;
+        const nv = nivel(), alvo = mapaAlvo(nv);
+        clicar(document.querySelector('.rgp-bt-achar, .rgp-a-achar'));
+        await espera(900);
+        const win = document.getElementById('rgpAchar');
+        let melhor = null;
+        try {
+            if (!visivel(win)) return false;
+            const grupos = lerGrupos(win, nv, alvo[1])
+                .filter((g) => !meus.has(g.lider.split(' · ')[0]))
+                .filter((g) => g.n >= tamanho + (g.outroServ ? 2 : 1))
+                .filter((g) => !g.outroServ || cfg.trocarServidor)
+                .sort(porNota);
+            melhor = grupos[0] || null;
+            log(`conferi grupos (o meu tem ${tamanho}/6): ` + (melhor ? `achei melhor — ${melhor.lider} ${melhor.n}/6 no ${melhor.serv}` : 'nenhum melhor'));
+        } finally {
+            const x = win && win.querySelector('.rgp-win-x'); if (x && visivel(win)) clicar(x);
+        }
+        if (!melhor) return false;
+        const sair = document.querySelector('.rgp-bt-sair');
+        if (!sair) return false;
+        clicar(sair); await espera(800);
+        const ok = document.querySelector('#cfmYes') || Array.from(document.querySelectorAll('#cfmBox button, .cfm-box button')).find((b) => /Sair|Confirmar|Sim/i.test(txt(b)));
+        if (ok && visivel(ok)) { clicar(ok); await espera(800); }
+        if (!semGrupo()) { log('não consegui sair do grupo atual'); return false; }
+        rel.trocasGrupo = (rel.trocasGrupo || 0) + 1; salvarRel();
+        if (melhor.outroServ) { localStorage.setItem('arcUpTrocaSrv', '0'); return await trocarServidor(melhor); }
+        ultimo['grupo'] = 0;                       // procura de novo já (vai pedir pra entrar no melhor)
+        return true;
+    }
+    // v0.13: GRUPO NO MESMO MAPA. Se a maioria do grupo está em outro mapa (normalmente um mapa anterior,
+    // porque são de nível um pouco menor), o melhor é todo mundo junto: vale mais 6 no mesmo mapa do que
+    // 4 num e 2 noutro. Então:
+    //  • se ela é a líder → "Convocar o grupo" pro mapa dela (o mais avançado);
+    //  • se não → "Seguir o líder" (teleporta até ele) e fica lá caçando com o grupo;
+    //  • se chegar lá e não tiver ninguém do grupo no mapa → volta pro mapa mais avançado (e espera 20 min).
+    let seguir = { ativo: false, mapa: '', chegou: 0, bloqueadoAte: 0 };
+    function membrosLonge() {
+        const ms = Array.from(document.querySelectorAll('.rgp-box .rgp-m')).filter((m) => !m.classList.contains('eu'));
+        return { total: ms.length, longe: ms.filter((m) => m.querySelector('.rgp-tag-longe')).length,
+                 souLider: !!document.querySelector('.rgp-box .rgp-m.eu .rgp-coroa') };
+    }
+    async function cuidarDoGrupoNoMapa() {
+        if (!cfg.grupo || semGrupo()) { if (seguir.ativo) { seguir.ativo = false; log('saí do grupo; volto pro meu mapa'); } return false; }
+        const g = membrosLonge();
+        if (!g.total) return false;
+        // já seguindo: confere se tem alguém do grupo aqui
+        if (seguir.ativo) {
+            if (!mapaAtual().includes(seguir.mapa)) return false;            // ainda indo
+            if (!seguir.chegou) seguir.chegou = Date.now();
+            if (g.longe === g.total && Date.now() - seguir.chegou > 60000) {
+                seguir = { ativo: false, mapa: '', chegou: 0, bloqueadoAte: Date.now() + 20 * 60000 };
+                log('ninguém do grupo neste mapa; volto pro mapa mais avançado');
+            }
+            return false;
+        }
+        if (Date.now() < seguir.bloqueadoAte) return false;
+        if (g.longe * 2 <= g.total) return false;                             // a maioria já está aqui
+        if (g.souLider) {
+            if (!pode('convocar', 10 * 60000)) return false;
+            const conv = document.querySelector('.rgp-bt-convocar');
+            if (!conv) return false;
+            clicar(conv); await espera(800);
+            const ok = document.getElementById('cfmYes'); if (visivel(document.getElementById('cfmBox')) && ok) clicar(ok);
+            log(`a maioria do grupo está em outro mapa; convoquei todos pra ${mapaAtual()}`);
+            return true;
+        }
+        const seg = document.querySelector('.rgp-bt-seguir');
+        if (!seg) return false;
+        if (!seg.classList.contains('on')) { clicar(seg); await espera(1200); }
+        const box = document.getElementById('cfmBox');
+        const t = txt(box);
+        const m = t.match(/está em (.+?)\.\s*Teleportar/i);
+        if (!visivel(box) || !m) { if (seg.classList.contains('on')) clicar(seg); return false; }
+        const destino = m[1].trim();
+        const mapaDest = MAPAS.find((x) => x[1] === destino);
+        // não segue pra mapa muito abaixo (mais de 2 mapas atrás do dela) — ali não rende nem pro grupo
+        const iDest = mapaDest ? MAPAS.indexOf(mapaDest) : -1, iAlvo = MAPAS.indexOf(mapaAlvo(nivel()));
+        if (iDest >= 0 && iAlvo - iDest > 2) {
+            clicar(document.getElementById('cfmNo')); await espera(300);
+            if (seg.classList.contains('on')) clicar(seg);
+            seguir.bloqueadoAte = Date.now() + 20 * 60000;
+            log(`grupo está em ${destino}, muito abaixo do meu mapa; fico aqui`);
+            return false;
+        }
+        pausaAuto = true; setTimeout(() => { pausaAuto = false; }, 12000);
+        clicar(document.getElementById('cfmYes'));
+        await espera(5000);
+        if (seg.classList.contains('on')) { clicar(seg); await espera(300); }       // desliga o "seguir" contínuo; só queria ir até lá
+        const box2 = document.getElementById('cfmBox'); if (visivel(box2)) clicar(document.getElementById('cfmNo'));
+        seguir = { ativo: true, mapa: destino, chegou: 0, bloqueadoAte: 0 };
+        log(`a maioria do grupo está em ${destino}; fui pra lá upar junto`);
+        ultimoXpEm = Date.now();
+        return true;
+    }
+    let semGrupoBuscas = 0;
+    // v0.8: cria um grupo e anuncia "Caçada: <mapa dela>" no Achar grupo, pra outros pedirem pra entrar
+    async function anunciarGrupo(win, alvo) {
+        if (!pode('anunciar', 15 * 60000)) return false;
+        clicar(document.querySelector('.rgp-a-criar')); await espera(900);
+        let w = document.getElementById('rgpAchar');
+        if (!visivel(w)) { clicar(document.querySelector('.rgp-a-achar')); await espera(900); w = document.getElementById('rgpAchar'); }
+        const sel = w && w.querySelector('.rgp-post select');
+        const pub = w && Array.from(w.querySelectorAll('button')).find((b) => /^Publicar$/.test(txt(b)));
+        if (!sel || !pub) { log('não consegui anunciar o grupo'); return false; }
+        const op = Array.from(sel.options).find((o) => o.text.includes(alvo[1]));
+        if (op) { sel.value = op.value; sel.dispatchEvent(new Event('change', { bubbles: true })); }
+        await espera(300);
+        clicar(pub); await espera(800);
+        log(`criei e anunciei grupo: Caçada ${alvo[1]}`);
+        rel.grupos++; salvarRel();
+        const x = w.querySelector('.rgp-win-x'); if (x && visivel(w)) x.click();
+        return true;
+    }
+    async function trocarServidor(g) {
+        log(`grupo melhor no servidor ${g.serv} (${g.lider}, ${g.n}/6) — trocando de servidor`);
+        localStorage.setItem('arcUpTrocaSrv', String(Date.now()));
+        pausaAuto = true;
+        setTimeout(() => { pausaAuto = false; }, 20000);
+        // 1) volta pra cidade (o jogo pede pra trocar de servidor na cidade)
+        if (!/Praça/.test(mapaAtual())) {
+            clicar(document.querySelector('.rmp-ob[title="Mapa (M)"]')); await espera(700);
+            const cidade = Array.from(document.querySelectorAll('.rmp-at')).find((b) => /Voltar pra cidade/.test(txt(b)));
+            if (cidade) { clicar(cidade); await espera(5000); confirmarDialogo(true); await espera(2000); }
+            fecharMapa();
+        }
+        // 2) escolhe o servidor e entra
+        clicar(document.querySelector('.rpv-srv')); await espera(900);
+        const item = Array.from(document.querySelectorAll('.srv-win .srv-it')).find((b) => txt(b).startsWith(g.serv));
+        if (!item) { clicar(document.querySelector('.srv-win .srv-x')); throw new Error('não achei o servidor ' + g.serv); }
+        if (item.classList.contains('atual')) { clicar(document.querySelector('.srv-win .srv-x')); return false; }
+        const antes = servidorAtual();
+        clicar(item); await espera(400);
+        avisar('ARC Arqueira: trocando de servidor', `Indo pro ${g.serv} pra entrar no grupo de ${g.lider} (${g.n}/6).`);
+        clicar(document.querySelector('.srv-win .srv-entrar'));
+        // v0.14: o jogo pergunta "Trocar de servidor? O jogo vai recarregar…" — antes o bot não respondia
+        // e as duas janelas ficavam abertas na tela. Agora ele clica em "Trocar".
+        for (let i = 0; i < 10; i++) {
+            await espera(500);
+            const sim = document.querySelector('#srvConf .srv-sim');
+            if (visivel(sim)) { log('confirmei a troca de servidor'); clicar(sim); break; }
+        }
+        // se deu certo a página recarrega e o script recomeça sozinho. Se em ~15s nada mudou, desiste e limpa a tela.
+        await espera(15000);
+        if (servidorAtual() && servidorAtual() !== antes) { ultimo['grupo'] = Date.now() - 170000; return true; }
+        fecharServidores();
+        log(`não consegui trocar pro servidor ${g.serv}; fico no ${antes || 'atual'} (tento de novo só daqui a 20 min)`);
+        avisar('ARC Arqueira: troca de servidor falhou', `Não consegui ir pro ${g.serv}. Continuo no ${antes || 'servidor atual'}.`);
+        ultimo['grupo'] = 0;                        // procura grupo aqui mesmo (pode ter saído do grupo antes)
+        return false;
+    }
+    // v0.14: fecha a confirmação "Trocar de servidor" e a lista "Escolha o servidor" se ficaram abertas
+    function fecharServidores() {
+        const nao = document.querySelector('#srvConf .srv-nao');
+        if (visivel(nao)) clicar(nao);
+        const x = document.querySelector('.srv-win .srv-x');
+        if (visivel(x)) clicar(x);
+    }
+    // aceita convite de grupo que apareça (só botões "Aceitar" dentro das janelas de grupo)
+    function aceitarConvite() {
+        if (!cfg.grupo) return false;
+        const b = Array.from(document.querySelectorAll('.rgp-win button, [class*="rgp-conv"] button')).find((x) => visivel(x) && /^Aceitar/.test(txt(x)));
+        if (b) { clicar(b); log('aceitei um convite de grupo'); return true; }
+        return false;
+    }
+
+    // ===================== LAÇO PRINCIPAL =====================
+    let ocupado = false;            // true enquanto faz algo demorado (teleporte, loja, pontos)
+    let pausaAuto = false;          // true enquanto o bot anda/teleporta (aí o Automático fica desligado de propósito)
+    let ultimoXp = '', ultimoXpEm = Date.now(), ultimoNivel = 0;
+    async function tarefasMapa() {
+        if (naArenaChefe()) return;
+        const alvo = RT.selecionarMapa(MAPAS, nivel());
+        if (!alvo) { status('aguardando nível ou mapa liberado para o chefe escolhido'); return; }
+        status('chefe de ' + alvo[1]);
+        if (pode('chefe-mapa', 15000)) await enfrentarChefe(alvo);
+    }
+    async function tarefas() {
+        if (naLutaPainel()) { ultimoXpEm = Date.now(); await cuidarDoChefePainel(); return; }   // v0.12
+        if (RT?.config.modo === 'mapa') return tarefasMapa();
+        // coisas demoradas, uma de cada vez
+        const nv = nivel();
+        if (nv && nv !== ultimoNivel) {
+            if (ultimoNivel && nv > ultimoNivel) { log('subiu para o Nv ' + nv); if (nv % 10 === 0) avisar('ARC Arqueira: Nv ' + nv, 'Subiu para o nível ' + nv + ' em ' + mapaAtual()); }
+            if (ultimoNivel && nv > ultimoNivel) { rel.niveis.push({ nv, hora: Date.now() }); if (rel.niveis.length > 400) rel.niveis.shift(); salvarRel(); }
+            ultimoNivel = nv;
+        }
+        const m = mapaAtual();
+        if (m && !/^Arena|Praça/.test(m) && rel.mapas[rel.mapas.length - 1] !== m) { rel.mapas.push(m); salvarRel(); }
+        if (!RT && lerStatus().pontos > 0) { await distribuirAtributos(); return; }
+        if (!RT && pode('hab', 15000)) { if (await distribuirHabilidades()) return; }
+        if (!RT && pode('equip', 300000)) { await equiparMelhores(); }
+        if (cfg.ovos && !naArenaChefe() && pode('ovos', 300000)) { await cuidarDosOvos(); }
+        if (!RT && !naArenaChefe() && pode('barra', 300000)) { try { if (await arrumarBarra()) return; } catch (e) { log('barra: ' + e.message); } }
+        if (!naArenaChefe() && pode('missoes', 120000)) { try { if (await entregarMissoes()) return; } catch (e) { log('missões: ' + e.message); } }
+        if (pode('cacada', 60000)) { try { if (await cuidarDaCacada()) return; } catch (e) { if (pode('log-cac-erro', 600000)) log('Caçada: ' + e.message); } }
+        if (naArenaChefe()) return;                          // lutando com chefe: não sai
+        if (cfg.comprarPocoes && pode('pocoes', 120000)) { if (await reporPocoes()) return; }
+        if (!RT && pode('grupo-mapa', 120000)) { try { if (await cuidarDoGrupoNoMapa()) return; } catch (e) { log('grupo: ' + e.message); } }
+        const alvo = mapaAlvo(nv);
+        if (nv && !seguir.ativo && !mapaAtual().includes(alvo[1]) && pode('teleporte', 30000)) {
+            try {
+                const r = await irParaMapa(alvo);
+                if (r === 'chefe') {
+                    // o mapa novo pede o chefe do mapa anterior
+                    const anterior = MAPAS[MAPAS.indexOf(alvo) - 1];
+                    if (anterior) await enfrentarChefe(anterior);
+                }
+                ultimoXpEm = Date.now();
+            } catch (e) { log('teleporte: ' + e.message); fecharMundo(); }
+            return;
+        }
+        if (!RT && pode('grupo', 180000)) { try { if (await procurarGrupo()) return; } catch (e) { log('grupo: ' + e.message); } }
+        if (!RT && !semGrupo() && pode('grupo-melhor', 30 * 60000)) { try { if (await conferirGrupoMelhor()) return; } catch (e) { log('grupo: ' + e.message); } }
+        if (pode('spot', 5000)) { try { await cuidarDoSpot(); } catch (e) { log('spot: ' + e.message); } }
+    }
+    async function tick() {
+        if (!cfg.ligado || ocupado) return;
+        if (RT && !naArenaChefe() && RT.manutencao()) return;
+        try {
+            confirmarDialogo(false);                         // cancela "Ir para ...?" que não foi o bot que pediu
+            if (pode('chat', 2000)) lerChat();
+            if (pode('convite', 3000)) aceitarConvite();
+            if (pode('janelas', 1500) && janelasDoJogo()) return;
+            if (!pausaAuto && pode('srv-solta', 5000) && (visivel(document.getElementById('srvConf')) || visivel(document.querySelector('.srv-win')))) {
+                fecharServidores(); log('fechei a janela de servidor que ficou aberta'); return;   // v0.14
+            }
+            usarPocoes();
+            if (pode('tarefas', 2000)) {
+                ocupado = true;
+                try { await tarefas(); } finally { ocupado = false; }
+            }
+            if (RT?.config.modo === 'mapa' && !naArenaChefe()) return;
+            if (!cfg.ligado) return;
+            // caça
+            const xp = xpTexto();
+            if (xp !== ultimoXp) { ultimoXp = xp; ultimoXpEm = Date.now(); }
+            if (naArenaChefe()) ultimoXpEm = Date.now();     // no chefe, não sai andando
+            if (pctBarra('.rpv-hp') < 95) ultimoXpEm = Math.max(ultimoXpEm, Date.now() - SEM_XP_MS + 5000);  // apanhando: fica e luta
+            if (Date.now() - ultimoXpEm > SEM_XP_MS) {
+                // sem XP há um tempo: se tem lista de spots, vai pro próximo; senão anda um pouco
+                status('procurando monstros…');
+                if (spot.lista.length) { spot.i = proximoSpotLivre(spot.i); spot.desde = 0; }
+                else andarAleatorio();
+                ultimoXpEm = Date.now() - SEM_XP_MS + 3500;     // dá 3,5s andando antes de ligar o auto
+                return;
+            }
+            ligarAuto();
+            usarHabilidades();
+            status('caçando em ' + mapaAtual() + ' · Nv ' + nivel());
+        } catch (e) {
+            if (e.name === 'ArcPausa') return;
+            status('erro: ' + e.message);
+            console.error('[ARC upar]', e);
+        }
+    }
+    setInterval(tick, TICK_MS);
+
+    // v0.3.1: VIGIA RÁPIDO — roda sempre, mesmo enquanto o bot faz outra coisa (abrir janela, loja...).
+    // Toma poção e religa o Automático se ele desligou sozinho (o jogo desliga ao clicar no chão, ao
+    // trocar de mapa etc.). Só não religa enquanto o próprio bot está andando/teleportando.
+    function vigiaRapido() {
+        if (!cfg.ligado || (RT?.config.modo === 'mapa' && !naArenaChefe())) return;
+        try {
+            usarPocoes();
+            // v0.9: habilidades rodam aqui também, sem depender do loop principal (que fica ocupado com janelas)
+            if (!pausaAuto && !document.querySelector('#rhbOverlay, #lvmOv, #rmpOverlay') && Date.now() - ultimoXpEm < SEM_XP_MS) usarHabilidades();
+            if (!pausaAuto && !autoLigado() && pode('auto-vigia', 1500)) {
+                clicar(botaoAuto());
+                if (pode('log-auto', 60000)) log('o Automático tinha desligado; liguei de novo');
+            }
+        } catch (e) {}
+    }
+    setInterval(vigiaRapido, RT ? 200 : 500);
+    // Os formatadores também são usados pelas tarefas, mesmo sem o painel antigo.
+    const fmt = (n) => Number(n || 0).toLocaleString('pt-BR');
+    if (RT) {
+        const motor = {
+            mapas: MAPAS, nivel, emEncontro: naArenaChefe,
+            resumo: () => 'Nv ' + nivel() + ' · ' + mapaAtual(),
+            parar() { pausaAuto = false; if (autoLigado()) botaoAuto()?.click(); },
+        };
+        RT.registrar('upar', motor); RT.registrar('mapa', motor);
+        return;
+    }
+
+    // ===================== PAINEL (v0.4) =====================
+    const css = document.createElement('style');
+    css.textContent = `
+      #arcup{position:fixed;right:10px;bottom:10px;z-index:2147483647;width:300px;font:12px/1.45 'Segoe UI',Arial,sans-serif;color:#e4f2dc;
+        background:linear-gradient(180deg,rgba(24,38,26,.96),rgba(12,20,14,.96));border:1px solid #5f9e4c;border-radius:12px;
+        box-shadow:0 6px 22px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.06);overflow:hidden}
+      #arcup .cab{display:flex;align-items:center;gap:6px;padding:8px 10px;background:rgba(95,158,76,.18);border-bottom:1px solid rgba(95,158,76,.35);cursor:move;user-select:none}
+      #arcup .tit{font-weight:700;color:#a8e08f;letter-spacing:.2px}
+      #arcup .ver{font-size:10px;opacity:.55;margin-left:2px}
+      #arcup .bt{cursor:pointer;border:0;border-radius:7px;padding:4px 8px;font:600 11px/1 'Segoe UI',Arial;background:rgba(255,255,255,.1);color:#e4f2dc}
+      #arcup .bt:hover{background:rgba(255,255,255,.2)}
+      #arcup .liga{margin-left:auto;padding:5px 10px;color:#fff}
+      #arcup .on{background:#3f9b4c}#arcup .off{background:#8a2f2f}
+      #arcup .corpo{padding:8px 10px}
+      #arcup .st{font-weight:600;margin-bottom:6px;color:#fff}
+      #arcup .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:6px}
+      #arcup .card{background:rgba(255,255,255,.06);border-radius:8px;padding:5px 6px;text-align:center}
+      #arcup .card b{display:block;font-size:14px;color:#c9f0b6}
+      #arcup .card span{font-size:10px;opacity:.65}
+      #arcup .lin{display:flex;justify-content:space-between;gap:6px;font-size:11px;padding:2px 0;border-bottom:1px dashed rgba(255,255,255,.07)}
+      #arcup .lin i{font-style:normal;opacity:.6}
+      #arcup .log{margin-top:6px;font-size:10.5px;opacity:.7;max-height:84px;overflow:auto}
+      #arcup .rel{display:none;padding:8px 10px;border-top:1px solid rgba(95,158,76,.3);background:rgba(0,0,0,.18);max-height:300px;overflow:auto}
+      #arcup .rel h4{margin:6px 0 4px;font-size:11px;color:#a8e08f;text-transform:uppercase;letter-spacing:.5px}
+      #arcup table{width:100%;border-collapse:collapse;font-size:11px}#arcup td{padding:2px 3px;border-bottom:1px solid rgba(255,255,255,.06)}
+      #arcup.min .corpo,#arcup.min .rel{display:none}`;
+    document.head.appendChild(css);
+    const painel = document.createElement('div');
+    painel.id = 'arcup';
+    painel.innerHTML =
+        '<div class="cab"><span class="tit">🏹 Bot de Upar</span><span class="ver">v' + VERSAO + '</span>' +
+        '<button class="bt liga" id="arcup-liga"></button>' +
+        '<button class="bt" id="arcup-rel" title="Relatório">📊</button>' +
+        '<button class="bt" id="arcup-cfg" title="Ajustes">⚙</button>' +
+        '<button class="bt" id="arcup-min" title="Minimizar">–</button></div>' +
+        '<div class="corpo"><div class="st" id="arcup-st"></div>' +
+        '<div class="cards"><div class="card"><b id="c-nv">–</b><span>nível</span></div>' +
+        '<div class="card"><b id="c-xph">–</b><span>níveis/hora</span></div>' +
+        '<div class="card"><b id="c-ouro">–</b><span>ouro</span></div></div>' +
+        '<div class="lin"><i>Mapa</i><span id="l-mapa">–</span></div>' +
+        '<div class="lin"><i>Spot</i><span id="l-spot">–</span></div>' +
+        '<div class="lin"><i>Grupo</i><span id="l-grupo">–</span></div>' +
+        '<div class="lin"><i>Caçada</i><span id="l-cacada">–</span></div>' +
+        '<div class="lin"><i>Ovos</i><span id="l-ovos">–</span></div>' +
+        '<div class="lin"><i>Poções</i><span id="l-pot">–</span></div>' +
+        '<div class="log" id="arcup-log"></div></div>' +
+        '<div class="rel" id="arcup-relbox"></div>';
+    document.body.appendChild(painel);
+    const $ = (id) => painel.querySelector('#' + id);
+    const elLiga = $('arcup-liga'), elSt = $('arcup-st'), elLog = $('arcup-log'), elRel = $('arcup-relbox');
+    function status(m) { if (RT) { RT.status(m); return; } elSt.textContent = m; }
+    const linhas = [];
+    function log(m) {
+        if (RT) { RT.log(m); return; }
+        const h = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+        linhas.unshift(h + ' · ' + m); linhas.length = Math.min(linhas.length, 30);
+        elLog.innerHTML = linhas.map((l) => '<div>' + l.replace(/[<>&]/g, '') + '</div>').join('');
+        console.log('[ARC upar]', m);
+    }
+    const horasSessao = () => Math.max(1 / 60, (Date.now() - rel.inicio) / 3600000);
+    const hhmm = (t) => new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+    function desenharRelatorio() {
+        const h = horasSessao(), nv = nivel();
+        const subiu = Math.max(0, nv - (rel.nv0 || nv));
+        const ult = rel.niveis.slice(-10).reverse().map((x) => `<tr><td>Nv ${x.nv}</td><td style="text-align:right">${hhmm(x.hora)}</td></tr>`).join('');
+        const chefes = rel.chefes.slice(-8).reverse().map((c) => `<tr><td>${c.nome}</td><td style="text-align:right">${hhmm(c.hora)}</td></tr>`).join('');
+        elRel.innerHTML =
+            `<h4>Sessão</h4>` +
+            `<div class="lin"><i>Desde</i><span>${hhmm(rel.inicio)} (${Math.round(h * 60)} min)</span></div>` +
+            `<div class="lin"><i>Níveis</i><span>Nv ${rel.nv0} → ${nv} (+${subiu})</span></div>` +
+            `<div class="lin"><i>Ritmo</i><span>${(subiu / h).toFixed(1)} nível/hora</span></div>` +
+            `<div class="lin"><i>Ouro</i><span>${fmt(rel.ouro0)} → ${fmt(ouro())}</span></div>` +
+            `<div class="lin"><i>Chefes de mapa</i><span>${rel.chefes.length}</span></div>` +
+            `<div class="lin"><i>Pedidos de grupo</i><span>${rel.grupos}</span></div>` +
+            `<div class="lin"><i>Missões entregues</i><span>${rel.missoes || 0}</span></div>` +
+            `<div class="lin"><i>Mapas</i><span style="text-align:right">${rel.mapas.slice(-4).join(' → ') || '–'}</span></div>` +
+            (ult ? `<h4>Últimos níveis</h4><table>${ult}</table>` : '') +
+            (chefes ? `<h4>Chefes vencidos</h4><table>${chefes}</table>` : '') +
+            `<div style="margin-top:8px"><button class="bt" id="arcup-zerar">zerar relatório</button></div>`;
+        elRel.querySelector('#arcup-zerar').onclick = () => { if (confirm('Zerar o relatório?')) { rel = relNovo(); salvarRel(); desenharRelatorio(); } };
+    }
+    function atualizar() {
+        elLiga.textContent = cfg.ligado ? 'LIGADO' : 'DESLIGADO';
+        elLiga.className = 'bt liga ' + (cfg.ligado ? 'on' : 'off');
+        if (!cfg.ligado) status('parado — F9 ou o botão liga');
+        const nv = nivel();
+        $('c-nv').textContent = nv || '–';
+        $('c-xph').textContent = (Math.max(0, nv - (rel.nv0 || nv)) / horasSessao()).toFixed(1);
+        $('c-ouro').textContent = fmt(ouro());
+        $('l-mapa').textContent = mapaAtual() || '–';
+        const a = spot.lista[spot.i];
+        $('l-spot').textContent = a ? `${a.x},${a.y} · ${a.n} monstros (${spot.i + 1}/${spot.lista.length})` : '–';
+        const gb = document.querySelector('.rgp-box');
+        $('l-grupo').textContent = (!cfg.grupo ? 'desligado' : semGrupo() ? 'procurando…' : (txt(gb).match(/\d\/6/) || ['no grupo'])[0]) + ' · servidor ' + (servidorAtual() || '–');
+        { const c = lerCacada(); $('l-cacada').textContent = !cfg.cacada ? 'desligada' : c.chefe ? 'luta de chefe' : c.ativa ? `${c.dif} · onda ${c.onda}` : (cacadaLiberaNv && nivel() < cacadaLiberaNv ? `libera no Nv ${cacadaLiberaNv}` : 'parada'); }
+        $('l-ovos').textContent = !cfg.ovos ? 'desligado' : ovosInfo.em ? `${isNaN(ovosInfo.estoque) ? '?' : ovosInfo.estoque} na mochila${ovosInfo.chocando ? ' · chocando ' + ovosInfo.chocando : ''}` : 'confere em até 5 min';
+        $('l-pot').textContent = ['.rcb-pot.rcb-hp', '.rcb-pot.rcb-mp', '.rcb-pot.rcb-stp'].map((sel) => { const q = qtdBarra(sel); return isNaN(q) ? '–' : q; }).join(' / ') + '  (vida/mana/resist.)';
+        if (elRel.style.display === 'block') desenharRelatorio();
+    }
+    function alternar() { cfg.ligado = !cfg.ligado; salvar(); atualizar(); if (cfg.ligado) { ultimoXpEm = Date.now(); log('ligado'); } }
+    elLiga.addEventListener('click', alternar);
+    $('arcup-rel').addEventListener('click', () => { const ab = elRel.style.display !== 'block'; elRel.style.display = ab ? 'block' : 'none'; if (ab) desenharRelatorio(); });
+    $('arcup-min').addEventListener('click', () => painel.classList.toggle('min'));
+    $('arcup-cfg').addEventListener('click', () => {
+        const n = (m, a) => { const v = parseInt(prompt(m, a), 10); return isNaN(v) ? a : Math.max(0, Math.min(100, v)); };
+        cfg.hp = n('Poção de VIDA abaixo de quantos %?', cfg.hp);
+        cfg.mp = n('Poção de MANA abaixo de quantos %?', cfg.mp);
+        cfg.res = n('Poção de RESISTÊNCIA abaixo de quantos %?', cfg.res);
+        cfg.grupo = confirm('Procurar grupo sozinho (mesmo mapa)?\nOK = sim · Cancelar = não');
+        cfg.ovos = confirm('Chocar ovos sozinho a cada 5 min (V → Fox → Chocar)?\nOK = sim · Cancelar = não');
+        cfg.trocarServidor = cfg.grupo && confirm('Pode trocar de SERVIDOR se lá tiver um grupo bem melhor (3+ pessoas)?\nOK = sim · Cancelar = não');
+        const t = prompt('Tópico do ntfy (vazio = sem aviso):', cfg.ntfy);
+        if (t !== null) cfg.ntfy = t.trim().replace(/^https?:\/\/ntfy\.sh\//i, '');
+        salvar(); atualizar();
+        if (t !== null && cfg.ntfy) avisar('ARC Arqueira: teste', 'Avisos do Bot de Upar funcionando.');
+    });
+    // arrastar o painel pelo cabeçalho
+    (() => { const cab = painel.querySelector('.cab'); let dx = 0, dy = 0, arr = false;
+        cab.addEventListener('mousedown', (e) => { if (e.target.tagName === 'BUTTON') return; arr = true; const r = painel.getBoundingClientRect(); dx = e.clientX - r.left; dy = e.clientY - r.top; });
+        document.addEventListener('mousemove', (e) => { if (!arr) return; painel.style.left = (e.clientX - dx) + 'px'; painel.style.top = (e.clientY - dy) + 'px'; painel.style.right = 'auto'; painel.style.bottom = 'auto'; });
+        document.addEventListener('mouseup', () => { arr = false; }); })();
+    document.addEventListener('keydown', (e) => { if (e.key === 'F9' && e.isTrusted) { e.preventDefault(); alternar(); } }, true);
+    setInterval(atualizar, 2000);
+    setInterval(salvarRel, 15000);
+    atualizar();
+})();
+
+(function () {
+  'use strict';
+  const root = (typeof unsafeWindow !== 'undefined') ? unsafeWindow : window;
+  const doc = root.document;
+  const RT = globalThis.ARCCompletoRuntime;
+  let iniciando = true;
+  const sleep = ms => RT && !iniciando ? RT.esperar(ms, 'dungeon') : new Promise(r => setTimeout(r, ms));
+  const agora = () => Date.now();
+
+  // ====================== CONFIG ======================
+  const CFG_KEY = 'arc_dgbot_cfg_v1', EST_KEY = 'arc_dgbot_estado_v1';
+  const cfgPadrao = {
+    dungeon: 'fornalha',     // chave em ARC_DUNGEON.lista
+    hpPct: 70,               // bebe poção de vida abaixo disso
+    mpPct: 50,               // bebe poção de mana abaixo disso
+    stPct: 40,               // bebe poção de resistência (stamina) abaixo disso
+    teclaHp: '1', teclaSt: '2', teclaMp: '3',
+    skillsChefe: '4,5,6,7,q,e', // no chefe, além do automático, solta essas skills
+    buffsChefe: 'z,x',          // e esses buffs (a cada 20 s)
+    maxRuns: 0,              // 0 = até acabar as chaves
+    pararReliquia: true,     // para quando tiver 6 essências + 1 receita da relíquia na mochila
+    ntfyTopico: '',
+    ntfyCadaRun: false,      // avisa também a cada dungeon concluída
+    assist: false,           // v1.1: modo Assistência (você anda; o bot solta skills e bebe poções)
+  };
+  // Dungeons já mapeadas: o automático só mostra e só entra nestas. Cada dungeon nova entra aqui depois de
+  // uma run feita na mão com o Claude observando (Tumba, etc. têm estátuas, selos e câmaras próprias).
+  const SUPORTADAS = ['fornalha'];
+  let cfg = Object.assign({}, cfgPadrao, lerJSON(CFG_KEY, {}));
+  if (!SUPORTADAS.includes(cfg.dungeon)) cfg.dungeon = SUPORTADAS[0];
+  if (!RT && !cfg.ntfyTopico) { cfg.ntfyTopico = 'arc-dg-' + Math.random().toString(36).slice(2, 10); salvaCfg(); }
+  function lerJSON(k, d) { try { return JSON.parse(root.localStorage.getItem(k)) || d; } catch (e) { return d; } }
+  function salvaCfg() { try { root.localStorage.setItem(CFG_KEY, JSON.stringify(cfg)); } catch (e) {} }
+
+  // estado persistente (sobrevive a recarregar a página)
+  let est = Object.assign({ ligado: false, runs: 0, ok: 0, falhas: 0, inicio: 0 }, lerJSON(EST_KEY, {}));
+  function salvaEst() { try { root.localStorage.setItem(EST_KEY, JSON.stringify(est)); } catch (e) {} }
+
+  // ====================== LOG / NTFY ======================
+  if (RT) {
+    cfg.dungeon = SUPORTADAS.includes(RT.config.dungeon) ? RT.config.dungeon : SUPORTADAS[0];
+    cfg.maxRuns = 0; cfg.assist = false; cfg.pararReliquia = RT.config.pararReliquia;
+    for (const [destino, fonte] of [['hpPct', 'hp'], ['mpPct', 'mp'], ['stPct', 'res'], ['skillsChefe', 'skills'], ['buffsChefe', 'buffs']]) {
+      Object.defineProperty(cfg, destino, { get: () => RT.core.cfg[fonte] });
+    }
+    Object.defineProperty(cfg, 'ntfyTopico', { get: () => RT.core.cfg.avisos ? RT.core.cfg.ntfy : '' });
+    est.ligado = false;
+  }
+  const logs = [];
+  function log(m) { const s = new Date().toLocaleTimeString().slice(0, 8) + ' ' + m; logs.push(s); if (logs.length > 300) logs.shift(); if (RT) RT.log(m); else ui.log(s); try { root.console.log('[DG-BOT] ' + m); } catch (e) {} }
+  function ntfy(titulo, msg, tags) {
+    if (!cfg.ntfyTopico) return;
+    const url = 'https://ntfy.sh/' + encodeURIComponent(cfg.ntfyTopico);
+    const headers = { 'Title': semAcento(titulo), 'Tags': tags || 'crossed_swords', 'Priority': 'high' };
+    try {
+      if (typeof GM_xmlhttpRequest === 'function') GM_xmlhttpRequest({ method: 'POST', url, data: msg, headers });
+      else fetch(url, { method: 'POST', body: msg, headers });
+    } catch (e) { log('ntfy falhou: ' + e.message); }
+  }
+  const semAcento = s => String(s).normalize('NFD').replace(/[̀-ͯ]/g, ''); // header HTTP não aceita acento
+
+  // ====================== ACESSO AO JOGO ======================
+  function campo() { // iframe do campo: o da dungeon se houver, senão o maior visível
+    const fs = [];
+    for (let i = 0; i < root.length; i++) { try { const f = root.frames[i]; if (f.VT_MP && f.VT_MAPA && f.frameElement && f.frameElement.offsetParent !== null) fs.push(f); } catch (e) {} }
+    return fs.find(f => f.VT_MAPA.dungeon) || fs.sort((a, b) => b.frameElement.clientWidth - a.frameElement.clientWidth)[0] || null;
+  }
+  function naDungeon() { const f = campo(); return !!(f && f.VT_MAPA.dungeon); }
+  function hudTxt() { const e = doc.querySelector('.vt-chefe-hud'); return e && e.offsetParent ? e.innerText.replace(/\s+/g, ' ') : ''; }
+  function pct() { const m = hudTxt().match(/—\s*(\d+)%/); return m ? +m[1] : 0; }
+  function falta() { const m = hudTxt().match(/Falta:\s*([^]*?)(?:Você|$)/); return m ? m[1].toLowerCase() : ''; }
+  function hpMax() { const e = doc.querySelector('.rpv-hp'); const m = e && e.textContent.match(/\/\s*([\d.]+)/); return m ? +m[1].replace(/\./g, '') : 0; }
+  function tecla(k, curando = false) {
+    if (RT && !(curando ? RT.enabled('dungeon') && !RT.core.captcha() : RT.canAct('dungeon'))) return;
+    const c = /^\d$/.test(k) ? 'Digit' + k : 'Key' + k.toUpperCase();
+    for (const t of ['keydown', 'keyup']) doc.dispatchEvent(new root.KeyboardEvent(t, { key: k, code: c, keyCode: k.toUpperCase().charCodeAt(0), which: k.toUpperCase().charCodeAt(0), bubbles: true }));
+  }
+  // setas seguradas (andar)
+  const seguradas = new Set();
+  function segura(ks) {
+    if (RT && !RT.canAct('dungeon')) ks = [];
+    const f = campo(); const alvos = f ? [doc, f.document] : [doc];
+    const ev = (t, k) => { for (const tg of alvos) tg.dispatchEvent(new root.KeyboardEvent(t, { key: k, code: k, bubbles: true })); };
+    for (const k of [...seguradas]) if (!ks.includes(k)) { ev('keyup', k); seguradas.delete(k); }
+    for (const k of ks) if (!seguradas.has(k)) { ev('keydown', k); seguradas.add(k); }
+  }
+  function contaItem(id) {
+    try { const c = root.ArcChar.get(); let n = 0; for (const k of Object.keys(c)) { if (!/^items\d*$/.test(k) || !Array.isArray(c[k])) continue; for (const it of c[k]) { if (!it) continue; const iid = typeof it === 'string' ? it : (it.id || it.itemId); if (iid === id) n += (typeof it === 'object' && (it.qty || it.q || it.n)) || 1; } } return n; } catch (e) { return -1; }
+  }
+  function listaDgs() { try { return root.ARC_DUNGEON.lista; } catch (e) { return {}; } }
+
+  // ====================== NAVEGAÇÃO (A* próprio + setas) ======================
+  const S = 16; let gradeCache = null;
+  function grade(M, abertos) {
+    const sig = M.nome + '|' + [...abertos].sort().join(',');
+    if (gradeCache && gradeCache.sig === sig) return gradeCache;
+    const W = Math.ceil(M.w / S), H = Math.ceil(M.h / S), g = new Uint8Array(W * H);
+    for (const b of M.blocks) {
+      if (b.grupo && abertos.has(b.grupo)) continue;
+      const x0 = Math.max(0, Math.floor(b.x / S)), x1 = Math.min(W, Math.ceil((b.x + b.w) / S));
+      const y0 = Math.max(0, Math.floor(b.y / S)), y1 = Math.min(H, Math.ceil((b.y + b.h) / S));
+      for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) g[y * W + x] = 1;
+    }
+    const perto = new Uint8Array(W * H);
+    for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) { const i = y * W + x; if (!g[i] && (g[i - 1] || g[i + 1] || g[i - W] || g[i + W] || g[i - W - 1] || g[i - W + 1] || g[i + W - 1] || g[i + W + 1])) perto[i] = 1; }
+    return (gradeCache = { sig, W, H, g, perto });
+  }
+  function caminho(M, abertos, sx, sy, tx, ty, evitar) {
+    const { W, H, g, perto } = grade(M, abertos);
+    const cl = (v, m) => Math.max(0, Math.min(m - 1, v));
+    const acha = i => { if (!g[i]) return i; const x = i % W, y = (i / W) | 0; for (let r = 1; r < 4; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) { const xx = x + dx, yy = y + dy; if (xx >= 0 && yy >= 0 && xx < W && yy < H && !g[yy * W + xx]) return yy * W + xx; } return -1; };
+    const s = acha(cl(Math.floor(sx / S), W) + cl(Math.floor(sy / S), H) * W);
+    const t = acha(cl(Math.floor(tx / S), W) + cl(Math.floor(ty / S), H) * W);
+    if (s < 0 || t < 0) return null;
+    const pen = new Float32Array(W * H);
+    for (const e of evitar) { const ex = Math.floor(e[0] / S), ey = Math.floor(e[1] / S), r = Math.ceil(e[2] / S); for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) { const xx = ex + dx, yy = ey + dy; if (xx >= 0 && yy >= 0 && xx < W && yy < H && dx * dx + dy * dy <= r * r) pen[yy * W + xx] += e[3] || 80; } }
+    const gs = new Float32Array(W * H).fill(Infinity), de = new Int32Array(W * H).fill(-1), fech = new Uint8Array(W * H);
+    const tX = t % W, tY = (t / W) | 0;
+    const h = i => { const dx = Math.abs(i % W - tX), dy = Math.abs(((i / W) | 0) - tY); return dx + dy + (Math.SQRT2 - 2) * Math.min(dx, dy); };
+    const hp = [], hf = [];
+    const push = (i, f) => { hp.push(i); hf.push(f); let c = hp.length - 1; while (c > 0) { const p = (c - 1) >> 1; if (hf[p] <= hf[c]) break;[hp[p], hp[c]] = [hp[c], hp[p]];[hf[p], hf[c]] = [hf[c], hf[p]]; c = p; } };
+    const pop = () => { const r = hp[0], li = hp.pop(), lf = hf.pop(); if (hp.length) { hp[0] = li; hf[0] = lf; let c = 0; for (;;) { const l = 2 * c + 1, rr = l + 1; let m = c; if (l < hp.length && hf[l] < hf[m]) m = l; if (rr < hp.length && hf[rr] < hf[m]) m = rr; if (m === c) break;[hp[m], hp[c]] = [hp[c], hp[m]];[hf[m], hf[c]] = [hf[c], hf[m]]; c = m; } } return r; };
+    const N = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, 1.414], [1, -1, 1.414], [-1, 1, 1.414], [-1, -1, 1.414]];
+    gs[s] = 0; push(s, h(s)); let it = 0;
+    while (hp.length && it++ < 500000) {
+      const c = pop(); if (c === t) break; if (fech[c]) continue; fech[c] = 1;
+      const cx = c % W, cy = (c / W) | 0;
+      for (const [dx, dy, w] of N) {
+        const nx = cx + dx, ny = cy + dy; if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+        const n = ny * W + nx; if (g[n]) continue;
+        if (dx && dy && (g[cy * W + nx] || g[ny * W + cx])) continue;
+        const ng = gs[c] + w + (perto[n] ? 1.5 : 0) + pen[n];
+        if (ng < gs[n]) { gs[n] = ng; de[n] = c; push(n, ng + h(n)); }
+      }
+    }
+    if (t !== s && de[t] < 0) return null;
+    const cel = []; for (let c = t; c !== -1; c = de[c]) cel.push(c); cel.reverse();
+    const pts = []; let pd = null;
+    for (let k = 1; k < cel.length; k++) { const a = cel[k - 1], b = cel[k]; const d = (b % W - a % W) + ',' + (((b / W) | 0) - ((a / W) | 0)); if (d !== pd) pts.push(a); pd = d; }
+    pts.push(cel[cel.length - 1]);
+    return { pts: pts.map(i => ({ x: (i % W) * S + S / 2, y: ((i / W) | 0) * S + S / 2 })), custo: gs[t] * S };
+  }
+
+  // ====================== LÓGICA DA DUNGEON ======================
+  let D = null; // estado da dungeon atual
+  function novaDg() { D = { feitos: new Set(), ignora: new Map(), alvo: null, rota: null, ri: 0, ultPos: null, paradoT: agora(), alvoT: 0, lutaAte: 0, entrouT: agora(), destravT: 0, morreuT: 0, fimClicado: 0 }; gradeCache = null; }
+
+  // v1.1: dungeons novas (ex.: Tumba) guardam seq/alavancas/mímico em outro formato — padroniza
+  function normDg(M) {
+    const dg = M.dg || {};
+    if (dg.__norm) return dg.__norm;
+    const n = Object.assign({}, dg);
+    if (dg.seq && !Array.isArray(dg.seq)) { n.seq = dg.seq.ids || []; n.seqGrupo = dg.seq.grupo || dg.seqGrupo; }
+    if (!n.alavancas && dg.abre) n.alavancas = dg.abre;
+    if (Array.isArray(dg.mimico)) n.mimico = dg.mimico.find(m => m && m.x != null) || null;
+    try { Object.defineProperty(dg, '__norm', { value: n, enumerable: false }); } catch (e) {}
+    return n;
+  }
+  function ctx() {
+    const f = campo(); if (!f) return null;
+    const V = f.VT_MP, M = f.VT_MAPA; const d = V._dbg(); const k = +M.ks || 1.3;
+    return { f, V, M, d, k, px: d.x * k, py: d.y * k, arm: V._arm(), dg: normDg(M) };
+  }
+  function vivos(C) { return C.V._inim().filter(m => !m.morto && !(m.stats && (m.stats.dead || m.stats.hp <= 0))); }
+
+  function gruposAbertos(C) {
+    const { M, arm } = C, dg = C.dg; const at = new Set(arm.filter(a => a.ativa).map(a => a.id));
+    const ab = new Set(); const grupos = new Set(M.blocks.filter(b => b.grupo).map(b => b.grupo));
+    const fal = falta();
+    for (const g of grupos) {
+      const alav = (dg.alavancas || {})[g];
+      if (alav && alav.length && alav.every(a => at.has(a))) ab.add(g);
+      else if (g === dg.seqGrupo && (dg.seq || []).length && ((dg.seq.every(a => at.has(a))) || (fal && !/runa/.test(fal)))) ab.add(g);
+      else if (g === 'eco') { const b = M.armadilhas.find(a => a.t === 'barreira' && a.grupo === 'eco'); if (b && b.aberta) ab.add(g); }
+      else if (g === 'fenda' && /secreta ✓/i.test(hudTxt())) ab.add(g);
+    }
+    return ab;
+  }
+
+  function perigos(C, alvoId) {
+    const { M, arm } = C, dg = C.dg; const ev = [];
+    const falsas = new Set(Object.keys(dg.falsas || {}));
+    const seq = dg.seq || []; const at = new Set(arm.filter(a => a.ativa).map(a => a.id));
+    let prox = null; for (const id of seq) if (!at.has(id)) { prox = id; break; }
+    for (const a of arm) {
+      if (a.id === alvoId) continue;
+      if (a.t === 'alavanca' && falsas.has(a.id)) ev.push([a.x, a.y, 48, 400]);
+      else if (a.t === 'alavanca' && seq.includes(a.id) && a.id !== prox && !at.has(a.id)) ev.push([a.x, a.y, 40, 400]);
+      else if (a.t === 'placa') ev.push([a.x, a.y, 30, 200]);
+    }
+    if (dg.mimico) ev.push([dg.mimico.x, dg.mimico.y, 70, 200]);
+    for (const a of M.armadilhas) {
+      if (a.t === 'geiser') ev.push([a.x, a.y, a.r || 70, 25]);
+      else if (a.t === 'fogo') ev.push([a.x + (a.w || 0) / 2, a.y + (a.h || 0) / 2, Math.max(a.w || 0, a.h || 0) / 2 + 10, 25]);
+    }
+    return ev;
+  }
+
+  function listaAlvos(C) {
+    const { M, arm } = C, dg = C.dg; const L = [];
+    const falsas = new Set(Object.keys(dg.falsas || {})); const seq = dg.seq || [];
+    const at = new Set(arm.filter(a => a.ativa).map(a => a.id));
+    let prox = null; for (const id of seq) if (!at.has(id)) { prox = id; break; }
+    const mim = dg.mimico && dg.mimico.id;
+    const bh = bausHud(); const bausCompletos = bh && bh.n >= bh.t;
+    const chefeOk = /chefe ✓/i.test(hudTxt());
+    const vitoria = new Set(M.armadilhas.filter(a => a.t === 'bau' && a.grupo === 'vitoria').map(a => a.id));
+    const ig = k => D.feitos.has(k) || (D.ignora.get(k) || 0) > agora();
+    for (const a of arm) {
+      const k = a.id + '@' + a.x + ',' + a.y; if (a.ativa || ig(k)) continue;
+      if (a.t === 'moeda') L.push({ k, id: a.id, t: 'moeda', x: a.x, y: a.y, pri: 1 });
+      else if (a.t === 'bau') { if (a.id === mim || bausCompletos || (vitoria.has(a.id) && !chefeOk)) continue; L.push({ k, id: a.id, t: 'bau', x: a.x, y: a.y, pri: 1 }); }
+      else if (a.t === 'alavanca') {
+        if (falsas.has(a.id)) continue;
+        if (seq.includes(a.id)) { if (a.id === prox) L.push({ k, id: a.id, t: 'alavanca', x: a.x, y: a.y, pri: 0 }); continue; }
+        L.push({ k, id: a.id, t: 'alavanca', x: a.x, y: a.y, pri: 0 });
+      }
+    }
+    return L;
+  }
+
+  function chefeVivo(C) {
+    // o chefe é o de maior vida máxima, bem acima do segundo
+    const mh = m => (m.stats && m.stats.base && m.stats.base.maxHP) || 0;
+    const vs = vivos(C).sort((a, b) => mh(b) - mh(a)); if (!vs.length) return null;
+    return mh(vs[0]) >= 50000 && (!vs[1] || mh(vs[0]) > 3 * mh(vs[1])) ? vs[0] : null;
+  }
+  function bausHud() { const m = hudTxt().match(/Baús\s*(\d+)\/(\d+)/); return m ? { n: +m[1], t: +m[2] } : null; }
+
+  function andaAte(C, alvoXY, chave) {
+    // (re)calcula rota quando muda de alvo, a cada 4 s, ou quando fica parado
+    const precisa = !D.rota || D.rotaK !== chave || agora() - D.rotaT > 4000 || agora() - D.paradoT > 1200;
+    if (precisa) {
+      const r = caminho(C.M, gruposAbertos(C), C.px, C.py, alvoXY.x, alvoXY.y, perigos(C, alvoXY.id));
+      D.rota = r; D.ri = 0; D.rotaK = chave; D.rotaT = agora(); if (agora() - D.paradoT > 1200) D.paradoT = agora();
+      if (!r) return false;
+    }
+    const pts = D.rota.pts;
+    while (D.ri < pts.length - 1 && Math.hypot(pts[D.ri].x - C.px, pts[D.ri].y - C.py) < 14) D.ri++;
+    const p = pts[D.ri]; const dx = p.x - C.px, dy = p.y - C.py;
+    const ks = [];
+    if (Math.abs(dx) > 6 && Math.abs(dx) >= Math.abs(dy) * 0.4) ks.push(dx > 0 ? 'ArrowRight' : 'ArrowLeft');
+    if (Math.abs(dy) > 6 && Math.abs(dy) >= Math.abs(dx) * 0.4) ks.push(dy > 0 ? 'ArrowDown' : 'ArrowUp');
+    segura(ks);
+    return true;
+  }
+
+  function cuidaVida(C, chefe, Z) {
+    Z = Z || D || A;
+    if (C.d.morto || C.d.hp <= 0) return;
+    const pronta = seletor => { const b = doc.querySelector(seletor); return !b || (!b.disabled && !b.classList.contains('zero') && !b.classList.contains('rcb-recarga')); };
+    const mx = hpMax() || 1;
+    if (C.d.hp / mx * 100 < cfg.hpPct + (RT ? 0 : chefe ? 10 : 0) && (!RT || pronta('.rcb-pot.rcb-hp')) && agora() - (Z.potT || 0) >= (RT ? 100 : chefe ? 600 : 900)) { tecla(cfg.teclaHp, !!RT); Z.potT = agora(); }
+    if (C.d.st != null && C.d.st < cfg.stPct && (!RT || pronta('.rcb-pot.rcb-stp')) && agora() - (Z.stT || 0) >= (RT ? 100 : 3000)) { tecla(cfg.teclaSt, !!RT); Z.stT = agora(); }
+    Z.mpMax = Math.max(Z.mpMax || 0, C.d.mana || 0);
+    if (Z.mpMax && C.d.mana / Z.mpMax * 100 < cfg.mpPct && (!RT || pronta('.rcb-pot.rcb-mp')) && agora() - (Z.mpT || 0) >= (RT ? 100 : 1500)) { tecla(cfg.teclaMp, !!RT); Z.mpT = agora(); }
+  }
+
+  // ====================== MODO ASSISTÊNCIA (v1.1) ======================
+  // Você anda e decide tudo; o bot só bebe poções e, com inimigo perto, solta as skills e os buffs.
+  const A = {}; let assistStatus = '';
+  const lista = s => String(s || '').split(',').map(x => x.trim().toLowerCase()).filter(Boolean);
+  function assistir() {
+    const C = ctx(); if (!C || !C.M.dungeon) { assistStatus = 'fora da dungeon (aguardando)'; return; }
+    if (C.d.morto) { assistStatus = 'morto'; return; }
+    const chefe = chefeVivo(C);
+    cuidaVida(C, !!(chefe && Math.hypot(chefe.x - C.d.x, chefe.y - C.d.y) < 420), A);
+    let pd = 1e9; for (const m of vivos(C)) pd = Math.min(pd, Math.hypot(m.x - C.d.x, m.y - C.d.y));
+    if (pd > 260) { assistStatus = 'sem inimigo perto'; return; }
+    const sk = lista(cfg.skillsChefe);
+    if (sk.length && agora() - (A.skT || 0) > 350) { A.skI = ((A.skI || 0) + 1) % sk.length; tecla(sk[A.skI]); A.skT = agora(); }
+    if (agora() - (A.bfT || 0) > 20000) { for (const b of lista(cfg.buffsChefe)) tecla(b); A.bfT = agora(); }
+    assistStatus = 'soltando skills' + (chefe ? ' (chefe)' : '');
+  }
+  function ligaAssist(on) {
+    cfg.assist = on; salvaCfg();
+    if (on && est.ligado) liga(false); // os dois juntos brigariam
+    log(on ? 'ASSISTÊNCIA ligada — você anda, eu solto skills e poções' : 'assistência desligada'); ui.atualiza();
+  }
+
+  function clicaFim() {
+    // painel de vitória (100%): botão "Sair da ..." que NÃO é o do HUD
+    const hud = doc.querySelector('.vt-chefe-hud');
+    const bs = [...doc.querySelectorAll('button')].filter(b => b.offsetParent && /^Sair d/i.test(b.textContent.trim()) && !(hud && hud.contains(b)));
+    if (bs.length) { bs[0].click(); return true; }
+    return false;
+  }
+  function clicaDestravar() { const b = [...doc.querySelectorAll('.vt-chefe-hud button')].find(b => /Destravar/i.test(b.textContent)); if (b) { b.click(); return true; } return false; }
+
+  let status = '';
+  function passoDg() {
+    const C = ctx(); if (!C || !C.M.dungeon) return;
+    if (C.d.morto) { segura([]); if (!D.morreuT) { D.morreuT = agora(); log('morri — esperando voltar'); } status = 'morto'; return; }
+    D.morreuT = 0;
+    const chefe = chefeVivo(C);
+    const naLutaChefe = chefe && Math.hypot(chefe.x - C.d.x, chefe.y - C.d.y) < 420;
+    cuidaVida(C, naLutaChefe);
+
+    // terminou?
+    if (pct() >= 100) {
+      segura([]); if (C.d.auto) C.V.auto(false);
+      if (agora() - D.fimClicado > 3000) { if (clicaFim()) { D.fimClicado = agora(); log('dungeon 100% — saindo com o prêmio'); } }
+      status = '100% — saindo'; return;
+    }
+
+    // luta: inimigo perto -> automático do jogo
+    const vs = vivos(C); let perto = null, pd = 1e9;
+    for (const m of vs) { const dd = Math.hypot(m.x - C.d.x, m.y - C.d.y); if (dd < pd) { pd = dd; perto = m; } }
+    if (perto && pd < 220) {
+      segura([]); if (!C.d.auto) C.V.auto(true); D.lutaAte = agora() + 1200; status = 'lutando: ' + (perto.name || perto.kind); D.paradoT = agora();
+      if (RT) RT.atacar();
+      if (!RT && naLutaChefe) { // reforço no chefe: skills + buffs
+        const sk = cfg.skillsChefe.split(',').map(x => x.trim()).filter(Boolean);
+        if (sk.length && agora() - (D.skT || 0) > 350) { D.skI = ((D.skI || 0) + 1) % sk.length; tecla(sk[D.skI]); D.skT = agora(); }
+        if (agora() - (D.bfT || 0) > 20000) { for (const b of cfg.buffsChefe.split(',').map(x => x.trim()).filter(Boolean)) tecla(b); D.bfT = agora(); }
+        status = 'chefe: ' + (perto.name || '') + ' ' + Math.round(perto.stats.hp / perto.stats.base.maxHP * 100) + '%';
+      }
+      return;
+    }
+    if (agora() < D.lutaAte) { status = 'pegando drops'; return; } // deixa o automático pegar o que caiu
+    if (C.d.auto) C.V.auto(false);
+
+    // progresso / travado
+    const pos = Math.round(C.px) + ',' + Math.round(C.py);
+    if (pos !== D.ultPos) { D.ultPos = pos; D.paradoT = agora(); }
+
+    // chegou em cima do alvo. Baú não muda "ativa": confere pelo contador "Baús N/8" do HUD
+    if (D.alvo && Math.hypot(D.alvo.x - C.px, D.alvo.y - C.py) < 26) {
+      if (!D.alvo.chegou) { D.alvo.chegou = agora(); const b = bausHud(); D.alvo.bauAntes = b ? b.n : -1; }
+      else if (agora() - D.alvo.chegou > (D.alvo.t === 'bau' ? 1500 : 4000)) {
+        if (D.alvo.t === 'bau') {
+          const b = bausHud();
+          if (b && b.n > D.alvo.bauAntes) { D.feitos.add(D.alvo.k); log('baú aberto ' + D.alvo.id + ' (' + b.n + '/' + b.t + ')'); }
+          else { D.tent = D.tent || {}; D.tent[D.alvo.k] = (D.tent[D.alvo.k] || 0) + 1; if (D.tent[D.alvo.k] >= 2) D.feitos.add(D.alvo.k); else D.ignora.set(D.alvo.k, agora() + 20000); log('baú ' + D.alvo.id + ' não contou (já aberto?)'); }
+        } else { D.ignora.set(D.alvo.k, agora() + (D.alvo.t === 'chefe' ? 8000 : 60000)); log('nada em ' + D.alvo.id); }
+        D.alvo = null; D.rota = null;
+      }
+    }
+
+    const L = listaAlvos(C);
+    if (D.alvo && D.alvo.t !== 'chefe' && !L.find(a => a.k === D.alvo.k)) { log('ok: ' + D.alvo.t + ' ' + D.alvo.id); D.alvo = null; D.rota = null; }
+    if (D.alvo && agora() - D.alvoT > 40000) { log('demorou, pulando ' + D.alvo.t + ' ' + D.alvo.id); D.ignora.set(D.alvo.k, agora() + 45000); D.alvo = null; D.rota = null; }
+
+    if (!D.alvo) {
+      const ab = gruposAbertos(C); let best = null, bc = Infinity;
+      for (const a of L) { const r = caminho(C.M, ab, C.px, C.py, a.x, a.y, perigos(C, a.id)); if (!r) continue; const c = r.custo + a.pri * 300; if (c < bc) { bc = c; best = a; } }
+      if (!best && (/chefe/.test(falta()) || chefe)) {
+        const cp = C.M.chefePos || [0, 0]; const ch = chefe;
+        const x = ch ? ch.x * C.k : cp[0], y = ch ? ch.y * C.k : cp[1];
+        if (caminho(C.M, ab, C.px, C.py, x, y, [])) best = { k: 'chefe', id: 'chefe', t: 'chefe', x, y };
+      }
+      if (!best) {
+        segura([]); status = 'sem alvo alcançável';
+        if (!D.semAlvoT) D.semAlvoT = agora();
+        if (agora() - D.semAlvoT > 90000) { log('nada mais alcançável há 90 s — saindo da dungeon'); sairDg(); }
+        return;
+      }
+      D.semAlvoT = 0; D.alvo = best; D.alvoT = agora(); D.rota = null; log('indo: ' + best.t + ' ' + best.id);
+    }
+    if (D.alvo.t === 'chefe') { const ch = chefeVivo(C); if (ch) { D.alvo.x = ch.x * C.k; D.alvo.y = ch.y * C.k; } }
+
+    const ok = andaAte(C, D.alvo, D.alvo.k);
+    if (!ok) { log('sem caminho p/ ' + D.alvo.t + ' ' + D.alvo.id); D.ignora.set(D.alvo.k, agora() + 30000); D.alvo = null; segura([]); return; }
+
+    // travado de verdade: tenta destravar
+    if (agora() - D.paradoT > 9000 && agora() - D.destravT > 30000) { log('travado — Destravar'); segura([]); clicaDestravar(); D.destravT = agora(); D.rota = null; }
+    status = 'indo: ' + D.alvo.t + ' ' + D.alvo.id;
+  }
+
+  function sairDg() { const b = [...doc.querySelectorAll('.vt-chefe-hud button')].find(b => /^Sair/i.test(b.textContent.trim())); if (b) b.click(); }
+
+  // ====================== ENTRAR NA DUNGEON ======================
+  function chavesTxt() { const e = [...doc.querySelectorAll('*')].find(e => e.children.length < 3 && !e.closest('#arc-dgbot') && /Chaves de hoje:\s*\d+\/\d+/.test(e.textContent || '') && e.textContent.length < 120); return e ? e.textContent : ''; }
+  function chavesRestantes() { const t = chavesTxt(); const m = t.match(/Chaves de hoje:\s*(\d+)\/\d+(?:\s*·\s*\+(\d+)\s*extra)?/); return m ? (+m[1]) + (+(m[2] || 0)) : null; }
+
+  async function abreModal() {
+    if (root.ARC_DUNGEONS_ABERTA && root.ARC_DUNGEONS_ABERTA()) return true;
+    try { root.ARC_DUNGEONS_ABRIR(); } catch (e) {}
+    for (let i = 0; i < 20; i++) { await sleep(250); if ([...doc.querySelectorAll('.amk-carta')].some(c => c.offsetParent)) return true; }
+    return false;
+  }
+  function fechaModal() { const b = [...doc.querySelectorAll('button')].find(b => b.offsetParent && /^Fechar$/.test((b.getAttribute('aria-label') || b.title || b.textContent || '').trim())); if (b) b.click(); }
+
+  async function entrar() {
+    const info = listaDgs()[cfg.dungeon]; if (!info) { log('dungeon desconhecida: ' + cfg.dungeon); return 'erro'; }
+    if (!SUPORTADAS.includes(cfg.dungeon)) { log(info.nome + ': o modo automático ainda não sabe fazer essa — use a Assistência (F7)'); return 'naosuportada'; }
+    if (!await abreModal()) { log('não abriu a janela de dungeons'); return 'erro'; }
+    const nome = info.nome.toUpperCase();
+    const tiers = [...doc.querySelectorAll('*')].filter(e => e.children.length === 0 && e.offsetParent && /^TIER [1-4]$/i.test(e.textContent.trim()));
+    for (const te of tiers) {
+      (te.closest('button') || te.parentElement).click(); await sleep(450);
+      const carta = [...doc.querySelectorAll('.amk-carta')].find(c => c.offsetParent && c.innerText.toUpperCase().includes(nome));
+      if (!carta) continue;
+      const b = [...carta.querySelectorAll('button')].find(b => b.offsetParent);
+      const txt = b ? b.textContent.trim() : '';
+      if (!b || !/^Entrar$/i.test(txt)) { log(info.nome + ': ' + (txt || 'indisponível')); fechaModal(); return txt && /fechad/i.test(txt) ? 'fechada' : 'bloqueada'; }
+      const ch = chavesRestantes();
+      if (ch === 0) { fechaModal(); return 'semchave'; }
+      b.click(); log('entrando: ' + info.nome + (ch != null ? ' (chaves: ' + ch + ')' : ''));
+      for (let i = 0; i < 40; i++) { await sleep(500); if (naDungeon()) { return 'ok'; } }
+      const t = [...doc.querySelectorAll('*')].filter(e => e.offsetParent && e.children.length === 0 && !e.closest('#arc-dgbot') && /chave/i.test(e.textContent) && e.textContent.length < 160).map(e => e.textContent.trim()).pop();
+      fechaModal(); log('não entrou' + (t ? ': ' + t : '')); return /sem chave|acabaram|0\//i.test(t || '') ? 'semchave' : 'erro';
+    }
+    fechaModal(); log('não achei ' + info.nome + ' na janela'); return 'erro';
+  }
+
+  function podeForjar() {
+    const slug = cfg.dungeon;
+    const e = contaItem('essencia_dg_' + slug), r = contaItem('receita_dg_' + slug);
+    return { e, r, ok: e >= 6 && r >= 1 };
+  }
+
+  // ====================== CICLO PRINCIPAL ======================
+  let fase = 'parado', ocupado = false, errosSeguidos = 0;
+  async function ciclo() {
+    if (RT) {
+      est.ligado = RT.canAct('dungeon');
+      if (!est.ligado) { segura([]); return; }
+      if (!est.inicio) { est.inicio = agora(); salvaEst(); }
+      if (!naDungeon() && !ocupado && RT.manutencao()) return;
+    }
+    if (!est.ligado && cfg.assist) { try { assistir(); } catch (e) { if (agora() - (A.errT || 0) > 5000) { log('assistência: ' + e.message); A.errT = agora(); } } return; }
+    if (!est.ligado || ocupado) return;
+    try {
+      if (naDungeon()) {
+        if (!D && !SUPORTADAS.includes(cfg.dungeon)) return terminar('Essa dungeon ainda não é suportada no automático (use a Assistência, F7).');
+        if (!D) { novaDg(); est.runs++; salvaEst(); }
+        fase = 'dungeon'; passoDg(); return;
+      }
+      // fora da dungeon
+      segura([]);
+      if (/Jogo em manuten/i.test(doc.body.innerText.slice(0, 5000)) || [...doc.querySelectorAll('*')].some(e => e.children.length === 0 && e.offsetParent && /^Jogo em manuten/i.test(e.textContent.trim()))) return terminar('O jogo entrou em manutenção.');
+      if (D) { // acabou uma run
+        ocupado = true;
+        const venceu = D.venceu;
+        D = null;
+        if (venceu) { est.ok++; } else { est.falhas++; }
+        salvaEst();
+        log('run terminou ' + (venceu ? '(100%)' : '(incompleta)') + ' — total ' + est.ok + ' ok / ' + est.falhas + ' falhas');
+        if (cfg.ntfyCadaRun) ntfy('Dungeon ' + (venceu ? 'concluida' : 'incompleta'), (listaDgs()[cfg.dungeon] || {}).nome + ' — runs: ' + est.ok + ' ok, ' + est.falhas + ' falhas', venceu ? 'white_check_mark' : 'warning');
+        await sleep(2500); ocupado = false; return; // próximo tique segue para entrar de novo
+      }
+      if (cfg.pararReliquia) { const f = podeForjar(); if (f.ok) return terminar('Relíquia pronta pra forjar: ' + f.e + ' essências + ' + f.r + ' receita.'); }
+      if (cfg.maxRuns > 0 && est.ok + est.falhas >= cfg.maxRuns) return terminar('Fiz as ' + cfg.maxRuns + ' runs pedidas.');
+      fase = 'entrando'; ocupado = true;
+      const r = await entrar(); ocupado = false;
+      if (r === 'ok') { errosSeguidos = 0; return; }
+      if (r === 'semchave') return terminar('Acabaram as chaves de hoje.');
+      if (r === 'naosuportada') return terminar('Essa dungeon ainda não é suportada no automático (use a Assistência, F7).');
+      if (r === 'fechada' || r === 'bloqueada') return terminar('A dungeon escolhida está ' + r + ' agora.');
+      if (++errosSeguidos >= 4) return terminar('Não consegui entrar na dungeon (4 tentativas).');
+      await sleep(4000);
+    } catch (e) { ocupado = false; if (e.name !== 'ArcPausa') log('erro: ' + e.message); }
+  }
+  function terminar(motivo) {
+    est.ligado = false; salvaEst(); segura([]); fase = 'parado';
+    if (RT) RT.pausar(motivo);
+    const nome = (listaDgs()[cfg.dungeon] || {}).nome || cfg.dungeon; const f = podeForjar();
+    const msg = motivo + '\n' + nome + ': ' + est.ok + ' concluídas, ' + est.falhas + ' incompletas.' + (f.e >= 0 ? '\nMochila: ' + f.e + '/6 essências, ' + f.r + '/1 receita (abra as Caixas da Dungeon para contar).' : '');
+    log('FIM — ' + motivo); ntfy('ARC: acabou as dungeons', msg, 'checkered_flag'); ui.atualiza();
+  }
+  // acompanha % para saber se venceu
+  setInterval(() => { if (D) { const p = pct(); if (p) D.ultPct = p; if (p >= 100) D.venceu = true; } }, 500);
+
+  function liga(on) {
+    if (on && cfg.assist) { cfg.assist = false; salvaCfg(); log('assistência desligada (automático assumiu)'); }
+    est.ligado = on; if (on) { est.runs = 0; est.ok = 0; est.falhas = 0; est.inicio = agora(); errosSeguidos = 0; log('LIGADO — ' + ((listaDgs()[cfg.dungeon] || {}).nome || cfg.dungeon)); }
+    else { segura([]); try { const C = ctx(); if (C && C.d.auto) C.V.auto(false); } catch (e) {} log('desligado'); }
+    salvaEst(); ui.atualiza();
+  }
+
+  // ====================== PAINEL ======================
+  const ui = (() => {
+    let el, logEl, stEl, btn;
+    function monta() {
+      el = doc.createElement('div'); el.id = 'arc-dgbot';
+      el.innerHTML = `
+<style>
+#arc-dgbot{position:fixed;left:6px;bottom:64px;z-index:99999;width:300px;background:rgba(18,14,10,.92);border:1px solid #8a6a2f;border-radius:6px;color:#e8dcc0;font:11px/1.35 system-ui,sans-serif;box-shadow:0 2px 10px #000a}
+#arc-dgbot .h{display:flex;align-items:center;gap:6px;padding:4px 6px;cursor:move;border-bottom:1px solid #5a4520}
+#arc-dgbot .h b{color:#f0c060;flex:1}
+#arc-dgbot .bt{border:0;border-radius:3px;padding:2px 8px;font-weight:700;cursor:pointer}
+#arc-dgbot .on{background:#2e8b3e;color:#fff}#arc-dgbot .off{background:#a83232;color:#fff}
+#arc-dgbot .c{padding:5px 6px;display:grid;grid-template-columns:auto 1fr;gap:3px 6px;align-items:center}
+#arc-dgbot .c.min{display:none}
+#arc-dgbot select,#arc-dgbot input[type=text],#arc-dgbot input[type=number]{background:#2a2118;color:#e8dcc0;border:1px solid #5a4520;border-radius:3px;font:11px system-ui;padding:1px 3px;width:100%;box-sizing:border-box}
+#arc-dgbot .st{padding:2px 6px;color:#9fd3ff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#arc-dgbot .lg{padding:2px 6px 5px;max-height:70px;overflow:auto;color:#bfb39a;font:10px/1.3 ui-monospace,monospace;white-space:pre-wrap}
+#arc-dgbot .lg.min{display:none}
+#arc-dgbot .s{grid-column:1/3;display:flex;gap:6px;align-items:center}
+</style>
+<div class="h"><b>Bot de Dungeons</b><span class="cnt"></span><button class="bt mn" title="minimizar">–</button><button class="bt tg off">DESLIGADO</button></div>
+<div class="h" style="cursor:default"><span style="flex:1">Assistência <small style="color:#9a8a6a">(você anda; eu solto skills e poções) · F7</small></span><button class="bt as off">OFF</button></div>
+<div class="st">parado (F10 liga/desliga)</div>
+<div class="c">
+ <span>Dungeon</span><select class="dg"></select>
+ <span>Poção vida</span><span class="s"><input type="number" class="hp" min="10" max="95" style="width:52px">% &nbsp; mana <input type="number" class="mp" min="0" max="95" style="width:52px">%</span>
+ <span>Skills</span><input type="text" class="sk" title="teclas separadas por vírgula, soltas em rodízio com inimigo perto">
+ <span>Buffs</span><input type="text" class="bf" title="teclas separadas por vírgula, a cada 20 s">
+ <span>Máx. runs</span><span class="s"><input type="number" class="mx" min="0" style="width:52px"> (0 = até acabar as chaves)</span>
+ <label class="s"><input type="checkbox" class="pr"> parar quando der pra forjar a relíquia</label>
+ <span>ntfy tópico</span><span class="s"><input type="text" class="nt"><button class="bt tst" style="background:#5a4520;color:#fff">testar</button></span>
+ <label class="s"><input type="checkbox" class="nc"> avisar também a cada dungeon</label>
+ <span class="s fg" style="grid-column:1/3;color:#c8b27a"></span>
+</div>
+<div class="lg"></div>`;
+      doc.body.appendChild(el);
+      const $ = s => el.querySelector(s);
+      logEl = $('.lg'); stEl = $('.st'); btn = $('.tg');
+      const sel = $('.dg'); const L = listaDgs();
+      for (const k of Object.keys(L)) { if (!SUPORTADAS.includes(k)) continue; const o = doc.createElement('option'); o.value = k; o.textContent = L[k].nome; sel.appendChild(o); }
+      sel.value = cfg.dungeon; sel.onchange = () => { cfg.dungeon = sel.value; salvaCfg(); atualiza(); };
+      const num = (s, k) => { const i = $(s); i.value = cfg[k]; i.onchange = () => { cfg[k] = Math.max(0, +i.value || 0); salvaCfg(); }; };
+      num('.hp', 'hpPct'); num('.mp', 'mpPct'); num('.mx', 'maxRuns');
+      const chk = (s, k) => { const i = $(s); i.checked = !!cfg[k]; i.onchange = () => { cfg[k] = i.checked; salvaCfg(); }; };
+      const txtC = (s, k) => { const i = $(s); i.value = cfg[k]; i.onchange = () => { cfg[k] = i.value.trim(); salvaCfg(); }; };
+      txtC('.sk', 'skillsChefe'); txtC('.bf', 'buffsChefe');
+      $('.as').onclick = () => ligaAssist(!cfg.assist);
+      chk('.pr', 'pararReliquia'); chk('.nc', 'ntfyCadaRun');
+      const nt = $('.nt'); nt.value = cfg.ntfyTopico; nt.onchange = () => { cfg.ntfyTopico = nt.value.trim(); salvaCfg(); };
+      $('.tst').onclick = () => { ntfy('ARC: teste', 'Bot de Dungeons conectado. Tópico: ' + cfg.ntfyTopico, 'bell'); log('teste enviado p/ ntfy.sh/' + cfg.ntfyTopico); };
+      btn.onclick = () => liga(!est.ligado);
+      $('.mn').onclick = () => { el.querySelector('.c').classList.toggle('min'); logEl.classList.toggle('min'); };
+      // arrastar
+      const h = $('.h'); let dx = 0, dy = 0, arr = false;
+      h.addEventListener('mousedown', e => { if (e.target.tagName === 'BUTTON') return; arr = true; const r = el.getBoundingClientRect(); dx = e.clientX - r.left; dy = e.clientY - r.top; e.preventDefault(); });
+      root.addEventListener('mousemove', e => { if (!arr) return; el.style.left = (e.clientX - dx) + 'px'; el.style.top = (e.clientY - dy) + 'px'; el.style.bottom = 'auto'; });
+      root.addEventListener('mouseup', () => arr = false);
+      for (const l of logs.slice(-30)) log2(l);
+      atualiza();
+    }
+    function log2(s) { if (!logEl) return; logEl.textContent += (logEl.textContent ? '\n' : '') + s; const ls = logEl.textContent.split('\n'); if (ls.length > 60) logEl.textContent = ls.slice(-60).join('\n'); logEl.scrollTop = 1e9; }
+    function atualiza() {
+      if (!el) return;
+      btn.textContent = est.ligado ? 'LIGADO' : 'DESLIGADO'; btn.className = 'bt tg ' + (est.ligado ? 'on' : 'off');
+      const as = el.querySelector('.as'); as.textContent = cfg.assist ? 'ON' : 'OFF'; as.className = 'bt as ' + (cfg.assist ? 'on' : 'off');
+      el.querySelector('.cnt').textContent = (est.ok || est.falhas) ? (est.ok + '✓ ' + est.falhas + '✗') : '';
+      const f = podeForjar(); el.querySelector('.fg').textContent = f.e >= 0 ? 'Mochila: ' + f.e + '/6 essências · ' + f.r + '/1 receita' : '';
+    }
+    function st() { if (!stEl) return; stEl.textContent = est.ligado ? (fase === 'dungeon' ? (pct() + '% · ' + status) : fase) : cfg.assist ? 'assistência: ' + assistStatus : 'parado (F10 automático · F7 assistência)'; }
+    return { monta, log: log2, atualiza, st };
+  })();
+
+  // ====================== START ======================
+  async function start() {
+    for (let i = 0; i < 120 && !(root.ARC_DUNGEON && doc.body && campo()); i++) await sleep(500);
+    if (!root.ARC_DUNGEON) return; // não é a página do jogo
+    iniciando = false;
+    if (!RT) ui.monta();
+    if (!RT) root.addEventListener('keydown', e => { if (!e.isTrusted) return; if (e.key === 'F10') { e.preventDefault(); liga(!est.ligado); } else if (e.key === 'F7') { e.preventDefault(); ligaAssist(!cfg.assist); } });
+    setInterval(ciclo, 80);        // passo rápido (direção por setas precisa ser fino)
+    setInterval(() => { if (RT && RT.canAct('dungeon')) RT.status(pct() + '% · ' + (status || fase)); else if (!RT) { ui.st(); ui.atualiza(); } }, 1000);
+    if (est.ligado) log('retomando (estava ligado antes de recarregar)');
+    root.ARC_DGBOT_V1 = { cfg, est, liga, ligaAssist, log: () => logs.slice(), ctx, caminho, entrar, podeForjar };
+  }
+  if (RT) {
+    RT.registrar('dungeon', {
+      dungeons: SUPORTADAS.map(id => ({ id, nome: id === 'fornalha' ? 'Fornalha de Brasgor' : id })),
+      emEncontro: naDungeon,
+      resumo: () => est.ok + ' concluídas · ' + est.falhas + ' incompletas · ' + pct() + '%',
+      vida() {
+        const C = ctx();
+        if (C && C.M.dungeon) cuidaVida(C, !!chefeVivo(C));
+        else RT.core.curar();
+      },
+      parar() { segura([]); try { const C = ctx(); if (C?.d.auto) C.V.auto(false); } catch (_) {} },
+    });
+    if (RT.config.modo !== 'dungeon') return;
+  }
+  start();
+})();
+
+(function () {
+    'use strict';
+    const VERSAO = '0.4.0';
     const RUN_KEY = 'arcAuditoriaCaptchaRun';
     const BACKUP_KEY = 'arcAuditoriaCaptchaBackup';
     const CFG_KEY = 'arcBotCfg';
@@ -1556,6 +3636,8 @@
     }
     if (window.top !== window.self) return;
     if (!/^\/jogar(?:[/.]|$)/.test(location.pathname)) return;
+    const RT = globalThis.ARCCompletoRuntime;
+    const emEncontro = () => RT ? RT.emEncontro() : /(?:^|\s)(?:boss|chefe)\s*[·—]/i.test(texto(document.querySelector('.rmp-mini')));
     const ler = (key) => { try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) { return null; } };
     let run = ler(RUN_KEY), painel, statusEl, pausaEl, ultimoErro = '';
     let ultimaBuscaEmEspera = -Infinity;
@@ -1727,6 +3809,7 @@
     function processarRepeticao(challenge, arena) {
         if ((run.tentativasChefe || 0) >= LIMITE_TENTATIVAS_CAPTCHA) { desistirDoChefe('limite_de_tentativas_captcha'); return; }
         if (!challenge) {
+            RT?.core.liberarCaptcha?.();
             if (!arena && Date.now() - run.transicaoEm >= 3000) desistirDoChefe('desafio_fechado_sem_entrada');
             return;
         }
@@ -1761,7 +3844,8 @@
         const cancelamento = run.cancelamento;
         const challenge = detectarCaptcha(document);
         if (!challenge) {
-            const arena = /(?:^|\s)(?:boss|chefe)\s*[·—]/i.test(texto(document.querySelector('.rmp-mini')));
+            RT?.core.liberarCaptcha?.();
+            const arena = emEncontro();
             if (arena) {
                 run.entradasLiberadas = (run.entradasLiberadas || 0) + 1;
                 registrar('entrada_observada_apos_cancelamento');
@@ -1863,28 +3947,30 @@
             mostrar('Encerre e exporte o ensaio atual antes de começar outro.'); return;
         }
         if (!document.getElementById('arcbot-liga')) { mostrar('Instale e habilite também o Bot de Chefes original.'); return; }
-        if (/(?:^|\s)(boss|chefe)\s*[·—]/i.test(texto(document.querySelector('.rmp-mini')))) {
+        if (!RT && emEncontro()) {
             mostrar('Inicie a demonstração fora da arena de chefe.'); return;
         }
-        if (detectarCaptcha(document)) { mostrar('Já existe um CAPTCHA aberto. Exporte ou encerre esse caso primeiro.'); return; }
+        if (!RT && detectarCaptcha(document)) { mostrar('Já existe um CAPTCHA aberto. Exporte ou encerre esse caso primeiro.'); return; }
         if (!localStorage.getItem(BACKUP_KEY)) localStorage.setItem(BACKUP_KEY, JSON.stringify(ler(CFG_KEY) || {}));
         const anterior = ler(CFG_KEY) || {};
         const backup = ler(BACKUP_KEY) || {};
-        const cfg = configuracaoTeste({ ...anterior, ntfy: anterior.ntfy || backup.ntfy || '' });
+        const cfg = RT ? { ...anterior, ligado: true } : configuracaoTeste({ ...anterior, ntfy: anterior.ntfy || backup.ntfy || '' });
         localStorage.removeItem(IGNORADOS_KEY);
         run = {
             esquema: 'arc-captcha-audit/1', id: crypto.randomUUID(), estado: 'rodando',
             inicio: new Date().toISOString(), expiraEm: null, transicaoEm: Date.now(),
             entradas: 0, limiteEntradas: null, eventos: [],
             entradasLiberadas: 0, imagens: [], imagensTentadas: [], imagensRespondidas: [], tentativasChefe: 0,
+            atividade: RT?.config.modo || 'globais',
             modo: automatico ? 'automatico' : 'manual',
-            metodo: automatico ? 'Bot de Chefes + OCR local ddddocr, candidata sanitizada válida e não ambígua' : 'Bot de Chefes + resposta fornecida pelo operador',
+            metodo: automatico ? 'ARC Bot + OCR local ddddocr, candidata sanitizada válida e não ambígua' : 'Bot de Chefes + resposta fornecida pelo operador',
             pausado: false,
-            configuracao: { compras: false, vendas: false, cacada: true, ovos: true, notificacoesExternas: !!cfg.ntfy },
+            configuracao: { compras: !!cfg.comprarPocoes, vendas: !!(cfg.vendaLeilao || cfg.vendaFerreiro), cacada: !!cfg.cacada, ovos: !!cfg.ovos, notificacoesExternas: !!cfg.ntfy },
         };
         registrar('inicio', { caminho: location.pathname, execucaoContinua: true });
         localStorage.setItem(CFG_KEY, JSON.stringify(cfg));
-        location.reload();
+        if (RT) Object.assign(RT.core.cfg, cfg);
+        else location.reload();
     }
     function encerrar() {
         if (!run) { mostrar('Nenhuma demonstração iniciada.'); return; }
@@ -1905,6 +3991,10 @@
         if (run) { run.estado = 'encerrado_pelo_operador'; run.restaurado = true; registrar('configuracao_restaurada'); salvarRelatorioFinal(); }
         location.reload();
     }
+    if (RT) RT.encerrarAuditoria = () => {
+        if (!run || !ESTADOS_ATIVOS.includes(run.estado)) return false;
+        encerrar(); return true;
+    };
     let ocupado = false;
     function observar() {
         if (!run || ocupado) return;
@@ -1938,7 +4028,7 @@
             }
             const challenge = detectarCaptcha(document);
             const mapa = texto(document.querySelector('.rmp-mini'));
-            const arena = /(?:^|\s)(?:boss|chefe)\s*[·—]/i.test(mapa);
+            const arena = emEncontro();
             if (run.estado === 'resposta_enviada' && challenge && imagemMudou(challenge)) {
                 falharSolver('imagem_renovada_apos_resposta');
             }
@@ -1959,6 +4049,7 @@
                     tentarCaptcha(challenge);
                 }
                 if (proximo === 'entrada_observada') {
+                    RT?.core.liberarCaptcha?.();
                     run.entradasLiberadas = (run.entradasLiberadas || 0) + 1;
                     descartarPixels(run);
                     if (run.modo === 'automatico') {
@@ -2106,7 +4197,11 @@
         document.addEventListener('click', (e) => {
             if (!run || run.estado !== 'rodando') return;
             const b = e.target.closest('button');
-            if (!b || !/^(enter|entrar)$/i.test(texto(b)) || !b.closest('#wbList, #wbRows, .wb-abox')) return;
+            if (!b) return;
+            const global = /^(enter|entrar)$/i.test(texto(b)) && b.closest('#wbList, #wbRows, .wb-abox');
+            const mapa = RT && ['upar', 'mapa'].includes(RT.config.modo) && b.matches('.amf-ir.amf-enf');
+            const dungeon = RT?.config.modo === 'dungeon' && /^Entrar$/i.test(texto(b)) && b.closest('.amk-carta');
+            if (!global && !mapa && !dungeon) return;
             run.entradas++;
             ultimaBuscaEmEspera = -Infinity;
             run.chefeAtual = identificarChefe(b);
@@ -2130,6 +4225,103 @@
 
 (function (factory) {
     const api = factory();
+    if (typeof module === 'object' && module.exports) module.exports = api;
+    else globalThis.ARCCompletoModos = api;
+})(function () {
+    'use strict';
+    function montar(doc, runtime) {
+        if (!runtime?.core || doc.querySelector('#arc-modos')) return;
+        const bot = doc.querySelector('#arcbot'), abas = bot.querySelector('.abas'), corpo = bot.querySelector('.corpo');
+        const aba = doc.createElement('button'); aba.className = 'aba'; aba.dataset.p = 'modos'; aba.textContent = 'Modo'; abas.prepend(aba);
+        abas.style.flexWrap = 'wrap';
+        abas.querySelectorAll('.aba').forEach(el => { el.style.flexBasis = '64px'; });
+        // As abas são tratadas pelo listener delegado do painel principal.
+        const pagina = doc.createElement('div'); pagina.id = 'arc-modos'; pagina.className = 'pag'; pagina.dataset.p = 'modos';
+        pagina.innerHTML = `<div class="sec">O que o bot vai fazer?</div>
+          <label class="lin">Função <select id="arc-modo-escolha"></select></label>
+          <p id="arc-modo-descricao"></p>
+          <div id="arc-modo-dungeon">
+            <label class="lin">Dungeon <select id="arc-modo-dg"></select></label>
+            <label><input type="checkbox" id="arc-modo-reliquia"> Parar com os materiais da relíquia</label>
+          </div>
+          <div id="arc-modo-mapa">
+            <label class="lin">Chefe <select id="arc-modo-alvo"><option value="nivel">Pelo nível do herói</option><option value="fixo">Escolher mapa</option></select></label>
+            <label class="lin" id="arc-modo-offset-linha">Mapas anteriores <input id="arc-modo-offset" type="number" min="0" max="99" style="width:60px"></label>
+            <label class="lin" id="arc-modo-fixo-linha">Mapa <select id="arc-modo-fixo" style="max-width:210px"></select></label>
+            <p>0 = o mais forte pela faixa de nível; 1 = o anterior; 2 = dois antes. A liberação do chefe continua sendo validada pelo jogo.</p>
+            <p id="arc-modo-alvo-atual"></p>
+          </div>
+          <p>Trocar o modo pausa o bot e recarrega o jogo. Depois use LIGADO ou F8.</p>
+          <button class="bt" id="arc-modo-aplicar">Aplicar modo e recarregar</button>
+          <button class="bt" id="arc-modo-encerrar">Encerrar sessão e salvar relatório</button>
+          <p id="arc-modo-mensagem" role="status"></p>
+          <div class="sec">Modo em execução</div><p id="arc-modo-atual"></p>
+          <p>Vida: verificação e tentativa de poção a cada 100 ms. Skills/buffs: 200 ms. Respeita estoque e recargas.</p>`;
+        corpo.prepend(pagina);
+        const $ = id => pagina.querySelector('#' + id);
+        function opcao(select, value, text, disabled = false) {
+            const el = doc.createElement('option'); el.value = value; el.textContent = text; el.disabled = disabled; select.appendChild(el);
+        }
+        for (const [id, nome] of Object.entries(runtime.MODOS)) opcao($('arc-modo-escolha'), id, nome);
+        for (const dg of runtime.motores.dungeon?.dungeons || []) opcao($('arc-modo-dg'), dg.id, dg.nome);
+        const mapas = runtime.motores.mapa?.mapas || [];
+        for (const m of mapas) opcao($('arc-modo-fixo'), m[0], m[1] + ' · Nv ' + m[2]);
+        const cfg = runtime.config;
+        $('arc-modo-escolha').value = cfg.modo;
+        $('arc-modo-dg').value = cfg.dungeon;
+        $('arc-modo-reliquia').checked = cfg.pararReliquia;
+        $('arc-modo-alvo').value = cfg.mapa ? 'fixo' : 'nivel';
+        $('arc-modo-fixo').value = cfg.mapa || mapas[0]?.[0] || '';
+        $('arc-modo-offset').value = cfg.anteriores;
+        const descricoes = {
+            globais: 'Entra nos favoritos dos chefes globais, com o fluxo já existente.',
+            upar: 'Caça e troca de mapa pelo nível. Usa os atalhos de skills e buffs de Ajustes, para qualquer classe. Mantém atributos, habilidades aprendidas, equipamentos e barra atuais.',
+            dungeon: 'Repete a dungeon mapeada até acabar as chaves ou atingir a condição de parada. Rotas e mecânicas vêm do bot de Dungeons.',
+            mapa: 'Repete o chefe do mapa escolhido. Usa o combate e as poções compartilhados.',
+        };
+        function atualizarEscolha() {
+            const modo = $('arc-modo-escolha').value;
+            $('arc-modo-dungeon').hidden = modo !== 'dungeon'; $('arc-modo-mapa').hidden = modo !== 'mapa';
+            $('arc-modo-descricao').textContent = descricoes[modo];
+            const fixo = $('arc-modo-alvo').value === 'fixo';
+            $('arc-modo-offset-linha').hidden = fixo; $('arc-modo-fixo-linha').hidden = !fixo;
+        }
+        pagina.addEventListener('change', atualizarEscolha);
+        // Digitar no painel não pode enviar atalhos para o jogo.
+        pagina.addEventListener('keydown', e => e.stopPropagation());
+        $('arc-modo-aplicar').addEventListener('click', () => {
+            try {
+                const fixo = $('arc-modo-alvo').value === 'fixo';
+                const mapa = fixo ? $('arc-modo-fixo').value : '';
+                const nivel = runtime.motores.mapa?.nivel() || 0;
+                if ($('arc-modo-escolha').value === 'mapa' && mapa && !mapas.some(m => m[0] === mapa && m[2] <= nivel)) throw new Error('Esse mapa exige um nível maior.');
+                runtime.salvar({ modo: $('arc-modo-escolha').value, dungeon: $('arc-modo-dg').value,
+                    mapa, anteriores: $('arc-modo-offset').value, pararReliquia: $('arc-modo-reliquia').checked });
+                runtime.encerrarAuditoria?.();
+                location.reload();
+            } catch (e) { $('arc-modo-mensagem').textContent = e.message; }
+        });
+        $('arc-modo-encerrar').addEventListener('click', () => {
+            runtime.pausar();
+            const salvo = runtime.encerrarAuditoria?.();
+            $('arc-modo-mensagem').textContent = salvo ? 'Sessão encerrada. Relatório final solicitado ao navegador.' : 'Bot pausado. Sem sessão de auditoria ativa.';
+        });
+        function atualizarEstado() {
+            const motor = runtime.motores[cfg.modo];
+            $('arc-modo-atual').textContent = runtime.MODOS[cfg.modo] + ' · ' + (runtime.core.cfg.ligado ? 'ligado' : 'pausado') + (motor?.resumo ? ' · ' + motor.resumo() : '');
+            const alvo = runtime.selecionarMapa(mapas, runtime.motores.mapa?.nivel() || 0);
+            $('arc-modo-alvo-atual').textContent = 'Alvo salvo: ' + (alvo ? 'Chefe de ' + alvo[1] : 'aguardando nível/mapa válido');
+        }
+        // Mostra a escolha de função logo ao abrir o painel.
+        bot.querySelectorAll('.aba').forEach(el => el.classList.toggle('on', el === aba));
+        bot.querySelectorAll('.pag').forEach(el => el.classList.toggle('on', el === pagina));
+        atualizarEscolha(); atualizarEstado(); setInterval(atualizarEstado, 2000);
+    }
+    return { montar };
+});
+
+(function (factory) {
+    const api = factory();
     if (typeof module === 'object' && module.exports) {
         module.exports = api;
         return;
@@ -2141,18 +4333,23 @@
             return;
         }
         api.monitorarOCR(document);
-        document.querySelector('#arcbot-liga')?.addEventListener('click', () => {
+        globalThis.ARCCompletoModos?.montar(document, globalThis.ARCCompletoRuntime);
+        const iniciarOCR = () => {
             api.verificarOCR(document).then((pronto) => {
                 if (pronto && document.querySelector('#arcbot-liga')?.classList.contains('on')) {
                     api.iniciarAutomaticoSeNecessario(document);
                 }
             });
-        });
+        };
+        if (globalThis.ARCCompletoRuntime) {
+            globalThis.ARCCompletoRuntime.aoLigar = iniciarOCR;
+            if (globalThis.ARCCompletoRuntime.core?.cfg.ligado) iniciarOCR();
+        } else document.querySelector('#arcbot-liga')?.addEventListener('click', iniciarOCR);
     }
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '1.1.2';
+    const VERSAO = '2.0.0';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',

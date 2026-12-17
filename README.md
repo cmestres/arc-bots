@@ -1,105 +1,73 @@
-# ARC MMO — scripts de automação (Tampermonkey)
+# ARC Bot Completo
 
-## Desempenho em sessões longas
+A versão **2.0.0** reúne quatro modos em **um userscript e um painel**. A demonstração está na branch [`codex/arc-bot-multimodos-20261217`](https://github.com/cmestres/arc-bots/tree/codex/arc-bot-multimodos-20261217), baseada na main atual e incluindo as otimizações de desempenho anteriores. A main não é alterada por esta entrega.
 
-O Bot Completo **1.1.2** inclui Bot de Chefes **2.8.9** e Observador **0.3.2** com menos trabalho repetido: chat consultado uma vez por segundo, limpeza do histórico sem reconstrução contínua e detecção de CAPTCHA uma vez por segundo durante a espera. Quando há desafio ou resultado pendente, o Observador mantém os 250 ms. Skills e poções continuam com intervalo de **200 ms**. Estados do painel e configurações só são regravados quando mudam.
+## Instalar e começar
 
-Para comparar perfis lentos sem automação de tela: abra manualmente o Gerenciador de tarefas do Chrome e compare CPU/memória das páginas e extensões. Desative temporariamente extensões extras no perfil afetado e reative uma de cada vez. Se uma página consumiu muita memória após horas aberta, recarregue-a quando estiver fora de um chefe e compare novamente. Isso segue o [guia de desempenho do Chrome](https://support.google.com/chrome/answer/1385029?hl=pt-BR).
+1. Instale ou atualize somente [ARC-Bot-Completo.user.js](ARC-Bot-Completo.user.js) no Tampermonkey. No GitHub, abra **Raw**, copie todo o conteúdo para o script completo existente e salve.
+2. Desative as cópias separadas de Chefes, Upar, Dungeons, Observador e qualquer outro bot nessa mesma aba. Recarregue o jogo e confirme **ARC Bot Completo v2.0.0**.
+3. Inicie o OCR local com [Iniciar-OCR.bat](Iniciar-OCR.bat), no Windows, ou [Iniciar-OCR.sh](Iniciar-OCR.sh), no Linux. Na primeira instalação, prepare o Python conforme a seção abaixo.
+4. Na aba **Modo**, escolha a função, ajuste as opções e clique em **Aplicar modo e recarregar**. O bot fica pausado após a troca. Saia de uma luta antes de trocar.
+5. Em **Ajustes**, configure os limites de vida/mana/resistência e os atalhos de **buffs** e **skills**. São compartilhados entre os quatro modos. Coloque na barra do jogo as habilidades aprendidas que deseja usar.
+6. Confira **OCR pronto, sem chave** na aba CAPTCHA. Ligue pelo botão principal ou **F8**. Ambos iniciam a auditoria automática quando o OCR está pronto; pausam e retomam a sessão sem zerar contadores.
 
-Use apenas **um conjunto de scripts na mesma guia**: Bot Completo ou os dois módulos separados. Mantenha as outras cópias desativadas no Tampermonkey. As melhorias dos scripts reduzem seu próprio trabalho; uma extensão ou a página do jogo também pode ser a fonte da lentidão.
+| Modo | Comportamento e opções |
+|---|---|
+| **Upar** | Escolhe mapa pela faixa de nível, procura spots, caça, entrega missões e enfrenta o chefe necessário à progressão. Usa os mesmos atalhos de combate de Chefes, em qualquer classe. Atributos, compra de habilidades/maestrias, equipamentos e organização da barra ficam manuais. Não procura grupo nem troca de servidor automaticamente no modo unificado. |
+| **Chefes globais** | Mantém o fluxo de favoritos, entrada, combate, sorteio e vendas do Bot de Chefes. Selecione os favoritos no jogo e habilite as funções desejadas no painel. |
+| **Dungeon** | Mostra somente as dungeons mapeadas: atualmente **Fornalha de Brasgor**. Reaproveita as rotas, alavancas, runas, baús e chefe do módulo existente. Repete até acabar as chaves; pode parar ao reunir os materiais da relíquia. Em bloqueio/manutenção ou quatro falhas de entrada, pausa com o motivo no painel. |
+| **Chefes de mapa** | Escolha **Pelo nível do herói**: 0 = mapa mais forte pela faixa de nível, 1 = anterior, 2 = dois anteriores, etc.; ou **Escolher mapa**, para fixar um chefe pelo nome do mapa. Exibe o alvo salvo e repete as entradas. O jogo ainda valida nível e desbloqueios; em indisponibilidade, aguarda e tenta novamente. |
 
-| Script | Versão | O que faz |
-|---|---|---|
-| `ARC-Bot-de-Chefes.user.js` | 2.8.9 | Entra nos chefes favoritos (prioridade total), usa buffs/habilidades/poções, repõe poções no Magnus, mantém a Caçada ligada, choca ovos e, enquanto espera, anuncia no Valtor (Raro/Épico/Lendário, Categoria A/B, por ouro) e vende comuns no Ferreiro — nunca vende item da sua classe melhor que o equipado; exceções configuráveis no painel. Ao detectar CAPTCHA, aguarda sua resolução; com o Observador, respeita os chefes abandonados no ensaio. Painel com abas e chaves liga/desliga. Liga/desliga: **F8**. |
-| `ARC-Bot-de-Dungeons.user.js` | 1.2 | **Modo Assistência (F7):** você anda e faz a dungeon na mão; o bot bebe poções e, com inimigo perto, solta as skills e os buffs (teclas configuráveis no painel). **Modo automático (F10):** faz as dungeons sozinho: pega moedas e baús, puxa as alavancas (runas na ordem certa, evita as falsas e o mímico), abre a câmara secreta, mata o chefe e sai com o prêmio a 100%. Entra de novo até acabar as chaves, o limite de runs ou dar pra forjar a relíquia, e avisa no ntfy. Escolha a dungeon no painel. No automático, a lista de dungeons mostra só as já mapeadas (hoje: Fornalha de Brasgor) (as outras, como a Tumba, têm estátuas, selos e câmaras que ele ainda não sabe fazer — nelas, use a Assistência). |
-| `ARC-Bot-de-Upar.user.js` | 0.15 | Upa o personagem sozinho: distribui atributos e habilidades (Ritmo de Caça primeiro), troca de mapa, enfrenta o chefe do mapa, escolhe spot cheio e sem outros jogadores, procura grupo do mesmo mapa e nível, mantém a Caçada na maior dificuldade, entrega e aceita missões, choca ovos. Liga/desliga: **F9**. |
+Exemplo: no nível 70, o alvo por nível é Espinhal Seco; com 1 mapa anterior, Areia Esquecida. Selecione um anterior se o atual estiver difícil. A seleção por nível não mede força da build ou sobrevivência.
 
-## Instalar
-1. Instale a extensão **Tampermonkey** no Chrome.
-2. Abra o arquivo `.user.js` aqui no GitHub → botão **Raw** → o Tampermonkey oferece instalar.
-3. Abra https://arcmmo.com/jogar e use o botão do painel (ou F8/F9/F10).
+O botão/F8 controla somente o modo salvo. **Modo → Encerrar sessão e salvar relatório** pausa e pede ao navegador um JSON final compilado. Pausar não baixa relatório. Trocar de modo encerra a auditoria anterior e começa pausado após o recarregamento. Pesca fica para uma próxima etapa.
 
-## Avisos no celular (ntfy)
-No ⚙ do painel (no Bot de Dungeons, no campo "ntfy tópico"), informe um tópico do ntfy próprio (cada pessoa usa o seu).
+## Cura, combate e tarefas de fundo
 
-> Não deixe dois bots ligados ao mesmo tempo: eles disputam o controle do personagem.
+O padrão é **verificar a vida e tentar poção a cada 100 ms**, em um ciclo próprio. Skills/buffs continuam com intervalo mínimo de **200 ms**. A cura segue durante espera, sorteio e tarefas de fundo; em dungeon, lê também o estado do personagem no iframe. Não usa poções em personagem morto, com a função desligada ou durante uma pausa/CAPTCHA. Estoque, recarga visível, recarga do servidor, latência e suspensão de abas ainda limitam a resposta; 100 ms é o intervalo solicitado ao navegador, não garantia de imortalidade.
 
-> Uso por sua conta e risco: os termos do jogo proíbem bots.
+As funções **Ovos**, **Caçada** e reposição de poções são compartilhadas fora das lutas. Ovos tenta até **6 prontos e 6 novos** por visita. Vendas automáticas continuam no modo Chefes globais. Avisos usam o mesmo tópico ntfy; **Ajustes → Avisar raridades → ALL** envia os itens recebidos detectados no chat, inclusive comuns.
+
+As varreduras pesadas continuam separadas: chat uma vez por segundo; detecção de CAPTCHA uma vez por segundo na espera e a cada 250 ms com desafio/resultado pendente. Os módulos inativos não navegam nem combatem. Trocar de modo recarrega a página para descartar tarefas e rotas antigas; pausar cancela continuações pendentes.
 
 ## Configurar o CAPTCHA automático pela primeira vez
 
-Há duas partes: **os dois scripts do Tampermonkey** e **o serviço OCR Python no mesmo computador**. O uso padrão agora funciona **sem chave e sem cota total de imagens no Python**. Não é necessário configurar uma API de IA.
+São duas partes: **ARC-Bot-Completo.user.js no Chrome** e **serviço Python no mesmo computador**. O modo padrão não exige chave, API de IA ou pagamento por token. Quem já tem o OCR atual funcionando não precisa reinstalar dependências para atualizar esta versão dos scripts.
 
-Com as dependências já preparadas, basta dar dois cliques em **[Iniciar-OCR.bat](Iniciar-OCR.bat)**. Ele inicia o OCR em segundo plano e reutiliza o serviço se já estiver aberto. Após confirmar que está pronto, pode fechar a janela do BAT. Os registros ficam em `audit/.runtime/`. Na primeira instalação, prepare o ambiente pelos comandos abaixo.
-
-O [passo a passo completo, com resultados esperados e diagnóstico](audit/README.md#instalação-inicial-no-windows-do-zero) explica desde baixar a branch `main` até testar o serviço. Para quem já tem Python 3.12 de 64 bits com o launcher `py`, abra o PowerShell na pasta do projeto, onde está a subpasta `audit`, e execute:
+Com Python **3.12 de 64 bits** e o launcher `py`, abra o PowerShell na raiz do clone, onde está a pasta `audit`:
 
 ```powershell
 py -3.12 -m venv .venv-audit
 .\.venv-audit\Scripts\python.exe -m pip install -r .\audit\requirements-lock.txt
-.\.venv-audit\Scripts\python.exe .\audit\captcha_solver.py
+.\.venv-audit\Scripts\python.exe .\audit\iniciar_ocr.py
 ```
 
-Espere **`OCR pronto em http://127.0.0.1:8765`** e deixe esse terminal aberto. A mensagem seguinte deve dizer **`Modo local sem chave`**. Em outro PowerShell, confirme:
+Espere a indicação de OCR pronto. Para iniciar de novo nos próximos dias, use **Iniciar-OCR.bat**. O launcher reutiliza uma instância já pronta e evita duplicatas. Confirme:
 
 ```powershell
 Invoke-RestMethod -Uri 'http://127.0.0.1:8765/health' -TimeoutSec 5 | ConvertTo-Json
 ```
 
-O resultado deve conter `auth_required: false`, `max_images_per_run: null` e `image_storage: none`. No Chrome do jogo, instale o Bot de Chefes **2.8.9** e o Observador **0.3.2**, salve e recarregue. Selecione os chefes favoritos, fique fora da arena e sem desafio antigo aberto e clique em **Iniciar automático** no painel **ARC | Auditoria de CAPTCHA**. Não há chave para copiar no modo padrão. Ligar apenas o Bot de Chefes não inicia o ensaio com OCR.
+A resposta deve indicar `status: ready`, `auth_required: false`, `max_images_per_run: null` e `image_storage: none`. Não há chave para gerar ou colar. A opção `--require-token` existe para configuração avançada e não é necessária neste roteiro. Veja o [guia do OCR do zero](audit/README.md#instalação-inicial-no-windows-do-zero) para instalação do Python e diagnóstico; se usar o Bot Completo, ignore a instalação dos módulos separados descrita para rollback.
 
-Em outro computador, prepare o OCR também. Perfis do Chrome no mesmo computador podem compartilhar o serviço local. Veja [como confirmar o serviço sem esperar um CAPTCHA](audit/README.md#5-confirmar-o-serviço-sem-esperar-um-captcha). O botão **Chave do OCR (opcional)** serve somente para quem ativar autenticação ou ainda estiver usando um serviço antigo.
+As leituras usam ddddocr local. Continuam as três tentativas por CAPTCHA, espera de 200–1000 ms antes da resposta e reentrada após esgotar o ciclo, sem limite global de horas/entradas. Os pixels concluídos são descartados; hashes e eventos permanecem no relatório. O registro informa o modo da atividade. Uma demonstração bem-sucedida não comprova acerto de 100% em todos os desafios.
 
-**Atualizar `audit/captcha_solver.py`** significa substituir esse arquivo no disco e reiniciar o processo Python, agora **sem `--reuse-token`**. Não há código ou chave para editar manualmente. Serviços antigos continuam exigindo chave e limitando imagens enquanto não forem reiniciados com o arquivo atualizado. Consulte o [roteiro de atualização](audit/README.md#uso-nos-próximos-dias-e-atualização-de-uma-instalação-existente).
-
-
-## Versão final a partir do teste local
-
-Esta atualização parte dos dois scripts anexados pelo operador: **Bot de Chefes 2.8.2** e **Observador 0.2.3**. As alterações recentes da main não foram incorporadas.
-
-- **Bot de Chefes 2.8.9**: até 6 ovos prontos e 6 novos por visita, Caçada, poções na espera/sorteio/tarefas de fundo, intervalos de 200 ms, filtro `ALL` no ntfy e seleção que ignora chefes abandonados até encerrar a sessão.
-- **Observador 0.3.2**: execução contínua sem prazo/teto de entradas, chave opcional, até 3 tentativas por CAPTCHA e nova entrada para renovar o desafio após três falhas, descarte dos pixels concluídos, relatório final acumulado, espera de 200–1000 ms antes da resposta, Pausar/Retomar e painel móvel/minimizável.
-- **OCR Python**: serviço local sem chave no modo padrão, sem cota total de imagens e sem cache de resultados. Remove caracteres que não sejam `0–9`, aceita candidatas com quatro ou mais dígitos e usa uma única candidata válida não ambígua.
-
-### Arquivos necessários para executar
-
-1. [ARC-Bot-de-Chefes.user.js](ARC-Bot-de-Chefes.user.js) — atualizar no Tampermonkey.
-2. [ARC-Observador-Captcha.user.js](audit/ARC-Observador-Captcha.user.js) — atualizar no Tampermonkey.
-3. [captcha_solver.py](audit/captcha_solver.py) — manter o serviço Python local em execução, com as dependências de [requirements-lock.txt](audit/requirements-lock.txt).
-
-No bot, use **Ajustes → Avisar raridades → ALL** (ou o botão `ALL · qualquer item recebido`) e mantenha o tópico ntfy registrado. `ALL` abrange os prêmios recebidos que o bot detecta nas mensagens de sistema, independentemente da raridade.
-
-O botão principal do Bot de Chefes e **F8** pausam/retomam a sessão em andamento. O Observador também possui **Pausar/Retomar**. Após encerramento, ligar pelo botão principal devolve o controle manual ao bot; outra sessão com OCR começa por **Iniciar automático**. Não há limite de tempo ou de entradas.
-
-Quando uma resposta falha e o jogo renova a imagem, o Observador tenta o novo desafio, até 3 tentativas no mesmo CAPTCHA. Esgotadas as tentativas, fecha o desafio sem ignorar o chefe, zera o ciclo e religa o Bot para clicar em **Entrar** novamente e gerar outro CAPTCHA. Falhas ficam no registro, sem downloads intermediários. **Encerrar** gera um único `arc-captcha-relatorio-final-….json`, com resumo e todos os eventos. Pausar não gera relatório final.
-
-Em cada visita aos ovos, tenta chocar até **6 prontos** e colocar até **6 novos**, relendo a lista e reabrindo a aba se necessário. Respeita estoque, espaços livres, atualização dos controles, pausa e chamado de chefe. As visitas continuam a cada 5 minutos fora do chefe.
-
-Atualize os dois userscripts para **Bot 2.8.9 / Observador 0.3.2** e recarregue o jogo. Sessões antigas ainda ativas perdem os limites sem zerar os contadores. Se a sessão anterior já encerrou, use **Iniciar automático** para começar outra.
-
-Inicie o OCR sem flags para usar o modo sem chave. `--require-token` e `--reuse-token` ativam autenticação opcional; não são necessários no roteiro padrão. Os pixels concluídos são descartados no Observador, preservando hashes e eventos no relatório. **Exportar imagem** serve para o desafio ainda aberto.
-
-Arraste o título do painel de auditoria para movê-lo e use **Minimizar/Expandir** para recolhê-lo. Essas preferências ficam salvas. Minimizá-lo mantém o ensaio ativo.
-
-As poções dependem dos limites de HP/MP/resistência configurados, do estoque e da recarga real do jogo. O intervalo de 200 ms não altera a recarga do servidor.
-
-## Demonstração de CAPTCHA
-
-Consulte o [guia de instalação e execução](audit/README.md) para a demonstração com o Bot de Chefes e OCR local, sem API paga. A execução continua até **Encerrar**, sem limite de horas, entradas ou cota total de imagens. Há até **3 tentativas por CAPTCHA**; depois delas, o Bot entra novamente para renovar o desafio. O [relatório](audit/RELATORIO.md) documenta as rodadas anteriores e distingue a evidência observada dos testes locais.
-
-- [Pacote completo da demonstração](output/arc-captcha-demonstracao.zip)
-- [Relatório em PDF](output/pdf/ARC-CAPTCHA-001.pdf)
+Atualizar `audit/captcha_solver.py` significa substituir o arquivo no disco e reiniciar o serviço Python, sem editar código/chave manualmente. Isso só é necessário se o serviço mudou. Para esta atualização dos quatro modos, atualize o userscript e mantenha seu OCR atual em execução.
 
 ## Migração para um userscript e um painel
 
-`ARC-Bot-Completo.user.js` é a entrega unificada. O Bot de Chefes e o Observador continuam como módulos separados no código-fonte, e `unificado/integracao.js` adiciona a aba **CAPTCHA** ao painel principal. Não é necessário manter dois painéis abertos.
+O arquivo de execução é **ARC-Bot-Completo.user.js**. Chefes, Upar, Dungeons e Observador permanecem separados como fontes para manutenção e uso legado; o build os integra com o coordenador de modos. No Bot Completo, Upar usa o combate compartilhado e pula as rotinas de build da Arqueira. O Upar instalado sozinho preserva seu comportamento original específico de classe.
 
-Na versão 1.1.2, a aba CAPTCHA é somente informativa e mostra o estado do OCR e da sessão. Chave, início automático/manual, pausa, encerramento, exportações e restauração ficam ocultos nessa interface, mas continuam disponíveis no módulo separado para diagnóstico. Ao ligar o Bot principal com o OCR pronto e sem sessão ativa, a integração inicia o modo automático. O botão principal/F8 continua controlando pausa e retomada.
+A aba CAPTCHA mostra saúde do OCR e estado da sessão. O início ocorre pelo botão/F8 e o encerramento fica na aba Modo. Para diagnóstico avançado, os controles completos continuam no Observador separado.
 
 ### Estrutura e build
 
 - `ARC-Bot-de-Chefes.user.js`: módulo de chefes, combate, vendas, ovos e Caçada.
-- `audit/ARC-Observador-Captcha.user.js`: módulo de CAPTCHA, OCR e reentradas.
+- `ARC-Bot-de-Upar.user.js`: navegação, spots e chefes de mapa, com adaptador genérico no unificado.
+- `ARC-Bot-de-Dungeons.user.js`: rotas e mecânicas das dungeons mapeadas.
+- `audit/ARC-Observador-Captcha.user.js`: CAPTCHA, OCR, tentativas e relatório.
+- `unificado/runtime.js`: exclusividade dos motores, pausa, cancelamento de tarefas e configuração do modo.
+- `unificado/modos.js`: tela inicial, seleção de alvo e encerramento da sessão.
 - `unificado/integracao.js`: integração do painel e saúde do OCR.
 - `unificado/build.py`: gera `ARC-Bot-Completo.user.js` usando somente a biblioteca padrão do Python.
 
@@ -116,8 +84,8 @@ No Windows, use `py -3.12 unificado\build.py`. A versão unificada fica somente 
 
 1. Desabilite `ARC - Bot de Chefes`, `ARC - Observador de CAPTCHA (auditoria)` e cópias antigas que disputem o personagem.
 2. Instale `ARC-Bot-Completo.user.js`.
-3. Recarregue o jogo. Deve existir apenas o painel **ARC Bot Completo**, com a aba **CAPTCHA**.
-4. Não deixe o userscript completo e os dois módulos antigos habilitados ao mesmo tempo.
+3. Recarregue o jogo. Deve existir apenas o painel **ARC Bot Completo**, com as abas **Modo** e **CAPTCHA**.
+4. Não deixe o userscript completo e os módulos antigos habilitados ao mesmo tempo.
 
 Os arquivos modulares continuam disponíveis para manutenção e rollback, mas a execução normal usa apenas o userscript completo.
 
@@ -226,3 +194,15 @@ Para validar tudo antes de publicar uma alteração:
 node --test tests/*.test.cjs
 python3 -m unittest discover -s tests -p 'test_*.py'
 ```
+
+## Validação desta entrega
+
+Verificação local: **94 testes JavaScript e 9 testes Python passaram**. Os testes simulam DOM, navegação e estado do jogo; não validam uma rodada real nem garantem sobrevivência ou taxa de OCR. Depois de instalar, teste uma entrada por modo e confira HP, skills e pausa antes de uma sessão longa. Não foi feita nova interação com o Chrome nesta entrega.
+
+```powershell
+py -3.12 unificado\build.py --check
+node --test tests/*.test.cjs
+py -3.12 -m unittest discover -s tests -p "test_*.py"
+```
+
+O PDF e `audit/evidencia-observada.json` documentam as rodadas anteriores, sem novas alegações de teste ao vivo. O ZIP contém as fontes atuais e o manifesto de hashes.

@@ -15,6 +15,8 @@
     'use strict';
     if (window.top !== window.self) return;     // só roda na página principal, nunca dentro do iframe do mapa
     const VERSAO = '0.15';
+    const RT = globalThis.ARCCompletoRuntime;
+    const MODOS = ['upar', 'mapa'];
 
     // ===================== AJUSTES =====================
     const PADRAO = {
@@ -32,6 +34,12 @@
     try { Object.assign(cfg, JSON.parse(localStorage.getItem('arcUpCfg') || '{}')); } catch (e) {}
     const salvar = () => { try { localStorage.setItem('arcUpCfg', JSON.stringify(cfg)); } catch (e) {} };
 
+    if (RT) {
+        Object.defineProperty(cfg, 'ligado', { get: () => RT.canAct(MODOS) });
+        for (const k of ['hp', 'mp', 'res']) Object.defineProperty(cfg, k, { get: () => RT.core.cfg[k] });
+        Object.defineProperty(cfg, 'ntfy', { get: () => RT.core.cfg.avisos ? RT.core.cfg.ntfy : '' });
+        Object.assign(cfg, { grupo: false, trocarServidor: false, criarGrupo: false, ovos: false, cacada: false, comprarPocoes: false });
+    }
     const TICK_MS = 300;
     const SEM_XP_MS = 25000;          // sem ganhar XP por 25s → anda pelo mapa procurando monstro
     const POCAO_MIN = 50, POCAO_ALVO = 500, MAX_LOTES = 10;
@@ -80,10 +88,11 @@
         return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden';
     };
     const txt = (e) => (e ? (e.innerText || e.textContent || '') : '').replace(/\s+/g, ' ').trim();
-    const espera = (ms) => new Promise((r) => setTimeout(r, ms));
+    const espera = (ms) => RT ? RT.esperar(ms, MODOS) : new Promise((r) => setTimeout(r, ms));
     const ultimo = {};
     const pode = (k, ms) => { const a = Date.now(); if ((ultimo[k] || 0) + ms > a) return false; ultimo[k] = a; return true; };
     function clicar(el) {
+        if (RT && !RT.canAct(MODOS)) return false;
         if (!el) return false;
         const o = { bubbles: true, cancelable: true, pointerId: 1, isPrimary: true, button: 0 };
         el.dispatchEvent(new PointerEvent('pointerdown', o));
@@ -334,7 +343,7 @@
     async function enfrentarChefe(m) {
         const [id, nome] = m;
         tentativasChefe[id] = (tentativasChefe[id] || 0) + 1;
-        if (tentativasChefe[id] > 3) {
+        if (tentativasChefe[id] > 3 && !(RT?.config.modo === 'mapa')) {
             if (tentativasChefe[id] === 4) { log('perdi 3x pro chefe de ' + nome + '; vou upar mais antes'); avisar('ARC Arqueira: chefe difícil', 'Não consegui vencer o chefe de ' + nome + ' em 3 tentativas. Continuo caçando.'); }
             if (tentativasChefe[id] > 3 + 20) tentativasChefe[id] = 0;    // tenta de novo mais tarde
             return false;
@@ -353,7 +362,7 @@
         confirmarDialogo(true);
         return true;
     }
-    const naArenaChefe = () => /^Arena/i.test(mapaAtual()) || /Chefe\s*—/.test(mapaAtual());
+    const naArenaChefe = () => /^Arena/i.test(mapaAtual()) || /(?:Boss|Chefe)\s*[·—]/i.test(mapaAtual());
 
     // caixas "Ir para X?": confirma só quando o próprio bot pediu; senão cancela
     function confirmarDialogo(sim) {
@@ -439,7 +448,7 @@
             M.outros = novo;
         } catch (e) {}
     }
-    setInterval(escutarJogadores, 3000);
+    setInterval(() => { if (!RT || RT.canAct('upar')) escutarJogadores(); }, 3000);
     const membrosGrupo = () => new Set(Array.from(document.querySelectorAll('.rgp-box .rgp-nome')).map(txt));
     // jogadores (fora do meu grupo) a até `raio` casas de x,y
     function jogadoresPerto(x, y, raio = 9) {
@@ -541,6 +550,7 @@
     const autoLigado = () => { const b = botaoAuto(); return !!b && b.classList.contains('is-on'); };
     function ligarAuto() { if (!autoLigado() && pode('auto', 2500)) clicar(botaoAuto()); }
     function usarPocoes() {
+        if (RT) return; // vigia compartilhada de 100 ms
         const tipos = [['.rpv-hp', '.rcb-pot.rcb-hp', cfg.hp, 'v'], ['.rpv-mp', '.rcb-pot.rcb-mp', cfg.mp, 'm'], ['.rpv-st', '.rcb-pot.rcb-stp', cfg.res, 'r']];
         for (const [barra, botao, lim, k] of tipos) {
             if (pctBarra(barra) >= lim) continue;
@@ -559,6 +569,7 @@
     const falhou = {};
     let ultimoCast = null;
     function usarHabilidades() {
+        if (RT) return RT.atacar();
         // confere se o último clique pegou (a tecla entrou em recarga); se não pegou, deixa ela de lado 2s
         if (ultimoCast && Date.now() - ultimoCast.em > 500) {
             if (!ultimoCast.b.classList.contains('rcb-recarga')) falhou[ultimoCast.id] = Date.now();
@@ -1156,8 +1167,16 @@
     let ocupado = false;            // true enquanto faz algo demorado (teleporte, loja, pontos)
     let pausaAuto = false;          // true enquanto o bot anda/teleporta (aí o Automático fica desligado de propósito)
     let ultimoXp = '', ultimoXpEm = Date.now(), ultimoNivel = 0;
+    async function tarefasMapa() {
+        if (naArenaChefe()) return;
+        const alvo = RT.selecionarMapa(MAPAS, nivel());
+        if (!alvo) { status('aguardando nível ou mapa liberado para o chefe escolhido'); return; }
+        status('chefe de ' + alvo[1]);
+        if (pode('chefe-mapa', 15000)) await enfrentarChefe(alvo);
+    }
     async function tarefas() {
         if (naLutaPainel()) { ultimoXpEm = Date.now(); await cuidarDoChefePainel(); return; }   // v0.12
+        if (RT?.config.modo === 'mapa') return tarefasMapa();
         // coisas demoradas, uma de cada vez
         const nv = nivel();
         if (nv && nv !== ultimoNivel) {
@@ -1167,16 +1186,16 @@
         }
         const m = mapaAtual();
         if (m && !/^Arena|Praça/.test(m) && rel.mapas[rel.mapas.length - 1] !== m) { rel.mapas.push(m); salvarRel(); }
-        if (lerStatus().pontos > 0) { await distribuirAtributos(); return; }
-        if (pode('hab', 15000)) { if (await distribuirHabilidades()) return; }
-        if (pode('equip', 300000)) { await equiparMelhores(); }
+        if (!RT && lerStatus().pontos > 0) { await distribuirAtributos(); return; }
+        if (!RT && pode('hab', 15000)) { if (await distribuirHabilidades()) return; }
+        if (!RT && pode('equip', 300000)) { await equiparMelhores(); }
         if (cfg.ovos && !naArenaChefe() && pode('ovos', 300000)) { await cuidarDosOvos(); }
-        if (!naArenaChefe() && pode('barra', 300000)) { try { if (await arrumarBarra()) return; } catch (e) { log('barra: ' + e.message); } }
+        if (!RT && !naArenaChefe() && pode('barra', 300000)) { try { if (await arrumarBarra()) return; } catch (e) { log('barra: ' + e.message); } }
         if (!naArenaChefe() && pode('missoes', 120000)) { try { if (await entregarMissoes()) return; } catch (e) { log('missões: ' + e.message); } }
         if (pode('cacada', 60000)) { try { if (await cuidarDaCacada()) return; } catch (e) { if (pode('log-cac-erro', 600000)) log('Caçada: ' + e.message); } }
         if (naArenaChefe()) return;                          // lutando com chefe: não sai
         if (cfg.comprarPocoes && pode('pocoes', 120000)) { if (await reporPocoes()) return; }
-        if (pode('grupo-mapa', 120000)) { try { if (await cuidarDoGrupoNoMapa()) return; } catch (e) { log('grupo: ' + e.message); } }
+        if (!RT && pode('grupo-mapa', 120000)) { try { if (await cuidarDoGrupoNoMapa()) return; } catch (e) { log('grupo: ' + e.message); } }
         const alvo = mapaAlvo(nv);
         if (nv && !seguir.ativo && !mapaAtual().includes(alvo[1]) && pode('teleporte', 30000)) {
             try {
@@ -1190,12 +1209,13 @@
             } catch (e) { log('teleporte: ' + e.message); fecharMundo(); }
             return;
         }
-        if (pode('grupo', 180000)) { try { if (await procurarGrupo()) return; } catch (e) { log('grupo: ' + e.message); } }
-        if (!semGrupo() && pode('grupo-melhor', 30 * 60000)) { try { if (await conferirGrupoMelhor()) return; } catch (e) { log('grupo: ' + e.message); } }
+        if (!RT && pode('grupo', 180000)) { try { if (await procurarGrupo()) return; } catch (e) { log('grupo: ' + e.message); } }
+        if (!RT && !semGrupo() && pode('grupo-melhor', 30 * 60000)) { try { if (await conferirGrupoMelhor()) return; } catch (e) { log('grupo: ' + e.message); } }
         if (pode('spot', 5000)) { try { await cuidarDoSpot(); } catch (e) { log('spot: ' + e.message); } }
     }
     async function tick() {
         if (!cfg.ligado || ocupado) return;
+        if (RT && !naArenaChefe() && RT.manutencao()) return;
         try {
             confirmarDialogo(false);                         // cancela "Ir para ...?" que não foi o bot que pediu
             if (pode('chat', 2000)) lerChat();
@@ -1209,6 +1229,8 @@
                 ocupado = true;
                 try { await tarefas(); } finally { ocupado = false; }
             }
+            if (RT?.config.modo === 'mapa' && !naArenaChefe()) return;
+            if (!cfg.ligado) return;
             // caça
             const xp = xpTexto();
             if (xp !== ultimoXp) { ultimoXp = xp; ultimoXpEm = Date.now(); }
@@ -1226,6 +1248,7 @@
             usarHabilidades();
             status('caçando em ' + mapaAtual() + ' · Nv ' + nivel());
         } catch (e) {
+            if (e.name === 'ArcPausa') return;
             status('erro: ' + e.message);
             console.error('[ARC upar]', e);
         }
@@ -1236,7 +1259,7 @@
     // Toma poção e religa o Automático se ele desligou sozinho (o jogo desliga ao clicar no chão, ao
     // trocar de mapa etc.). Só não religa enquanto o próprio bot está andando/teleportando.
     function vigiaRapido() {
-        if (!cfg.ligado) return;
+        if (!cfg.ligado || (RT?.config.modo === 'mapa' && !naArenaChefe())) return;
         try {
             usarPocoes();
             // v0.9: habilidades rodam aqui também, sem depender do loop principal (que fica ocupado com janelas)
@@ -1247,7 +1270,18 @@
             }
         } catch (e) {}
     }
-    setInterval(vigiaRapido, 500);
+    setInterval(vigiaRapido, RT ? 200 : 500);
+    // Os formatadores também são usados pelas tarefas, mesmo sem o painel antigo.
+    const fmt = (n) => Number(n || 0).toLocaleString('pt-BR');
+    if (RT) {
+        const motor = {
+            mapas: MAPAS, nivel, emEncontro: naArenaChefe,
+            resumo: () => 'Nv ' + nivel() + ' · ' + mapaAtual(),
+            parar() { pausaAuto = false; if (autoLigado()) botaoAuto()?.click(); },
+        };
+        RT.registrar('upar', motor); RT.registrar('mapa', motor);
+        return;
+    }
 
     // ===================== PAINEL (v0.4) =====================
     const css = document.createElement('style');
@@ -1299,16 +1333,16 @@
     document.body.appendChild(painel);
     const $ = (id) => painel.querySelector('#' + id);
     const elLiga = $('arcup-liga'), elSt = $('arcup-st'), elLog = $('arcup-log'), elRel = $('arcup-relbox');
-    function status(m) { elSt.textContent = m; }
+    function status(m) { if (RT) { RT.status(m); return; } elSt.textContent = m; }
     const linhas = [];
     function log(m) {
+        if (RT) { RT.log(m); return; }
         const h = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
         linhas.unshift(h + ' · ' + m); linhas.length = Math.min(linhas.length, 30);
         elLog.innerHTML = linhas.map((l) => '<div>' + l.replace(/[<>&]/g, '') + '</div>').join('');
         console.log('[ARC upar]', m);
     }
     const horasSessao = () => Math.max(1 / 60, (Date.now() - rel.inicio) / 3600000);
-    const fmt = (n) => Number(n || 0).toLocaleString('pt-BR');
     const hhmm = (t) => new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
     function desenharRelatorio() {
         const h = horasSessao(), nv = nivel();

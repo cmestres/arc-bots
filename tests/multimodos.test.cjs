@@ -1,0 +1,158 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const { criarRuntime, selecionarMapa, CHAVE } = require('../unificado/runtime.js');
+const observador = require('./helpers/observador-harness.cjs');
+
+function ambiente(modo = 'upar') {
+    const valores = new Map([[CHAVE, JSON.stringify({ modo })]]);
+    const storage = { getItem: k => valores.get(k) || null, setItem: (k, v) => valores.set(k, v) };
+    const pendentes = [], intervalos = [], mensagens = [];
+    const runtime = criarRuntime({ storage, timer: fn => pendentes.push(fn) });
+    let bloqueado = false, now = 20000, hp = 40;
+    const cfg = { ligado: true, hp: 70, mp: 50, res: 40, skills: 'Q,E', buffs: 'Z', usarSkills: true, avisos: true, ntfy: 'exemplo' };
+    const acoes = { ataque: 0, cura: 0, manutencao: 0, teclas: [] };
+    runtime.registrarCore({ cfg, bloqueado: () => bloqueado, captcha: () => false,
+        status: m => mensagens.push(m), log: m => mensagens.push(m),
+        pausar() { cfg.ligado = false; }, emEncontro: () => false,
+        atacar() { acoes.ataque++; }, curar() { acoes.cura++; },
+        manutencao() { acoes.manutencao++; return false; },
+    });
+    const document = {
+        querySelector(sel) {
+            if (sel === '.rpv-par') return { innerText: 'Nv 70' };
+            if (sel === '.rmp-mini') return { innerText: 'Espinhal Seco' };
+            if (sel === '.rpv-hp') return { textContent: hp + '/100', firstElementChild: { style: { width: hp + '%' } } };
+            return null;
+        },
+        querySelectorAll: () => [], getElementById: () => null,
+        createElement() { throw new Error('Painel antigo não deve ser criado'); },
+        dispatchEvent(e) { acoes.teclas.push(e); },
+    };
+    const window = { document, frames: [], length: 0, localStorage: storage, console: { log() {} } };
+    window.top = window.self = window;
+    class Clock extends Date { static now() { return now; } }
+    const context = { window, document, localStorage: storage, ARCCompletoRuntime: runtime, console: window.console,
+        Date: Clock, setInterval: (fn, ms) => intervalos.push({ fn, ms }), setTimeout: () => {},
+        getComputedStyle: () => ({ visibility: 'visible' }),
+        PointerEvent: class {}, MouseEvent: class {},
+        KeyboardEvent: class { constructor(type, options) { Object.assign(this, { type }, options); } },
+    };
+    window.KeyboardEvent = context.KeyboardEvent;
+    return { runtime, cfg, storage, valores, pendentes, context, intervalos, acoes, mensagens, window, document,
+        setBusy(v) { bloqueado = v; }, advance(ms) { now += ms; }, setHp(v) { hp = v; } };
+}
+function carregar(h, arquivo, instrumentar = s => s) {
+    vm.runInNewContext(instrumentar(fs.readFileSync(path.join(__dirname, '..', arquivo), 'utf8').replaceAll('\r\n', '\n')), h.context);
+}
+
+test('apenas o modo escolhido recebe autorização de agir; pausa bloqueia todos', () => {
+    for (const modo of ['upar', 'globais', 'dungeon', 'mapa']) {
+        const h = ambiente(modo);
+        for (const candidato of ['upar', 'globais', 'dungeon', 'mapa']) assert.equal(h.runtime.canAct(candidato), modo === candidato);
+        h.setBusy(true); assert.equal(h.runtime.canAct(modo), false);
+        h.setBusy(false); h.runtime.pausar();
+        for (const candidato of ['upar', 'globais', 'dungeon', 'mapa']) assert.equal(h.runtime.canAct(candidato), false);
+    }
+});
+test('pausa e retomada cancelam a continuação de uma tarefa antiga', async () => {
+    const h = ambiente();
+    const espera = h.runtime.esperar(500, 'upar');
+    h.runtime.pausar(); h.cfg.ligado = true; h.runtime.sync();
+    h.pendentes.shift()();
+    await assert.rejects(espera, { name: 'ArcPausa' });
+});
+test('troca de modo exige sair do encontro e aceita somente dungeons mapeadas', () => {
+    const h = ambiente('dungeon'); let dentro = true;
+    h.runtime.registrar('dungeon', { dungeons: [{ id: 'fornalha' }], emEncontro: () => dentro });
+    assert.throws(() => h.runtime.salvar({ modo: 'dungeon', dungeon: 'tumba' }), /mapeada/);
+    assert.throws(() => h.runtime.salvar({ modo: 'upar' }), /Saia da luta/);
+    dentro = false; h.runtime.salvar({ modo: 'upar' });
+    assert.equal(h.cfg.ligado, false);
+    assert.equal(JSON.parse(h.storage.getItem(CHAVE)).modo, 'upar');
+    assert.equal(h.runtime.config.modo, 'dungeon', 'motor anterior só é substituído no reload');
+});
+test('seleção de chefe respeita nível, anteriores, mapa fixo e extremos', () => {
+    const mapas = [['a', 'A', 1], ['b', 'B', 20], ['c', 'C', 50], ['d', 'D', 80]];
+    assert.equal(selecionarMapa(mapas, 70, { anteriores: 0 })[0], 'c');
+    assert.equal(selecionarMapa(mapas, 70, { anteriores: 1 })[0], 'b');
+    assert.equal(selecionarMapa(mapas, 70, { anteriores: 99 })[0], 'a');
+    assert.equal(selecionarMapa(mapas, 70, { mapa: 'b' })[0], 'b');
+    assert.equal(selecionarMapa(mapas, 70, { mapa: 'd' }), null);
+    assert.equal(selecionarMapa(mapas, 0, { anteriores: 0 }), null);
+});
+test('upar não cria painel antigo e usa o combate compartilhado sem distribuir pontos', async () => {
+    const h = ambiente('upar');
+    carregar(h, 'ARC-Bot-de-Upar.user.js', s => s.replace('    if (RT) {\n        const motor = {', `
+      globalThis.upTeste = { tarefas, usarHabilidades };
+      distribuirAtributos = async () => { throw new Error('atributos'); };
+      distribuirHabilidades = async () => { throw new Error('habilidades'); };
+      equiparMelhores = async () => { throw new Error('equipar'); };
+      arrumarBarra = async () => { throw new Error('barra'); };
+      entregarMissoes = async () => false;
+      cuidarDoSpot = async () => globalThis.spotTestado = true;
+      if (RT) { const motor = {`));
+    assert.deepEqual(Object.keys(h.runtime.motores), ['upar', 'mapa']);
+    await h.context.upTeste.tarefas();
+    assert.equal(h.context.spotTestado, true);
+    h.context.upTeste.usarHabilidades(); assert.equal(h.acoes.ataque, 1);
+    h.cfg.ligado = false; h.runtime.sync(); h.context.upTeste.usarHabilidades();
+    assert.equal(h.acoes.ataque, 1);
+});
+test('chefes de mapa repetem o alvo e não ficam presos no limite antigo de três entradas', async () => {
+    const h = ambiente('mapa');
+    carregar(h, 'ARC-Bot-de-Upar.user.js', s => s.replace('    if (RT) {\n        const motor = {', `
+      globalThis.upTeste = { tarefasMapa, enfrentarChefe };
+      abrirMundo = async () => ({}); selecionarNaLista = async () => {};
+      confirmarDialogo = () => {}; globalThis.alvos = [];
+      if (RT) { const motor = {`));
+    const baseQuery = h.document.querySelector;
+    let entradas = 0;
+    h.document.querySelector = sel => sel === '.amf-ir.amf-enf' ? {
+        classList: { contains: () => false }, dispatchEvent() {}, click() { entradas++; },
+    } : baseQuery(sel);
+    // Resolve as esperas controladas sem depender do relógio real.
+    h.runtime.esperar = async () => {};
+    const m = h.runtime.motores.mapa.mapas.find(m => m[0] === 'portal35');
+    for (let i = 0; i < 5; i++) assert.equal(await h.context.upTeste.enfrentarChefe(m), true);
+    assert.equal(entradas, 5);
+});
+test('dungeon expõe apenas Fornalha, reaproveita atalhos e tenta curar a cada 100 ms', () => {
+    const h = ambiente('globais');
+    carregar(h, 'ARC-Bot-de-Dungeons.user.js', s => s.replace('  if (RT) {\n    RT.registrar', '  globalThis.dgTeste = { cuidaVida, cfg };\n  if (RT) {\n    RT.registrar'));
+    assert.equal(h.runtime.motores.dungeon.dungeons.map(d => d.id).join(','), 'fornalha');
+    assert.equal(h.context.dgTeste.cfg.skillsChefe, 'Q,E');
+    h.cfg.skills = '4,5'; assert.equal(h.context.dgTeste.cfg.skillsChefe, '4,5');
+    // A API de cura também é usada pelo vigia enquanto a navegação está ocupada.
+    h.runtime.config.modo = 'dungeon';
+    const C = { d: { hp: 40, morto: false } }, estado = {};
+    h.context.dgTeste.cuidaVida(C, false, estado);
+    h.advance(99); h.context.dgTeste.cuidaVida(C, false, estado);
+    assert.equal(h.acoes.teclas.filter(e => e.type === 'keydown').length, 1);
+    h.advance(1); h.setBusy(true); h.context.dgTeste.cuidaVida(C, false, estado);
+    assert.equal(h.acoes.teclas.filter(e => e.type === 'keydown').length, 2);
+    const consulta = h.document.querySelector;
+    h.document.querySelector = sel => sel === '.rcb-pot.rcb-hp' ? { disabled: false, classList: { contains: c => c === 'rcb-recarga' } } : consulta(sel);
+    h.advance(100); h.context.dgTeste.cuidaVida(C, false, estado);
+    assert.equal(h.acoes.teclas.filter(e => e.type === 'keydown').length, 2, 'recarga impede a poção');
+    h.document.querySelector = consulta;
+    C.d.morto = true; h.advance(100); h.context.dgTeste.cuidaVida(C, false, estado);
+    assert.equal(h.acoes.teclas.filter(e => e.type === 'keydown').length, 2, 'não cura morto');
+    C.d.morto = false;
+    h.runtime.pausar(); h.advance(100); h.context.dgTeste.cuidaVida(C, false, estado);
+    assert.equal(h.acoes.teclas.filter(e => e.type === 'keydown').length, 2);
+});
+test('OCR unificado inicia sem recarregar nem alterar preferências do bot', () => {
+    const runtime = { config: { modo: 'upar' }, emEncontro: () => false, core: { cfg: {} } };
+    const h = observador({ registro: false, runtime });
+    h.storage.set('arcBotCfg', JSON.stringify({ ligado: true, ovos: false, cacada: false, skills: 'Q,E' }));
+    h.button('Iniciar automático').click();
+    assert.equal(h.hooks.getRun().atividade, 'upar');
+    assert.equal(runtime.core.cfg.ovos, false);
+    assert.equal(runtime.core.cfg.cacada, false);
+    assert.equal(runtime.core.cfg.skills, 'Q,E');
+    assert.equal(h.hooks.getRun().configuracao.ovos, false);
+    assert.equal(h.hooks.getRun().configuracao.cacada, false);
+});

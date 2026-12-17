@@ -4,7 +4,7 @@ const vm = require('node:vm');
 const { webcrypto } = require('node:crypto');
 
 module.exports = function observador({ captcha = false, estado = 'rodando', preferencias = new Map(), registro = true,
-    chefe = { chave: 'nome:krumdar', nome: 'Krumdar' }, cancelarDisponivel = true, cancelFecha = true, rejeicoes = 0, renovarDisponivel = false, token = 'token-apenas-local', legado = false } = {}) {
+    chefe = { chave: 'nome:krumdar', nome: 'Krumdar' }, cancelarDisponivel = true, cancelFecha = true, rejeicoes = 0, renovarDisponivel = false, token = 'token-apenas-local', legado = false, runtime } = {}) {
     const s = { now: 20000, captcha, arena: false, botLigado: true, value: '', requests: [], timers: [], downloads: [], cancelClicks: 0,
         image: 'data:image/png;base64,cGl4ZWxz', respostas: 0, refreshClicks: 0, buscasCaptcha: 0, gravacoes: [] };
     const docListeners = new Map();
@@ -77,7 +77,7 @@ module.exports = function observador({ captcha = false, estado = 'rodando', pref
     const request = (n) => s.requests[n] ? Promise.resolve(s.requests[n]) : new Promise((resolve) => pendentes.set(n, resolve));
     let blob;
     const context = {
-        document, window, Date: Clock, Blob, crypto: webcrypto, Uint8Array, HTMLInputElement: Input, Event: class {},
+        document, window, Date: Clock, Blob, crypto: webcrypto, Uint8Array, HTMLInputElement: Input, Event: class {}, ARCCompletoRuntime: runtime,
         location: { pathname: '/jogar', reload() {} }, prompt: () => null,
         Math: Object.assign(Object.create(Math), { random: () => 0 }),
         setInterval() {}, setTimeout(fn, ms) { s.timers.push({ fn, ms }); return s.timers.length; }, clearTimeout() {},

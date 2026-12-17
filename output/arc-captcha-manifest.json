@@ -11,19 +11,43 @@
   "files": [
     {
       "path": "ARC-Bot-de-Chefes.user.js",
-      "sha256": "9c4ce3766dbd2da20362962a8f8e75debc6dea589a4cf02b36c5dab7bf9e5d1c"
+      "sha256": "ff0b9964597f84afddb5cad0a4e2b9d185f817e2eaab5601303d3839ea9adee8"
     },
     {
       "path": "ARC-Bot-Completo.user.js",
-      "sha256": "8b95574d69af3c3d614aecb6fc085dd5000f32eeb0569251887601451f66b971"
+      "sha256": "d3152933b834d888eafe0532765f61845f49d38ae6833ed713ecbdee55b361d2"
     },
     {
       "path": "unificado/integracao.js",
-      "sha256": "10bf7cc0de20a87beefaa31785e2d5a57ba356658af9071455f5e80bb43c8db6"
+      "sha256": "624225adc71e74dbb83d774d41db969f9cdc416b01b0fb84c805d0610972a508"
     },
     {
       "path": "unificado/build.py",
-      "sha256": "f4026d7b2fb2d6c2d231e2e547143359ac88ed7f6113e7fe2797b204c2523f44"
+      "sha256": "425b44d359f53c43f0ecddecc306a52891613d36487d5b8dc4083307616b5ce1"
+    },
+    {
+      "path": "ARC-Bot-de-Upar.user.js",
+      "sha256": "87a814aada0403edf4ad433788b8f0f757c3f7955d1cd4d655c9aad6ea643c70"
+    },
+    {
+      "path": "ARC-Bot-de-Dungeons.user.js",
+      "sha256": "aa8f6cc1ee4540a54189357556b67c0e461ec0830f2f659c3903e27788cd6994"
+    },
+    {
+      "path": "unificado/runtime.js",
+      "sha256": "ea6f04c22a3a8336dac9e8dc9bfc6191d6b340063fe751d63a8b61f881ab02fc"
+    },
+    {
+      "path": "unificado/modos.js",
+      "sha256": "f4a1ae4b16413081b12290e4da7e830f6acd35e22f67bb3529f5baa7c72a735d"
+    },
+    {
+      "path": "tests/multimodos.test.cjs",
+      "sha256": "c70dcf8cae8fe0671c4fc383141356381c9cf3a135ba1e4a6867134591fa5ccc"
+    },
+    {
+      "path": "tests/modos-painel.test.cjs",
+      "sha256": "b2df13a62b1ad32c9e3dba98d83ac9d138badbb5e6e197c3d6edeab43f60069b"
     },
     {
       "path": "Iniciar-OCR.sh",
@@ -55,7 +79,7 @@
     },
     {
       "path": "audit/README.md",
-      "sha256": "709c12c5d8a8a92cfeb00f95029e0ef551dc1d5276d67e8151d0509b2d3cd318"
+      "sha256": "bab37549c19e0d4f64b6c63fc8811be75449eda47666951ebea68c2f13d8aff3"
     },
     {
       "path": "audit/RELATORIO.md",
@@ -67,7 +91,7 @@
     },
     {
       "path": "audit/ARC-Observador-Captcha.user.js",
-      "sha256": "91127dbba41d3f4c51c94ae5f30abc3d802b4a110d27c676adc5dab104c5fb60"
+      "sha256": "49dbfe1cd13326e4c7cbc672da5430ceaa344b3982e8a934a0bfbdd7c372c791"
     },
     {
       "path": "audit/captcha_solver.py",
@@ -87,7 +111,7 @@
     },
     {
       "path": "audit/gerar_entrega.py",
-      "sha256": "2fe361b561d1c1364cae07d712e70cc74016e0b1995719cc9a2a0a0dcbc04112"
+      "sha256": "e6c55e28e16a91ed6a064924827e13efc3aaa14d375702f64ebeb44e39fd2d4e"
     },
     {
       "path": "tests/captcha-auditoria.test.cjs",
@@ -107,7 +131,7 @@
     },
     {
       "path": "tests/bot-chefes-farm.test.cjs",
-      "sha256": "6accd9f4528c5280a3b28ba582b7fad724a482dd049fb916661c67da328b4d23"
+      "sha256": "e10d92f197b867ea827b16751aa20943287ea77b4d5f4ccea3682e7b176575fb"
     },
     {
       "path": "tests/captcha-retentativas.test.cjs",
@@ -115,7 +139,7 @@
     },
     {
       "path": "tests/helpers/observador-harness.cjs",
-      "sha256": "9313553440e26cf3ac07b13ff68795fe151bca6b7d928cd8e060b3d4a788b377"
+      "sha256": "dbddc6e1b21a3381eaad66e5d4b695343feb99f50538a8091d80d9ea138b044e"
     },
     {
       "path": "tests/test_captcha_solver.py",
@@ -125,5 +149,18 @@
       "path": "output/pdf/ARC-CAPTCHA-001.pdf",
       "sha256": "175b71fb700333eb380f256c088fb462f4a42a286a8f9ecae03e34c8cd758710"
     }
-  ]
+  ],
+  "delivery": {
+    "version": "2.0.0",
+    "branch": "codex/arc-bot-multimodos-20261217",
+    "main_base": "43e164957eabb3249806e7e9e6fb4798890731a2",
+    "modes": [
+      "upar",
+      "globais",
+      "dungeon",
+      "mapa"
+    ],
+    "health_interval_ms": 100,
+    "validation_scope": "testes simulados; PDF e evidencia-observada.json documentam rodadas anteriores"
+  }
 }

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot de Chefes
 // @namespace    arc-bot-chefes
-// @version      2.8.9
+// @version      2.9.0
 // @description  Entra nos chefes favoritos (prioridade total), usa buffs e poções, mantém a Caçada, choca ovos, vende itens no Valtor e no Ferreiro, e pausa e avisa no celular quando aparece captcha.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -22,7 +22,8 @@
     // ficam na página de verdade (unsafeWindow). Sem isso o bot não enxergava a categoria e não vendia nada.
     const JOGO = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
 
-    const VERSAO = '2.8.9';
+    const VERSAO = '2.9.0';
+    const RT = globalThis.ARCCompletoRuntime;
     const TITULO_ORIG = document.title;
     // ===================== AJUSTES =====================
     const PADRAO = {
@@ -50,13 +51,14 @@
         cacadaDif: 0,            // v2.2: 0 = sempre a mais alta liberada; 1..6 = Normal..Apocalipse
         ovos: true,              // v1.7: a cada 5 min (fora do chefe) choca os ovos prontos e coloca novos (V → Fox → Chocar)
     };
-    const TICK_MS = 200;          // verifica poções e habilidades a cada 200 ms
+    const TICK_MS = 200;          // combate e navegação; vida tem vigia independente
+    const VIDA_MS = 100;          // vida e tentativa de poção a cada 100 ms
     const BUSCA_MS = 1000;        // v1.3: confere os Favoritos a cada 1s (entra mais rápido)
     const SKILL_GAP_MS = 200;     // intervalo mínimo entre duas habilidades
     const POCAO_MIN = 50;         // abaixo disso compra
     const POCAO_ALVO = 500;       // compra de 50 em 50 até chegar perto disso, sem passar
     const MAX_LOTES = 10;         // trava de segurança: no máximo 10 lotes (500 poções) por tipo, por vez
-    const POCAO_CD_MS = 200;      // intervalo mínimo entre duas poções do mesmo tipo
+    const POCAO_CD_MS = 100;      // intervalo mínimo entre duas poções do mesmo tipo
 
     let cfg = Object.assign({}, PADRAO);
     try { Object.assign(cfg, JSON.parse(localStorage.getItem('arcBotCfg') || '{}')); } catch (e) {}
@@ -98,6 +100,7 @@
 
     // clique "completo" (o jogo aceita: testado no botão Z)
     function clicar(el) {
+        if (RT && !cfg.ligado) return false;
         if (!el) return false;
         const o = { bubbles: true, cancelable: true, pointerId: 1, isPrimary: true, button: 0 };
         el.dispatchEvent(new PointerEvent('pointerdown', o));
@@ -231,7 +234,7 @@
     }
 
     // ===================== COMPRA DE POÇÕES NO MAGNUS =====================
-    const espera = (ms) => new Promise((r) => setTimeout(r, ms));
+    const espera = (ms) => RT ? RT.esperar(ms, RT.config.modo, true) : new Promise((r) => setTimeout(r, ms));
     const POCOES = [
         { id: 'pocao_hp', nome: 'vida', botao: '.rcb-pot.rcb-hp' },
         { id: 'pocao_mp', nome: 'mana', botao: '.rcb-pot.rcb-mp' },
@@ -294,11 +297,10 @@
             }
             status(`poções repostas (${gastos} lote(s) de 50)`);
         } catch (e) {
-            status('compra parou: ' + e.message);
-            console.error('[ARC bot] compra', e);
+            if (e.name !== 'ArcPausa') { status('compra parou: ' + e.message); console.error('[ARC bot] compra', e); }
         } finally {
             clicar(document.querySelector('.up-city-close'));            // fecha a loja
-            await espera(400);
+            try { await espera(400); } catch (e) { if (e.name !== 'ArcPausa') console.error('[ARC bot] fechar loja', e); }
             comprando = false;
         }
     }
@@ -715,7 +717,9 @@
 
     async function rodarOvos() {
         comprando = true;               // pausa o laço enquanto mexe no Estábulo
-        try { status('cuidando dos ovos (Fox)'); await cuidarDosOvos(); } finally { comprando = false; }
+        try { status('cuidando dos ovos (Fox)'); await cuidarDosOvos(); }
+        catch (e) { if (e.name !== 'ArcPausa') console.error('[ARC bot] ovos', e); }
+        finally { comprando = false; }
     }
 
     // ===================== CAÇADA (v1.8) =====================
@@ -830,7 +834,7 @@
     }
     async function rodarCacada() {
         comprando = true;               // pausa o laço enquanto mexe na janela da Caçada
-        try { await cuidarDaCacada(); } catch (e) { console.error('[ARC bot] caçada', e); } finally { comprando = false; }
+        try { await cuidarDaCacada(); } catch (e) { if (e.name !== 'ArcPausa') console.error('[ARC bot] caçada', e); } finally { comprando = false; }
     }
 
     // ===================== VENDAS (v2.0) =====================
@@ -1117,7 +1121,8 @@
         if (!cfg.ligado) return;
         try { if (conferirCaptcha()) { status('CAPTCHA na tela: aguardando você'); return; } } catch (e) { console.error('[ARC bot] captcha', e); }
         // Também cuida do HP no sorteio, na espera e durante as tarefas assíncronas.
-        try { if (cfg.usarPocoes) usarPocoes(); } catch (e) { console.error('[ARC bot] poções', e); }
+        try { vigiarVida(); } catch (e) { console.error('[ARC bot] poções', e); }
+        if (RT && RT.config.modo !== 'globais') return;
         if (comprando) return;
         try {
             // v2.5: com a Caçada ligada, ao entrar no chefe o jogo pergunta "Pausar caçada e enfrentar?". Confirma
@@ -1151,6 +1156,13 @@
             console.error('[ARC bot]', e);
         }
     }
+    function vigiarVida() {
+        if (!cfg.ligado || !cfg.usarPocoes || captchaDesde) return;
+        // A dungeon pode ler a vida diretamente no iframe; os demais usam a barra do HUD.
+        if (RT?.config.modo === 'dungeon' && RT.motores.dungeon?.vida) RT.motores.dungeon.vida();
+        else usarPocoes();
+    }
+    setInterval(vigiarVida, VIDA_MS);
     setInterval(tick, TICK_MS);
 
     // ===================== PAINEL (v2.0) =====================
@@ -1159,6 +1171,7 @@
     const num = (n) => Number(n || 0).toLocaleString('pt-BR');
     const estilo = document.createElement('style');
     estilo.textContent = `
+      #arcbot [hidden]{display:none!important}
 #arcbot{position:fixed;left:12px;bottom:12px;z-index:2147483647;width:340px;font:12px/1.45 "Segoe UI",Roboto,Arial,sans-serif;color:#e9e4d8;
  background:linear-gradient(180deg,rgba(28,26,34,.97),rgba(17,16,22,.97));border:1px solid rgba(214,174,90,.45);border-radius:14px;
  box-shadow:0 10px 30px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.04);user-select:none;overflow:hidden}
@@ -1425,6 +1438,7 @@
     }
     function alternar() {
         cfg.ligado = !cfg.ligado;
+        RT?.sync();
         salvar();
         atualizarPainel();
         if (cfg.ligado) status('ligado');
@@ -1437,4 +1451,21 @@
     desenharFuncoes(); desenharExc(); desenharLog();
     setInterval(atualizarPainel, 2000);
     atualizarPainel();
+    if (RT) RT.registrarCore({
+        cfg, status, log: evento, atacar: usarHabilidades, curar: usarPocoes,
+        captcha: () => !!captchaDesde,
+        liberarCaptcha() { captchaDesde = 0; captchaAvisado = 0; bannerCaptcha(false); },
+        emEncontro: naArena,
+        bloqueado: () => !!captchaDesde || comprando,
+        pausar() { if (cfg.ligado) alternar(); },
+        manutencao() {
+            if (!cfg.ligado || comprando || captchaDesde || RT.emEncontro() || sorteioAberto()) return false;
+            if (cfg.ovos && pode('ovos', 300000)) { rodarOvos(); return true; }
+            if (cfg.cacada && pode('cacada', 60000)) { rodarCacada(); return true; }
+            if (cfg.comprarPocoes && pode('compra', 60000)) {
+                const lista = faltando(); if (lista.length) { reporPocoes(lista); return true; }
+            }
+            return false;
+        },
+    });
 })();

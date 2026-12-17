@@ -11,18 +11,23 @@
             return;
         }
         api.monitorarOCR(document);
-        document.querySelector('#arcbot-liga')?.addEventListener('click', () => {
+        globalThis.ARCCompletoModos?.montar(document, globalThis.ARCCompletoRuntime);
+        const iniciarOCR = () => {
             api.verificarOCR(document).then((pronto) => {
                 if (pronto && document.querySelector('#arcbot-liga')?.classList.contains('on')) {
                     api.iniciarAutomaticoSeNecessario(document);
                 }
             });
-        });
+        };
+        if (globalThis.ARCCompletoRuntime) {
+            globalThis.ARCCompletoRuntime.aoLigar = iniciarOCR;
+            if (globalThis.ARCCompletoRuntime.core?.cfg.ligado) iniciarOCR();
+        } else document.querySelector('#arcbot-liga')?.addEventListener('click', iniciarOCR);
     }
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '1.1.2';
+    const VERSAO = '2.0.0';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',

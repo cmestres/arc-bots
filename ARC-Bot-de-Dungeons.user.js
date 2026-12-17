@@ -15,7 +15,9 @@
   'use strict';
   const root = (typeof unsafeWindow !== 'undefined') ? unsafeWindow : window;
   const doc = root.document;
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const RT = globalThis.ARCCompletoRuntime;
+  let iniciando = true;
+  const sleep = ms => RT && !iniciando ? RT.esperar(ms, 'dungeon') : new Promise(r => setTimeout(r, ms));
   const agora = () => Date.now();
 
   // ====================== CONFIG ======================
@@ -39,7 +41,7 @@
   const SUPORTADAS = ['fornalha'];
   let cfg = Object.assign({}, cfgPadrao, lerJSON(CFG_KEY, {}));
   if (!SUPORTADAS.includes(cfg.dungeon)) cfg.dungeon = SUPORTADAS[0];
-  if (!cfg.ntfyTopico) { cfg.ntfyTopico = 'arc-dg-' + Math.random().toString(36).slice(2, 10); salvaCfg(); }
+  if (!RT && !cfg.ntfyTopico) { cfg.ntfyTopico = 'arc-dg-' + Math.random().toString(36).slice(2, 10); salvaCfg(); }
   function lerJSON(k, d) { try { return JSON.parse(root.localStorage.getItem(k)) || d; } catch (e) { return d; } }
   function salvaCfg() { try { root.localStorage.setItem(CFG_KEY, JSON.stringify(cfg)); } catch (e) {} }
 
@@ -48,8 +50,17 @@
   function salvaEst() { try { root.localStorage.setItem(EST_KEY, JSON.stringify(est)); } catch (e) {} }
 
   // ====================== LOG / NTFY ======================
+  if (RT) {
+    cfg.dungeon = SUPORTADAS.includes(RT.config.dungeon) ? RT.config.dungeon : SUPORTADAS[0];
+    cfg.maxRuns = 0; cfg.assist = false; cfg.pararReliquia = RT.config.pararReliquia;
+    for (const [destino, fonte] of [['hpPct', 'hp'], ['mpPct', 'mp'], ['stPct', 'res'], ['skillsChefe', 'skills'], ['buffsChefe', 'buffs']]) {
+      Object.defineProperty(cfg, destino, { get: () => RT.core.cfg[fonte] });
+    }
+    Object.defineProperty(cfg, 'ntfyTopico', { get: () => RT.core.cfg.avisos ? RT.core.cfg.ntfy : '' });
+    est.ligado = false;
+  }
   const logs = [];
-  function log(m) { const s = new Date().toLocaleTimeString().slice(0, 8) + ' ' + m; logs.push(s); if (logs.length > 300) logs.shift(); ui.log(s); try { root.console.log('[DG-BOT] ' + m); } catch (e) {} }
+  function log(m) { const s = new Date().toLocaleTimeString().slice(0, 8) + ' ' + m; logs.push(s); if (logs.length > 300) logs.shift(); if (RT) RT.log(m); else ui.log(s); try { root.console.log('[DG-BOT] ' + m); } catch (e) {} }
   function ntfy(titulo, msg, tags) {
     if (!cfg.ntfyTopico) return;
     const url = 'https://ntfy.sh/' + encodeURIComponent(cfg.ntfyTopico);
@@ -72,13 +83,15 @@
   function pct() { const m = hudTxt().match(/—\s*(\d+)%/); return m ? +m[1] : 0; }
   function falta() { const m = hudTxt().match(/Falta:\s*([^]*?)(?:Você|$)/); return m ? m[1].toLowerCase() : ''; }
   function hpMax() { const e = doc.querySelector('.rpv-hp'); const m = e && e.textContent.match(/\/\s*([\d.]+)/); return m ? +m[1].replace(/\./g, '') : 0; }
-  function tecla(k) {
+  function tecla(k, curando = false) {
+    if (RT && !(curando ? RT.enabled('dungeon') && !RT.core.captcha() : RT.canAct('dungeon'))) return;
     const c = /^\d$/.test(k) ? 'Digit' + k : 'Key' + k.toUpperCase();
     for (const t of ['keydown', 'keyup']) doc.dispatchEvent(new root.KeyboardEvent(t, { key: k, code: c, keyCode: k.toUpperCase().charCodeAt(0), which: k.toUpperCase().charCodeAt(0), bubbles: true }));
   }
   // setas seguradas (andar)
   const seguradas = new Set();
   function segura(ks) {
+    if (RT && !RT.canAct('dungeon')) ks = [];
     const f = campo(); const alvos = f ? [doc, f.document] : [doc];
     const ev = (t, k) => { for (const tg of alvos) tg.dispatchEvent(new root.KeyboardEvent(t, { key: k, code: k, bubbles: true })); };
     for (const k of [...seguradas]) if (!ks.includes(k)) { ev('keyup', k); seguradas.delete(k); }
@@ -246,12 +259,14 @@
   }
 
   function cuidaVida(C, chefe, Z) {
-    Z = Z || D;
+    Z = Z || D || A;
+    if (C.d.morto || C.d.hp <= 0) return;
+    const pronta = seletor => { const b = doc.querySelector(seletor); return !b || (!b.disabled && !b.classList.contains('zero') && !b.classList.contains('rcb-recarga')); };
     const mx = hpMax() || 1;
-    if (C.d.hp / mx * 100 < cfg.hpPct + (chefe ? 10 : 0) && agora() - (Z.potT || 0) > (chefe ? 600 : 900)) { tecla(cfg.teclaHp); Z.potT = agora(); }
-    if (C.d.st != null && C.d.st < cfg.stPct && agora() - (Z.stT || 0) > 3000) { tecla(cfg.teclaSt); Z.stT = agora(); }
+    if (C.d.hp / mx * 100 < cfg.hpPct + (RT ? 0 : chefe ? 10 : 0) && (!RT || pronta('.rcb-pot.rcb-hp')) && agora() - (Z.potT || 0) >= (RT ? 100 : chefe ? 600 : 900)) { tecla(cfg.teclaHp, !!RT); Z.potT = agora(); }
+    if (C.d.st != null && C.d.st < cfg.stPct && (!RT || pronta('.rcb-pot.rcb-stp')) && agora() - (Z.stT || 0) >= (RT ? 100 : 3000)) { tecla(cfg.teclaSt, !!RT); Z.stT = agora(); }
     Z.mpMax = Math.max(Z.mpMax || 0, C.d.mana || 0);
-    if (Z.mpMax && C.d.mana / Z.mpMax * 100 < cfg.mpPct && agora() - (Z.mpT || 0) > 1500) { tecla(cfg.teclaMp); Z.mpT = agora(); }
+    if (Z.mpMax && C.d.mana / Z.mpMax * 100 < cfg.mpPct && (!RT || pronta('.rcb-pot.rcb-mp')) && agora() - (Z.mpT || 0) >= (RT ? 100 : 1500)) { tecla(cfg.teclaMp, !!RT); Z.mpT = agora(); }
   }
 
   // ====================== MODO ASSISTÊNCIA (v1.1) ======================
@@ -306,7 +321,8 @@
     for (const m of vs) { const dd = Math.hypot(m.x - C.d.x, m.y - C.d.y); if (dd < pd) { pd = dd; perto = m; } }
     if (perto && pd < 220) {
       segura([]); if (!C.d.auto) C.V.auto(true); D.lutaAte = agora() + 1200; status = 'lutando: ' + (perto.name || perto.kind); D.paradoT = agora();
-      if (naLutaChefe) { // reforço no chefe: skills + buffs
+      if (RT) RT.atacar();
+      if (!RT && naLutaChefe) { // reforço no chefe: skills + buffs
         const sk = cfg.skillsChefe.split(',').map(x => x.trim()).filter(Boolean);
         if (sk.length && agora() - (D.skT || 0) > 350) { D.skI = ((D.skI || 0) + 1) % sk.length; tecla(sk[D.skI]); D.skT = agora(); }
         if (agora() - (D.bfT || 0) > 20000) { for (const b of cfg.buffsChefe.split(',').map(x => x.trim()).filter(Boolean)) tecla(b); D.bfT = agora(); }
@@ -410,6 +426,12 @@
   // ====================== CICLO PRINCIPAL ======================
   let fase = 'parado', ocupado = false, errosSeguidos = 0;
   async function ciclo() {
+    if (RT) {
+      est.ligado = RT.canAct('dungeon');
+      if (!est.ligado) { segura([]); return; }
+      if (!est.inicio) { est.inicio = agora(); salvaEst(); }
+      if (!naDungeon() && !ocupado && RT.manutencao()) return;
+    }
     if (!est.ligado && cfg.assist) { try { assistir(); } catch (e) { if (agora() - (A.errT || 0) > 5000) { log('assistência: ' + e.message); A.errT = agora(); } } return; }
     if (!est.ligado || ocupado) return;
     try {
@@ -441,10 +463,11 @@
       if (r === 'fechada' || r === 'bloqueada') return terminar('A dungeon escolhida está ' + r + ' agora.');
       if (++errosSeguidos >= 4) return terminar('Não consegui entrar na dungeon (4 tentativas).');
       await sleep(4000);
-    } catch (e) { ocupado = false; log('erro: ' + e.message); }
+    } catch (e) { ocupado = false; if (e.name !== 'ArcPausa') log('erro: ' + e.message); }
   }
   function terminar(motivo) {
     est.ligado = false; salvaEst(); segura([]); fase = 'parado';
+    if (RT) RT.pausar(motivo);
     const nome = (listaDgs()[cfg.dungeon] || {}).nome || cfg.dungeon; const f = podeForjar();
     const msg = motivo + '\n' + nome + ': ' + est.ok + ' concluídas, ' + est.falhas + ' incompletas.' + (f.e >= 0 ? '\nMochila: ' + f.e + '/6 essências, ' + f.r + '/1 receita (abra as Caixas da Dungeon para contar).' : '');
     log('FIM — ' + motivo); ntfy('ARC: acabou as dungeons', msg, 'checkered_flag'); ui.atualiza();
@@ -535,12 +558,27 @@
   async function start() {
     for (let i = 0; i < 120 && !(root.ARC_DUNGEON && doc.body && campo()); i++) await sleep(500);
     if (!root.ARC_DUNGEON) return; // não é a página do jogo
-    ui.monta();
-    root.addEventListener('keydown', e => { if (!e.isTrusted) return; if (e.key === 'F10') { e.preventDefault(); liga(!est.ligado); } else if (e.key === 'F7') { e.preventDefault(); ligaAssist(!cfg.assist); } });
+    iniciando = false;
+    if (!RT) ui.monta();
+    if (!RT) root.addEventListener('keydown', e => { if (!e.isTrusted) return; if (e.key === 'F10') { e.preventDefault(); liga(!est.ligado); } else if (e.key === 'F7') { e.preventDefault(); ligaAssist(!cfg.assist); } });
     setInterval(ciclo, 80);        // passo rápido (direção por setas precisa ser fino)
-    setInterval(() => { ui.st(); ui.atualiza(); }, 1000);
+    setInterval(() => { if (RT && RT.canAct('dungeon')) RT.status(pct() + '% · ' + (status || fase)); else if (!RT) { ui.st(); ui.atualiza(); } }, 1000);
     if (est.ligado) log('retomando (estava ligado antes de recarregar)');
     root.ARC_DGBOT_V1 = { cfg, est, liga, ligaAssist, log: () => logs.slice(), ctx, caminho, entrar, podeForjar };
+  }
+  if (RT) {
+    RT.registrar('dungeon', {
+      dungeons: SUPORTADAS.map(id => ({ id, nome: id === 'fornalha' ? 'Fornalha de Brasgor' : id })),
+      emEncontro: naDungeon,
+      resumo: () => est.ok + ' concluídas · ' + est.falhas + ' incompletas · ' + pct() + '%',
+      vida() {
+        const C = ctx();
+        if (C && C.M.dungeon) cuidaVida(C, !!chefeVivo(C));
+        else RT.core.curar();
+      },
+      parar() { segura([]); try { const C = ctx(); if (C?.d.auto) C.V.auto(false); } catch (_) {} },
+    });
+    if (RT.config.modo !== 'dungeon') return;
   }
   start();
 })();

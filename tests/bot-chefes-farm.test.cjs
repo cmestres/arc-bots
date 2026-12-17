@@ -3,11 +3,12 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { criarRuntime } = require('../unificado/runtime.js');
 
 function bot({ config = {}, sorteio = false, busy = false, hp = 30, ovos = false, cacada = false,
-    prontos = 2, vagas = 2, estoque = 20, fecharOvos = false, demoraOvos = 0, individuais = true, todosUm = false } = {}) {
+    prontos = 2, vagas = 2, estoque = 20, fecharOvos = false, demoraOvos = 0, individuais = true, todosUm = false, runtime } = {}) {
     const s = { now: 20000, hp, clicks: [], requests: [], mensagens: [], prontos, vagas, estoque, huntActive: false,
-        ovosAberto: false, abaOvos: false, ovosAte: 0, agenda: [], chefeChamando: false, consultasChat: 0 };
+        ovosAberto: false, abaOvos: false, ovosAte: 0, agenda: [], chefeChamando: false, consultasChat: 0, intervalos: [] };
     const storage = new Map([['arcBotCfg', JSON.stringify({ ligado: true, farmVer: 283,
         ovos: false, cacada: false, entrarChefes: false, vendaLeilao: false, vendaFerreiro: false, ...config })]]);
     const el = (nome, text = '') => ({
@@ -88,10 +89,10 @@ function bot({ config = {}, sorteio = false, busy = false, hp = 30, ovos = false
     const window = {}; window.top = window.self = window;
     class Clock extends Date { static now() { return s.now; } }
     const context = {
-        document, window, Date: Clock, console,
+        document, window, Date: Clock, console, ARCCompletoRuntime: runtime,
         XPathResult: { ORDERED_NODE_SNAPSHOT_TYPE: 1 }, getComputedStyle: () => ({ visibility: 'visible' }),
         PointerEvent: class {}, MouseEvent: class {}, KeyboardEvent: class {},
-        setInterval() {}, setTimeout(fn, ms) {
+        setInterval(fn, ms) { s.intervalos.push({ fn, ms }); }, setTimeout(fn, ms) {
             s.now += ms;
             const prontas = s.agenda.filter((a) => a.em <= s.now);
             s.agenda = s.agenda.filter((a) => a.em > s.now);
@@ -102,8 +103,8 @@ function bot({ config = {}, sorteio = false, busy = false, hp = 30, ovos = false
     };
     const source = fs.readFileSync(path.join(__dirname, '../ARC-Bot-de-Chefes.user.js'), 'utf8');
     vm.runInNewContext(source.replace(/\}\)\(\);\s*$/, `
-      globalThis.api = { cfg, tick, usarPocoes, usarHabilidades, lerChat, cuidarDosOvos, ligarCac,
-        setBusy: (v) => { comprando = v; }, TICK_MS, SKILL_GAP_MS, POCAO_CD_MS };
+      globalThis.api = { cfg, tick, usarPocoes, usarHabilidades, lerChat, cuidarDosOvos, ligarCac, reporPocoes, rodarOvos,
+        isBusy: () => comprando, setBusy: (v) => { comprando = v; }, setSearch: (fn) => { procurarChefe = fn; }, TICK_MS, SKILL_GAP_MS, POCAO_CD_MS };
     })();`), context);
     context.api.setBusy(busy);
     return { s, api: context.api, ids, storage, vida, skills, put, mensagem: (texto) => el('mensagem', texto) };
@@ -117,17 +118,40 @@ test('as poções continuam na espera, no sorteio e enquanto uma tarefa de fundo
     }
 });
 
-test('skills e poções têm intervalo de 200 ms e respeitam a recarga visível', () => {
+test('a navegação de chefes globais só atua no modo globais', () => {
+    for (const modo of ['upar', 'dungeon', 'mapa', 'globais']) {
+        const runtime = criarRuntime({ storage: { getItem: () => JSON.stringify({ modo }), setItem() {} } });
+        const h = bot({ runtime, config: { entrarChefes: true } });
+        let buscas = 0; h.api.setSearch(() => buscas++); h.api.tick();
+        assert.equal(buscas, modo === 'globais' ? 1 : 0);
+    }
+});
+
+test('cancelar esperas na pausa libera o estado ocupado de compras e ovos', async () => {
+    const runtime = criarRuntime({ storage: { getItem: () => null, setItem() {} } });
+    runtime.esperar = async () => { const erro = new Error('Modo pausado'); erro.name = 'ArcPausa'; throw erro; };
+    const h = bot({ runtime, ovos: true });
+    await h.api.reporPocoes([]); assert.equal(h.api.isBusy(), false);
+    await h.api.rodarOvos(); assert.equal(h.api.isBusy(), false);
+});
+
+test('cura tem vigia independente de 100 ms e skills continuam a 200 ms, respeitando a recarga', () => {
     const h = bot();
     assert.equal(h.api.TICK_MS, 200);
+    assert.equal(h.api.POCAO_CD_MS, 100);
+    const vigia = h.s.intervalos.find(i => i.fn.name === 'vigiarVida');
+    assert.equal(vigia.ms, 100);
     h.api.usarPocoes(); h.api.usarHabilidades();
-    h.s.now += 199;
+    h.s.now += 99;
     h.api.usarPocoes(); h.api.usarHabilidades();
     assert.equal(h.s.clicks.filter((n) => n === 'vida').length, 1);
     assert.equal(h.s.clicks.filter((n) => n.startsWith('skill')).length, 1);
     h.s.now++;
-    h.api.usarPocoes(); h.api.usarHabilidades();
+    h.api.setBusy(true); vigia.fn(); h.api.usarHabilidades();
     assert.equal(h.s.clicks.filter((n) => n === 'vida').length, 2);
+    assert.equal(h.s.clicks.filter((n) => n.startsWith('skill')).length, 1);
+    h.s.now += 100;
+    h.api.usarHabilidades();
     assert.equal(h.s.clicks.filter((n) => n.startsWith('skill')).length, 2);
     h.vida.classList.add('rcb-recarga'); h.skills.forEach((b) => b.classList.add('rcb-recarga'));
     h.s.now += 200;
@@ -136,7 +160,7 @@ test('skills e poções têm intervalo de 200 ms e respeitam a recarga visível'
     assert.equal(h.s.clicks.filter((n) => n.startsWith('skill')).length, 2);
 });
 
-test('o chat é lido uma vez por segundo sem reduzir as poções a cada 200 ms', () => {
+test('o chat continua sendo lido uma vez por segundo no ciclo de navegação', () => {
     const h = bot();
     for (let i = 0; i < 5; i++) { h.api.tick(); h.s.now += 200; }
     assert.equal(h.s.consultasChat, 1);

@@ -128,9 +128,19 @@ for phrase in ["6213", "Krumdar", "Execução contínua", "Pendente", "não sust
     if phrase not in all_text:
         raise RuntimeError("Texto ausente no PDF: " + phrase)
 
+DELIVERY = {
+    "version": "2.0.0",
+    "branch": "codex/arc-bot-multimodos-20261217",
+    "main_base": "43e164957eabb3249806e7e9e6fb4798890731a2",
+    "modes": ["upar", "globais", "dungeon", "mapa"],
+    "health_interval_ms": 100,
+    "validation_scope": "testes simulados; PDF e evidencia-observada.json documentam rodadas anteriores",
+}
 files = [
     "ARC-Bot-de-Chefes.user.js",
     "ARC-Bot-Completo.user.js", "unificado/integracao.js", "unificado/build.py",
+    "ARC-Bot-de-Upar.user.js", "ARC-Bot-de-Dungeons.user.js",
+    "unificado/runtime.js", "unificado/modos.js", "tests/multimodos.test.cjs", "tests/modos-painel.test.cjs",
     "Iniciar-OCR.sh", "unificado/Instalar-Autostart-Windows.ps1", "unificado/instalar-autostart-linux.sh",
     "tests/unificado.test.cjs", "tests/test_iniciar_ocr.py",
     "Iniciar-OCR.bat", "audit/iniciar_ocr.py",
@@ -145,6 +155,7 @@ files = [
 ]
 manifest = {
     "case_id": "ARC-CAPTCHA-001",
+    "delivery": DELIVERY,
     "baseline_git_commit": "3714e13aecbf5119e97f41fde99b764529fae42b",
     "local_script_base": {
         "source": "scripts anexados pelo operador durante o teste local",

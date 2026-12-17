@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Observador de CAPTCHA (auditoria)
 // @namespace    arc-auditoria-captcha
-// @version      0.3.2
+// @version      0.4.0
 // @description  Integra o Bot de Chefes ao OCR local em execução contínua e exporta os resultados ao encerrar.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -15,7 +15,7 @@
 
 (function () {
     'use strict';
-    const VERSAO = '0.3.2';
+    const VERSAO = '0.4.0';
     const RUN_KEY = 'arcAuditoriaCaptchaRun';
     const BACKUP_KEY = 'arcAuditoriaCaptchaBackup';
     const CFG_KEY = 'arcBotCfg';
@@ -127,6 +127,8 @@
     }
     if (window.top !== window.self) return;
     if (!/^\/jogar(?:[/.]|$)/.test(location.pathname)) return;
+    const RT = globalThis.ARCCompletoRuntime;
+    const emEncontro = () => RT ? RT.emEncontro() : /(?:^|\s)(?:boss|chefe)\s*[·—]/i.test(texto(document.querySelector('.rmp-mini')));
     const ler = (key) => { try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) { return null; } };
     let run = ler(RUN_KEY), painel, statusEl, pausaEl, ultimoErro = '';
     let ultimaBuscaEmEspera = -Infinity;
@@ -298,6 +300,7 @@
     function processarRepeticao(challenge, arena) {
         if ((run.tentativasChefe || 0) >= LIMITE_TENTATIVAS_CAPTCHA) { desistirDoChefe('limite_de_tentativas_captcha'); return; }
         if (!challenge) {
+            RT?.core.liberarCaptcha?.();
             if (!arena && Date.now() - run.transicaoEm >= 3000) desistirDoChefe('desafio_fechado_sem_entrada');
             return;
         }
@@ -332,7 +335,8 @@
         const cancelamento = run.cancelamento;
         const challenge = detectarCaptcha(document);
         if (!challenge) {
-            const arena = /(?:^|\s)(?:boss|chefe)\s*[·—]/i.test(texto(document.querySelector('.rmp-mini')));
+            RT?.core.liberarCaptcha?.();
+            const arena = emEncontro();
             if (arena) {
                 run.entradasLiberadas = (run.entradasLiberadas || 0) + 1;
                 registrar('entrada_observada_apos_cancelamento');
@@ -434,28 +438,30 @@
             mostrar('Encerre e exporte o ensaio atual antes de começar outro.'); return;
         }
         if (!document.getElementById('arcbot-liga')) { mostrar('Instale e habilite também o Bot de Chefes original.'); return; }
-        if (/(?:^|\s)(boss|chefe)\s*[·—]/i.test(texto(document.querySelector('.rmp-mini')))) {
+        if (!RT && emEncontro()) {
             mostrar('Inicie a demonstração fora da arena de chefe.'); return;
         }
-        if (detectarCaptcha(document)) { mostrar('Já existe um CAPTCHA aberto. Exporte ou encerre esse caso primeiro.'); return; }
+        if (!RT && detectarCaptcha(document)) { mostrar('Já existe um CAPTCHA aberto. Exporte ou encerre esse caso primeiro.'); return; }
         if (!localStorage.getItem(BACKUP_KEY)) localStorage.setItem(BACKUP_KEY, JSON.stringify(ler(CFG_KEY) || {}));
         const anterior = ler(CFG_KEY) || {};
         const backup = ler(BACKUP_KEY) || {};
-        const cfg = configuracaoTeste({ ...anterior, ntfy: anterior.ntfy || backup.ntfy || '' });
+        const cfg = RT ? { ...anterior, ligado: true } : configuracaoTeste({ ...anterior, ntfy: anterior.ntfy || backup.ntfy || '' });
         localStorage.removeItem(IGNORADOS_KEY);
         run = {
             esquema: 'arc-captcha-audit/1', id: crypto.randomUUID(), estado: 'rodando',
             inicio: new Date().toISOString(), expiraEm: null, transicaoEm: Date.now(),
             entradas: 0, limiteEntradas: null, eventos: [],
             entradasLiberadas: 0, imagens: [], imagensTentadas: [], imagensRespondidas: [], tentativasChefe: 0,
+            atividade: RT?.config.modo || 'globais',
             modo: automatico ? 'automatico' : 'manual',
-            metodo: automatico ? 'Bot de Chefes + OCR local ddddocr, candidata sanitizada válida e não ambígua' : 'Bot de Chefes + resposta fornecida pelo operador',
+            metodo: automatico ? 'ARC Bot + OCR local ddddocr, candidata sanitizada válida e não ambígua' : 'Bot de Chefes + resposta fornecida pelo operador',
             pausado: false,
-            configuracao: { compras: false, vendas: false, cacada: true, ovos: true, notificacoesExternas: !!cfg.ntfy },
+            configuracao: { compras: !!cfg.comprarPocoes, vendas: !!(cfg.vendaLeilao || cfg.vendaFerreiro), cacada: !!cfg.cacada, ovos: !!cfg.ovos, notificacoesExternas: !!cfg.ntfy },
         };
         registrar('inicio', { caminho: location.pathname, execucaoContinua: true });
         localStorage.setItem(CFG_KEY, JSON.stringify(cfg));
-        location.reload();
+        if (RT) Object.assign(RT.core.cfg, cfg);
+        else location.reload();
     }
     function encerrar() {
         if (!run) { mostrar('Nenhuma demonstração iniciada.'); return; }
@@ -476,6 +482,10 @@
         if (run) { run.estado = 'encerrado_pelo_operador'; run.restaurado = true; registrar('configuracao_restaurada'); salvarRelatorioFinal(); }
         location.reload();
     }
+    if (RT) RT.encerrarAuditoria = () => {
+        if (!run || !ESTADOS_ATIVOS.includes(run.estado)) return false;
+        encerrar(); return true;
+    };
     let ocupado = false;
     function observar() {
         if (!run || ocupado) return;
@@ -509,7 +519,7 @@
             }
             const challenge = detectarCaptcha(document);
             const mapa = texto(document.querySelector('.rmp-mini'));
-            const arena = /(?:^|\s)(?:boss|chefe)\s*[·—]/i.test(mapa);
+            const arena = emEncontro();
             if (run.estado === 'resposta_enviada' && challenge && imagemMudou(challenge)) {
                 falharSolver('imagem_renovada_apos_resposta');
             }
@@ -530,6 +540,7 @@
                     tentarCaptcha(challenge);
                 }
                 if (proximo === 'entrada_observada') {
+                    RT?.core.liberarCaptcha?.();
                     run.entradasLiberadas = (run.entradasLiberadas || 0) + 1;
                     descartarPixels(run);
                     if (run.modo === 'automatico') {
@@ -677,7 +688,11 @@
         document.addEventListener('click', (e) => {
             if (!run || run.estado !== 'rodando') return;
             const b = e.target.closest('button');
-            if (!b || !/^(enter|entrar)$/i.test(texto(b)) || !b.closest('#wbList, #wbRows, .wb-abox')) return;
+            if (!b) return;
+            const global = /^(enter|entrar)$/i.test(texto(b)) && b.closest('#wbList, #wbRows, .wb-abox');
+            const mapa = RT && ['upar', 'mapa'].includes(RT.config.modo) && b.matches('.amf-ir.amf-enf');
+            const dungeon = RT?.config.modo === 'dungeon' && /^Entrar$/i.test(texto(b)) && b.closest('.amk-carta');
+            if (!global && !mapa && !dungeon) return;
             run.entradas++;
             ultimaBuscaEmEspera = -Infinity;
             run.chefeAtual = identificarChefe(b);
