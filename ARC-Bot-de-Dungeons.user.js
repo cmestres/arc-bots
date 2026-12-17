@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot de Dungeons
 // @namespace    arc-bot-dungeons
-// @version      1.7.5
+// @version      1.8.0
 // @description  Faz as dungeons sozinho: pega moedas, baús, alavancas (na ordem certa), runas, câmara secreta e chefe; entra de novo até acabar as chaves e avisa no ntfy.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -37,6 +37,12 @@
   // Dungeons já mapeadas: o automático só mostra e só entra nestas. Cada dungeon nova entra aqui depois de
   // uma run feita na mão com o Claude observando (Tumba, etc. têm estátuas, selos e câmaras próprias).
   const SUPORTADAS = ['fornalha', 'tumba'];   // v1.5.0: Tumba do Faraó (experimental)
+  // Ordem das runs gravadas (ids do mapa do jogo). Tumba: run do VIRUS em 16/12 (~4 min, 100%).
+  const ROTAS = {
+    tumba: ['M1', 'B1', 'A1', 'A2', 'Q1', 'M7', 'B8', 'W1', 'B2', 'Q2', 'M2', 'W2', 'B3',
+            'A5', 'A3', 'A7', 'A6', 'A4', 'Q3', 'M3', 'M4', 'B4', 'A9', 'Q5', 'M5', 'B5', 'A8', 'W3', 'B10',
+            'B6', 'Q4', 'A10', 'M6', 'AS', 'M8', 'B9', 'Q6', 'Q7', 'Q8', 'Q9', 'B7'],
+  };
   let cfg = Object.assign({}, cfgPadrao, lerJSON(CFG_KEY, {}));
   if (!SUPORTADAS.includes(cfg.dungeon)) cfg.dungeon = SUPORTADAS[0];
   if (!cfg.ntfyTopico) { cfg.ntfyTopico = 'arc-dg-' + Math.random().toString(36).slice(2, 10); salvaCfg(); }
@@ -463,7 +469,15 @@
 
     if (!D.alvo) {
       const ab = gruposAbertos(C); let best = null, bc = Infinity;
-      for (const a of L) { const r = caminho(C.M, ab, C.px, C.py, a.x, a.y, perigos(C, a.id)); if (!r) continue; const c = r.custo + a.pri * 300; if (c < bc) { bc = c; best = a; } }
+      // v1.8.0: dungeons com ROTA gravada de uma run sua seguem a mesma ordem (o próximo da lista que dá pra
+      // alcançar); o resto entra depois, pelo mais perto.
+      const rota = ROTAS[cfg.dungeon] || [];
+      for (const a of L) {
+        const r = caminho(C.M, ab, C.px, C.py, a.x, a.y, perigos(C, a.id)); if (!r) continue;
+        const ir = rota.indexOf(a.id);
+        const c = (ir >= 0 ? ir * 1e5 : 1e8) + r.custo + a.pri * 300;
+        if (c < bc) { bc = c; best = a; }
+      }
       if (!best && (/chefe/.test(falta()) || chefe)) {
         const cp = C.M.chefePos || [0, 0]; const ch = chefe;
         const x = ch ? ch.x * C.k : cp[0], y = ch ? ch.y * C.k : cp[1];
