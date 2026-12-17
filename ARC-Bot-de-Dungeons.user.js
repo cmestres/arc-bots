@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot de Dungeons
 // @namespace    arc-bot-dungeons
-// @version      1.7.2
+// @version      1.7.3
 // @description  Faz as dungeons sozinho: pega moedas, baús, alavancas (na ordem certa), runas, câmara secreta e chefe; entra de novo até acabar as chaves e avisa no ntfy.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -181,7 +181,7 @@
     let inim = []; try { inim = C.V._inim(); } catch (e) {}
     const qs = C.arm.filter(a => a.t === 'quebra').concat((C.M.armadilhas || []).filter(a => a.t === 'quebra'));
     for (const q of qs) {
-      const ent = inim.find(m => Math.hypot(m.x * C.k - q.x, m.y * C.k - q.y) < 60 && m.stats && /parede|selo|vaso/i.test((m.name || '') + (m.kind || '')));
+      const ent = inim.find(m => Math.hypot(m.x * C.k - q.x, m.y * C.k - q.y) < 200 && m.stats && /parede|selo|vaso/i.test((m.name || '') + (m.kind || '')));
       if (ent && (ent.morto || ent.stats.hp <= 0)) out.add(q.id);
     }
     return out;
@@ -251,7 +251,7 @@
       if (a.t === 'quebra') {
         const k = 'Q:' + a.id; if (a.quebrada || a.morto || ativos.has(a.id) || ig(k)) continue;
         // v1.7.0: paredes/selos/vasos são "inimigos" pro jogo, com vida — vida 0 = quebrado
-        const ent = C.V._inim().find(m => Math.hypot(m.x * C.k - a.x, m.y * C.k - a.y) < 60 && m.stats && m.stats.base && /parede|selo|vaso/i.test((m.name || '') + (m.kind || '')));
+        const ent = C.V._inim().find(m => Math.hypot(m.x * C.k - a.x, m.y * C.k - a.y) < 200 && m.stats && m.stats.base && /parede|selo|vaso/i.test((m.name || '') + (m.kind || '')));
         if (ent && (ent.morto || ent.stats.hp <= 0)) continue;
         if (a.grupo === 'canopos' && !chefeVivo(C)) continue;            // vasos só na luta do chefe
         L.push({ k, id: a.id, t: 'quebra', x: a.x, y: a.y, r: a.r || 30, pri: a.grupo === 'canopos' ? -1 : 0 });
