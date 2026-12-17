@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Alerta de Chat
 // @namespace    arc-alerta-chat
-// @version      1.0.0
+// @version      1.1.0
 // @description  Manda um aviso no celular (ntfy) quando alguém escreve no chat uma das palavras-chave que você escolher. Roda ao lado de qualquer bot, sem mexer nele.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -16,7 +16,7 @@
 (function () {
     'use strict';
     if (window.top !== window.self) return;
-    const VERSAO = '1.0.0';
+    const VERSAO = '1.1.0';
 
     // ===================== CONFIGURAÇÃO =====================
     const PADRAO = {
@@ -28,7 +28,8 @@
         meuNick: true,               // também avisa quando alguém escreve o seu nick
         ignorarMeus: true,           // não avisa as suas próprias mensagens
         espera: 60,                  // segundos sem repetir aviso da mesma palavra pelo mesmo jogador
-        destacar: true,              // pinta a mensagem no chat do jogo
+        destacar: true,
+        conversa: true,              // v1.1: manda junto as outras linhas seguidas da mesma pessoa              // pinta a mensagem no chat do jogo
         som: false,                  // bipe no navegador
         ignorados: [],               // jogadores que nunca geram aviso
         min: false,
@@ -90,6 +91,16 @@
     const visto = new WeakSet();
     const ultimo = new Map();              // palavra|nick -> hora do último aviso
     const observados = new Map();          // canal -> elemento observado
+    // v1.1: últimas linhas de cada canal, pra mandar a conversa inteira da pessoa (antes e logo depois)
+    const recentes = { geral: [], cla: [], grupo: [] };
+    const ANTES_MS = 90000, DEPOIS_MS = 6000, MAX_LINHAS = 8;
+    function guardar(canal, nick, texto) {
+        const L = recentes[canal.id]; L.push({ n: norm(nick), t: texto, h: Date.now() });
+        if (L.length > 120) L.splice(0, L.length - 120);
+    }
+    function conversa(canal, nick, desde, ate) {
+        return recentes[canal.id].filter((x) => x.n === norm(nick) && x.h >= desde && x.h <= ate).slice(-MAX_LINHAS).map((x) => x.t);
+    }
 
     function processar(el, canal, inicial) {
         if (visto.has(el)) return;
@@ -100,6 +111,7 @@
         const nick = txt(el.querySelector('.fc-nick')).replace(/:$/, '');
         const texto = txt(el.querySelector('.fc-txt'));
         if (!nick || !texto) return;
+        guardar(canal, nick, texto);
         if (cfg.ignorados.some((n) => norm(n) === norm(nick))) return;
 
         const achou = cfg.palavras.filter((p) => bate(texto, p));
@@ -114,14 +126,24 @@
         novas.forEach((p) => ultimo.set(norm(p) + '|' + norm(nick), agora));
 
         const hora = new Date().toTimeString().slice(0, 5);
-        historico.unshift({ h: hora, c: canal.nome, n: nick, t: texto.slice(0, 160), p: novas.join(', ') });
+        const item = { h: hora, c: canal.nome, n: nick, t: texto.slice(0, 300), p: novas.join(', ') };
+        historico.unshift(item);
         historico = historico.slice(0, 40);
         contagem++;
-        GM_setValue('hist', JSON.stringify(historico));
-        GM_setValue('contagem', contagem);
         if (cfg.som) bipe();
-        ntfy('ARC · ' + nick + ' (' + canal.nome + ')', texto + '\n\npalavra: ' + novas.join(', '), ['speech_balloon'], 4);
+        const enviar = () => {
+            // v1.1: as linhas seguidas da mesma pessoa (até 90 s antes e 6 s depois), em ordem
+            const linhas = cfg.conversa ? conversa(canal, nick, agora - ANTES_MS, Date.now()) : [texto];
+            if (!linhas.length) linhas.push(texto);
+            item.t = linhas.join(' / ').slice(0, 600);
+            GM_setValue('hist', JSON.stringify(historico));
+            GM_setValue('contagem', contagem);
+            const corpo = linhas.map((l) => (l === texto ? '» ' : '  ') + l).join('\n');
+            ntfy('ARC · ' + nick + ' (' + canal.nome + ') · ' + novas.join(', '), corpo, ['speech_balloon'], 4);
+            desenhar();
+        };
         desenhar();
+        if (cfg.conversa) setTimeout(enviar, DEPOIS_MS); else enviar();
     }
 
     function ligarCanais() {
@@ -202,6 +224,7 @@
     <label class="tg" data-t="meuNick"><span>Avisar quando falarem meu nick<small>pega o nick do seu personagem sozinho</small></span><i class="sw"></i></label>
     <label class="tg" data-t="palavraInteira"><span>Só palavra inteira<small>"pt" não dispara em "ptbr"</small></span><i class="sw"></i></label>
     <label class="tg" data-t="ignorarMeus"><span>Ignorar minhas mensagens</span><i class="sw"></i></label>
+    <label class="tg" data-t="conversa"><span>Mandar a conversa inteira<small>junta as linhas seguidas da pessoa (espera 6 s)</small></span><i class="sw"></i></label>
     <label class="tg" data-t="destacar"><span>Destacar no chat do jogo</span><i class="sw"></i></label>
     <label class="tg" data-t="som"><span>Bipe no navegador</span><i class="sw"></i></label>
     <div class="row" style="justify-content:space-between"><span>Não repetir o mesmo jogador/palavra por</span><span class="row"><input type="text" class="num" id="acEsp"> s</span></div>
