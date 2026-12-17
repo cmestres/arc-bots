@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot de Dungeons
 // @namespace    arc-bot-dungeons
-// @version      1.3.0
+// @version      1.4.0
 // @description  Faz as dungeons sozinho: pega moedas, baús, alavancas (na ordem certa), runas, câmara secreta e chefe; entra de novo até acabar as chaves e avisa no ntfy.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -27,7 +27,7 @@
     stPct: 40,               // bebe poção de resistência (stamina) abaixo disso
     teclaHp: '1', teclaSt: '2', teclaMp: '3',
     skillsChefe: '4,5,6,7,q,e', // no chefe, além do automático, solta essas skills
-    buffsChefe: 'z,x',          // e esses buffs (a cada 20 s)
+    buffsChefe: 'z,x',          // e esses reforços (cada um assim que fica pronto)
     maxRuns: 0,              // 0 = até acabar as chaves
     pararReliquia: true,     // para quando tiver 6 essências + 1 receita da relíquia na mochila
     ntfyTopico: '',
@@ -264,10 +264,22 @@
     if (Z.mpMax && C.d.mana / Z.mpMax * 100 < cfg.mpPct && agora() - (Z.mpT || 0) > 1500) { tecla(cfg.teclaMp); Z.mpT = agora(); }
   }
 
+  const lista = s => String(s || '').split(',').map(x => x.trim().toLowerCase()).filter(Boolean);
+  // v1.4.0: técnicas e reforços pelo estado real da barra. Antes: Z e X eram apertados juntos a cada 20 s — o 2º
+  // clique caía no meio do 1º lançamento e se perdia (por isso a Esquiva quase nunca saía), e as skills giravam
+  // às cegas, gastando a vez em tecla que estava recarregando.
+  function btTecla(k) { const K = String(k).trim().toUpperCase(); return [...doc.querySelectorAll('.rcb-sk')].find(b => ((b.querySelector('.rcb-k') || {}).textContent || '').trim().toUpperCase() === K) || null; }
+  function prontaTecla(k) { const b = btTecla(k); return !!b && !b.classList.contains('rcb-recarga') && !b.classList.contains('vazio'); }
+  function usaBarra(Z) {
+    if (agora() - (Z.skT || 0) < 380) return;              // um lançamento por vez
+    for (const b of lista(cfg.buffsChefe)) if (prontaTecla(b)) { tecla(b); Z.skT = agora(); return; }   // reforços primeiro, assim que prontos
+    const sk = lista(cfg.skillsChefe); if (!sk.length) return;
+    for (let i = 1; i <= sk.length; i++) { const k = sk[((Z.skI || 0) + i) % sk.length]; if (prontaTecla(k)) { Z.skI = ((Z.skI || 0) + i) % sk.length; tecla(k); Z.skT = agora(); return; } }
+  }
+
   // ====================== MODO ASSISTÊNCIA (v1.1) ======================
   // Você anda e decide tudo; o bot só bebe poções e, com inimigo perto, solta as skills e os buffs.
   const A = {}; let assistStatus = '';
-  const lista = s => String(s || '').split(',').map(x => x.trim().toLowerCase()).filter(Boolean);
   function assistir() {
     const C = ctx(); if (!C || !C.M.dungeon) { assistStatus = 'fora da dungeon (aguardando)'; return; }
     if (C.d.morto) { assistStatus = 'morto'; return; }
@@ -275,9 +287,7 @@
     cuidaVida(C, !!(chefe && Math.hypot(chefe.x - C.d.x, chefe.y - C.d.y) < 420), A);
     let pd = 1e9; for (const m of vivos(C)) pd = Math.min(pd, Math.hypot(m.x - C.d.x, m.y - C.d.y));
     if (pd > 260) { assistStatus = 'sem inimigo perto'; return; }
-    const sk = lista(cfg.skillsChefe);
-    if (sk.length && agora() - (A.skT || 0) > 350) { A.skI = ((A.skI || 0) + 1) % sk.length; tecla(sk[A.skI]); A.skT = agora(); }
-    if (agora() - (A.bfT || 0) > 20000) { for (const b of lista(cfg.buffsChefe)) tecla(b); A.bfT = agora(); }
+    usaBarra(A);
     assistStatus = 'soltando skills' + (chefe ? ' (chefe)' : '');
   }
   function ligaAssist(on) {
@@ -317,9 +327,7 @@
     if (perto && pd < 220) {
       segura([]); if (!C.d.auto) C.V.auto(true); D.lutaAte = agora() + 1200; status = 'lutando: ' + (perto.name || perto.kind); D.paradoT = agora();
       if (naLutaChefe) { // reforço no chefe: skills + buffs
-        const sk = cfg.skillsChefe.split(',').map(x => x.trim()).filter(Boolean);
-        if (sk.length && agora() - (D.skT || 0) > 350) { D.skI = ((D.skI || 0) + 1) % sk.length; tecla(sk[D.skI]); D.skT = agora(); }
-        if (agora() - (D.bfT || 0) > 20000) { for (const b of cfg.buffsChefe.split(',').map(x => x.trim()).filter(Boolean)) tecla(b); D.bfT = agora(); }
+        usaBarra(D);
         status = 'chefe: ' + (perto.name || '') + ' ' + Math.round(perto.stats.hp / perto.stats.base.maxHP * 100) + '%';
       }
       return;
