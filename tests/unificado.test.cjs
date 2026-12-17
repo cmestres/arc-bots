@@ -140,3 +140,36 @@ test('build é reproduzível e contém um único cabeçalho userscript', () => {
     assert.match(gerado, new RegExp(`@version\\s+${VERSAO.replaceAll('.', '\\.')}`));
     assert.match(gerado, /ARC-Bot-Completo|ARC Bot Completo/);
 });
+
+test('comandos pelo ntfy: status, relatório, chat e ajuda, só leitura', () => {
+    const { responderComando, montarRelatorio } = require('../unificado/integracao.js');
+    const rel = { inicio: Date.now() - 90 * 60000, chefes: [{ hora: Date.now(), nome: 'Krumdar', pct: 12.5, pos: 1, premio: 'Arco' }],
+        premios: [{ rar: 'ÉPICO' }], pocoes: { vida: 3, mana: 2, resistencia: 1 }, ouro: 500, lotes: 2, vendas: { leilao: 4, ferreiro: 1 } };
+    const storage = { getItem: (k) => (k === 'arcBotRel' ? JSON.stringify(rel) : null) };
+    const r = responderComando('/Relatório', null, storage);
+    assert.equal(r.titulo, 'ARC · relatório');
+    assert.match(r.corpo, /Chefes: 1 · dano médio 12\.5% · 1x em 1º/);
+    assert.match(r.corpo, /Prêmios: 1 \(1 épico\)/);
+    assert.match(r.corpo, /1h30/);
+    assert.match(r.corpo, /Krumdar — 12\.5%, 1º, Arco/);
+    assert.equal(montarRelatorio({ getItem: () => null }), 'Nenhum relatório ainda.');
+    const doc = { querySelector: () => null };
+    assert.match(responderComando('status', doc, { getItem: () => null }).corpo, /Bot: DESLIGADO/);
+    assert.match(responderComando('/xyz', doc, storage).corpo, /Não entendi[\s\S]*\/status/);
+    assert.doesNotMatch(responderComando('/ajuda', doc, storage).corpo, /Não entendi/);
+});
+
+test('comandos entendem frases soltas e trazem botões', () => {
+    const { entenderComando, botoes } = require('../unificado/integracao.js');
+    const casos = {
+        '/status': 'status', 'tá on?': 'status', 'o bot caiu': 'status', 'Como tá?': 'status',
+        '/rel': 'relatorio', 'manda o resumo': 'relatorio', 'quanto ganhei hoje': 'relatorio', 'dropou algo?': 'relatorio',
+        '/chat': 'chat', 'alguém falou de mim?': 'chat', 'teve mensagem': 'chat',
+        '/ajuda': 'ajuda', 'comandos': 'ajuda', 'banana': null,
+    };
+    for (const [frase, esperado] of Object.entries(casos)) assert.equal(entenderComando(frase), esperado, frase);
+    const b = botoes('arc-x-cmd');
+    assert.equal(b.length, 3);
+    assert.deepEqual(b.map((x) => x.body), ['/status', '/relatorio', '/chat']);
+    assert.equal(b[0].url, 'https://ntfy.sh/arc-x-cmd');
+});

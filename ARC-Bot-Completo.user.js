@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      1.2.1
+// @version      1.3.0
 // @description  Bot de Chefes, Observador de CAPTCHA e Alerta de Chat em um único painel, com OCR local.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -2452,6 +2452,8 @@
         }
         api.monitorarOCR(document);
         integrarChatQuandoPronto();
+        api.integrarComandos(document);
+        api.iniciarComandos(document);
         document.querySelector('#arcbot-liga')?.addEventListener('click', () => {
             api.verificarOCR(document).then((pronto) => {
                 if (pronto && document.querySelector('#arcbot-liga')?.classList.contains('on')) {
@@ -2467,7 +2469,7 @@
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '1.2.1';
+    const VERSAO = '1.3.0';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',
@@ -2605,7 +2607,7 @@
 #arcbot #arcchat .hist{gap:4px}
 #arcbot #arcchat .hi{background:rgba(255,255,255,.04);border:0;border-radius:8px;padding:5px 8px;font-size:11px}
 #arcbot #arcchat .hi .m{opacity:.6;font-size:10px;color:inherit}#arcbot #arcchat .hi .m b{color:#f1d48b}
-#arcbot .abas{gap:2px}#arcbot .abas .aba{flex:1 1 auto;padding:5px 3px;font-size:10.5px;white-space:nowrap}`;
+#arcbot .abas{gap:1px}#arcbot .abas .aba{flex:1 1 auto;min-width:0;padding:5px 2px;font-size:10.5px;letter-spacing:-.1px;white-space:nowrap}`;
 
     function integrarChat(doc = document) {
         if (doc.querySelector('#arc-chat-unificado')) return true;
@@ -2642,5 +2644,187 @@
         return true;
     }
 
-    return { VERSAO, integrarPainel, integrarChat, verificarOCR, atualizarSaude, iniciarAutomaticoSeNecessario, monitorarOCR };
+
+    // ===================== v1.3: COMANDOS PELO CELULAR (ntfy) =====================
+    // Você publica "/status", "/relatorio", "/chat" ou "/ajuda" no tópico <seu tópico>-cmd
+    // e o bot responde no seu tópico de avisos de sempre. Só leitura: nenhum comando
+    // liga, desliga ou mexe no personagem. Lê o que os módulos já guardam (DOM e localStorage).
+    const INTERVALO_COMANDOS = 20000;
+    const semAcento = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+    const txtEl = (doc, sel) => (doc.querySelector(sel)?.textContent || '').replace(/\s+/g, ' ').trim();
+    const horaCurta = (t) => new Date(t).toTimeString().slice(0, 5);
+    const numBR = (n) => Number(n || 0).toLocaleString('pt-BR');
+    function lerJSON(storage, chave, padrao) {
+        try { const v = storage.getItem(chave); return v ? JSON.parse(v) : padrao; } catch (e) { return padrao; }
+    }
+    function gmLer(chave, padrao) {
+        try { return typeof GM_getValue === 'function' ? GM_getValue(chave, padrao) : padrao; } catch (e) { return padrao; }
+    }
+    function gmGravar(chave, valor) {
+        try { if (typeof GM_setValue === 'function') GM_setValue(chave, valor); } catch (e) {}
+    }
+    function topicoAvisos(storage = localStorage) {
+        return String((lerJSON(storage, 'arcBotCfg', {}) || {}).ntfy || '').trim();
+    }
+    const topicoComandos = (storage = localStorage) => (topicoAvisos(storage) ? topicoAvisos(storage) + '-cmd' : '');
+
+    function montarStatus(doc = document, storage = localStorage) {
+        const ligado = doc.querySelector('#arcbot-liga')?.classList.contains('on');
+        const run = lerJSON(storage, 'arcAuditoriaCaptchaRun', null);
+        const chat = doc.querySelector('#arcchat');
+        const linhas = [
+            'Bot: ' + (ligado ? 'LIGADO' : 'DESLIGADO') + ' · ' + (txtEl(doc, '#arcbot-st') || '–'),
+            'Caçada: ' + (txtEl(doc, '#l-cac') || '–'),
+            'Poções: ' + (txtEl(doc, '#l-pot') || '–'),
+            'Mochila: ' + (txtEl(doc, '#l-moc') || '–'),
+            'Banca: ' + (txtEl(doc, '#l-banca') || '–'),
+            'CAPTCHA: ' + (run ? run.estado + ' · ' + numBR(run.entradas) + ' entradas' : 'sem sessão') + ' · OCR ' + (txtEl(doc, '#arc-ocr-saude-valor') || '?'),
+            'Alerta de chat: ' + (chat ? (chat.classList.contains('on') ? 'ligado' : 'desligado') + ' · ' + numBR(gmLer('contagem', 0)) + ' avisos' : '–'),
+        ];
+        if (doc.querySelector('#arcbot-cap.on')) linhas.unshift('⚠ CAPTCHA na tela agora');
+        return linhas.join('\n');
+    }
+
+    function montarRelatorio(storage = localStorage) {
+        const rel = lerJSON(storage, 'arcBotRel', null);
+        if (!rel || !rel.inicio) return 'Nenhum relatório ainda.';
+        const ch = rel.chefes || [];
+        const comDano = ch.filter((c) => c.pct > 0);
+        const media = comDano.length ? (comDano.reduce((a, c) => a + c.pct, 0) / comDano.length).toFixed(1) + '%' : '–';
+        const primeiro = ch.filter((c) => c.pos === 1).length;
+        const porRar = {};
+        (rel.premios || []).forEach((x) => { const r = x.rar || '?'; porRar[r] = (porRar[r] || 0) + 1; });
+        const rars = Object.entries(porRar).map(([r, n]) => n + ' ' + r.toLowerCase()).join(', ') || 'nenhum';
+        const pocoes = rel.pocoes || {};
+        const vendas = rel.vendas || {};
+        const dur = Math.max(1, Math.round((Date.now() - rel.inicio) / 60000));
+        const durTxt = dur >= 60 ? Math.floor(dur / 60) + 'h' + String(dur % 60).padStart(2, '0') : dur + ' min';
+        const linhas = [
+            'Sessão: desde ' + horaCurta(rel.inicio) + ' (' + durTxt + ')',
+            'Chefes: ' + ch.length + ' · dano médio ' + media + ' · ' + primeiro + 'x em 1º',
+            'Prêmios: ' + (rel.premios || []).length + ' (' + rars + ')',
+            'Poções usadas: ' + numBR(pocoes.vida) + ' / ' + numBR(pocoes.mana) + ' / ' + numBR(pocoes.resistencia),
+            'Magnus: ' + numBR(rel.lotes) + ' lote(s) · ' + numBR(rel.ouro) + ' ouro',
+            'Vendas: ' + numBR(vendas.leilao) + ' no Valtor · ' + numBR(vendas.ferreiro) + ' no Ferreiro',
+        ];
+        const ultimos = ch.slice(-3).reverse();
+        if (ultimos.length) {
+            linhas.push('', 'Últimos chefes:');
+            ultimos.forEach((c) => linhas.push('· ' + horaCurta(c.hora) + ' ' + c.nome + ' — ' + (c.pct ? c.pct.toFixed(1) + '%' : '–') +
+                (c.pos ? ', ' + c.pos + 'º' : '') + (c.premio ? ', ' + c.premio : '')));
+        }
+        return linhas.join('\n');
+    }
+
+    function montarChat() {
+        let hist = [];
+        try { hist = JSON.parse(gmLer('hist', '[]')); } catch (e) {}
+        if (!hist.length) return 'Nenhum aviso de chat ainda.';
+        return hist.slice(0, 5).map((it) => it.h + ' · ' + it.c + ' · ' + it.n + ' (' + it.p + ')\n  ' + String(it.t || '').slice(0, 200)).join('\n');
+    }
+
+    const AJUDA = 'Pode escrever do seu jeito, ex.: "tá on?", "manda o resumo", "alguém falou de mim?".\n' +
+        '/status — bot ligado?, caçada, poções, CAPTCHA\n/relatorio — resumo da sessão\n/chat — últimos avisos do chat\n' +
+        'Ou só toque nos botões embaixo de cada resposta.';
+    // Entende o comando exato (/status) ou frases soltas pelas palavras que aparecem nelas.
+    const INTENCOES = [
+        ['relatorio', /\b(rel|relatorio|resumo|sessao|quanto|quantos|lucro|ganhei|ganhou|premios?|drop|dropou|chefes?|vendas?|vendeu)\b/],
+        ['chat', /\b(chat|mensage(m|ns)|msg|falaram|falou|chamaram|chamou|alguem|avisos?|marcaram|me citaram)\b/],
+        ['status', /\b(status|on|off|ligado|desligado|rodando|funcionando|online|vivo|caiu|parou|travou|captcha|como (ta|esta|vai)|tudo (certo|bem|ok)|e ai|oi|ola|\?)\b|\?/],
+        ['ajuda', /\b(ajuda|help|comandos?|menu|opcoes)\b/],
+    ];
+    function entenderComando(texto) {
+        const t = semAcento(texto).replace(/[!.,;:]+/g, ' ');
+        const exato = t.match(/^\/(\w+)/);
+        if (exato) {
+            const c = exato[1];
+            if (c === 'rel' || c === 'relatorio' || c === 'resumo') return 'relatorio';
+            if (c === 'status' || c === 'chat' || c === 'ajuda') return c;
+            if (c === 'help') return 'ajuda';
+        }
+        for (const [nome, re] of INTENCOES) if (re.test(t)) return nome;
+        return null;
+    }
+    function responderComando(texto, doc = document, storage = localStorage) {
+        const cmd = entenderComando(texto);
+        if (cmd === 'status') return { titulo: 'ARC · status', corpo: montarStatus(doc, storage) };
+        if (cmd === 'relatorio') return { titulo: 'ARC · relatório', corpo: montarRelatorio(storage) };
+        if (cmd === 'chat') return { titulo: 'ARC · chat', corpo: montarChat() };
+        return { titulo: 'ARC · comandos', corpo: (cmd === 'ajuda' ? '' : 'Não entendi "' + String(texto).slice(0, 40) + '".\n') + AJUDA };
+    }
+
+    // Botões na notificação: um toque publica o comando no tópico -cmd (o ntfy faz o POST pelo celular).
+    function botoes(cmdTopico) {
+        return [['Status', '/status'], ['Relatório', '/relatorio'], ['Chat', '/chat']].map(([label, body]) =>
+            ({ action: 'http', label, url: 'https://ntfy.sh/' + encodeURIComponent(cmdTopico), method: 'POST', body, clear: true }));
+    }
+    function publicar(topico, titulo, corpo, cmdTopico) {
+        const msg = { topic: topico, title: titulo, message: corpo.slice(0, 3800), tags: ['robot'], priority: 3 };
+        if (cmdTopico) msg.actions = botoes(cmdTopico);
+        GM_xmlhttpRequest({
+            method: 'POST', url: 'https://ntfy.sh/', timeout: 10000,
+            headers: { 'Content-Type': 'application/json' },
+            data: JSON.stringify(msg),
+        });
+    }
+
+    const comandosLigados = () => gmLer('cmdLigado', true) !== false;
+    function verificarComandos(doc = document, storage = localStorage) {
+        const cmdTopico = topicoComandos(storage), destino = topicoAvisos(storage);
+        if (!comandosLigados() || !cmdTopico) return;
+        let desde = +gmLer('cmdDesde', 0) || 0;
+        if (!desde) { desde = Math.floor(Date.now() / 1000); gmGravar('cmdDesde', desde); return; }   // 1ª vez: não responde comando antigo
+        GM_xmlhttpRequest({
+            method: 'GET', timeout: 15000,
+            url: 'https://ntfy.sh/' + encodeURIComponent(cmdTopico) + '/json?poll=1&since=' + desde,
+            onload: (r) => {
+                if (r.status !== 200) return;
+                let vistos = [];
+                try { vistos = JSON.parse(gmLer('cmdVistos', '[]')); } catch (e) {}
+                let maior = desde;
+                for (const linha of String(r.responseText || '').split('\n')) {
+                    let m; try { m = JSON.parse(linha); } catch (e) { continue; }
+                    if (!m || m.event !== 'message' || !m.id || vistos.includes(m.id)) continue;
+                    vistos.push(m.id);
+                    if (m.time > maior) maior = m.time;
+                    const resp = responderComando(m.message || '', doc, storage);
+                    publicar(destino, resp.titulo, resp.corpo, cmdTopico);
+                }
+                gmGravar('cmdVistos', JSON.stringify(vistos.slice(-50)));
+                gmGravar('cmdDesde', maior);
+            },
+        });
+    }
+
+    function integrarComandos(doc = document) {
+        if (doc.querySelector('#arc-cmd-sec')) return true;
+        const ajustes = doc.querySelector('#arcbot .pag[data-p="ajus"]');
+        if (!ajustes) return false;
+        const sec = doc.createElement('div');
+        sec.id = 'arc-cmd-sec';
+        sec.innerHTML = '<div class="sec">Comandos pelo celular</div>' +
+            '<label class="tg" id="arc-cmd-tg"><span>Responder comandos<small>escreva "tá on?", "resumo", "chat"… ou use os botões da resposta</small></span><i class="sw"></i></label>' +
+            '<div class="lin"><span>Mande no tópico</span><span id="arc-cmd-topico" style="user-select:text">–</span></div>';
+        ajustes.appendChild(sec);
+        const desenhar = () => {
+            sec.querySelector('.sw').classList.toggle('on', comandosLigados());
+            sec.querySelector('#arc-cmd-topico').textContent = topicoComandos() || 'defina o tópico ntfy acima';
+        };
+        sec.querySelector('#arc-cmd-tg').addEventListener('click', (e) => {
+            e.preventDefault();
+            gmGravar('cmdLigado', !comandosLigados());
+            gmGravar('cmdDesde', Math.floor(Date.now() / 1000));
+            desenhar();
+        });
+        desenhar();
+        setInterval(desenhar, 3000);
+        return true;
+    }
+
+    function iniciarComandos(doc = document) {
+        setTimeout(() => verificarComandos(doc), 3000);
+        setInterval(() => verificarComandos(doc), INTERVALO_COMANDOS);
+    }
+
+    return { VERSAO, integrarPainel, integrarChat, integrarComandos, iniciarComandos, responderComando, entenderComando, botoes, montarStatus, montarRelatorio, verificarOCR, atualizarSaude, iniciarAutomaticoSeNecessario, monitorarOCR };
 });

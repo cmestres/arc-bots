@@ -91,6 +91,10 @@ Na versão 1.1.1, a aba CAPTCHA é somente informativa e mostra o estado do OCR 
 
 Na versão 1.2.0, o **Alerta de Chat** também vem dentro do Bot Completo, na aba **Chat** do painel principal: palavras-chave, canais, tópico ntfy, opções, jogadores ignorados e últimos avisos, com o mesmo visual das outras abas. Na 1.2.1, o Observador passou a ignorar os campos do próprio painel (abas Chat, Ajustes e Vendas) ao procurar o CAPTCHA; antes, com uma dessas abas aberta, ele podia digitar a resposta no campo errado. Ele tem o próprio botão LIGADO/DESLIGADO, independente do F8, e não muda nada no Bot de Chefes nem no CAPTCHA. Se você usava o `ARC-Alerta-de-Chat.user.js` separado, desabilite-o no Tampermonkey (senão chegam dois avisos) e cadastre de novo as palavras e o tópico na aba Chat: o Tampermonkey guarda a configuração de cada script separada.
 
+### Comandos pelo celular (v1.3.0)
+
+Com o tópico ntfy preenchido em **Ajustes**, o bot também lê o tópico **`<seu tópico>-cmd`** a cada 20 s e responde no seu tópico de avisos. Pode escrever do seu jeito ("tá on?", "manda o resumo", "alguém falou de mim?") ou usar `/status`, `/relatorio`, `/chat`, `/ajuda`. Toda resposta vem com os botões **Status · Relatório · Chat**, que pedem o próximo com um toque. É só leitura: nenhum comando liga, desliga ou mexe no personagem. Liga/desliga em **Ajustes → Comandos pelo celular**. Só responde com a aba do jogo aberta.
+
 ### Estrutura e build
 
 - `ARC-Bot-de-Chefes.user.js`: módulo de chefes, combate, vendas, ovos e Caçada.
