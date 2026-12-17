@@ -447,16 +447,18 @@
     }
 
     // Botões na notificação: um toque publica o comando no tópico -cmd (o ntfy faz o POST pelo celular).
-    function botoes(cmdTopico, alerta = false) {
-        const lista = alerta === 'desligado' ? [['Status', '/status'], ['Ligar', '/ligar'], ['F5', '/f5']]
+    function botoes(cmdTopico, alerta = false, grupo = '') {
+        if (grupo === 'consultas') alerta = false;
+        const lista = grupo === 'controle' ? [['Ligar', '/ligar'], ['Desligar', '/desligar'], ['F5', '/f5']]
+            : alerta === 'desligado' ? [['Status', '/status'], ['Ligar', '/ligar'], ['F5', '/f5']]
             : alerta ? [['Status', '/status'], ['F5', '/f5'], ['Desligar', '/desligar']]
             : [['Status', '/status'], ['Relatório', '/relatorio'], ['Chat', '/chat']];
         return lista.map(([label, body]) =>
-            ({ action: 'http', label, url: 'https://ntfy.sh/' + encodeURIComponent(cmdTopico), method: 'POST', body, clear: true }));
+            ({ action: 'http', label, url: 'https://ntfy.sh/' + encodeURIComponent(cmdTopico), method: 'POST', body, clear: grupo !== 'controle' }));
     }
-    function publicar(topico, titulo, corpo, cmdTopico, alerta = false) {
+    function publicar(topico, titulo, corpo, cmdTopico, alerta = false, grupo = '') {
         const msg = { topic: topico, title: titulo, message: corpo.slice(0, 3800), tags: [alerta ? 'warning' : 'robot'], priority: alerta ? 4 : 3 };
-        if (cmdTopico) msg.actions = botoes(cmdTopico, alerta);
+        if (cmdTopico) msg.actions = botoes(cmdTopico, alerta, grupo);
         GM_xmlhttpRequest({
             method: 'POST', url: 'https://ntfy.sh/', timeout: 10000,
             headers: { 'Content-Type': 'application/json' },
@@ -485,11 +487,15 @@
                     if (m.time > maior) maior = m.time;
                     // Comando velho (mais de 10 min, ex.: o PC estava dormindo) não executa ação.
                     const velho = m.time && Date.now() / 1000 - m.time > 600;
-                    const acao = ['desligar', 'ligar', 'f5'].includes(entenderComando(m.message || ''));
+                    const comando = entenderComando(m.message || '');
+                    const acao = ['desligar', 'ligar', 'f5'].includes(comando);
                     const resp = velho && acao
                         ? { titulo: 'ARC · ordem ignorada', corpo: 'Ignorei "' + String(m.message).slice(0, 40) + '": chegou há mais de 10 min. Mande de novo.' }
                         : responderComando(m.message || '', doc, storage);
-                    publicar(destino, resp.titulo, resp.corpo, cmdTopico, resp.alerta || false);
+                    publicar(destino, resp.titulo, resp.corpo, cmdTopico, resp.alerta || false, comando === 'status' ? 'consultas' : '');
+                    if (comando === 'status') {
+                        publicar(destino, 'ARC · controle remoto', 'Ligar, desligar ou recarregar a página.', cmdTopico, false, 'controle');
+                    }
                     if (resp.recarregar) recarregar = true;
                 }
                 // grava antes de recarregar, senão o mesmo /f5 seria lido de novo depois do F5
