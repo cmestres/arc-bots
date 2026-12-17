@@ -1,6 +1,6 @@
 # ARC Bot Completo
 
-A versão **3.5.9** reúne cinco atividades, a categoria **Rotina completa** e o **Alerta de Chat** em **um userscript e um painel**. A versão atual está na branch [`main`](https://github.com/cmestres/arc-bots/tree/main), baseada no multimodos do Lucas e incluindo agenda, rotina diária, notificações, Pescaria, comandos via ntfy e os alertas da main.
+A versão **3.5.10** reúne cinco atividades, a categoria **Rotina completa** e o **Alerta de Chat** em **um userscript e um painel**. A versão atual está na branch [`main`](https://github.com/cmestres/arc-bots/tree/main), baseada no multimodos do Lucas e incluindo agenda, rotina diária, notificações, Pescaria, comandos via ntfy e os alertas da main.
 
 O Alerta de Chat usa palavras-chave configuráveis, envia pelo ntfy a conversa da pessoa e fica na aba **Chat**. Desabilite o userscript separado para evitar avisos duplicados.
 
@@ -13,7 +13,7 @@ O Alerta de Chat usa palavras-chave configuráveis, envia pelo ntfy a conversa d
 - **Notificações:** venda concluída no leilão e essência coletada têm filtros próprios e só disparam para o seu personagem (“Você” ou o nick exato). Anunciar um item não conta como venda; mensagens de terceiros são ignoradas.
 - **Builds:** Upar, Chefes globais e Chefes de mapa usam Build 1 por padrão; Dungeon e Pescaria usam Build 2. Cada modo pode usar Build 1, 2 ou 3 (VIP). O painel informa a build exigida e a troca é confirmada em Menu → Habilidades antes de agir.
 - **Caçada:** Dungeon e Pescaria só iniciam depois de confirmar que a Caçada parou; a troca de build também é confirmada pela seleção ativa.
-- **Teto de presas:** ao atingir **80.000 presas no dia**, a hunt é parada e não religa até o contador do servidor indicar o novo dia, à meia-noite de Brasília. O valor vem de `ArcChar.presaHuntToday()`; farm e bosses continuam normalmente.
+- **Caçada contínua:** a hunt continua após **80.000 presas no dia** para manter o farm de drops, inclusive ovos. O painel mostra o contador do servidor apenas como informação. A Caçada ainda respeita a opção liga/desliga e é pausada ao entrar em Dungeon ou Pescaria.
 - **Equipamentos:** novas instalações usam somente `LENDÁRIO` no filtro de avisos. Preferências já salvas, inclusive `ALL`, são preservadas.
 - **CAPTCHA:** Upar e Pescaria retomam após o desafio sem exigir arena. Cancelamento dentro de Dungeon não incrementa entradas liberadas. Uma sessão encerrada não desliga um novo Play enquanto o OCR é verificado.
 
@@ -23,7 +23,7 @@ A Pescaria usa os estados expostos pelo próprio jogo: `#pescaHud` para ações 
 ## Instalar e começar
 
 1. Instale ou atualize somente [ARC-Bot-Completo.user.js](ARC-Bot-Completo.user.js) no Tampermonkey. No GitHub, abra **Raw**, copie todo o conteúdo para o script completo existente e salve.
-2. Desative as cópias separadas de Chefes, Upar, Dungeons, Observador e qualquer outro bot nessa mesma aba. Recarregue o jogo e confirme **ARC Bot Completo v3.5.9**.
+2. Desative as cópias separadas de Chefes, Upar, Dungeons, Observador e qualquer outro bot nessa mesma aba. Recarregue o jogo e confirme **ARC Bot Completo v3.5.10**.
 3. Inicie o OCR local com [Iniciar-OCR.bat](Iniciar-OCR.bat), no Windows, ou [Iniciar-OCR.sh](Iniciar-OCR.sh), no Linux. Na primeira instalação, prepare o Python conforme a seção abaixo.
 4. Na aba **Modo**, escolha a função e ajuste as opções. Ao dar Play, o bot aplica qualquer seleção pendente — inclusive outro mapa fixo dentro de Chefes de mapa — e recarrega automaticamente; depois, dê Play novamente para iniciar. **Aplicar modo e recarregar** continua disponível para salvar sem ligar. O bot fica pausado após a troca. Saia de uma luta antes de trocar.
 5. Em **Ajustes**, configure os limites de vida/mana/resistência e os atalhos de **buffs** e **skills**. São compartilhados entre os quatro modos. Coloque na barra do jogo as habilidades aprendidas que deseja usar.
@@ -38,6 +38,8 @@ A Pescaria usa os estados expostos pelo próprio jogo: `#pescaHud` para ações 
 | **Pescaria** | Para a Caçada, entra na Enseada, escolhe o pesqueiro, seleciona **10x** e só lança depois de confirmar o multiplicador. Cada lançamento usa 10 minhocas. Fisga e puxa somente na faixa verde. Para por minhoca/mochila/erro e não vende peixes automaticamente. |
 
 O botão/F8 aplica uma seleção de função ou opção pendente antes de ligar; sem alterações pendentes, controla o modo salvo. **Modo → Encerrar sessão e salvar relatório** pausa e pede ao navegador um JSON final compilado. Pausar não baixa relatório. Trocar manualmente de modo encerra a auditoria anterior e começa pausado após o recarregamento; trocas da agenda preservam a sessão.
+
+Ao atualizar para **3.5.10**, se a versão anterior já havia desligado a Caçada nas 80 mil presas, reative **Funções → Manter a Caçada ligada**. Essa opção fica salva; depois de reativada, o bot mantém a Caçada sem bloquear pelo contador diário.
 
 ## Cura, combate e tarefas de fundo
 
@@ -227,7 +229,7 @@ python3 -m unittest discover -s tests -p 'test_*.py'
 
 ## Validação desta entrega
 
-Verificação local: **121 testes JavaScript e 9 testes Python passaram**. No Chrome, a versão 3.5.2 aplicou a seleção pendente de Dungeon no primeiro Play, recarregou pausada e, no segundo Play, manteve o OCR ativo, confirmou a Build 2 e entrou na Fornalha de Brasgor. A rodada real avançou pelas alavancas A1, A2 e AS, sem navegação de chefe global, e foi pausada pelo operador. Os testes simulam DOM, navegação e estado do jogo; uma entrada real não garante sobrevivência, conclusão da Dungeon ou taxa de OCR em todas as rodadas. Na versão 3.5.3, a Pescaria real selecionou 10x, exibiu o custo de 10 minhocas e manteve o multiplicador na rodada seguinte. Na versão 3.5.4, o Play aplicou Cidadela Sombria (`portal49`) mesmo com Chefes de mapa já selecionado e a navegação real chegou à Arena de Nerûl, sem usar Trono das Cinzas. Na versão 3.5.5, os comandos via ntfy da main foram integrados e o combate real contra Nerûl manteve o Automático ativo, usou todas as skills e buffs configurados e recuperou vida. Na versão 3.5.9, o teste real de ponta a ponta contra Nerûl confirmou combate, morte, deslocamento/coleta do baú, retorno à Praça e nova luta automática. Antes de uma sessão longa, confira HP, skills e pausa.
+Verificação da **3.5.10**: **123 testes JavaScript passaram**. Na suíte Python, **7 passaram e 2 encerraram com erro de conexão `WinError 10053`**, reproduzido também na main anterior (`86efd80`). O solver e suas dependências não foram alterados nesta correção. As rodadas reais descritas a seguir pertencem às versões anteriores. No Chrome, a versão 3.5.2 aplicou a seleção pendente de Dungeon no primeiro Play, recarregou pausada e, no segundo Play, manteve o OCR ativo, confirmou a Build 2 e entrou na Fornalha de Brasgor. A rodada real avançou pelas alavancas A1, A2 e AS, sem navegação de chefe global, e foi pausada pelo operador. Os testes simulam DOM, navegação e estado do jogo; uma entrada real não garante sobrevivência, conclusão da Dungeon ou taxa de OCR em todas as rodadas. Na versão 3.5.3, a Pescaria real selecionou 10x, exibiu o custo de 10 minhocas e manteve o multiplicador na rodada seguinte. Na versão 3.5.4, o Play aplicou Cidadela Sombria (`portal49`) mesmo com Chefes de mapa já selecionado e a navegação real chegou à Arena de Nerûl, sem usar Trono das Cinzas. Na versão 3.5.5, os comandos via ntfy da main foram integrados e o combate real contra Nerûl manteve o Automático ativo, usou todas as skills e buffs configurados e recuperou vida. Na versão 3.5.9, o teste real de ponta a ponta contra Nerûl confirmou combate, morte, deslocamento/coleta do baú, retorno à Praça e nova luta automática. Antes de uma sessão longa, confira HP, skills e pausa.
 
 ```powershell
 py -3.12 unificado\build.py --check

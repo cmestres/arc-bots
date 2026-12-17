@@ -4,7 +4,7 @@ A entrega atual reúne **Upar, Chefes globais, Dungeon e Chefes de mapa**. Insta
 
 ## Desempenho
 
-O Bot Completo 3.4.0 contém Bot 2.9.3 e Observador 0.4.1. O chat é lido uma vez por segundo e não reconstrói repetidamente históricos grandes. O Observador procura desafios uma vez por segundo enquanto está esperando; com CAPTCHA ou resultado pendente, mantém os 250 ms. Skills continuam nos 200 ms e a vigia de vida/poções do Bot Completo roda a cada 100 ms, e pausas não regravam continuamente a mesma configuração.
+O Bot Completo 3.5.10 contém Bot 2.9.4 e Observador 0.4.1. O chat é lido uma vez por segundo e não reconstrói repetidamente históricos grandes. O Observador procura desafios uma vez por segundo enquanto está esperando; com CAPTCHA ou resultado pendente, mantém os 250 ms. Skills continuam nos 200 ms e a vigia de vida/poções do Bot Completo roda a cada 100 ms, e pausas não regravam continuamente a mesma configuração.
 
 Perfis do Chrome podem ter extensões, páginas e tempo de sessão diferentes. Para comparar consumo, use manualmente o Gerenciador de tarefas do Chrome e as [orientações oficiais](https://support.google.com/chrome/answer/1385029?hl=pt-BR). Use somente Bot Completo ou os dois módulos separados na guia, para evitar duas cópias disputando a página.
 
@@ -16,8 +16,8 @@ A execução é **contínua, sem limite de horas nem de entradas**. Você pode p
 
 | Arquivo | Onde executa | Responsabilidade |
 |---|---|---|
-| `ARC-Bot-Completo.user.js` 3.4.0 | Tampermonkey, no Chrome do jogo | Entrega recomendada: Bot e Observador em um único painel. |
-| `ARC-Bot-de-Chefes.user.js` 2.9.3 | Módulo-fonte; uso separado apenas para rollback | Favoritos, entrada, combate, habilidades, poções, ovos, Caçada e avisos ntfy. |
+| `ARC-Bot-Completo.user.js` 3.5.10 | Tampermonkey, no Chrome do jogo | Entrega recomendada: Bot e Observador em um único painel. |
+| `ARC-Bot-de-Chefes.user.js` 2.9.4 | Módulo-fonte; uso separado apenas para rollback | Favoritos, entrada, combate, habilidades, poções, ovos, Caçada e avisos ntfy. |
 | `audit/ARC-Observador-Captcha.user.js` 0.4.1 | Módulo-fonte; uso separado apenas para rollback | Detecta o CAPTCHA, pede a leitura local, responde, controla tentativas e gera o relatório. |
 | `audit/captcha_solver.py` | Python no mesmo computador | Processa cada imagem com dois modelos ddddocr, devolve o resultado e descarta os dados do pedido. |
 | `Iniciar-OCR.bat`, `Iniciar-OCR.sh` e `audit/iniciar_ocr.py` | Windows e Linux | Iniciam o OCR em segundo plano ou reutilizam a instância já pronta, sem abrir outra cópia. |
@@ -92,7 +92,7 @@ Nessa execução direta, é normal o terminal ficar ocupado: o serviço está es
 
 1. No perfil do Chrome em que vai jogar, abra o Tampermonkey.
 2. Execute `py -3.12 unificado\build.py` no Windows ou `python3 unificado/build.py` no Linux para garantir que o arquivo unificado está atualizado.
-3. Instale **ARC Bot Completo 3.4.0**. Desabilite o Bot de Chefes separado, o Observador separado e cópias antigas que disputem o personagem.
+3. Instale **ARC Bot Completo 3.5.10**. Desabilite o Bot de Chefes separado, o Observador separado e cópias antigas que disputem o personagem.
 4. Entre no jogo e recarregue a página. Deve aparecer um único painel **ARC Bot Completo**, contendo a aba **CAPTCHA**.
 5. Abra a lista de chefes e selecione favoritos compatíveis com o nível da conta.
 6. Fique fora da arena e sem CAPTCHA antigo aberto. Na aba **CAPTCHA**, clique em **Iniciar automático**. A página recarrega para carregar a configuração.
@@ -143,9 +143,9 @@ Depois, abra o jogo e use **Iniciar automático**. Se esse mesmo serviço já es
 3. Substitua `audit/captcha_solver.py` pela versão desta entrega, na **cópia do projeto usada para executá-lo**. Atualizar o arquivo pelo Git/ZIP já faz essa substituição; não precisa editar código manualmente. As dependências não mudaram.
 4. Inicie com o comando acima, **sem `--reuse-token`**. Um processo já aberto continua executando o código antigo até ser reiniciado.
 5. Confira `/health`: deve mostrar `auth_required: false` e `max_images_per_run: null`.
-6. Atualize o Observador para **0.4.1**, salve, recarregue o jogo e inicie um novo ensaio. O Bot de Chefes continua na versão **2.9.3**.
+6. Atualize o Observador para **0.4.1**, salve, recarregue o jogo e inicie um novo ensaio. O Bot de Chefes continua na versão **2.9.4**.
 
-Para esta atualização, substitua **os dois userscripts**: o Bot de Chefes 2.9.3 reconhece bloqueios legados, e o Observador 0.4.1 mantém a execução contínua e reinicia o ciclo por uma nova entrada após três falhas. Ensaios antigos que ainda estavam ativos são migrados sem reiniciar seus contadores. Se a versão anterior já encerrou por um limite, use **Iniciar automático** para abrir uma nova sessão.
+Para esta atualização, substitua **os dois userscripts**: o Bot de Chefes 2.9.4 reconhece bloqueios legados, e o Observador 0.4.1 mantém a execução contínua e reinicia o ciclo por uma nova entrada após três falhas. Ensaios antigos que ainda estavam ativos são migrados sem reiniciar seus contadores. Se a versão anterior já encerrou por um limite, use **Iniciar automático** para abrir uma nova sessão.
 
 Os serviços anteriores limitavam o OCR a 12 ou 36 imagens e exigiam chave. Se aparecer `run_limit`, `service_run_limit` ou faltarem os novos campos de saúde, confira se está usando o arquivo atualizado e se o processo foi realmente reiniciado.
 

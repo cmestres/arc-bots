@@ -105,7 +105,7 @@ function bot({ config = {}, sorteio = false, busy = false, hp = 30, ovos = false
     const source = fs.readFileSync(path.join(__dirname, '../ARC-Bot-de-Chefes.user.js'), 'utf8');
     vm.runInNewContext(source.replace(/\}\)\(\);\s*$/, `
       globalThis.api = { cfg, tick, usarPocoes, usarHabilidades, lerChat, cuidarDosOvos, ligarCac, reporPocoes, rodarOvos,
-        isBusy: () => comprando, setBusy: (v) => { comprando = v; }, setSearch: (fn) => { procurarChefe = fn; }, tetoPresas, TICK_MS, SKILL_GAP_MS, POCAO_CD_MS };
+        isBusy: () => comprando, setBusy: (v) => { comprando = v; }, setSearch: (fn) => { procurarChefe = fn; }, TICK_MS, SKILL_GAP_MS, POCAO_CD_MS };
     })();`), context);
     context.api.setBusy(busy);
     return { s, api: context.api, ids, storage, vida, skills, put, mensagem: (texto) => el('mensagem', texto) };
@@ -146,16 +146,28 @@ test('Dungeon/Pescaria param a Caçada e só liberam após confirmar a parada', 
     assert.equal(runtime.core.cfg.cacada, false);
 });
 
-test('80 mil presas para a hunt e não religa até o contador diário mudar', () => {
-    const h = bot({ cacada: true, config: { cacada: true } });
-    h.s.huntActive = true; h.s.presas = 80000; h.api.tick();
-    assert.equal(h.s.huntActive, false);
-    assert.equal(h.api.cfg.cacada, false);
-    h.api.tick();
-    assert.equal(h.s.huntActive, false, 'não reinicia no mesmo dia');
-    h.s.presas = 0; h.api.cfg.cacada = true;
-    assert.equal(h.api.tetoPresas(), false, 'volta a permitir quando o servidor libera um novo dia');
-    assert.equal(h.api.cfg.cacada, true);
+test('Caçada continua antes, durante e após 80 mil presas sem desligar a função salva', () => {
+    for (const presas of [79999, 80000, 80001, 120000]) {
+        const h = bot({ cacada: true, config: { cacada: true } });
+        h.s.huntActive = true; h.s.presas = presas;
+        h.api.tick(); h.s.now += 200; h.api.tick();
+        assert.equal(h.s.huntActive, true, `${presas}: mantém a caça em andamento`);
+        assert.equal(h.api.cfg.cacada, true);
+        assert.equal(JSON.parse(h.storage.get('arcBotCfg')).cacada, true);
+        assert.equal(h.s.clicks.includes('parar'), false);
+        h.s.intervalos.find(i => i.fn.name === 'atualizarPainel').fn();
+        assert.match(h.ids.get('#l-cac').textContent, new RegExp(presas.toLocaleString('pt-BR').replaceAll('.', '\\.') + ' presas hoje'));
+        assert.doesNotMatch(h.ids.get('#l-cac').textContent, /reinicia|80\.000\/80\.000/);
+    }
+});
+
+test('Caçada pode ser religada acima de 80 mil presas e respeita a opção manual desligada', async () => {
+    const h = bot({ cacada: true, config: { cacada: true } }); h.s.presas = 120000;
+    assert.equal(await h.api.ligarCac(), true);
+    assert.equal(h.s.huntActive, true);
+    const parado = bot({ cacada: true, config: { cacada: false } }); parado.s.presas = 120000;
+    assert.equal(await parado.api.ligarCac(), false);
+    assert.equal(parado.s.huntActive, false);
 });
 
 test('cura tem vigia independente de 100 ms e skills continuam a 200 ms, respeitando a recarga', () => {

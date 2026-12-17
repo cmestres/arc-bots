@@ -129,10 +129,10 @@ for phrase in ["6213", "Krumdar", "Execução contínua", "Pendente", "não sust
         raise RuntimeError("Texto ausente no PDF: " + phrase)
 
 DELIVERY = {
-    "version": "3.4.0",
-    "branch": "codex/arc-bot-multimodos-20261217",
-    "main_base": "43e164957eabb3249806e7e9e6fb4798890731a2",
-    "modes": ["upar", "globais", "dungeon", "mapa"],
+    "version": "3.5.10",
+    "branch": "main",
+    "main_base": "86efd80374a5dfeb622a9a41825df4dbf548f8da",
+    "modes": ["upar", "globais", "dungeon", "mapa", "pesca", "rotina"],
     "health_interval_ms": 100,
     "validation_scope": "testes simulados; PDF e evidencia-observada.json documentam rodadas anteriores",
 }
@@ -141,6 +141,8 @@ files = [
     "ARC-Bot-Completo.user.js", "unificado/integracao.js", "unificado/build.py",
     "ARC-Bot-de-Upar.user.js", "ARC-Bot-de-Dungeons.user.js",
     "unificado/runtime.js", "unificado/modos.js", "tests/multimodos.test.cjs", "tests/modos-painel.test.cjs",
+    "ARC-Alerta-de-Chat.user.js", "unificado/pesca.js", "unificado/notificacoes.js",
+    "tests/pesca.test.cjs", "tests/rotina.test.cjs",
     "Iniciar-OCR.sh", "unificado/Instalar-Autostart-Windows.ps1", "unificado/instalar-autostart-linux.sh",
     "tests/unificado.test.cjs", "tests/test_iniciar_ocr.py",
     "Iniciar-OCR.bat", "audit/iniciar_ocr.py",

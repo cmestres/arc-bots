@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.5.9
+// @version      3.5.10
 // @description  Upar, chefes, dungeons, pesca, rotina, alertas de chat e OCR local em um único painel.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -171,7 +171,7 @@
     // ficam na página de verdade (unsafeWindow). Sem isso o bot não enxergava a categoria e não vendia nada.
     const JOGO = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
 
-    const VERSAO = '2.9.3';
+    const VERSAO = '2.9.4';
     const RT = globalThis.ARCCompletoRuntime;
     const TITULO_ORIG = document.title;
     // ===================== AJUSTES =====================
@@ -211,17 +211,7 @@
     const POCAO_ALVO = 500;       // compra de 50 em 50 até chegar perto disso, sem passar
     const MAX_LOTES = 10;         // trava de segurança: no máximo 10 lotes (500 poções) por tipo, por vez
     const POCAO_CD_MS = 100;      // intervalo mínimo entre duas poções do mesmo tipo
-    const PRESA_TETO = 80000;
     const presasHoje = () => { try { return Math.max(0, +(JOGO.ArcChar?.presaHuntToday?.() || 0)); } catch (_) { return 0; } };
-    function tetoPresas() {
-        if (presasHoje() < PRESA_TETO) return false;
-        cfg.cacada = false; salvar();
-        const st = lerCac();
-        if (st.parar && visivel(st.parar)) clicar(st.parar);
-        else if (st.ativa) clicar(document.querySelector('.rtp-it[data-k="cacada"]'));
-        if (pode('teto-presas', 60000)) { evento('80.000 presas hoje: Caçada parada até 00:00 de Brasília'); status('Teto diário de presas atingido'); }
-        return true;
-    }
 
     let cfg = Object.assign({}, PADRAO);
     try { Object.assign(cfg, JSON.parse(localStorage.getItem('arcBotCfg') || '{}')); } catch (e) {}
@@ -917,7 +907,7 @@
         return visiveisCac('.world-cont').length > 0;
     }
     async function ligarCac() {
-        if (tetoPresas() || !cfg.cacada || !manutencaoPermitida()) return false;
+        if (!cfg.cacada || !manutencaoPermitida()) return false;
         if (!paineisCac().some(visivel)) { clicar(document.querySelector('.rtp-it[data-k="cacada"]')); await espera(1000); }
         // continente mais alto que tenha dificuldade liberada
         for (let k = 4; k >= 1; k--) {
@@ -1282,7 +1272,6 @@
     function tick() {
         try { if (pode('ler-chat', 1000)) lerChat(); } catch (e) {}
         if (!cfg.ligado) return;
-        tetoPresas();
         try { if (conferirCaptcha()) { status('CAPTCHA na tela: aguardando você'); return; } } catch (e) { console.error('[ARC bot] captcha', e); }
         if (RT && RT.atividadeAtual() === 'globais' && !RT.prepararModo()) return;
         // Também cuida do HP no sorteio, na espera e durante as tarefas assíncronas.
@@ -1595,7 +1584,7 @@
         $('c-pre').textContent = num(rel.premios.length);
         $('c-anu').textContent = num(rel.vendas.leilao);
         $('c-fer').textContent = num(rel.vendas.ferreiro);
-        $('l-cac').textContent = presasHoje() >= PRESA_TETO ? '80.000/80.000 presas · reinicia 00:00' : (!cfg.cacada ? 'desligada' : (cac.ativa ? `${cac.dif || 'ligada'} · onda ${cac.onda}` : 'conferindo') + ` · alvo: ${cfg.cacadaDif ? DIFS_CAC[cfg.cacadaDif - 1] : 'mais alta'}`) + ` · ${presasHoje()}/80.000`;
+        $('l-cac').textContent = (!cfg.cacada ? 'desligada' : (cac.ativa ? `${cac.dif || 'ligada'} · onda ${cac.onda}` : 'conferindo') + ` · alvo: ${cfg.cacadaDif ? DIFS_CAC[cfg.cacadaDif - 1] : 'mais alta'}`) + ` · ${num(presasHoje())} presas hoje`;
         $('l-pot').textContent = POCOES.map((p) => { const q = qtdNaBarra(p.botao); return isNaN(q) ? '–' : q; }).join(' / ');
         const mb = document.querySelector('.rtp-mochila');
         $('l-moc').textContent = mb ? ((mb.title || '').match(/\d+% cheia[^—]*—\s*\d+ de \d+/) || [txtV(mb)])[0] : '–';
@@ -1620,7 +1609,7 @@
     atualizarPainel();
     if (RT) RT.registrarCore({
         cfg, status, log: evento, atacar: usarHabilidades, curar: usarPocoes, notificar: avisar,
-        tetoPresas, presasHoje,
+        presasHoje,
         captcha: () => !!captchaDesde,
         liberarCaptcha() { captchaDesde = 0; captchaAvisado = 0; bannerCaptcha(false); },
         emEncontro: naArena,
@@ -1657,7 +1646,6 @@
         },
         manutencao() {
             if (!cfg.ligado || comprando || captchaDesde || RT.emEncontro() || sorteioAberto()) return false;
-            tetoPresas();
             if (cfg.ovos && pode('ovos', 300000)) { rodarOvos(); return true; }
             if (cfg.cacada && pode('cacada', 60000)) { rodarCacada(); return true; }
             if (cfg.comprarPocoes && pode('compra', 60000)) {
@@ -1671,7 +1659,7 @@
 (function () {
     'use strict';
     if (window.top !== window.self) return;     // só roda na página principal, nunca dentro do iframe do mapa
-    const VERSAO = '0.15';
+    const VERSAO = '0.16';
     const RT = globalThis.ARCCompletoRuntime;
     const MODOS = ['upar', 'mapa'];
 
@@ -1746,7 +1734,6 @@
     };
     const txt = (e) => (e ? (e.innerText || e.textContent || '') : '').replace(/\s+/g, ' ').trim();
     const espera = (ms) => RT ? RT.esperar(ms, MODOS) : new Promise((r) => setTimeout(r, ms));
-    const presasHoje = () => { try { return Math.max(0, +(root.ArcChar?.presaHuntToday?.() || 0)); } catch (_) { return 0; } };
     const ultimo = {};
     const pode = (k, ms) => { const a = Date.now(); if ((ultimo[k] || 0) + ms > a) return false; ultimo[k] = a; return true; };
     function clicar(el) {
@@ -2892,7 +2879,7 @@
         if (cfg.ovos && !naArenaChefe() && pode('ovos', 300000)) { await cuidarDosOvos(); }
         if (!RT && !naArenaChefe() && pode('barra', 300000)) { try { if (await arrumarBarra()) return; } catch (e) { log('barra: ' + e.message); } }
         if (!naArenaChefe() && pode('missoes', 120000)) { try { if (await entregarMissoes()) return; } catch (e) { log('missões: ' + e.message); } }
-        if (presasHoje() < 80000 && pode('cacada', 60000)) { try { if (await cuidarDaCacada()) return; } catch (e) { if (pode('log-cac-erro', 600000)) log('Caçada: ' + e.message); } }
+        if (pode('cacada', 60000)) { try { if (await cuidarDaCacada()) return; } catch (e) { if (pode('log-cac-erro', 600000)) log('Caçada: ' + e.message); } }
         if (naArenaChefe()) return;                          // lutando com chefe: não sai
         if (cfg.comprarPocoes && pode('pocoes', 120000)) { if (await reporPocoes()) return; }
         if (!RT && pode('grupo-mapa', 120000)) { try { if (await cuidarDoGrupoNoMapa()) return; } catch (e) { log('grupo: ' + e.message); } }
@@ -2915,7 +2902,6 @@
     }
     async function tick() {
         if (!cfg.ligado || ocupado) return;
-        if (RT) RT.tetoPresas?.();
         if (RT && !RT.prepararModo()) return;
         if (RT && !naArenaChefe() && RT.manutencao()) return;
         try {
@@ -5077,7 +5063,7 @@
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.5.9';
+    const VERSAO = '3.5.10';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',

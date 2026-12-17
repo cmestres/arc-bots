@@ -101,6 +101,20 @@ test('upar não cria painel antigo e usa o combate compartilhado sem distribuir 
     h.cfg.ligado = false; h.runtime.sync(); h.context.upTeste.usarHabilidades();
     assert.equal(h.acoes.ataque, 1);
 });
+test('tarefas de Upar continuam cuidando da Caçada acima de 80 mil presas', async () => {
+    const h = ambiente('upar');
+    h.window.ArcChar = { presaHuntToday: () => 120000 };
+    h.context.root = h.window;
+    h.advance(61000);
+    carregar(h, 'ARC-Bot-de-Upar.user.js', s => s.replace('    if (RT) {\n        const motor = {', `
+      globalThis.upTeste = { tarefas };
+      entregarMissoes = async () => false;
+      cuidarDaCacada = async () => { globalThis.cacadaRetomada = true; return true; };
+      cuidarDoSpot = async () => {};
+      if (RT) { const motor = {`));
+    await h.context.upTeste.tarefas();
+    assert.equal(h.context.cacadaRetomada, true);
+});
 test('chefes de mapa repetem o alvo e não ficam presos no limite antigo de três entradas', async () => {
     const h = ambiente('mapa');
     carregar(h, 'ARC-Bot-de-Upar.user.js', s => s.replace('    if (RT) {\n        const motor = {', `
