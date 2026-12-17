@@ -51,6 +51,7 @@ function bot({ config = {}, sorteio = false, busy = false, hp = 30, ovos = false
     const continente = el('continente'), dificuldade = el('dificuldade'); dificuldade.dataset = { nv: '6' };
     const cacar = el('cacar', 'Caçar'), parar = el('parar', 'Parar caçada');
     cacar.click = () => { s.clicks.push('cacar'); s.huntActive = true; };
+    parar.click = () => { s.clicks.push('parar'); s.huntActive = false; };
     const hunt = el('hunt');
     Object.defineProperty(hunt, 'innerText', { get: () => s.huntActive ? '· Apocalipse · Onda 1' : '' });
     hunt.querySelectorAll = (sel) => {
@@ -121,6 +122,7 @@ test('as poções continuam na espera, no sorteio e enquanto uma tarefa de fundo
 test('a navegação de chefes globais só atua no modo globais', () => {
     for (const modo of ['upar', 'dungeon', 'mapa', 'globais']) {
         const runtime = criarRuntime({ storage: { getItem: () => JSON.stringify({ modo }), setItem() {} } });
+        runtime.prepararModo = () => true;
         const h = bot({ runtime, config: { entrarChefes: true } });
         let buscas = 0; h.api.setSearch(() => buscas++); h.api.tick();
         assert.equal(buscas, modo === 'globais' ? 1 : 0);
@@ -133,6 +135,15 @@ test('cancelar esperas na pausa libera o estado ocupado de compras e ovos', asyn
     const h = bot({ runtime, ovos: true });
     await h.api.reporPocoes([]); assert.equal(h.api.isBusy(), false);
     await h.api.rodarOvos(); assert.equal(h.api.isBusy(), false);
+});
+
+test('Dungeon/Pescaria param a Caçada e só liberam após confirmar a parada', () => {
+    const runtime = criarRuntime({ storage: { getItem: () => JSON.stringify({ modo: 'pesca' }), setItem() {} } });
+    const h = bot({ runtime, cacada: true });
+    h.s.huntActive = true;
+    assert.equal(runtime.core.prepararPesca(), true);
+    assert.equal(h.s.huntActive, false);
+    assert.equal(runtime.core.cfg.cacada, false);
 });
 
 test('cura tem vigia independente de 100 ms e skills continuam a 200 ms, respeitando a recarga', () => {

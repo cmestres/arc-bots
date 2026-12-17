@@ -26,6 +26,8 @@
             <p>0 = o mais forte pela faixa de nível; 1 = o anterior; 2 = dois antes. A liberação do chefe continua sendo validada pelo jogo.</p>
             <p id="arc-modo-alvo-atual"></p>
           </div>
+          <label class="lin">Build deste modo <select id="arc-modo-build"><option value="1">Build 1</option><option value="2">Build 2</option><option value="3">Build 3 (VIP)</option></select></label>
+          <p id="arc-modo-build-atual"></p>
           <div class="sec">Rotina</div>
           <label class="lin">Chefes de mapa/dia (0 = ilimitado) <input id="arc-modo-limite" type="number" min="0" max="9999" style="width:70px"></label>
           <p id="arc-modo-diario"></p>
@@ -75,6 +77,7 @@
         function atualizarEscolha() {
             const modo = $('arc-modo-escolha').value;
             $('arc-modo-dungeon').hidden = modo !== 'dungeon'; $('arc-modo-mapa').hidden = modo !== 'mapa';
+            $('arc-modo-build').value = String(cfg.builds[modo] || 1);
             $('arc-modo-descricao').textContent = descricoes[modo];
             const fixo = $('arc-modo-alvo').value === 'fixo';
             $('arc-modo-offset-linha').hidden = fixo; $('arc-modo-fixo-linha').hidden = !fixo;
@@ -93,7 +96,8 @@
                     limiteMapa: $('arc-modo-limite').value,
                     agendaAtiva: $('arc-agenda-ativa').checked,
                     agendaInicio: $('arc-agenda-inicio').value, agendaFim: $('arc-agenda-fim').value,
-                    agendaModo: $('arc-agenda-modo').value, agendaFora: $('arc-agenda-fora').value });
+                    agendaModo: $('arc-agenda-modo').value, agendaFora: $('arc-agenda-fora').value,
+                    builds: { ...cfg.builds, [$('arc-modo-escolha').value]: +$('arc-modo-build').value } });
                 runtime.encerrarAuditoria?.();
                 location.reload();
             } catch (e) { $('arc-modo-mensagem').textContent = e.message; }
@@ -106,6 +110,7 @@
         function atualizarEstado() {
             const motor = runtime.motores[cfg.modo];
             $('arc-modo-atual').textContent = runtime.MODOS[cfg.modo] + ' · ' + (runtime.core.cfg.ligado ? 'ligado' : 'pausado') + (motor?.resumo ? ' · ' + motor.resumo() : '');
+            $('arc-modo-build-atual').textContent = `Build exigida: Build ${runtime.buildNecessaria()} · troca automática em Menu → Habilidades`;
             const alvo = runtime.selecionarMapa(mapas, runtime.motores.mapa?.nivel() || 0);
             $('arc-modo-alvo-atual').textContent = 'Alvo salvo: ' + (alvo ? 'Chefe de ' + alvo[1] : 'aguardando nível/mapa válido');
             $('arc-modo-diario').textContent = `Hoje em Brasília: ${runtime.chefesMapaHoje()}/${cfg.limiteMapa || '∞'} chefes de mapa · reset 00:00`;

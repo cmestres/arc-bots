@@ -429,6 +429,7 @@
     if (RT) {
       est.ligado = RT.canAct('dungeon');
       if (!est.ligado) { segura([]); return; }
+      if (!naDungeon() && (!RT.prepararColeta() || !RT.prepararModo())) { est.ligado = false; return; }
       if (!est.inicio) { est.inicio = agora(); salvaEst(); }
       if (!naDungeon() && !ocupado && RT.manutencao()) return;
     }

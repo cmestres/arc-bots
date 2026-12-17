@@ -42,9 +42,9 @@
             }
             doc.querySelector('#cupBox .cup-x')?.click();
             if (!preparado) {
-                preparado = runtime.core.prepararPesca ? runtime.core.prepararPesca() : true;
-                runtime.status('Parando a Caçada antes de pescar');
-                if (!preparado) return;
+                if (!runtime.prepararColeta()) { runtime.status('Confirmando que a Caçada parou'); return; }
+                if (!runtime.prepararModo()) { runtime.status(`Trocando para Build ${runtime.buildNecessaria()}`); return; }
+                preparado = true;
             }
             if (doc.querySelector('#vtCampo')?.contentWindow?.VT_MAPA?.nome !== 'pescaria') {
                 const agora = now();

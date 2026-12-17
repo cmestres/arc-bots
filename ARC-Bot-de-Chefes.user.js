@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot de Chefes
 // @namespace    arc-bot-chefes
-// @version      2.9.1
+// @version      2.9.2
 // @description  Entra nos chefes favoritos (prioridade total), usa buffs e poções, mantém a Caçada, choca ovos, vende itens no Valtor e no Ferreiro, e pausa e avisa no celular quando aparece captcha.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -22,7 +22,7 @@
     // ficam na página de verdade (unsafeWindow). Sem isso o bot não enxergava a categoria e não vendia nada.
     const JOGO = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
 
-    const VERSAO = '2.9.1';
+    const VERSAO = '2.9.2';
     const RT = globalThis.ARCCompletoRuntime;
     const TITULO_ORIG = document.title;
     // ===================== AJUSTES =====================
@@ -53,6 +53,7 @@
         cacadaDif: 0,            // v2.2: 0 = sempre a mais alta liberada; 1..6 = Normal..Apocalipse
         ovos: true,              // v1.7: a cada 5 min (fora do chefe) choca os ovos prontos e coloca novos (V → Fox → Chocar)
     };
+    let buildAtual = null;
     const TICK_MS = 200;          // combate e navegação; vida tem vigia independente
     const VIDA_MS = 100;          // vida e tentativa de poção a cada 100 ms
     const BUSCA_MS = 1000;        // v1.3: confere os Favoritos a cada 1s (entra mais rápido)
@@ -1122,6 +1123,7 @@
         try { if (pode('ler-chat', 1000)) lerChat(); } catch (e) {}
         if (!cfg.ligado) return;
         try { if (conferirCaptcha()) { status('CAPTCHA na tela: aguardando você'); return; } } catch (e) { console.error('[ARC bot] captcha', e); }
+        if (RT && RT.config.modo === 'globais' && !RT.prepararModo()) return;
         // Também cuida do HP no sorteio, na espera e durante as tarefas assíncronas.
         try { vigiarVida(); } catch (e) { console.error('[ARC bot] poções', e); }
         if (RT && RT.config.modo !== 'globais') return;
@@ -1461,15 +1463,35 @@
         liberarCaptcha() { captchaDesde = 0; captchaAvisado = 0; bannerCaptcha(false); },
         emEncontro: naArena,
         bloqueado: () => !!captchaDesde || comprando,
+        buildAtiva() { return buildAtual; },
+        garantirBuild(numero) {
+            const botoes = [...document.querySelectorAll('.rhb-build')];
+            if (!botoes.length || !botoes.some(visivel)) {
+                const hab = document.querySelector('.rtp-hab[data-k="hab"]');
+                if (hab && !hab.offsetParent) clicar(document.querySelector('.rtp-menu'));
+                else clicar(hab);
+                return false;
+            }
+            const alvo = botoes.find(b => +b.dataset.i + 1 === numero);
+            if (!alvo || alvo.disabled) { status(`Build ${numero} indisponível; confira VIP/configuração`); return false; }
+            if (alvo.classList.contains('is-on')) {
+                buildAtual = numero;
+                const x = document.querySelector('.rhb-x'); if (x && visivel(x)) clicar(x);
+                return true;
+            }
+            status(`Trocando para Build ${numero}`); clicar(alvo); return false;
+        },
         pausar() { if (cfg.ligado) alternar(); },
         retomar() { if (!cfg.ligado) alternar(); },
         prepararPesca() {
             cfg.cacada = false; salvar();
             const st = lerCac();
             if (st.chefe) return false;
-            if (st.parar && visivel(st.parar)) { clicar(st.parar); cac.ativa = false; return true; }
-            if (st.ativa) { clicar(document.querySelector('.rtp-it[data-k="cacada"]')); return false; }
-            return true;
+            if (st.parar && visivel(st.parar)) { clicar(st.parar); cac.ativa = false; }
+            else if (st.ativa) { clicar(document.querySelector('.rtp-it[data-k="cacada"]')); return false; }
+            const pararVisivel = lerCac().parar && visivel(lerCac().parar);
+            const titulo = document.querySelector('.rtp-pesca')?.title || '';
+            return !pararVisivel && !/Caçada em andamento/i.test(titulo);
         },
         manutencao() {
             if (!cfg.ligado || comprando || captchaDesde || RT.emEncontro() || sorteioAberto()) return false;

@@ -93,7 +93,7 @@ story += [
     PageBreak(),
     p("REPRODUÇÃO / ENTREGA TÉCNICA", "kicker"),
     p("Integração com o bot existente", "title"),
-    p("A análise inicial usou o commit 3714e13 de cmestres/arc-bots. A entrega atual parte dos scripts anexados pelo operador no teste local: Bot 2.8.2 e Observador 0.2.3. As versões finais são 2.9.1 e 0.4.1."),
+    p("A análise inicial usou o commit 3714e13 de cmestres/arc-bots. A entrega atual parte dos scripts anexados pelo operador no teste local: Bot 2.8.2 e Observador 0.2.3. As versões finais são 2.9.2 e 0.4.1."),
     box("<b>Fluxo preparado</b><br/>Bot de Chefes → CAPTCHA → captura local → dois modelos OCR → uma resposta → entrada observada → retomada do combate."),
     p("Ensaio automático configurado", "h"),
     p("- <b>Execução contínua</b>, sem prazo ou teto de entradas.<br/>"
@@ -129,7 +129,7 @@ for phrase in ["6213", "Krumdar", "Execução contínua", "Pendente", "não sust
         raise RuntimeError("Texto ausente no PDF: " + phrase)
 
 DELIVERY = {
-    "version": "3.1.0",
+    "version": "3.2.0",
     "branch": "codex/arc-bot-multimodos-20261217",
     "main_base": "43e164957eabb3249806e7e9e6fb4798890731a2",
     "modes": ["upar", "globais", "dungeon", "mapa"],

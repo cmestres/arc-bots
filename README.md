@@ -1,13 +1,15 @@
 # ARC Bot Completo
 
-A versão **3.1.0** reúne cinco modos em **um userscript e um painel**. A demonstração está na branch [`codex/rotina-completa-20261217`](https://github.com/cmestres/arc-bots/tree/codex/rotina-completa-20261217), baseada no multimodos do Lucas e incluindo agenda, rotina diária, notificações e Pescaria.
+A versão **3.2.0** reúne cinco modos em **um userscript e um painel**. A demonstração está na branch [`codex/rotina-completa-20261217`](https://github.com/cmestres/arc-bots/tree/codex/rotina-completa-20261217), baseada no multimodos do Lucas e incluindo agenda, rotina diária, notificações e Pescaria.
 
 ## Rotina completa 3.0
 
 - **Pescaria:** entra em Menu → Pescaria, clica em Ir pescar, para a Caçada, escolhe pesqueiros reais da Enseada, lança, fisga e puxa apenas quando a agulha está na faixa verde. Sem minhocas, mochila cheia ou bloqueio do servidor, pausa com o motivo.
 - **Agenda:** janela padrão de 12h às 20h para Chefes globais e atividade alternativa configurável fora dela. A troca espera um ponto seguro. Pausa manual nunca é desfeita pela agenda.
 - **Chefes de mapa:** limite diário configurável, com `0 = ilimitado`. Conta somente chefes cuja derrota foi confirmada pelo jogo. O contador reinicia às **00:00 de Brasília (`America/Sao_Paulo`)**, independentemente do fuso do computador.
-- **Notificações:** venda concluída no leilão e essência coletada têm filtros próprios. Anunciar um item não conta como venda.
+- **Notificações:** venda concluída no leilão e essência coletada têm filtros próprios e só disparam para o seu personagem (“Você” ou o nick exato). Anunciar um item não conta como venda; mensagens de terceiros são ignoradas.
+- **Builds:** Upar, Chefes globais e Chefes de mapa usam Build 1 por padrão; Dungeon e Pescaria usam Build 2. Cada modo pode usar Build 1, 2 ou 3 (VIP). O painel informa a build exigida e a troca é confirmada em Menu → Habilidades antes de agir.
+- **Caçada:** Dungeon e Pescaria só iniciam depois de confirmar que a Caçada parou; a troca de build também é confirmada pela seleção ativa.
 - **Equipamentos:** novas instalações usam somente `LENDÁRIO` no filtro de avisos. Preferências já salvas, inclusive `ALL`, são preservadas.
 - **CAPTCHA:** Upar e Pescaria retomam após o desafio sem exigir arena. Cancelamento dentro de Dungeon não incrementa entradas liberadas.
 
@@ -17,7 +19,7 @@ A Pescaria usa os estados expostos pelo próprio jogo: `#pescaHud` para ações 
 ## Instalar e começar
 
 1. Instale ou atualize somente [ARC-Bot-Completo.user.js](ARC-Bot-Completo.user.js) no Tampermonkey. No GitHub, abra **Raw**, copie todo o conteúdo para o script completo existente e salve.
-2. Desative as cópias separadas de Chefes, Upar, Dungeons, Observador e qualquer outro bot nessa mesma aba. Recarregue o jogo e confirme **ARC Bot Completo v3.1.0**.
+2. Desative as cópias separadas de Chefes, Upar, Dungeons, Observador e qualquer outro bot nessa mesma aba. Recarregue o jogo e confirme **ARC Bot Completo v3.2.0**.
 3. Inicie o OCR local com [Iniciar-OCR.bat](Iniciar-OCR.bat), no Windows, ou [Iniciar-OCR.sh](Iniciar-OCR.sh), no Linux. Na primeira instalação, prepare o Python conforme a seção abaixo.
 4. Na aba **Modo**, escolha a função, ajuste as opções e clique em **Aplicar modo e recarregar**. O bot fica pausado após a troca. Saia de uma luta antes de trocar.
 5. Em **Ajustes**, configure os limites de vida/mana/resistência e os atalhos de **buffs** e **skills**. São compartilhados entre os quatro modos. Coloque na barra do jogo as habilidades aprendidas que deseja usar.

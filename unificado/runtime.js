@@ -37,6 +37,11 @@
             agendaFim: /^([01]\d|2[0-3]):[0-5]\d$/.test(valor.agendaFim || '') ? valor.agendaFim : '20:00',
             agendaModo: Object.hasOwn(MODOS, valor.agendaModo) ? valor.agendaModo : 'globais',
             agendaFora: Object.hasOwn(MODOS, valor.agendaFora) ? valor.agendaFora : 'upar',
+            builds: Object.fromEntries(Object.keys(MODOS).map(modo => {
+                const padrao = ['dungeon', 'pesca'].includes(modo) ? 2 : 1;
+                const escolhida = Math.trunc(Number(valor.builds?.[modo]) || padrao);
+                return [modo, Math.max(1, Math.min(3, escolhida))];
+            })),
         };
     }
     function selecionarMapa(mapas, nivel, config) {
@@ -109,6 +114,17 @@
                 api.log(`Chefe de mapa ${nome || ''}: ${diario.chefesMapa}/${config.limiteMapa || '∞'} hoje`);
                 if (api.limiteMapaAtingido()) api.pausar('Limite diário de chefes de mapa atingido; reinicia à meia-noite de Brasília.');
             },
+            buildNecessaria(modo = config.modo) { return config.builds[modo] || 1; },
+            prepararModo() {
+                if (!core?.garantirBuild) return true;
+                if (core.buildAtiva?.() === api.buildNecessaria()) return true;
+                if (api.emEncontro()) {
+                    api.pausar(`Troque para Build ${api.buildNecessaria()} antes de continuar.`);
+                    return false;
+                }
+                return core.garantirBuild(api.buildNecessaria());
+            },
+            prepararColeta() { return core?.prepararPesca ? core.prepararPesca() : true; },
             resumoAgenda(data = new Date()) {
                 return config.agendaAtiva ? `${modoAgenda(config, data)} · ${config.agendaInicio}–${config.agendaFim}` : 'agenda desligada';
             },

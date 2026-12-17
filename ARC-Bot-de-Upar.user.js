@@ -1216,6 +1216,7 @@
     }
     async function tick() {
         if (!cfg.ligado || ocupado) return;
+        if (RT && !RT.prepararModo()) return;
         if (RT && !naArenaChefe() && RT.manutencao()) return;
         try {
             confirmarDialogo(false);                         // cancela "Ir para ...?" que não foi o bot que pediu

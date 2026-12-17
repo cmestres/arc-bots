@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.1.0
+// @version      3.2.0
 // @description  Upar, chefes, dungeons, pesca, agenda e OCR local em um único painel.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -54,6 +54,11 @@
             agendaFim: /^([01]\d|2[0-3]):[0-5]\d$/.test(valor.agendaFim || '') ? valor.agendaFim : '20:00',
             agendaModo: Object.hasOwn(MODOS, valor.agendaModo) ? valor.agendaModo : 'globais',
             agendaFora: Object.hasOwn(MODOS, valor.agendaFora) ? valor.agendaFora : 'upar',
+            builds: Object.fromEntries(Object.keys(MODOS).map(modo => {
+                const padrao = ['dungeon', 'pesca'].includes(modo) ? 2 : 1;
+                const escolhida = Math.trunc(Number(valor.builds?.[modo]) || padrao);
+                return [modo, Math.max(1, Math.min(3, escolhida))];
+            })),
         };
     }
     function selecionarMapa(mapas, nivel, config) {
@@ -126,6 +131,17 @@
                 api.log(`Chefe de mapa ${nome || ''}: ${diario.chefesMapa}/${config.limiteMapa || '∞'} hoje`);
                 if (api.limiteMapaAtingido()) api.pausar('Limite diário de chefes de mapa atingido; reinicia à meia-noite de Brasília.');
             },
+            buildNecessaria(modo = config.modo) { return config.builds[modo] || 1; },
+            prepararModo() {
+                if (!core?.garantirBuild) return true;
+                if (core.buildAtiva?.() === api.buildNecessaria()) return true;
+                if (api.emEncontro()) {
+                    api.pausar(`Troque para Build ${api.buildNecessaria()} antes de continuar.`);
+                    return false;
+                }
+                return core.garantirBuild(api.buildNecessaria());
+            },
+            prepararColeta() { return core?.prepararPesca ? core.prepararPesca() : true; },
             resumoAgenda(data = new Date()) {
                 return config.agendaAtiva ? `${modoAgenda(config, data)} · ${config.agendaInicio}–${config.agendaFim}` : 'agenda desligada';
             },
@@ -152,7 +168,7 @@
     // ficam na página de verdade (unsafeWindow). Sem isso o bot não enxergava a categoria e não vendia nada.
     const JOGO = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
 
-    const VERSAO = '2.9.1';
+    const VERSAO = '2.9.2';
     const RT = globalThis.ARCCompletoRuntime;
     const TITULO_ORIG = document.title;
     // ===================== AJUSTES =====================
@@ -183,6 +199,7 @@
         cacadaDif: 0,            // v2.2: 0 = sempre a mais alta liberada; 1..6 = Normal..Apocalipse
         ovos: true,              // v1.7: a cada 5 min (fora do chefe) choca os ovos prontos e coloca novos (V → Fox → Chocar)
     };
+    let buildAtual = null;
     const TICK_MS = 200;          // combate e navegação; vida tem vigia independente
     const VIDA_MS = 100;          // vida e tentativa de poção a cada 100 ms
     const BUSCA_MS = 1000;        // v1.3: confere os Favoritos a cada 1s (entra mais rápido)
@@ -1252,6 +1269,7 @@
         try { if (pode('ler-chat', 1000)) lerChat(); } catch (e) {}
         if (!cfg.ligado) return;
         try { if (conferirCaptcha()) { status('CAPTCHA na tela: aguardando você'); return; } } catch (e) { console.error('[ARC bot] captcha', e); }
+        if (RT && RT.config.modo === 'globais' && !RT.prepararModo()) return;
         // Também cuida do HP no sorteio, na espera e durante as tarefas assíncronas.
         try { vigiarVida(); } catch (e) { console.error('[ARC bot] poções', e); }
         if (RT && RT.config.modo !== 'globais') return;
@@ -1591,15 +1609,35 @@
         liberarCaptcha() { captchaDesde = 0; captchaAvisado = 0; bannerCaptcha(false); },
         emEncontro: naArena,
         bloqueado: () => !!captchaDesde || comprando,
+        buildAtiva() { return buildAtual; },
+        garantirBuild(numero) {
+            const botoes = [...document.querySelectorAll('.rhb-build')];
+            if (!botoes.length || !botoes.some(visivel)) {
+                const hab = document.querySelector('.rtp-hab[data-k="hab"]');
+                if (hab && !hab.offsetParent) clicar(document.querySelector('.rtp-menu'));
+                else clicar(hab);
+                return false;
+            }
+            const alvo = botoes.find(b => +b.dataset.i + 1 === numero);
+            if (!alvo || alvo.disabled) { status(`Build ${numero} indisponível; confira VIP/configuração`); return false; }
+            if (alvo.classList.contains('is-on')) {
+                buildAtual = numero;
+                const x = document.querySelector('.rhb-x'); if (x && visivel(x)) clicar(x);
+                return true;
+            }
+            status(`Trocando para Build ${numero}`); clicar(alvo); return false;
+        },
         pausar() { if (cfg.ligado) alternar(); },
         retomar() { if (!cfg.ligado) alternar(); },
         prepararPesca() {
             cfg.cacada = false; salvar();
             const st = lerCac();
             if (st.chefe) return false;
-            if (st.parar && visivel(st.parar)) { clicar(st.parar); cac.ativa = false; return true; }
-            if (st.ativa) { clicar(document.querySelector('.rtp-it[data-k="cacada"]')); return false; }
-            return true;
+            if (st.parar && visivel(st.parar)) { clicar(st.parar); cac.ativa = false; }
+            else if (st.ativa) { clicar(document.querySelector('.rtp-it[data-k="cacada"]')); return false; }
+            const pararVisivel = lerCac().parar && visivel(lerCac().parar);
+            const titulo = document.querySelector('.rtp-pesca')?.title || '';
+            return !pararVisivel && !/Caçada em andamento/i.test(titulo);
         },
         manutencao() {
             if (!cfg.ligado || comprando || captchaDesde || RT.emEncontro() || sorteioAberto()) return false;
@@ -2818,6 +2856,7 @@
     }
     async function tick() {
         if (!cfg.ligado || ocupado) return;
+        if (RT && !RT.prepararModo()) return;
         if (RT && !naArenaChefe() && RT.manutencao()) return;
         try {
             confirmarDialogo(false);                         // cancela "Ir para ...?" que não foi o bot que pediu
@@ -3431,6 +3470,7 @@
     if (RT) {
       est.ligado = RT.canAct('dungeon');
       if (!est.ligado) { segura([]); return; }
+      if (!naDungeon() && (!RT.prepararColeta() || !RT.prepararModo())) { est.ligado = false; return; }
       if (!est.inicio) { est.inicio = agora(); salvaEst(); }
       if (!naDungeon() && !ocupado && RT.manutencao()) return;
     }
@@ -4333,9 +4373,9 @@
             }
             doc.querySelector('#cupBox .cup-x')?.click();
             if (!preparado) {
-                preparado = runtime.core.prepararPesca ? runtime.core.prepararPesca() : true;
-                runtime.status('Parando a Caçada antes de pescar');
-                if (!preparado) return;
+                if (!runtime.prepararColeta()) { runtime.status('Confirmando que a Caçada parou'); return; }
+                if (!runtime.prepararModo()) { runtime.status(`Trocando para Build ${runtime.buildNecessaria()}`); return; }
+                preparado = true;
             }
             if (doc.querySelector('#vtCampo')?.contentWindow?.VT_MAPA?.nome !== 'pescaria') {
                 const agora = now();
@@ -4405,9 +4445,13 @@
     else setTimeout(() => api.iniciar(document, globalThis.ARCCompletoRuntime), 0);
 })(function () {
     'use strict';
-    function processarTexto(texto, cfg = {}) {
+    function processarTexto(texto, cfg = {}, nick = '') {
         const t = String(texto || '').replace(/\s+/g, ' ').trim();
         if (!t) return null;
+        const escapado = String(nick || '').trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const proprio = /\bVocê\s+(?:ganhou|recebeu|coletou|obteve|pegou|adquiriu|vendeu)/i.test(t) ||
+            (escapado && new RegExp('(?:^|\\s)' + escapado + '\\s+(?:ganhou|recebeu|coletou|obteve|pegou|adquiriu|vendeu)', 'i').test(t));
+        if (!proprio) return null;
         const leilao = /leil[aã]o|valtor/i.test(t), venda = /vend(?:eu|ido|ida|a conclu)/i.test(t), anuncio = /anunci/i.test(t);
         if (cfg.avisarVendaLeilao !== false && leilao && venda && !anuncio) {
             return { tipo: 'venda', titulo: 'ARC: venda no leilão', corpo: t, tags: 'moneybag', prioridade: 4 };
@@ -4427,7 +4471,7 @@
             for (const m of doc.querySelectorAll('.fc-msg.sys')) {
                 if (vistas.has(m)) continue;
                 vistas.add(m);
-                const evento = processarTexto(m.textContent, runtime.core.cfg);
+                const evento = processarTexto(m.textContent, runtime.core.cfg, doc.querySelector('.rpv-nome')?.textContent || '');
                 if (!evento) continue;
                 if (!aquecendo) {
                     runtime.log(evento.corpo);
@@ -4469,6 +4513,8 @@
             <p>0 = o mais forte pela faixa de nível; 1 = o anterior; 2 = dois antes. A liberação do chefe continua sendo validada pelo jogo.</p>
             <p id="arc-modo-alvo-atual"></p>
           </div>
+          <label class="lin">Build deste modo <select id="arc-modo-build"><option value="1">Build 1</option><option value="2">Build 2</option><option value="3">Build 3 (VIP)</option></select></label>
+          <p id="arc-modo-build-atual"></p>
           <div class="sec">Rotina</div>
           <label class="lin">Chefes de mapa/dia (0 = ilimitado) <input id="arc-modo-limite" type="number" min="0" max="9999" style="width:70px"></label>
           <p id="arc-modo-diario"></p>
@@ -4518,6 +4564,7 @@
         function atualizarEscolha() {
             const modo = $('arc-modo-escolha').value;
             $('arc-modo-dungeon').hidden = modo !== 'dungeon'; $('arc-modo-mapa').hidden = modo !== 'mapa';
+            $('arc-modo-build').value = String(cfg.builds[modo] || 1);
             $('arc-modo-descricao').textContent = descricoes[modo];
             const fixo = $('arc-modo-alvo').value === 'fixo';
             $('arc-modo-offset-linha').hidden = fixo; $('arc-modo-fixo-linha').hidden = !fixo;
@@ -4536,7 +4583,8 @@
                     limiteMapa: $('arc-modo-limite').value,
                     agendaAtiva: $('arc-agenda-ativa').checked,
                     agendaInicio: $('arc-agenda-inicio').value, agendaFim: $('arc-agenda-fim').value,
-                    agendaModo: $('arc-agenda-modo').value, agendaFora: $('arc-agenda-fora').value });
+                    agendaModo: $('arc-agenda-modo').value, agendaFora: $('arc-agenda-fora').value,
+                    builds: { ...cfg.builds, [$('arc-modo-escolha').value]: +$('arc-modo-build').value } });
                 runtime.encerrarAuditoria?.();
                 location.reload();
             } catch (e) { $('arc-modo-mensagem').textContent = e.message; }
@@ -4549,6 +4597,7 @@
         function atualizarEstado() {
             const motor = runtime.motores[cfg.modo];
             $('arc-modo-atual').textContent = runtime.MODOS[cfg.modo] + ' · ' + (runtime.core.cfg.ligado ? 'ligado' : 'pausado') + (motor?.resumo ? ' · ' + motor.resumo() : '');
+            $('arc-modo-build-atual').textContent = `Build exigida: Build ${runtime.buildNecessaria()} · troca automática em Menu → Habilidades`;
             const alvo = runtime.selecionarMapa(mapas, runtime.motores.mapa?.nivel() || 0);
             $('arc-modo-alvo-atual').textContent = 'Alvo salvo: ' + (alvo ? 'Chefe de ' + alvo[1] : 'aguardando nível/mapa válido');
             $('arc-modo-diario').textContent = `Hoje em Brasília: ${runtime.chefesMapaHoje()}/${cfg.limiteMapa || '∞'} chefes de mapa · reset 00:00`;
@@ -4608,7 +4657,7 @@
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.1.0';
+    const VERSAO = '3.2.0';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',

@@ -4,6 +4,16 @@ const { criarRuntime, diaBrasilia, modoAgenda, normalizarConfig, CHAVE } = requi
 const { processarTexto } = require('../unificado/notificacoes.js');
 const { dentroDaZona } = require('../unificado/pesca.js');
 
+test('builds padrão separam farm/chefes de Dungeon/Pescaria e permitem Build 3', () => {
+    const cfg = normalizarConfig();
+    assert.equal(cfg.builds.globais, 1);
+    assert.equal(cfg.builds.upar, 1);
+    assert.equal(cfg.builds.mapa, 1);
+    assert.equal(cfg.builds.dungeon, 2);
+    assert.equal(cfg.builds.pesca, 2);
+    assert.equal(normalizarConfig({ builds: { pesca: 3 } }).builds.pesca, 3);
+});
+
 test('reset diário usa meia-noite de Brasília, não o fuso do processo', () => {
     assert.equal(diaBrasilia(new Date('2026-12-17T02:59:59Z')), '2026-12-16');
     assert.equal(diaBrasilia(new Date('2026-12-17T03:00:00Z')), '2026-12-17');
@@ -55,6 +65,8 @@ test('notificações distinguem venda de anúncio e detectam essência', () => {
     assert.equal(processarTexto('Item anunciado no Valtor por 1000 ouro.'), null);
     assert.equal(processarTexto('Você vendeu Espada Lendária no leilão por 1000 ouro.').tipo, 'venda');
     assert.equal(processarTexto('Você recebeu Essência de Dungeon x2.').tipo, 'essencia');
+    assert.equal(processarTexto('Unmaker recebeu Essência de Dungeon x2.', {}, 'Caio'), null);
+    assert.equal(processarTexto('Caio recebeu Essência de Dungeon x1.', {}, 'Caio').tipo, 'essencia');
     assert.equal(processarTexto('Você vendeu item no Ferreiro.'), null);
     assert.equal(processarTexto('Você vendeu item no leilão.', { avisarVendaLeilao: false }), null);
 });

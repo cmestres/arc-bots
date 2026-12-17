@@ -26,6 +26,7 @@ function ambiente() {
     };
     const runtime = {
         core: { prepararPesca: () => true }, cfg: {},
+        prepararColeta: () => true, prepararModo: () => true, buildNecessaria: () => 2,
         canAct: () => ligado, status() {}, pausar() { ligado = false; }, log() {},
     };
     const motor = criarPesca({ runtime, doc, getMapa: () => mapa, getVT: () => vt,
