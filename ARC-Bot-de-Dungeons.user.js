@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot de Dungeons
 // @namespace    arc-bot-dungeons
-// @version      1.7.1
+// @version      1.7.2
 // @description  Faz as dungeons sozinho: pega moedas, baús, alavancas (na ordem certa), runas, câmara secreta e chefe; entra de novo até acabar as chaves e avisa no ntfy.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -333,6 +333,13 @@
     const pts = D.rota.pts;
     while (D.ri < pts.length - 1 && Math.hypot(pts[D.ri].x - C.px, pts[D.ri].y - C.py) < 14) D.ri++;
     const p = pts[D.ri]; const dx = p.x - C.px, dy = p.y - C.py;
+    // v1.7.2: batendo numa parede (parado 1,2 s andando)? desvia: tenta cima/baixo/lados por um instante e refaz a rota
+    if (agora() - D.paradoT > 1200 && agora() > (D.desvioAte || 0)) {
+      const giro = [['ArrowUp'], ['ArrowLeft'], ['ArrowDown'], ['ArrowRight'], ['ArrowUp', 'ArrowLeft'], ['ArrowUp', 'ArrowRight'], ['ArrowDown', 'ArrowLeft'], ['ArrowDown', 'ArrowRight']];
+      D.desvioI = ((D.desvioI || 0) + 1) % giro.length;
+      D.desvio = giro[D.desvioI]; D.desvioAte = agora() + 450; D.rota = null;
+    }
+    if (agora() < (D.desvioAte || 0)) { segura(D.desvio); return true; }
     const ks = [];
     if (Math.abs(dx) > 6 && Math.abs(dx) >= Math.abs(dy) * 0.4) ks.push(dx > 0 ? 'ArrowRight' : 'ArrowLeft');
     if (Math.abs(dy) > 6 && Math.abs(dy) >= Math.abs(dx) * 0.4) ks.push(dy > 0 ? 'ArrowDown' : 'ArrowUp');
