@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot de Dungeons
 // @namespace    arc-bot-dungeons
-// @version      1.4.0
+// @version      1.5.0
 // @description  Faz as dungeons sozinho: pega moedas, baús, alavancas (na ordem certa), runas, câmara secreta e chefe; entra de novo até acabar as chaves e avisa no ntfy.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -36,7 +36,7 @@
   };
   // Dungeons já mapeadas: o automático só mostra e só entra nestas. Cada dungeon nova entra aqui depois de
   // uma run feita na mão com o Claude observando (Tumba, etc. têm estátuas, selos e câmaras próprias).
-  const SUPORTADAS = ['fornalha'];
+  const SUPORTADAS = ['fornalha', 'tumba'];   // v1.5.0: Tumba do Faraó (experimental)
   let cfg = Object.assign({}, cfgPadrao, lerJSON(CFG_KEY, {}));
   if (!SUPORTADAS.includes(cfg.dungeon)) cfg.dungeon = SUPORTADAS[0];
   if (!cfg.ntfyTopico) { cfg.ntfyTopico = 'arc-dg-' + Math.random().toString(36).slice(2, 10); salvaCfg(); }
@@ -162,7 +162,8 @@
     const n = Object.assign({}, dg);
     if (dg.seq && !Array.isArray(dg.seq)) { n.seq = dg.seq.ids || []; n.seqGrupo = dg.seq.grupo || dg.seqGrupo; }
     if (!n.alavancas && dg.abre) n.alavancas = dg.abre;
-    if (Array.isArray(dg.mimico)) n.mimico = dg.mimico.find(m => m && m.x != null) || null;
+    if (Array.isArray(dg.mimico)) { n.mimicos = dg.mimico.map(m => m && m.id).filter(Boolean); n.mimico = dg.mimico.find(m => m && m.x != null) || null; }
+    else if (dg.mimico && dg.mimico.id) n.mimicos = [dg.mimico.id];
     try { Object.defineProperty(dg, '__norm', { value: n, enumerable: false }); } catch (e) {}
     return n;
   }
@@ -202,6 +203,8 @@
     for (const a of M.armadilhas) {
       if (a.t === 'geiser') ev.push([a.x, a.y, a.r || 70, 25]);
       else if (a.t === 'fogo') ev.push([a.x + (a.w || 0) / 2, a.y + (a.h || 0) / 2, Math.max(a.w || 0, a.h || 0) / 2 + 10, 25]);
+      else if (a.t === 'espinhos') ev.push([a.x, a.y, (a.r || 28) + 12, 20]);
+      else if (a.t === 'dardo') ev.push([a.x, a.y, (a.w || 100) / 2, 10]);
     }
     return ev;
   }
@@ -211,7 +214,7 @@
     const falsas = new Set(Object.keys(dg.falsas || {})); const seq = dg.seq || [];
     const at = new Set(arm.filter(a => a.ativa).map(a => a.id));
     let prox = null; for (const id of seq) if (!at.has(id)) { prox = id; break; }
-    const mim = dg.mimico && dg.mimico.id;
+    const mims = new Set(dg.mimicos || (dg.mimico && dg.mimico.id ? [dg.mimico.id] : []));
     const bh = bausHud(); const bausCompletos = bh && bh.n >= bh.t;
     const chefeOk = /chefe ✓/i.test(hudTxt());
     const vitoria = new Set(M.armadilhas.filter(a => a.t === 'bau' && a.grupo === 'vitoria').map(a => a.id));
@@ -219,14 +222,54 @@
     for (const a of arm) {
       const k = a.id + '@' + a.x + ',' + a.y; if (a.ativa || ig(k)) continue;
       if (a.t === 'moeda') L.push({ k, id: a.id, t: 'moeda', x: a.x, y: a.y, pri: 1 });
-      else if (a.t === 'bau') { if (a.id === mim || bausCompletos || (vitoria.has(a.id) && !chefeOk)) continue; L.push({ k, id: a.id, t: 'bau', x: a.x, y: a.y, pri: 1 }); }
+      else if (a.t === 'bau') { if (mims.has(a.id) || bausCompletos || (vitoria.has(a.id) && !chefeOk)) continue; L.push({ k, id: a.id, t: 'bau', x: a.x, y: a.y, pri: 1 }); }
       else if (a.t === 'alavanca') {
         if (falsas.has(a.id)) continue;
         if (seq.includes(a.id)) { if (a.id === prox) L.push({ k, id: a.id, t: 'alavanca', x: a.x, y: a.y, pri: 0 }); continue; }
         L.push({ k, id: a.id, t: 'alavanca', x: a.x, y: a.y, pri: 0 });
       }
     }
+    // v1.5.0 (Tumba): paredes/selos/vasos quebráveis e estátuas que vão até as placas
+    const ativos = new Set(arm.filter(a => a.ativa).map(a => a.id));
+    const todas = arm.concat(M.armadilhas || []);
+    const vistos = new Set();
+    for (const a of todas) {
+      if (!a || !a.id || vistos.has(a.id)) continue; vistos.add(a.id);
+      if (a.t === 'quebra') {
+        const k = 'Q:' + a.id; if (a.quebrada || a.morto || a.hp === 0 || ativos.has(a.id) || ig(k)) continue;
+        if (a.grupo === 'canopos' && !chefeVivo(C)) continue;            // vasos só na luta do chefe
+        L.push({ k, id: a.id, t: 'quebra', x: a.x, y: a.y, r: a.r || 30, pri: a.grupo === 'canopos' ? -1 : 0 });
+      }
+    }
+    for (const w of arm.filter(a => a.t === 'peso')) {
+      if (w.ativa || ig('W:' + w.id)) continue;
+      const est = estatuaDe(C, w); if (!est) continue;
+      L.push({ k: 'W:' + w.id, id: w.id, t: 'empurra', x: est.x, y: est.y, est: est.id, placa: { x: w.x, y: w.y }, pri: 0 });
+    }
     return L;
+  }
+  // estátua móvel mais perto da placa (posição atual, se o jogo mandar; senão a do mapa)
+  function estatuaDe(C, w) {
+    const ests = C.arm.filter(a => a.t === 'empurra'); const lst = ests.length ? ests : (C.M.armadilhas || []).filter(a => a.t === 'empurra');
+    let b = null, bd = 1e9; for (const e of lst) { const d = Math.hypot(e.x - w.x, e.y - w.y); if (d < bd) { bd = d; b = e; } }
+    return b && bd < 900 ? b : null;
+  }
+  // empurra a estátua até a placa: um eixo por vez — se posiciona atrás dela e anda na direção da placa
+  function empurrar(C, alvo) {
+    const e = C.arm.find(a => a.t === 'empurra' && a.id === alvo.est) || alvo; const p = alvo.placa;
+    const dx = p.x - e.x, dy = p.y - e.y;
+    if (Math.hypot(dx, dy) < 14) { segura([]); return 'pronto'; }
+    const eixoX = Math.abs(dx) >= Math.abs(dy) && Math.abs(dx) > 10 || Math.abs(dy) <= 10;
+    const sx = eixoX ? Math.sign(dx) : 0, sy = eixoX ? 0 : Math.sign(dy);
+    const R = (e.r || 26) + 24; const atras = { x: e.x - sx * R, y: e.y - sy * R, id: alvo.id };
+    if (Math.hypot(atras.x - C.px, atras.y - C.py) > 16 && !(D.empT && agora() - D.empT < 600)) {
+      if (!andaAte(C, atras, 'atras:' + alvo.id + (eixoX ? 'x' : 'y') + Math.round(e.x / 40) + ',' + Math.round(e.y / 40))) return 'sem caminho';
+      return 'posicionando';
+    }
+    D.empT = agora(); segura([eixoX ? (sx > 0 ? 'ArrowRight' : 'ArrowLeft') : (sy > 0 ? 'ArrowDown' : 'ArrowUp')]);
+    const ch = e.x + ',' + e.y; if (ch !== D.empPos) { D.empPos = ch; D.empMov = agora(); }
+    if (agora() - (D.empMov || agora()) > 3500) { D.empMov = agora(); return 'preso'; }
+    return 'empurrando';
   }
 
   function chefeVivo(C) {
@@ -373,6 +416,19 @@
       D.semAlvoT = 0; D.alvo = best; D.alvoT = agora(); D.rota = null; log('indo: ' + best.t + ' ' + best.id);
     }
     if (D.alvo.t === 'chefe') { const ch = chefeVivo(C); if (ch) { D.alvo.x = ch.x * C.k; D.alvo.y = ch.y * C.k; } }
+    if (D.alvo.t === 'empurra') {
+      const r = empurrar(C, D.alvo);
+      if (r === 'pronto') { log('estátua na placa ' + D.alvo.id); D.feitos.add(D.alvo.k); D.alvo = null; return; }
+      if (r === 'sem caminho' || r === 'preso') { log('estátua ' + D.alvo.est + ': ' + r + ' — tento depois'); D.ignora.set(D.alvo.k, agora() + 40000); D.alvo = null; segura([]); return; }
+      status = r + ': estátua ' + D.alvo.est + ' → placa ' + D.alvo.id; return;
+    }
+    if (D.alvo.t === 'quebra' && Math.hypot(D.alvo.x - C.px, D.alvo.y - C.py) < (D.alvo.r || 30) + 46) {
+      segura([]); if (!C.d.auto) C.V.auto(true);           // perto da parede/selo/vaso: bate (automático + skills)
+      if (!D.alvo.bateuT) { D.alvo.bateuT = agora(); D.alvo.faltaAntes = falta(); }
+      // quebrou? (o "Falta:" do HUD muda) — ou 25 s batendo: dá como feito
+      if (falta() !== D.alvo.faltaAntes || agora() - D.alvo.bateuT > 25000) { log('quebrável ' + D.alvo.id + ' ok'); D.feitos.add(D.alvo.k); D.alvo = null; return; }
+      usaBarra(D); D.lutaAte = agora() + 800; status = 'quebrando ' + D.alvo.id; return;
+    }
 
     const ok = andaAte(C, D.alvo, D.alvo.k);
     if (!ok) { log('sem caminho p/ ' + D.alvo.t + ' ' + D.alvo.id); D.ignora.set(D.alvo.k, agora() + 30000); D.alvo = null; segura([]); return; }
