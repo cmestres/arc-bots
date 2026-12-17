@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot de Dungeons
 // @namespace    arc-bot-dungeons
-// @version      1.5.0
+// @version      1.6.0
 // @description  Faz as dungeons sozinho: pega moedas, baús, alavancas (na ordem certa), runas, câmara secreta e chefe; entra de novo até acabar as chaves e avisa no ntfy.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -254,22 +254,42 @@
     let b = null, bd = 1e9; for (const e of lst) { const d = Math.hypot(e.x - w.x, e.y - w.y); if (d < bd) { bd = d; b = e; } }
     return b && bd < 900 ? b : null;
   }
-  // empurra a estátua até a placa: um eixo por vez — se posiciona atrás dela e anda na direção da placa
+  // v1.6.0: empurra a estátua até a placa (o olho no chão): chega encostado atrás dela e anda na direção da placa,
+  // um eixo por vez. O jogo não manda a posição da estátua enquanto ela anda, então o bot estima: ela fica
+  // sempre "R" à frente de você na direção do empurrão. Perto da placa ela encaixa sozinha.
   function empurrar(C, alvo) {
-    const e = C.arm.find(a => a.t === 'empurra' && a.id === alvo.est) || alvo; const p = alvo.placa;
+    D.estPos = D.estPos || {};
+    const viva = C.arm.find(a => a.t === 'empurra' && a.id === alvo.est);
+    const e = D.estPos[alvo.est] || (viva ? { x: viva.x, y: viva.y } : { x: alvo.x, y: alvo.y });
+    const p = alvo.placa, R = 44;
     const dx = p.x - e.x, dy = p.y - e.y;
-    if (Math.hypot(dx, dy) < 14) { segura([]); return 'pronto'; }
-    const eixoX = Math.abs(dx) >= Math.abs(dy) && Math.abs(dx) > 10 || Math.abs(dy) <= 10;
-    const sx = eixoX ? Math.sign(dx) : 0, sy = eixoX ? 0 : Math.sign(dy);
-    const R = (e.r || 26) + 24; const atras = { x: e.x - sx * R, y: e.y - sy * R, id: alvo.id };
-    if (Math.hypot(atras.x - C.px, atras.y - C.py) > 16 && !(D.empT && agora() - D.empT < 600)) {
-      if (!andaAte(C, atras, 'atras:' + alvo.id + (eixoX ? 'x' : 'y') + Math.round(e.x / 40) + ',' + Math.round(e.y / 40))) return 'sem caminho';
-      return 'posicionando';
+    if (Math.hypot(dx, dy) < 16) { segura([]); return 'pronto'; }
+    // eixo: termina primeiro o maior; troca quando faltar pouco nele
+    let eixo = D.empEixo;
+    if (!eixo || (eixo === 'x' && Math.abs(dx) < 8) || (eixo === 'y' && Math.abs(dy) < 8)) { eixo = Math.abs(dx) >= Math.abs(dy) ? 'x' : 'y'; D.empEixo = eixo; D.empPronto = false; }
+    const sx = eixo === 'x' ? Math.sign(dx) : 0, sy = eixo === 'y' ? Math.sign(dy) : 0;
+    const atras = { x: e.x - sx * R, y: e.y - sy * R, id: alvo.id };
+    if (!D.empPronto) {
+      if (Math.hypot(atras.x - C.px, atras.y - C.py) > 14) {
+        if (!andaAte(C, atras, 'atras:' + alvo.id + eixo + Math.round(e.x / 30) + ',' + Math.round(e.y / 30))) return 'sem caminho';
+        return 'posicionando';
+      }
+      D.empPronto = true; D.empMov = agora(); D.empUlt = { x: C.px, y: C.py };
     }
-    D.empT = agora(); segura([eixoX ? (sx > 0 ? 'ArrowRight' : 'ArrowLeft') : (sy > 0 ? 'ArrowDown' : 'ArrowUp')]);
-    const ch = e.x + ',' + e.y; if (ch !== D.empPos) { D.empPos = ch; D.empMov = agora(); }
-    if (agora() - (D.empMov || agora()) > 3500) { D.empMov = agora(); return 'preso'; }
+    segura([eixo === 'x' ? (sx > 0 ? 'ArrowRight' : 'ArrowLeft') : (sy > 0 ? 'ArrowDown' : 'ArrowUp')]);
+    // andou na direção do empurrão? a estátua foi junto
+    const anda = (C.px - D.empUlt.x) * sx + (C.py - D.empUlt.y) * sy;
+    if (anda > 2) { D.empMov = agora(); D.empUlt = { x: C.px, y: C.py }; D.estPos[alvo.est] = { x: C.px + sx * R, y: C.py + sy * R }; }
+    // não está alinhado com a estátua (escorregou de lado)? reposiciona
+    if (Math.abs(eixo === 'x' ? C.py - e.y : C.px - e.x) > 18) { D.empPronto = false; segura([]); return 'realinhando'; }
+    if (agora() - D.empMov > 3500) { D.empPronto = false; D.empEixo = null; return 'preso'; }
     return 'empurrando';
+  }
+  // ataque básico (Espaço): botão da barra, ou a tecla
+  function ataqueBasico() {
+    const bt = [...doc.querySelectorAll('button')].find(b => /espa/i.test(((b.querySelector('.rcb-k') || {}).textContent || '') + ' ' + (b.getAttribute('aria-label') || '') + ' ' + (b.title || '')) && b.offsetParent);
+    if (bt) { clicaBt(bt); return; }
+    const f = campo(); for (const tg of (f ? [doc, f.document] : [doc])) for (const t of ['keydown', 'keyup']) tg.dispatchEvent(new root.KeyboardEvent(t, { key: ' ', code: 'Space', keyCode: 32, which: 32, bubbles: true }));
   }
 
   function chefeVivo(C) {
@@ -384,7 +404,7 @@
 
     // chegou em cima do alvo. Baú não muda "ativa": confere pelo contador "Baús N/8" do HUD
     if (D.alvo && Math.hypot(D.alvo.x - C.px, D.alvo.y - C.py) < 26) {
-      if (!D.alvo.chegou) { D.alvo.chegou = agora(); const b = bausHud(); D.alvo.bauAntes = b ? b.n : -1; }
+      if (!D.alvo.chegou) { D.alvo.chegou = agora(); if (D.alvo.bauAntes == null) { const b = bausHud(); D.alvo.bauAntes = b ? b.n : -1; } }
       else if (agora() - D.alvo.chegou > (D.alvo.t === 'bau' ? 1500 : 4000)) {
         if (D.alvo.t === 'bau') {
           const b = bausHud();
@@ -397,7 +417,7 @@
 
     const L = listaAlvos(C);
     if (D.alvo && D.alvo.t !== 'chefe' && !L.find(a => a.k === D.alvo.k)) { log('ok: ' + D.alvo.t + ' ' + D.alvo.id); D.alvo = null; D.rota = null; }
-    if (D.alvo && agora() - D.alvoT > 40000) { log('demorou, pulando ' + D.alvo.t + ' ' + D.alvo.id); D.ignora.set(D.alvo.k, agora() + 45000); D.alvo = null; D.rota = null; }
+    if (D.alvo && agora() - D.alvoT > (/quebra|empurra/.test(D.alvo.t) ? 120000 : 40000)) { log('demorou, pulando ' + D.alvo.t + ' ' + D.alvo.id); D.ignora.set(D.alvo.k, agora() + 45000); D.alvo = null; D.rota = null; }
 
     if (!D.alvo) {
       const ab = gruposAbertos(C); let best = null, bc = Infinity;
@@ -413,7 +433,7 @@
         if (agora() - D.semAlvoT > 90000) { log('nada mais alcançável há 90 s — saindo da dungeon'); sairDg(); }
         return;
       }
-      D.semAlvoT = 0; D.alvo = best; D.alvoT = agora(); D.rota = null; log('indo: ' + best.t + ' ' + best.id);
+      D.semAlvoT = 0; D.alvo = best; D.alvoT = agora(); D.rota = null; D.empEixo = null; D.empPronto = false; if (best.t === 'bau') { const b = bausHud(); best.bauAntes = b ? b.n : -1; } log('indo: ' + best.t + ' ' + best.id);
     }
     if (D.alvo.t === 'chefe') { const ch = chefeVivo(C); if (ch) { D.alvo.x = ch.x * C.k; D.alvo.y = ch.y * C.k; } }
     if (D.alvo.t === 'empurra') {
@@ -422,12 +442,26 @@
       if (r === 'sem caminho' || r === 'preso') { log('estátua ' + D.alvo.est + ': ' + r + ' — tento depois'); D.ignora.set(D.alvo.k, agora() + 40000); D.alvo = null; segura([]); return; }
       status = r + ': estátua ' + D.alvo.est + ' → placa ' + D.alvo.id; return;
     }
-    if (D.alvo.t === 'quebra' && Math.hypot(D.alvo.x - C.px, D.alvo.y - C.py) < (D.alvo.r || 30) + 46) {
-      segura([]); if (!C.d.auto) C.V.auto(true);           // perto da parede/selo/vaso: bate (automático + skills)
-      if (!D.alvo.bateuT) { D.alvo.bateuT = agora(); D.alvo.faltaAntes = falta(); }
-      // quebrou? (o "Falta:" do HUD muda) — ou 25 s batendo: dá como feito
-      if (falta() !== D.alvo.faltaAntes || agora() - D.alvo.bateuT > 25000) { log('quebrável ' + D.alvo.id + ' ok'); D.feitos.add(D.alvo.k); D.alvo = null; return; }
-      usaBarra(D); D.lutaAte = agora() + 800; status = 'quebrando ' + D.alvo.id; return;
+    // v1.6.0: quebráveis são blocos sólidos — o caminho termina na borda. Bate quando chega perto OU quando a rota
+    // acabou a até ~170 px. Vira pra ele e ataca com Espaço + skills (o Automático do jogo não bate em parede).
+    if (D.alvo.t === 'quebra') {
+      const dist = Math.hypot(D.alvo.x - C.px, D.alvo.y - C.py);
+      const fimRota = D.rota && D.ri >= D.rota.pts.length - 1;
+      if (dist < (D.alvo.r || 30) + 90 || (fimRota && dist < 170) || (D.alvo.bateuT && dist < 200)) {
+        if (C.d.auto) C.V.auto(false);
+        if (!D.alvo.bateuT) { D.alvo.bateuT = agora(); D.alvo.faltaAntes = falta(); D.alvo.viraT = 0; }
+        if (falta() !== D.alvo.faltaAntes) { segura([]); log('quebrou ' + D.alvo.id); D.feitos.add(D.alvo.k); D.alvo = null; return; }
+        if (agora() - D.alvo.bateuT > 45000) { segura([]); log('não quebrou ' + D.alvo.id + ' em 45 s — tento depois'); D.ignora.set(D.alvo.k, agora() + 60000); D.alvo = null; return; }
+        // chega mais perto (encostado) e vira pro alvo; depois ataca parado
+        const ddx = D.alvo.x - C.px, ddy = D.alvo.y - C.py;
+        const ks = [];
+        if (Math.abs(ddx) > 8 && Math.abs(ddx) >= Math.abs(ddy) * 0.4) ks.push(ddx > 0 ? 'ArrowRight' : 'ArrowLeft');
+        if (Math.abs(ddy) > 8 && Math.abs(ddy) >= Math.abs(ddx) * 0.4) ks.push(ddy > 0 ? 'ArrowDown' : 'ArrowUp');
+        if (agora() - D.alvo.viraT > 2500) { segura(ks); D.alvo.viraT = agora(); D.alvo.soltaT = agora() + 220; }
+        else if (agora() > (D.alvo.soltaT || 0)) segura([]);
+        if (agora() - (D.atkT || 0) > 380) { ataqueBasico(); D.atkT = agora(); }
+        usaBarra(D); D.paradoT = agora(); status = 'quebrando ' + D.alvo.id; return;
+      }
     }
 
     const ok = andaAte(C, D.alvo, D.alvo.k);
