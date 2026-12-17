@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot de Dungeons
 // @namespace    arc-bot-dungeons
-// @version      1.7.0
+// @version      1.7.1
 // @description  Faz as dungeons sozinho: pega moedas, baús, alavancas (na ordem certa), runas, câmara secreta e chefe; entra de novo até acabar as chaves e avisa no ntfy.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -174,8 +174,21 @@
   }
   function vivos(C) { return C.V._inim().filter(m => !m.morto && !(m.stats && (m.stats.dead || m.stats.hp <= 0))); }
 
+  // v1.7.1: paredes/selos/vasos quebrados contam como "acionados" (abrem a parede Q1/Q5 das câmaras secretas
+  // e a passarela p5 dos 3 selos). Antes o bot achava a câmara fechada e não ia buscar a moeda e o baú lá dentro.
+  function quebrados(C) {
+    const out = new Set();
+    let inim = []; try { inim = C.V._inim(); } catch (e) {}
+    const qs = C.arm.filter(a => a.t === 'quebra').concat((C.M.armadilhas || []).filter(a => a.t === 'quebra'));
+    for (const q of qs) {
+      const ent = inim.find(m => Math.hypot(m.x * C.k - q.x, m.y * C.k - q.y) < 60 && m.stats && /parede|selo|vaso/i.test((m.name || '') + (m.kind || '')));
+      if (ent && (ent.morto || ent.stats.hp <= 0)) out.add(q.id);
+    }
+    return out;
+  }
   function gruposAbertos(C) {
     const { M, arm } = C, dg = C.dg; const at = new Set(arm.filter(a => a.ativa).map(a => a.id));
+    for (const q of quebrados(C)) at.add(q);
     const ab = new Set(); const grupos = new Set(M.blocks.filter(b => b.grupo).map(b => b.grupo));
     const fal = falta();
     for (const g of grupos) {
