@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Observador de CAPTCHA (auditoria)
 // @namespace    arc-auditoria-captcha
-// @version      0.3.0
+// @version      0.3.1
 // @description  Integra o Bot de Chefes ao OCR local em execução contínua e exporta os resultados ao encerrar.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -15,7 +15,7 @@
 
 (function () {
     'use strict';
-    const VERSAO = '0.3.0';
+    const VERSAO = '0.3.1';
     const RUN_KEY = 'arcAuditoriaCaptchaRun';
     const BACKUP_KEY = 'arcAuditoriaCaptchaBackup';
     const CFG_KEY = 'arcBotCfg';
@@ -658,10 +658,10 @@
             registrar('retomada_apos_recarga');
         }
         document.addEventListener('click', (e) => {
-            if (e.isTrusted && e.target.closest('#arcbot-liga')) Promise.resolve().then(sincronizarControleManual);
+            if (e.isTrusted && e.target.closest('#arcbot-liga')) setTimeout(sincronizarControleManual, 0);
         }, true);
         document.addEventListener('keydown', (e) => {
-            if (e.isTrusted && e.key === 'F8') Promise.resolve().then(sincronizarControleManual);
+            if (e.isTrusted && e.key === 'F8') setTimeout(sincronizarControleManual, 0);
         }, true);
         document.addEventListener('click', (e) => {
             if (!run || run.estado !== 'rodando') return;

@@ -11,12 +11,22 @@
             return;
         }
         api.monitorarOCR(document);
-        document.querySelector('#arcbot-liga')?.addEventListener('click', () => api.verificarOCR(document));
+        document.querySelector('#arcbot-liga')?.addEventListener('click', () => {
+            api.verificarOCR(document).then((pronto) => {
+                if (pronto && document.querySelector('#arcbot-liga')?.classList.contains('on')) {
+                    api.iniciarAutomaticoSeNecessario(document);
+                }
+            });
+        });
     }
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '1.0.0';
+    const VERSAO = '1.1.0';
+    const CONTROLES_OCULTOS = new Set([
+        'Chave do OCR (opcional)', 'Iniciar automático', 'Pausar', 'Retomar', 'Encerrar',
+        'Exportar JSON', 'Exportar imagem', 'Restaurar configuração anterior',
+    ]);
 
     function atualizarSaude(doc, pronto, mensagem) {
         const el = doc.querySelector('#arc-ocr-saude-valor');
@@ -80,9 +90,23 @@
         pagina.appendChild(saude);
         const conteudo = auditoria.children[1];
         conteudo.hidden = false;
+        conteudo.querySelectorAll('button').forEach((botao) => {
+            if (CONTROLES_OCULTOS.has(botao.textContent)) botao.style.display = 'none';
+        });
         pagina.appendChild(conteudo);
         corpo.appendChild(pagina);
         auditoria.remove();
+        return true;
+    }
+
+    function iniciarAutomaticoSeNecessario(doc = document, storage = localStorage) {
+        const estadosAtivos = ['rodando', 'captcha_detectado', 'ocr_em_andamento', 'resposta_enviada', 'aguardando_resultado', 'aguardando_novo_captcha', 'cancelando_chefe'];
+        let run = null;
+        try { run = JSON.parse(storage.getItem('arcAuditoriaCaptchaRun') || 'null'); } catch (e) { return false; }
+        if (run && estadosAtivos.includes(run.estado)) return false;
+        const botao = [...doc.querySelectorAll('#arc-captcha-unificado button')].find((el) => el.textContent === 'Iniciar automático');
+        if (!botao) return false;
+        botao.click();
         return true;
     }
 
@@ -91,5 +115,5 @@
         setInterval(() => verificarOCR(doc), 10000);
     }
 
-    return { VERSAO, integrarPainel, verificarOCR, atualizarSaude, monitorarOCR };
+    return { VERSAO, integrarPainel, verificarOCR, atualizarSaude, iniciarAutomaticoSeNecessario, monitorarOCR };
 });

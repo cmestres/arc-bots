@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { integrarPainel, VERSAO } = require('../unificado/integracao.js');
+const { integrarPainel, iniciarAutomaticoSeNecessario, VERSAO } = require('../unificado/integracao.js');
 
 class El {
     constructor(tag, doc) {
@@ -25,6 +25,17 @@ class El {
     querySelector(selector) {
         return this.local.get(selector) || null;
     }
+    querySelectorAll(selector) {
+        const encontrados = [];
+        const visitar = (el) => {
+            for (const filho of el.children) {
+                if (selector === 'button' && filho.tag === 'button') encontrados.push(filho);
+                visitar(filho);
+            }
+        };
+        visitar(this);
+        return encontrados;
+    }
     remove() {
         this.removed = true;
         if (this.parentElement) this.parentElement.children = this.parentElement.children.filter((el) => el !== this);
@@ -38,6 +49,10 @@ function documento() {
             if (selector.startsWith('#')) return doc.ids.get(selector.slice(1)) || null;
             return null;
         },
+        querySelectorAll(selector) {
+            if (selector === '#arc-captcha-unificado button') return doc.ids.get('arc-captcha-unificado')?.querySelectorAll('button') || [];
+            return [];
+        },
         createElement(tag) { return new El(tag, doc); },
     };
     const bot = new El('div', doc); bot.id = 'arcbot'; doc.ids.set(bot.id, bot);
@@ -46,9 +61,16 @@ function documento() {
         const el = new El(tag, doc); bot.local.set(selector, el);
     }
     const cabecalho = new El('div', doc);
-    const strong = new El('strong', doc); strong.textContent = 'ARC | Auditoria de CAPTCHA v0.3.0';
+    const strong = new El('strong', doc); strong.textContent = 'ARC | Auditoria de CAPTCHA v0.3.1';
     auditoria.local.set('strong', strong);
     const conteudo = new El('div', doc);
+    for (const label of ['Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual', 'Pausar', 'Retomar', 'Encerrar', 'Exportar JSON', 'Exportar imagem', 'Restaurar configuração anterior']) {
+        const botao = new El('button', doc);
+        botao.textContent = label;
+        botao.clicks = 0;
+        botao.click = () => { botao.clicks++; };
+        conteudo.appendChild(botao);
+    }
     auditoria.appendChild(cabecalho); auditoria.appendChild(conteudo);
     return { doc, bot, auditoria, conteudo };
 }
@@ -68,6 +90,23 @@ test('integração cria uma aba CAPTCHA e remove o segundo painel uma única vez
     assert.equal(bot.querySelector('.ver').textContent, 'v' + VERSAO);
     assert.equal(integrarPainel(doc), true);
     assert.equal(abas.children.length, 1);
+    const botoes = Object.fromEntries(conteudo.querySelectorAll('button').map((botao) => [botao.textContent, botao]));
+    for (const label of ['Chave do OCR (opcional)', 'Iniciar automático', 'Pausar', 'Retomar', 'Encerrar', 'Exportar JSON', 'Exportar imagem', 'Restaurar configuração anterior']) {
+        assert.equal(botoes[label].style.display, 'none', label);
+    }
+    assert.notEqual(botoes['Iniciar com resposta manual'].style.display, 'none');
+});
+
+test('botão principal pode iniciar uma sessão automática somente quando não há sessão ativa', () => {
+    const { doc, conteudo } = documento();
+    integrarPainel(doc);
+    const iniciar = conteudo.querySelectorAll('button').find((botao) => botao.textContent === 'Iniciar automático');
+    const vazio = { getItem: () => null };
+    assert.equal(iniciarAutomaticoSeNecessario(doc, vazio), true);
+    assert.equal(iniciar.clicks, 1);
+    const ativo = { getItem: () => JSON.stringify({ estado: 'rodando' }) };
+    assert.equal(iniciarAutomaticoSeNecessario(doc, ativo), false);
+    assert.equal(iniciar.clicks, 1);
 });
 
 test('build é reproduzível e contém um único cabeçalho userscript', () => {

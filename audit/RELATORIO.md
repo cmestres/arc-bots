@@ -51,7 +51,7 @@ Fluxo automático preparado:
 - Candidatas válidas divergentes causam abstenção; sanitização não é garantia de resposta correta.
 - O ensaio não tem limite de duração ou entradas e faz uma resposta por imagem de desafio.
 - Há até 3 tentativas por CAPTCHA. Uma nova imagem após resposta recusada permite outra leitura. Esgotado o ciclo, o Observador fecha o desafio sem ignorar o chefe, zera os contadores e religa o Bot para clicar em Entrar novamente e gerar outro CAPTCHA. Não repete uma resposta na mesma imagem.
-- Na configuração atual (Bot 2.8.8 / Observador 0.3.0), compras e vendas ficam desligadas; ovos, Caçada e avisos no tópico ntfy registrado ficam ativos. A configuração antiga dos ensaios iniciais desligava também essas três funções.
+- Na configuração atual (Bot 2.8.8 / Observador 0.3.1), compras e vendas ficam desligadas; ovos, Caçada e avisos no tópico ntfy registrado ficam ativos. A configuração antiga dos ensaios iniciais desligava também essas três funções.
 - Falhas são acumuladas sem download intermediário. Ao encerrar, o relatório final JSON compila leituras, respostas, entradas observadas, desistências e erros por motivo, além dos eventos completos. O operador pode exportar as imagens e seus hashes separadamente.
 
 Esses arquivos são instrumentos para uma nova reprodução. Seu funcionamento combinado em produção precisa ser validado; os testes locais não substituem esse ensaio.

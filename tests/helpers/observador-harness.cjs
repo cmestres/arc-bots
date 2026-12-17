@@ -94,8 +94,13 @@ module.exports = function observador({ captcha = false, estado = 'rodando', pref
     const header = painel.children[0], content = painel.children[1];
     const button = (label) => content.children.find((el) => el.tag === 'button' && el.textContent === label);
     const emit = (name, event) => (docListeners.get(name) || []).forEach((fn) => fn(event));
-    async function userMasterClick() { emit('click', { target: botao, isTrusted: true }); botao.click(); await Promise.resolve(); }
-    async function userF8() { botao.click(); emit('keydown', { key: 'F8', isTrusted: true }); await Promise.resolve(); }
+    async function sincronizarAposControle() {
+        const indice = s.timers.findIndex((timer) => timer.ms === 0);
+        if (indice >= 0) s.timers.splice(indice, 1)[0].fn();
+        await Promise.resolve();
+    }
+    async function userMasterClick() { emit('click', { target: botao, isTrusted: true }); botao.click(); await sincronizarAposControle(); }
+    async function userF8() { botao.click(); emit('keydown', { key: 'F8', isTrusted: true }); await sincronizarAposControle(); }
     async function timer() {
         const next = s.timers.shift();
         if (!next) throw new Error('Nenhum temporizador pendente.');
