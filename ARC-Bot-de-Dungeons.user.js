@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot de Dungeons
 // @namespace    arc-bot-dungeons
-// @version      1.7.3
+// @version      1.7.4
 // @description  Faz as dungeons sozinho: pega moedas, baús, alavancas (na ordem certa), runas, câmara secreta e chefe; entra de novo até acabar as chaves e avisa no ntfy.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -211,6 +211,7 @@
       if (a.t === 'alavanca' && falsas.has(a.id)) ev.push([a.x, a.y, 48, 400]);
       else if (a.t === 'alavanca' && seq.includes(a.id) && a.id !== prox && !at.has(a.id)) ev.push([a.x, a.y, 40, 400]);
       else if (a.t === 'placa') ev.push([a.x, a.y, 30, 200]);
+      else if (a.t === 'empurra') ev.push([a.x, a.y, 40, 400]);   // v1.7.4: estátua é sólida — contorna (e não empurra sem querer)
     }
     if (dg.mimico) ev.push([dg.mimico.x, dg.mimico.y, 70, 200]);
     for (const a of M.armadilhas) {
@@ -278,7 +279,9 @@
     const viva = C.arm.find(a => a.t === 'empurra' && a.id === alvo.est);
     // v1.7.0: o jogo manda a posição REAL da estátua (_arm) — usa ela; só a estimativa se faltar
     const e = viva ? { x: viva.x, y: viva.y } : (D.estPos[alvo.est] || { x: alvo.x, y: alvo.y });
-    const p = alvo.placa, R = 44;
+    const p = alvo.placa;
+    // regra do jogo: empurra quando você anda NA DIREÇÃO dela a menos de 34 (no eixo vertical a distância vale /0,7)
+    const R = 40;
     const placa = C.arm.find(a => a.t === 'peso' && a.id === alvo.id);
     if (placa && placa.ativa) { segura([]); return 'pronto'; }        // encaixou no olho
     let dx = p.x - e.x, dy = p.y - e.y;
@@ -288,7 +291,7 @@
     if (!dx && !dy) { dx = p.x >= C.px ? 1 : -1; }                   // em cima mas não encaixou: dá um toque
     if (!eixo || (eixo === 'x' && Math.abs(dx) < 4) || (eixo === 'y' && Math.abs(dy) < 4)) { eixo = Math.abs(dx) >= Math.abs(dy) ? 'x' : 'y'; D.empEixo = eixo; D.empPronto = false; }
     const sx = eixo === 'x' ? Math.sign(dx) : 0, sy = eixo === 'y' ? Math.sign(dy) : 0;
-    const atras = { x: e.x - sx * R, y: e.y - sy * R, id: alvo.id };
+    const atras = { x: e.x - sx * R, y: e.y - sy * R, id: alvo.est };
     if (!D.empPronto) {
       if (Math.hypot(atras.x - C.px, atras.y - C.py) > 14) {
         if (!andaAte(C, atras, 'atras:' + alvo.id + eixo + Math.round(e.x / 30) + ',' + Math.round(e.y / 30))) return 'sem caminho';
