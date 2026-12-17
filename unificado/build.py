@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Gera o userscript único com os quatro modos, OCR e painel compartilhado."""
+"""Gera o userscript único com modos, OCR, Alerta de Chat e painel compartilhado."""
 from __future__ import annotations
 
 import argparse
@@ -22,6 +22,7 @@ def build() -> str:
     dungeon = module_source(ROOT / "ARC-Bot-de-Dungeons.user.js")
     runtime = (ROOT / "unificado/runtime.js").read_text(encoding="utf-8").strip()
     modes = (ROOT / "unificado/modos.js").read_text(encoding="utf-8").strip()
+    chat = module_source(ROOT / "ARC-Alerta-de-Chat.user.js")
     integration = (ROOT / "unificado/integracao.js").read_text(encoding="utf-8").strip()
     fishing = (ROOT / "unificado/pesca.js").read_text(encoding="utf-8").strip()
     notifications = (ROOT / "unificado/notificacoes.js").read_text(encoding="utf-8").strip()
@@ -33,7 +34,7 @@ def build() -> str:
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
 // @version      {version}
-// @description  Upar, chefes, dungeons, pesca, agenda e OCR local em um único painel.
+// @description  Upar, chefes, dungeons, pesca, rotina, alertas de chat e OCR local em um único painel.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
 // @noframes
@@ -45,7 +46,7 @@ def build() -> str:
 // @connect      127.0.0.1
 // @run-at       document-idle
 // ==/UserScript=="""
-    return metadata + "\n\n" + "\n\n".join([runtime, bot, leveling, dungeon, observer, fishing, notifications, modes, integration]) + "\n"
+    return metadata + "\n\n" + "\n\n".join([runtime, bot, leveling, dungeon, observer, chat, fishing, notifications, modes, integration]) + "\n"
 
 
 def main() -> int:

@@ -1,6 +1,8 @@
 # ARC Bot Completo
 
-A versão **3.4.0** reúne cinco atividades e a categoria **Rotina completa** em **um userscript e um painel**. A demonstração está na branch [`codex/rotina-completa-20261217`](https://github.com/cmestres/arc-bots/tree/codex/rotina-completa-20261217), baseada no multimodos do Lucas e incluindo agenda, rotina diária, notificações e Pescaria.
+A versão **3.5.0** reúne cinco atividades, a categoria **Rotina completa** e o **Alerta de Chat** em **um userscript e um painel**. A demonstração está na branch [`codex/rotina-completa-20261217`](https://github.com/cmestres/arc-bots/tree/codex/rotina-completa-20261217), baseada no multimodos do Lucas e incluindo agenda, rotina diária, notificações, Pescaria e os alertas da main.
+
+O Alerta de Chat usa palavras-chave configuráveis, envia pelo ntfy a conversa da pessoa e fica na aba **Chat**. Desabilite o userscript separado para evitar avisos duplicados.
 
 ## Rotina completa 3.0
 
@@ -77,15 +79,18 @@ O arquivo de execução é **ARC-Bot-Completo.user.js**. Chefes, Upar, Dungeons 
 
 A aba CAPTCHA mostra saúde do OCR e estado da sessão. O início ocorre pelo botão/F8 e o encerramento fica na aba Modo. Para diagnóstico avançado, os controles completos continuam no Observador separado.
 
+Na versão 1.2.0, o **Alerta de Chat** também vem dentro do Bot Completo, na aba **Chat** do painel principal: palavras-chave, canais, tópico ntfy, opções, jogadores ignorados e últimos avisos, com o mesmo visual das outras abas. Na 1.2.1, o Observador passou a ignorar os campos do próprio painel (abas Chat, Ajustes e Vendas) ao procurar o CAPTCHA; antes, com uma dessas abas aberta, ele podia digitar a resposta no campo errado. Ele tem o próprio botão LIGADO/DESLIGADO, independente do F8, e não muda nada no Bot de Chefes nem no CAPTCHA. Se você usava o `ARC-Alerta-de-Chat.user.js` separado, desabilite-o no Tampermonkey (senão chegam dois avisos) e cadastre de novo as palavras e o tópico na aba Chat: o Tampermonkey guarda a configuração de cada script separada.
+
 ### Estrutura e build
 
 - `ARC-Bot-de-Chefes.user.js`: módulo de chefes, combate, vendas, ovos e Caçada.
 - `ARC-Bot-de-Upar.user.js`: navegação, spots e chefes de mapa, com adaptador genérico no unificado.
 - `ARC-Bot-de-Dungeons.user.js`: rotas e mecânicas das dungeons mapeadas.
 - `audit/ARC-Observador-Captcha.user.js`: CAPTCHA, OCR, tentativas e relatório.
+- `ARC-Alerta-de-Chat.user.js`: alertas por palavras-chave e contexto da conversa via ntfy.
 - `unificado/runtime.js`: exclusividade dos motores, pausa, cancelamento de tarefas e configuração do modo.
 - `unificado/modos.js`: tela inicial, seleção de alvo e encerramento da sessão.
-- `unificado/integracao.js`: integração do painel e saúde do OCR.
+- `unificado/integracao.js`: integração das abas Modo, CAPTCHA e Chat e saúde do OCR.
 - `unificado/build.py`: gera `ARC-Bot-Completo.user.js` usando somente a biblioteca padrão do Python.
 
 Gerar ou verificar:
@@ -99,9 +104,9 @@ No Windows, use `py -3.12 unificado\build.py`. A versão unificada fica somente 
 
 ### Migrar no Tampermonkey
 
-1. Desabilite `ARC - Bot de Chefes`, `ARC - Observador de CAPTCHA (auditoria)` e cópias antigas que disputem o personagem.
+1. Desabilite `ARC - Bot de Chefes`, `ARC - Observador de CAPTCHA (auditoria)`, `ARC - Alerta de Chat` e cópias antigas que disputem o personagem.
 2. Instale `ARC-Bot-Completo.user.js`.
-3. Recarregue o jogo. Deve existir apenas o painel **ARC Bot Completo**, com as abas **Modo** e **CAPTCHA**.
+3. Recarregue o jogo. Deve existir apenas o painel **ARC Bot Completo**, com as abas **Modo**, **CAPTCHA** e **Chat**.
 4. Não deixe o userscript completo e os módulos antigos habilitados ao mesmo tempo.
 
 Os arquivos modulares continuam disponíveis para manutenção e rollback, mas a execução normal usa apenas o userscript completo.
