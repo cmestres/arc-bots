@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.5.3
+// @version      3.5.4
 // @description  Upar, chefes, dungeons, pesca, rotina, alertas de chat e OCR local em um único painel.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -5034,7 +5034,7 @@
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.5.3';
+    const VERSAO = '3.5.4';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',
@@ -5115,7 +5115,28 @@
     function aplicarModoPendente(doc, runtime) {
         const selecionado = doc.querySelector('#arc-modo-escolha')?.value;
         const aplicar = doc.querySelector('#arc-modo-aplicar');
-        if (!runtime || !selecionado || selecionado === runtime.config.modo || !aplicar) return false;
+        if (!runtime || !selecionado || !aplicar) return false;
+        const cfg = runtime.config;
+        const mudou = (id, salvo, ler = (el) => el.value) => {
+            const el = doc.querySelector('#' + id);
+            return !!el && ler(el) !== salvo;
+        };
+        const numero = (el) => Number(el.value);
+        const marcado = (el) => el.checked;
+        const alvo = doc.querySelector('#arc-modo-alvo')?.value;
+        const mapa = alvo === 'fixo' ? doc.querySelector('#arc-modo-fixo')?.value || '' : '';
+        const pendente = selecionado !== cfg.modo || mapa !== (cfg.mapa || '')
+            || mudou('arc-modo-dg', cfg.dungeon)
+            || mudou('arc-modo-offset', cfg.anteriores, numero)
+            || mudou('arc-modo-limite', cfg.limiteMapa, numero)
+            || mudou('arc-modo-reliquia', cfg.pararReliquia, marcado)
+            || mudou('arc-modo-build', String(cfg.builds?.[selecionado] || 1), (el) => String(el.value))
+            || mudou('arc-agenda-ativa', cfg.agendaAtiva, marcado)
+            || mudou('arc-agenda-inicio', cfg.agendaInicio)
+            || mudou('arc-agenda-fim', cfg.agendaFim)
+            || mudou('arc-agenda-modo', cfg.agendaModo)
+            || mudou('arc-agenda-fora', cfg.agendaFora);
+        if (!pendente) return false;
         runtime.pausar();
         aplicar.click();
         return true;

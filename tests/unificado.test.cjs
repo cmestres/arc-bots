@@ -111,6 +111,22 @@ test('Play aplica a função pendente em vez de ligar o modo salvo', () => {
     assert.equal(aplicar.clicks, 1);
 });
 
+test('Play aplica mapa fixo pendente mesmo quando a função já é Chefes de mapa', () => {
+    const { doc } = documento();
+    for (const [id, value] of [['arc-modo-escolha', 'mapa'], ['arc-modo-alvo', 'fixo'], ['arc-modo-fixo', 'portal49'], ['arc-modo-offset', '0']]) {
+        const el = new El('select', doc); el.id = id; el.value = value; doc.ids.set(id, el);
+    }
+    const aplicar = new El('button', doc); aplicar.id = 'arc-modo-aplicar'; aplicar.clicks = 0; aplicar.click = () => { aplicar.clicks++; }; doc.ids.set(aplicar.id, aplicar);
+    let pausas = 0;
+    const runtime = { config: { modo: 'mapa', mapa: '', anteriores: 0 }, pausar() { pausas++; } };
+    assert.equal(aplicarModoPendente(doc, runtime), true);
+    assert.equal(pausas, 1);
+    assert.equal(aplicar.clicks, 1);
+    runtime.config.mapa = 'portal49';
+    assert.equal(aplicarModoPendente(doc, runtime), false);
+    assert.equal(aplicar.clicks, 1);
+});
+
 test('botão principal pode iniciar uma sessão automática somente quando não há sessão ativa', () => {
     const { doc, conteudo } = documento();
     integrarPainel(doc);
