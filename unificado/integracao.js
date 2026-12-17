@@ -28,6 +28,9 @@
         }
         globalThis.ARCCompletoModos?.montar(document, runtime);
         integrarChatQuandoPronto();
+        api.integrarComandos(document);
+        api.iniciarComandos(document);
+        api.monitorarAtividade(document);
         const iniciarOCR = () => {
             if (api.aplicarModoPendente(document, globalThis.ARCCompletoRuntime)) return;
             api.verificarOCR(document).then((pronto) => {
@@ -48,7 +51,7 @@
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.5.4';
+    const VERSAO = '3.5.5';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',
@@ -216,7 +219,7 @@
 #arcbot #arcchat .hist{gap:4px}
 #arcbot #arcchat .hi{background:rgba(255,255,255,.04);border:0;border-radius:8px;padding:5px 8px;font-size:11px}
 #arcbot #arcchat .hi .m{opacity:.6;font-size:10px;color:inherit}#arcbot #arcchat .hi .m b{color:#f1d48b}
-#arcbot .abas{gap:2px}#arcbot .abas .aba{flex:1 1 auto;padding:5px 3px;font-size:10.5px;white-space:nowrap}`;
+#arcbot .abas{gap:1px}#arcbot .abas .aba{flex:1 1 auto;min-width:0;padding:5px 2px;font-size:10.5px;letter-spacing:-.1px;white-space:nowrap}`;
 
     function integrarChat(doc = document) {
         if (doc.querySelector('#arc-chat-unificado')) return true;
@@ -253,5 +256,282 @@
         return true;
     }
 
-    return { VERSAO, integrarPainel, integrarChat, verificarOCR, atualizarSaude, aplicarModoPendente, iniciarAutomaticoSeNecessario, monitorarOCR };
+    // ===================== v1.3: COMANDOS PELO CELULAR (ntfy) =====================
+    // Você publica "/status", "/relatorio", "/chat" ou "/ajuda" no tópico <seu tópico>-cmd
+    // e o bot responde no seu tópico de avisos de sempre. Só leitura: nenhum comando
+    // liga, desliga ou mexe no personagem. Lê o que os módulos já guardam (DOM e localStorage).
+    const INTERVALO_COMANDOS = 20000;
+    const semAcento = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+    const txtEl = (doc, sel) => (doc.querySelector(sel)?.textContent || '').replace(/\s+/g, ' ').trim();
+    const horaCurta = (t) => new Date(t).toTimeString().slice(0, 5);
+    const numBR = (n) => Number(n || 0).toLocaleString('pt-BR');
+    function lerJSON(storage, chave, padrao) {
+        try { const v = storage.getItem(chave); return v ? JSON.parse(v) : padrao; } catch (e) { return padrao; }
+    }
+    function gmLer(chave, padrao) {
+        try { return typeof GM_getValue === 'function' ? GM_getValue(chave, padrao) : padrao; } catch (e) { return padrao; }
+    }
+    function gmGravar(chave, valor) {
+        try { if (typeof GM_setValue === 'function') GM_setValue(chave, valor); } catch (e) {}
+    }
+    function topicoAvisos(storage = localStorage) {
+        return String((lerJSON(storage, 'arcBotCfg', {}) || {}).ntfy || '').trim();
+    }
+    const topicoComandos = (storage = localStorage) => (topicoAvisos(storage) ? topicoAvisos(storage) + '-cmd' : '');
+
+
+    // ---------- v1.4: o bot está trabalhando de verdade? ----------
+    // A cada 15 s guarda uma "foto" do que muda quando o bot trabalha: onda/estado da Caçada,
+    // o que ele está fazendo, chefes e prêmios do relatório, poções, último evento e o CAPTCHA.
+    // Se nada mudou por muito tempo, ele está ligado mas parado.
+    const PARADO_MS = 10 * 60000, CAPTCHA_PRESO_MS = 3 * 60000;
+    const atividade = { ultimaMudanca: Date.now(), oQue: 'script carregado', foto: null, capDesde: 0, carregadoEm: Date.now() };
+    function fotoAtividade(doc = document, storage = localStorage) {
+        const rel = lerJSON(storage, 'arcBotRel', {}) || {};
+        const run = lerJSON(storage, 'arcAuditoriaCaptchaRun', null);
+        return {
+            'Caçada': txtEl(doc, '#l-cac'),
+            'estado': txtEl(doc, '#arcbot-st'),
+            'chefes': String((rel.chefes || []).length),
+            'prêmios': String((rel.premios || []).length),
+            'poções': txtEl(doc, '#l-pot'),
+            'evento': txtEl(doc, '#arcbot-log div'),
+            'CAPTCHA': run ? run.estado + ':' + run.transicaoEm : '',
+        };
+    }
+    function registrarAtividade(doc = document, storage = localStorage, agora = Date.now()) {
+        const foto = fotoAtividade(doc, storage);
+        if (atividade.foto) {
+            const mudou = Object.keys(foto).filter((k) => foto[k] !== atividade.foto[k]);
+            if (mudou.length) {
+                atividade.ultimaMudanca = agora;
+                const k = mudou[0];
+                atividade.oQue = k === 'Caçada' || k === 'estado' || k === 'poções' ? k + ': ' + foto[k] : k + ' mudou';
+            }
+        }
+        atividade.foto = foto;
+        const capNaTela = !!doc.querySelector('#arcbot-cap.on');
+        atividade.capDesde = capNaTela ? (atividade.capDesde || agora) : 0;
+    }
+    const tempo = (ms) => { const s = Math.round(ms / 1000); return s < 60 ? s + ' s' : s < 3600 ? Math.round(s / 60) + ' min' : Math.floor(s / 3600) + 'h' + String(Math.round(s % 3600 / 60)).padStart(2, '0'); };
+    // Veredito: TRABALHANDO, DESLIGADO, PRESO NO CAPTCHA, COM PROBLEMA ou PARADO.
+    function avaliarSaude(ligado, estado, a = atividade, agora = Date.now()) {
+        const parado = agora - a.ultimaMudanca;
+        if (!ligado) return { ok: false, rotulo: 'DESLIGADO', detalhe: 'o botão liga está desligado' };
+        if (a.capDesde && agora - a.capDesde > CAPTCHA_PRESO_MS) return { ok: false, rotulo: 'PRESO NO CAPTCHA', detalhe: 'CAPTCHA na tela há ' + tempo(agora - a.capDesde) };
+        if (/^(travado|erro)/i.test(estado || '')) return { ok: false, rotulo: 'COM PROBLEMA', detalhe: estado };
+        if (parado > PARADO_MS && agora - a.carregadoEm > PARADO_MS) return { ok: false, rotulo: 'PARADO', detalhe: 'ligado, mas nada mudou há ' + tempo(parado) };
+        return { ok: true, rotulo: 'TRABALHANDO', detalhe: 'última atividade há ' + tempo(parado) + ' (' + a.oQue + ')' };
+    }
+    function saudeAtual(doc = document) {
+        return avaliarSaude(!!doc.querySelector('#arcbot-liga')?.classList.contains('on'), txtEl(doc, '#arcbot-st'));
+    }
+    function monitorarAtividade(doc = document) {
+        registrarAtividade(doc);
+        setInterval(() => registrarAtividade(doc), 15000);
+        // Depois de um F5 pedido pelo celular, confirma que voltou.
+        const pedido = +gmLer('cmdRefreshPend', 0) || 0;
+        if (pedido && Date.now() - pedido < 5 * 60000) {
+            gmGravar('cmdRefreshPend', 0);
+            setTimeout(() => {
+                const destino = topicoAvisos();
+                if (destino) publicar(destino, 'ARC · voltei do F5', 'Página recarregada.\n' + montarStatus(doc), topicoComandos());
+            }, 45000);
+        }
+    }
+
+    function montarStatus(doc = document, storage = localStorage) {
+        const ligado = doc.querySelector('#arcbot-liga')?.classList.contains('on');
+        const run = lerJSON(storage, 'arcAuditoriaCaptchaRun', null);
+        const chat = doc.querySelector('#arcchat');
+        const saude = avaliarSaude(!!ligado, txtEl(doc, '#arcbot-st'));
+        const linhas = [
+            (saude.ok ? '✅ ' : '⚠️ ') + saude.rotulo + ' — ' + saude.detalhe,
+            'Fazendo agora: ' + (txtEl(doc, '#arcbot-st') || '–'),
+            'Caçada: ' + (txtEl(doc, '#l-cac') || '–'),
+            'Poções: ' + (txtEl(doc, '#l-pot') || '–'),
+            'Mochila: ' + (txtEl(doc, '#l-moc') || '–'),
+            'Banca: ' + (txtEl(doc, '#l-banca') || '–'),
+            'CAPTCHA: ' + (run ? run.estado + ' · ' + numBR(run.entradas) + ' entradas' : 'sem sessão') + ' · OCR ' + (txtEl(doc, '#arc-ocr-saude-valor') || '?'),
+            'Alerta de chat: ' + (chat ? (chat.classList.contains('on') ? 'ligado' : 'desligado') + ' · ' + numBR(gmLer('contagem', 0)) + ' avisos' : '–'),
+        ];
+        if (doc.querySelector('#arcbot-cap.on')) linhas.unshift('⚠ CAPTCHA na tela agora');
+        return linhas.join('\n');
+    }
+
+    function montarRelatorio(storage = localStorage) {
+        const rel = lerJSON(storage, 'arcBotRel', null);
+        if (!rel || !rel.inicio) return 'Nenhum relatório ainda.';
+        const ch = rel.chefes || [];
+        const comDano = ch.filter((c) => c.pct > 0);
+        const media = comDano.length ? (comDano.reduce((a, c) => a + c.pct, 0) / comDano.length).toFixed(1) + '%' : '–';
+        const primeiro = ch.filter((c) => c.pos === 1).length;
+        const porRar = {};
+        (rel.premios || []).forEach((x) => { const r = x.rar || '?'; porRar[r] = (porRar[r] || 0) + 1; });
+        const rars = Object.entries(porRar).map(([r, n]) => n + ' ' + r.toLowerCase()).join(', ') || 'nenhum';
+        const pocoes = rel.pocoes || {};
+        const vendas = rel.vendas || {};
+        const dur = Math.max(1, Math.round((Date.now() - rel.inicio) / 60000));
+        const durTxt = dur >= 60 ? Math.floor(dur / 60) + 'h' + String(dur % 60).padStart(2, '0') : dur + ' min';
+        const linhas = [
+            'Sessão: desde ' + horaCurta(rel.inicio) + ' (' + durTxt + ')',
+            'Chefes: ' + ch.length + ' · dano médio ' + media + ' · ' + primeiro + 'x em 1º',
+            'Prêmios: ' + (rel.premios || []).length + ' (' + rars + ')',
+            'Poções usadas: ' + numBR(pocoes.vida) + ' / ' + numBR(pocoes.mana) + ' / ' + numBR(pocoes.resistencia),
+            'Magnus: ' + numBR(rel.lotes) + ' lote(s) · ' + numBR(rel.ouro) + ' ouro',
+            'Vendas: ' + numBR(vendas.leilao) + ' no Valtor · ' + numBR(vendas.ferreiro) + ' no Ferreiro',
+        ];
+        const ultimos = ch.slice(-3).reverse();
+        if (ultimos.length) {
+            linhas.push('', 'Últimos chefes:');
+            ultimos.forEach((c) => linhas.push('· ' + horaCurta(c.hora) + ' ' + c.nome + ' — ' + (c.pct ? c.pct.toFixed(1) + '%' : '–') +
+                (c.pos ? ', ' + c.pos + 'º' : '') + (c.premio ? ', ' + c.premio : '')));
+        }
+        return linhas.join('\n');
+    }
+
+    function montarChat() {
+        let hist = [];
+        try { hist = JSON.parse(gmLer('hist', '[]')); } catch (e) {}
+        if (!hist.length) return 'Nenhum aviso de chat ainda.';
+        return hist.slice(0, 5).map((it) => it.h + ' · ' + it.c + ' · ' + it.n + ' (' + it.p + ')\n  ' + String(it.t || '').slice(0, 200)).join('\n');
+    }
+
+    const AJUDA = 'Pode escrever do seu jeito, ex.: "tá trabalhando?", "manda o resumo", "alguém falou de mim?".\n' +
+        'Consultas: /status · /relatorio · /chat\nAções: /desligar · /ligar · /f5 (recarrega a página)\n' +
+        'Ou toque nos botões embaixo de cada resposta.';
+    // Ações só valem como ordem (sem "?"): "tá desligado?" é pergunta de status, "desliga" é ordem.
+    const ACOES = [
+        ['f5', /\b(f5|refresh|reload|recarrega|recarregar|recarregue|reinicia|reiniciar|reinicie|da um f5|atualiza a pagina|atualizar a pagina)\b/],
+        ['desligar', /\b(desliga|desligar|desligue|desativa|desativar|parar|pare|stop|para o bot|para tudo)\b/],
+        ['ligar', /\b(liga|ligar|ligue|ativa|ativar|start|volta a farmar|continua)\b/],
+    ];
+    const INTENCOES = [
+        ['relatorio', /\b(rel|relatorio|resumo|sessao|quanto|quantos|lucro|ganhei|ganhou|premios?|drop|dropou|chefes?|vendas?|vendeu)\b/],
+        ['chat', /\b(chat|mensage(m|ns)|msg|falaram|falou|chamaram|chamou|alguem|avisos?|marcaram|me citaram)\b/],
+        ['status', /\b(status|on|off|ligado|desligado|rodando|funcionando|trabalhando|farmando|online|vivo|caiu|parou|parado|travou|travado|captcha|como (ta|esta|vai)|tudo (certo|bem|ok)|e ai|oi|ola)\b|\?/],
+        ['ajuda', /\b(ajuda|help|comandos?|menu|opcoes)\b/],
+    ];
+    function entenderComando(texto) {
+        const t = semAcento(texto).replace(/[!.,;:]+/g, ' ').replace(/\s+/g, ' ').trim();
+        const exato = t.match(/^\/(\w+)/);
+        if (exato) {
+            const c = exato[1];
+            const mapa = { rel: 'relatorio', relatorio: 'relatorio', resumo: 'relatorio', status: 'status', chat: 'chat', ajuda: 'ajuda', help: 'ajuda',
+                desligar: 'desligar', off: 'desligar', parar: 'desligar', stop: 'desligar', ligar: 'ligar', on: 'ligar', start: 'ligar',
+                f5: 'f5', refresh: 'f5', reload: 'f5', recarregar: 'f5' };
+            if (mapa[c]) return mapa[c];
+        }
+        if (!t.includes('?')) for (const [nome, re] of ACOES) if (re.test(t)) return nome;
+        for (const [nome, re] of INTENCOES) if (re.test(t)) return nome;
+        return null;
+    }
+    function botaoLiga(doc) { return doc.querySelector('#arcbot-liga'); }
+    function responderComando(texto, doc = document, storage = localStorage) {
+        const cmd = entenderComando(texto);
+        if (cmd === 'status') {
+            const s = saudeAtual(doc);
+            return { titulo: 'ARC · ' + s.rotulo.toLowerCase(), corpo: montarStatus(doc, storage), alerta: s.ok ? false : s.rotulo === 'DESLIGADO' ? 'desligado' : true };
+        }
+        if (cmd === 'relatorio') return { titulo: 'ARC · relatório', corpo: montarRelatorio(storage) };
+        if (cmd === 'chat') return { titulo: 'ARC · chat', corpo: montarChat() };
+        if (cmd === 'desligar' || cmd === 'ligar') {
+            const b = botaoLiga(doc), ligado = !!b?.classList.contains('on');
+            if (!b) return { titulo: 'ARC · erro', corpo: 'Não achei o botão liga do painel.' };
+            if (ligado === (cmd === 'ligar')) return { titulo: 'ARC · ' + (ligado ? 'já estava ligado' : 'já estava desligado'), corpo: montarStatus(doc, storage) };
+            b.click();
+            return { titulo: 'ARC · ' + (cmd === 'ligar' ? 'liguei o bot' : 'desliguei o bot'), corpo: cmd === 'ligar' ? 'Bot ligado pelo celular. Peça o status daqui a 1–2 min para ver se ele voltou a trabalhar.' : 'Bot desligado pelo celular. O personagem fica parado até você ligar de novo.' };
+        }
+        if (cmd === 'f5') return { titulo: 'ARC · recarregando', corpo: 'Recarregando a página (F5). Aviso aqui quando voltar, em cerca de 1 min.', recarregar: true };
+        return { titulo: 'ARC · comandos', corpo: (cmd === 'ajuda' ? '' : 'Não entendi "' + String(texto).slice(0, 40) + '".\n') + AJUDA };
+    }
+
+    // Botões na notificação: um toque publica o comando no tópico -cmd (o ntfy faz o POST pelo celular).
+    function botoes(cmdTopico, alerta = false) {
+        const lista = alerta === 'desligado' ? [['Status', '/status'], ['Ligar', '/ligar'], ['F5', '/f5']]
+            : alerta ? [['Status', '/status'], ['F5', '/f5'], ['Desligar', '/desligar']]
+            : [['Status', '/status'], ['Relatório', '/relatorio'], ['Chat', '/chat']];
+        return lista.map(([label, body]) =>
+            ({ action: 'http', label, url: 'https://ntfy.sh/' + encodeURIComponent(cmdTopico), method: 'POST', body, clear: true }));
+    }
+    function publicar(topico, titulo, corpo, cmdTopico, alerta = false) {
+        const msg = { topic: topico, title: titulo, message: corpo.slice(0, 3800), tags: [alerta ? 'warning' : 'robot'], priority: alerta ? 4 : 3 };
+        if (cmdTopico) msg.actions = botoes(cmdTopico, alerta);
+        GM_xmlhttpRequest({
+            method: 'POST', url: 'https://ntfy.sh/', timeout: 10000,
+            headers: { 'Content-Type': 'application/json' },
+            data: JSON.stringify(msg),
+        });
+    }
+
+    const comandosLigados = () => gmLer('cmdLigado', true) !== false;
+    function verificarComandos(doc = document, storage = localStorage) {
+        const cmdTopico = topicoComandos(storage), destino = topicoAvisos(storage);
+        if (!comandosLigados() || !cmdTopico) return;
+        let desde = +gmLer('cmdDesde', 0) || 0;
+        if (!desde) { desde = Math.floor(Date.now() / 1000); gmGravar('cmdDesde', desde); return; }   // 1ª vez: não responde comando antigo
+        GM_xmlhttpRequest({
+            method: 'GET', timeout: 15000,
+            url: 'https://ntfy.sh/' + encodeURIComponent(cmdTopico) + '/json?poll=1&since=' + desde,
+            onload: (r) => {
+                if (r.status !== 200) return;
+                let vistos = [];
+                try { vistos = JSON.parse(gmLer('cmdVistos', '[]')); } catch (e) {}
+                let maior = desde, recarregar = false;
+                for (const linha of String(r.responseText || '').split('\n')) {
+                    let m; try { m = JSON.parse(linha); } catch (e) { continue; }
+                    if (!m || m.event !== 'message' || !m.id || vistos.includes(m.id)) continue;
+                    vistos.push(m.id);
+                    if (m.time > maior) maior = m.time;
+                    // Comando velho (mais de 10 min, ex.: o PC estava dormindo) não executa ação.
+                    const velho = m.time && Date.now() / 1000 - m.time > 600;
+                    const acao = ['desligar', 'ligar', 'f5'].includes(entenderComando(m.message || ''));
+                    const resp = velho && acao
+                        ? { titulo: 'ARC · ordem ignorada', corpo: 'Ignorei "' + String(m.message).slice(0, 40) + '": chegou há mais de 10 min. Mande de novo.' }
+                        : responderComando(m.message || '', doc, storage);
+                    publicar(destino, resp.titulo, resp.corpo, cmdTopico, resp.alerta || false);
+                    if (resp.recarregar) recarregar = true;
+                }
+                // grava antes de recarregar, senão o mesmo /f5 seria lido de novo depois do F5
+                gmGravar('cmdVistos', JSON.stringify(vistos.slice(-50)));
+                gmGravar('cmdDesde', maior);
+                if (recarregar) {
+                    gmGravar('cmdRefreshPend', Date.now());
+                    setTimeout(() => (doc.defaultView || window).location.reload(), 2500);
+                }
+            },
+        });
+    }
+
+    function integrarComandos(doc = document) {
+        if (doc.querySelector('#arc-cmd-sec')) return true;
+        const ajustes = doc.querySelector('#arcbot .pag[data-p="ajus"]');
+        if (!ajustes) return false;
+        const sec = doc.createElement('div');
+        sec.id = 'arc-cmd-sec';
+        sec.innerHTML = '<div class="sec">Comandos pelo celular</div>' +
+            '<label class="tg" id="arc-cmd-tg"><span>Responder comandos<small>status, resumo, chat, desligar, ligar e F5 — escreva ou use os botões</small></span><i class="sw"></i></label>' +
+            '<div class="lin"><span>Mande no tópico</span><span id="arc-cmd-topico" style="user-select:text">–</span></div>';
+        ajustes.appendChild(sec);
+        const desenhar = () => {
+            sec.querySelector('.sw').classList.toggle('on', comandosLigados());
+            sec.querySelector('#arc-cmd-topico').textContent = topicoComandos() || 'defina o tópico ntfy acima';
+        };
+        sec.querySelector('#arc-cmd-tg').addEventListener('click', (e) => {
+            e.preventDefault();
+            gmGravar('cmdLigado', !comandosLigados());
+            gmGravar('cmdDesde', Math.floor(Date.now() / 1000));
+            desenhar();
+        });
+        desenhar();
+        setInterval(desenhar, 3000);
+        return true;
+    }
+
+    function iniciarComandos(doc = document) {
+        setTimeout(() => verificarComandos(doc), 3000);
+        setInterval(() => verificarComandos(doc), INTERVALO_COMANDOS);
+    }
+
+    return { VERSAO, integrarPainel, integrarChat, integrarComandos, iniciarComandos, responderComando, entenderComando, botoes, avaliarSaude, monitorarAtividade, montarStatus, montarRelatorio, verificarOCR, atualizarSaude, aplicarModoPendente, iniciarAutomaticoSeNecessario, monitorarOCR };
 });

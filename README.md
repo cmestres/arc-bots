@@ -1,6 +1,6 @@
 # ARC Bot Completo
 
-A versão **3.5.4** reúne cinco atividades, a categoria **Rotina completa** e o **Alerta de Chat** em **um userscript e um painel**. A demonstração está na branch [`codex/rotina-completa-20261217`](https://github.com/cmestres/arc-bots/tree/codex/rotina-completa-20261217), baseada no multimodos do Lucas e incluindo agenda, rotina diária, notificações, Pescaria e os alertas da main.
+A versão **3.5.5** reúne cinco atividades, a categoria **Rotina completa** e o **Alerta de Chat** em **um userscript e um painel**. A demonstração está na branch [`codex/rotina-completa-20261217`](https://github.com/cmestres/arc-bots/tree/codex/rotina-completa-20261217), baseada no multimodos do Lucas e incluindo agenda, rotina diária, notificações, Pescaria e os alertas da main.
 
 O Alerta de Chat usa palavras-chave configuráveis, envia pelo ntfy a conversa da pessoa e fica na aba **Chat**. Desabilite o userscript separado para evitar avisos duplicados.
 
@@ -23,7 +23,7 @@ A Pescaria usa os estados expostos pelo próprio jogo: `#pescaHud` para ações 
 ## Instalar e começar
 
 1. Instale ou atualize somente [ARC-Bot-Completo.user.js](ARC-Bot-Completo.user.js) no Tampermonkey. No GitHub, abra **Raw**, copie todo o conteúdo para o script completo existente e salve.
-2. Desative as cópias separadas de Chefes, Upar, Dungeons, Observador e qualquer outro bot nessa mesma aba. Recarregue o jogo e confirme **ARC Bot Completo v3.5.4**.
+2. Desative as cópias separadas de Chefes, Upar, Dungeons, Observador e qualquer outro bot nessa mesma aba. Recarregue o jogo e confirme **ARC Bot Completo v3.5.5**.
 3. Inicie o OCR local com [Iniciar-OCR.bat](Iniciar-OCR.bat), no Windows, ou [Iniciar-OCR.sh](Iniciar-OCR.sh), no Linux. Na primeira instalação, prepare o Python conforme a seção abaixo.
 4. Na aba **Modo**, escolha a função e ajuste as opções. Ao dar Play, o bot aplica qualquer seleção pendente — inclusive outro mapa fixo dentro de Chefes de mapa — e recarrega automaticamente; depois, dê Play novamente para iniciar. **Aplicar modo e recarregar** continua disponível para salvar sem ligar. O bot fica pausado após a troca. Saia de uma luta antes de trocar.
 5. Em **Ajustes**, configure os limites de vida/mana/resistência e os atalhos de **buffs** e **skills**. São compartilhados entre os quatro modos. Coloque na barra do jogo as habilidades aprendidas que deseja usar.
@@ -80,6 +80,16 @@ O arquivo de execução é **ARC-Bot-Completo.user.js**. Chefes, Upar, Dungeons 
 A aba CAPTCHA mostra saúde do OCR e estado da sessão. O início ocorre pelo botão/F8 e o encerramento fica na aba Modo. Para diagnóstico avançado, os controles completos continuam no Observador separado.
 
 Na versão 1.2.0, o **Alerta de Chat** também vem dentro do Bot Completo, na aba **Chat** do painel principal: palavras-chave, canais, tópico ntfy, opções, jogadores ignorados e últimos avisos, com o mesmo visual das outras abas. Na 1.2.1, o Observador passou a ignorar os campos do próprio painel (abas Chat, Ajustes e Vendas) ao procurar o CAPTCHA; antes, com uma dessas abas aberta, ele podia digitar a resposta no campo errado. Ele tem o próprio botão LIGADO/DESLIGADO, independente do F8, e não muda nada no Bot de Chefes nem no CAPTCHA. Se você usava o `ARC-Alerta-de-Chat.user.js` separado, desabilite-o no Tampermonkey (senão chegam dois avisos) e cadastre de novo as palavras e o tópico na aba Chat: o Tampermonkey guarda a configuração de cada script separada.
+
+### Comandos pelo celular (v1.4.0)
+
+Com o tópico ntfy preenchido em **Ajustes**, o bot também lê o tópico **`<seu tópico>-cmd`** a cada 20 s e responde no seu tópico de avisos. Pode escrever do seu jeito ("tá trabalhando?", "manda o resumo", "desliga", "dá um f5") ou usar os comandos:
+
+- `/status`: diz se o bot está **TRABALHANDO** de verdade, e não só ligado. Ele acompanha onda e estado da Caçada, o que está fazendo, chefes, prêmios, poções, eventos e CAPTCHA. Os outros vereditos são **PARADO** (ligado, mas nada mudou em 10 min), **PRESO NO CAPTCHA** (mais de 3 min na tela), **COM PROBLEMA** (travado/erro) e **DESLIGADO**.
+- `/relatorio`, `/chat`, `/ajuda`.
+- Ações: `/desligar`, `/ligar` (o mesmo que o botão liga/F8) e `/f5` (recarrega a página e avisa quando voltar). Pergunta com "?" nunca executa ação ("tá desligado?" só consulta). Ordem que chega com mais de 10 min de atraso é ignorada.
+
+Toda resposta traz botões: **Status · Relatório · Chat**; se houver problema, **Status · F5 · Desligar**; se estiver desligado, **Status · Ligar · F5**. Quem souber o tópico `-cmd` pode desligar ou dar F5, então use um tópico difícil de adivinhar. Liga/desliga em **Ajustes → Comandos pelo celular**. Só responde com a aba do jogo aberta.
 
 ### Estrutura e build
 
@@ -219,7 +229,7 @@ python3 -m unittest discover -s tests -p 'test_*.py'
 
 ## Validação desta entrega
 
-Verificação local: **114 testes JavaScript e 9 testes Python passaram**. No Chrome, a versão 3.5.2 aplicou a seleção pendente de Dungeon no primeiro Play, recarregou pausada e, no segundo Play, manteve o OCR ativo, confirmou a Build 2 e entrou na Fornalha de Brasgor. A rodada real avançou pelas alavancas A1, A2 e AS, sem navegação de chefe global, e foi pausada pelo operador. Os testes simulam DOM, navegação e estado do jogo; uma entrada real não garante sobrevivência, conclusão da Dungeon ou taxa de OCR em todas as rodadas. Na versão 3.5.3, a Pescaria real selecionou 10x, exibiu o custo de 10 minhocas e manteve o multiplicador na rodada seguinte. Na versão 3.5.4, o Play aplicou Cidadela Sombria (`portal49`) mesmo com Chefes de mapa já selecionado e a navegação real chegou à Arena de Nerûl, sem usar Trono das Cinzas. Antes de uma sessão longa, confira HP, skills e pausa.
+Verificação local: **118 testes JavaScript e 9 testes Python passaram**. No Chrome, a versão 3.5.2 aplicou a seleção pendente de Dungeon no primeiro Play, recarregou pausada e, no segundo Play, manteve o OCR ativo, confirmou a Build 2 e entrou na Fornalha de Brasgor. A rodada real avançou pelas alavancas A1, A2 e AS, sem navegação de chefe global, e foi pausada pelo operador. Os testes simulam DOM, navegação e estado do jogo; uma entrada real não garante sobrevivência, conclusão da Dungeon ou taxa de OCR em todas as rodadas. Na versão 3.5.3, a Pescaria real selecionou 10x, exibiu o custo de 10 minhocas e manteve o multiplicador na rodada seguinte. Na versão 3.5.4, o Play aplicou Cidadela Sombria (`portal49`) mesmo com Chefes de mapa já selecionado e a navegação real chegou à Arena de Nerûl, sem usar Trono das Cinzas. Na versão 3.5.5, os comandos via ntfy da main foram integrados e o combate real contra Nerûl manteve o Automático ativo, usou todas as skills e buffs configurados e recuperou vida. Antes de uma sessão longa, confira HP, skills e pausa.
 
 ```powershell
 py -3.12 unificado\build.py --check
