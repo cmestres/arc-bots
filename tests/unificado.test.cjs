@@ -154,7 +154,7 @@ test('comandos pelo ntfy: status, relatório, chat e ajuda, só leitura', () => 
     assert.match(r.corpo, /Krumdar — 12\.5%, 1º, Arco/);
     assert.equal(montarRelatorio({ getItem: () => null }), 'Nenhum relatório ainda.');
     const doc = { querySelector: () => null };
-    assert.match(responderComando('status', doc, { getItem: () => null }).corpo, /Bot: DESLIGADO/);
+    assert.match(responderComando('status', doc, { getItem: () => null }).corpo, /DESLIGADO — o botão liga/);
     assert.match(responderComando('/xyz', doc, storage).corpo, /Não entendi[\s\S]*\/status/);
     assert.doesNotMatch(responderComando('/ajuda', doc, storage).corpo, /Não entendi/);
 });
@@ -162,7 +162,10 @@ test('comandos pelo ntfy: status, relatório, chat e ajuda, só leitura', () => 
 test('comandos entendem frases soltas e trazem botões', () => {
     const { entenderComando, botoes } = require('../unificado/integracao.js');
     const casos = {
-        '/status': 'status', 'tá on?': 'status', 'o bot caiu': 'status', 'Como tá?': 'status',
+        '/status': 'status', 'tá on?': 'status', 'o bot caiu': 'status', 'Como tá?': 'status', 'tá desligado?': 'status', 'parou?': 'status',
+        '/desligar': 'desligar', 'desliga': 'desligar', 'desliga o bot': 'desligar', 'pare': 'desligar',
+        '/ligar': 'ligar', 'liga ai': 'ligar', '/f5': 'f5', 'da um f5': 'f5', 'recarrega a pagina': 'f5',
+        'manda o resumo para mim': 'relatorio',
         '/rel': 'relatorio', 'manda o resumo': 'relatorio', 'quanto ganhei hoje': 'relatorio', 'dropou algo?': 'relatorio',
         '/chat': 'chat', 'alguém falou de mim?': 'chat', 'teve mensagem': 'chat',
         '/ajuda': 'ajuda', 'comandos': 'ajuda', 'banana': null,
@@ -172,4 +175,31 @@ test('comandos entendem frases soltas e trazem botões', () => {
     assert.equal(b.length, 3);
     assert.deepEqual(b.map((x) => x.body), ['/status', '/relatorio', '/chat']);
     assert.equal(b[0].url, 'https://ntfy.sh/arc-x-cmd');
+});
+
+test('saúde: diferencia ligado de trabalhando', () => {
+    const { avaliarSaude } = require('../unificado/integracao.js');
+    const agora = 100 * 60000;
+    const ativo = { ultimaMudanca: agora - 30000, oQue: 'Caçada: onda 24', capDesde: 0, carregadoEm: 0 };
+    assert.equal(avaliarSaude(true, 'lutando', ativo, agora).rotulo, 'TRABALHANDO');
+    assert.equal(avaliarSaude(false, 'parado', ativo, agora).rotulo, 'DESLIGADO');
+    assert.equal(avaliarSaude(true, 'aguardando', { ...ativo, ultimaMudanca: agora - 11 * 60000 }, agora).rotulo, 'PARADO');
+    assert.equal(avaliarSaude(true, 'aguardando', { ...ativo, ultimaMudanca: agora - 11 * 60000, carregadoEm: agora - 60000 }, agora).rotulo, 'TRABALHANDO');
+    assert.equal(avaliarSaude(true, 'lutando', { ...ativo, capDesde: agora - 4 * 60000 }, agora).rotulo, 'PRESO NO CAPTCHA');
+    assert.equal(avaliarSaude(true, 'travado: sem botão', ativo, agora).rotulo, 'COM PROBLEMA');
+});
+
+test('desligar/ligar clicam o botão liga só quando precisa', () => {
+    const { responderComando } = require('../unificado/integracao.js');
+    let cliques = 0; const classes = new Set(['mestre', 'on']);
+    const botao = { classList: { contains: (c) => classes.has(c) }, click: () => { cliques++; classes.has('on') ? classes.delete('on') : classes.add('on'); } };
+    const doc = { querySelector: (sel) => (sel === '#arcbot-liga' ? botao : null) };
+    const st = { getItem: () => null };
+    assert.equal(responderComando('desliga', doc, st).titulo, 'ARC · desliguei o bot');
+    assert.equal(cliques, 1);
+    assert.match(responderComando('/desligar', doc, st).titulo, /já estava desligado/);
+    assert.equal(cliques, 1);
+    assert.equal(responderComando('/ligar', doc, st).titulo, 'ARC · liguei o bot');
+    assert.equal(cliques, 2);
+    assert.equal(responderComando('/f5', doc, st).recarregar, true);
 });
