@@ -6,7 +6,7 @@
     'use strict';
     const CHAVE = 'arcCompletoModosV1';
     const DIA_KEY = 'arcCompletoDiarioV1';
-    const MODOS = { globais: 'Chefes globais', upar: 'Upar', dungeon: 'Dungeon', mapa: 'Chefes de mapa', pesca: 'Pescaria', rotina: 'Rotina completa' };
+    const MODOS = { globais: 'Chefes globais', upar: 'Upar', pocoes: 'Farmar poções', dungeon: 'Dungeon', mapa: 'Chefes de mapa', pesca: 'Pescaria', rotina: 'Rotina completa' };
     function diaBrasilia(data = new Date()) {
         const partes = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(data);
         const valor = Object.fromEntries(partes.filter(p => p.type !== 'literal').map(p => [p.type, p.value]));
@@ -30,6 +30,7 @@
             rotinaAtividade: Object.hasOwn(MODOS, valor.rotinaAtividade) && valor.rotinaAtividade !== 'rotina' ? valor.rotinaAtividade : 'globais',
             dungeon: String(valor.dungeon || 'fornalha'),
             mapa: String(valor.mapa || ''),
+            mapaPocoes: String(valor.mapaPocoes || 'portal4'),
             anteriores: Math.max(0, Math.min(99, Math.trunc(Number(valor.anteriores) || 0))),
             pararReliquia: valor.pararReliquia !== false,
             limiteMapa: Math.max(0, Math.min(9999, Math.trunc(Number(valor.limiteMapa) || 0))),

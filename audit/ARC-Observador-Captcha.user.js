@@ -115,7 +115,7 @@
         if (run.pausado) return null;
         if (run.estado === 'cancelando_chefe') return null;
         if (['captcha_detectado', 'ocr_em_andamento', 'resposta_enviada', 'aguardando_resultado', 'aguardando_novo_captcha'].includes(run.estado) && !observacao.captcha) {
-            if (['upar', 'pesca'].includes(run.atividade)) return 'desafio_concluido';
+            if (['upar', 'pesca', 'pocoes'].includes(run.atividade)) return 'desafio_concluido';
             if (observacao.arena) return 'entrada_observada';
         }
         if (run.estado === 'resposta_enviada' && observacao.agora - run.transicaoEm >= 8000) return 'resposta_sem_entrada_observada';
@@ -310,7 +310,7 @@
         if ((run.tentativasChefe || 0) >= LIMITE_TENTATIVAS_CAPTCHA) { desistirDoChefe('limite_de_tentativas_captcha'); return; }
         if (!challenge) {
             RT?.core.liberarCaptcha?.();
-            if (['upar', 'pesca'].includes(run.atividade)) return;
+            if (['upar', 'pesca', 'pocoes'].includes(run.atividade)) return;
             if (!arena && Date.now() - run.transicaoEm >= 3000) desistirDoChefe('desafio_fechado_sem_entrada');
             return;
         }

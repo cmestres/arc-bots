@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot de Upar (Arqueira)
 // @namespace    arc-bot-upar
-// @version      0.16
+// @version      0.17
 // @description  Upa a Arqueira sozinho: caça no mapa certo pro nível, distribui atributos e habilidades, troca de mapa, usa poções e habilidades.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -14,9 +14,9 @@
 (function () {
     'use strict';
     if (window.top !== window.self) return;     // só roda na página principal, nunca dentro do iframe do mapa
-    const VERSAO = '0.16';
+    const VERSAO = '0.17';
     const RT = globalThis.ARCCompletoRuntime;
-    const MODOS = ['upar', 'mapa'];
+    const MODOS = ['upar', 'mapa', 'pocoes'];
 
     // ===================== AJUSTES =====================
     const PADRAO = {
@@ -1202,6 +1202,23 @@
     let ocupado = false;            // true enquanto faz algo demorado (teleporte, loja, pontos)
     let pausaAuto = false;          // true enquanto o bot anda/teleporta (aí o Automático fica desligado de propósito)
     let ultimoXp = '', ultimoXpEm = Date.now(), ultimoNivel = 0;
+    async function tarefasPocoes() {
+        const quantidades = POCOES.map(([, , sel]) => qtdBarra(sel));
+        if (quantidades.every(q => q >= POCAO_ALVO)) {
+            status('500 poções de cada tipo');
+            RT.pausar('Farm de poções concluído: 500 de vida, mana e resistência.');
+            return;
+        }
+        const alvo = MAPAS.find(m => m[0] === RT.config.mapaPocoes);
+        if (!alvo || nivel() < alvo[2]) { RT.pausar('Escolha um mapa de farm de poções liberado para o seu nível.'); return; }
+        const atual = quantidades.map(q => isNaN(q) ? '?' : q).join(' / ');
+        status(`farmando poções em ${alvo[1]} · ${atual}/500`);
+        if (!mapaAtual().includes(alvo[1])) {
+            if (pode('teleporte-pocoes', 10000)) await irParaMapa(alvo);
+            return;
+        }
+        if (pode('spot-pocoes', 5000)) await cuidarDoSpot();
+    }
     async function tarefasMapa() {
         if (cuidarBauChefeMapa()) return;
         if (naArenaChefe()) return;
@@ -1212,6 +1229,7 @@
         if (pode('chefe-mapa', 15000)) await enfrentarChefe(alvo);
     }
     async function tarefas() {
+        if (RT.atividadeAtual() === 'pocoes') return tarefasPocoes();
         if (naLutaPainel()) {
             ultimoXpEm = Date.now();
             if (RT.atividadeAtual() === 'mapa' && cuidarBauChefeMapa()) return;
@@ -1258,7 +1276,7 @@
     async function tick() {
         if (!cfg.ligado || ocupado) return;
         if (RT && !RT.prepararModo()) return;
-        if (RT && !naArenaChefe() && RT.manutencao()) return;
+        if (RT && RT.atividadeAtual() !== 'pocoes' && !naArenaChefe() && RT.manutencao()) return;
         try {
             confirmarDialogo(false);                         // cancela "Ir para ...?" que não foi o bot que pediu
             if (pode('chat', 2000)) lerChat();
@@ -1320,10 +1338,12 @@
     if (RT) {
         const motor = {
             mapas: MAPAS, nivel, emEncontro: naArenaChefe,
-            resumo: () => 'Nv ' + nivel() + ' · ' + mapaAtual(),
+            resumo: () => RT.atividadeAtual() === 'pocoes'
+                ? POCOES.map(([, , sel]) => qtdBarra(sel)).map(q => isNaN(q) ? '?' : q).join(' / ') + ' / 500 poções'
+                : 'Nv ' + nivel() + ' · ' + mapaAtual(),
             parar() { pausaAuto = false; if (autoLigado()) botaoAuto()?.click(); },
         };
-        RT.registrar('upar', motor); RT.registrar('mapa', motor);
+        RT.registrar('upar', motor); RT.registrar('mapa', motor); RT.registrar('pocoes', motor);
         return;
     }
 

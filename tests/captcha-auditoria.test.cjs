@@ -26,8 +26,8 @@ test('aguarda o OCR e a resposta sem iniciar outra leitura', () => {
     assert.equal(decidir(run('ocr_em_andamento'), obs(true)), null);
     assert.equal(decidir(run('resposta_enviada'), obs(true)), null);
 });
-test('Upar e Pesca concluem CAPTCHA sem exigir arena de chefe', () => {
-    for (const atividade of ['upar', 'pesca']) {
+test('Upar, farm de poções e Pesca concluem CAPTCHA sem exigir arena de chefe', () => {
+    for (const atividade of ['upar', 'pocoes', 'pesca']) {
         assert.equal(decidir({ ...run('resposta_enviada'), atividade }, obs(false, false)), 'desafio_concluido');
         assert.equal(decidir({ ...run('aguardando_novo_captcha'), atividade }, obs(false, false)), 'desafio_concluido');
     }

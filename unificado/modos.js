@@ -25,6 +25,10 @@
             <label class="lin" id="arc-modo-fixo-linha">Mapa <select id="arc-modo-fixo" style="max-width:210px"></select></label>
             <p id="arc-modo-alvo-atual"></p>
           </div>
+          <div id="arc-modo-pocoes">
+            <label class="lin">Mapa de farm <select id="arc-modo-pocoes-mapa" style="max-width:210px"></select></label>
+            <p>Caça neste mapa até ter 500 poções de vida, mana e resistência; depois pausa.</p>
+          </div>
           <label class="lin">Build deste modo <select id="arc-modo-build"><option value="1">Build 1</option><option value="2">Build 2</option><option value="3">Build 3 (VIP)</option></select></label>
           <p id="arc-modo-build-atual"></p>
           <div id="arc-rotina-controles">
@@ -54,13 +58,17 @@
         }
         for (const dg of runtime.motores.dungeon?.dungeons || []) opcao($('arc-modo-dg'), dg.id, dg.nome);
         const mapas = runtime.motores.mapa?.mapas || [];
-        for (const m of mapas) opcao($('arc-modo-fixo'), m[0], m[1] + ' · Nv ' + m[2]);
+        for (const m of mapas) {
+            opcao($('arc-modo-fixo'), m[0], m[1] + ' · Nv ' + m[2]);
+            opcao($('arc-modo-pocoes-mapa'), m[0], m[1] + ' · Nv ' + m[2]);
+        }
         const cfg = runtime.config;
         $('arc-modo-escolha').value = cfg.modo;
         $('arc-modo-dg').value = cfg.dungeon;
         $('arc-modo-reliquia').checked = cfg.pararReliquia;
         $('arc-modo-alvo').value = 'fixo';
         $('arc-modo-fixo').value = cfg.mapa || mapas[0]?.[0] || '';
+        $('arc-modo-pocoes-mapa').value = cfg.mapaPocoes || mapas[0]?.[0] || '';
         $('arc-modo-offset').value = cfg.anteriores;
         $('arc-modo-limite').value = cfg.limiteMapa;
         $('arc-agenda-ativa').checked = cfg.agendaAtiva;
@@ -71,6 +79,7 @@
         const descricoes = {
             globais: 'Entra nos favoritos dos chefes globais, com o fluxo já existente.',
             upar: 'Caça e troca de mapa pelo nível. Usa os atalhos de skills e buffs de Ajustes, para qualquer classe. Mantém atributos, habilidades aprendidas, equipamentos e barra atuais.',
+            pocoes: 'Caça no mapa escolhido até ter 500 poções de cada tipo e pausa. Não compra no Magnus.',
             dungeon: 'Repete a dungeon mapeada até acabar as chaves ou atingir a condição de parada. Rotas e mecânicas vêm do bot de Dungeons.',
             mapa: 'Repete o chefe do mapa escolhido. Usa o combate e as poções compartilhados.',
             pesca: 'Para a Caçada, vai à Enseada, lança, fisga e puxa somente na faixa verde. Para sem minhocas ou com mochila cheia.',
@@ -79,6 +88,7 @@
         function atualizarEscolha() {
             const modo = $('arc-modo-escolha').value;
             $('arc-modo-dungeon').hidden = modo !== 'dungeon'; $('arc-modo-mapa').hidden = modo !== 'mapa';
+            $('arc-modo-pocoes').hidden = modo !== 'pocoes';
             $('arc-modo-build').value = String(cfg.builds[modo] || 1);
             $('arc-modo-build').disabled = modo === 'rotina';
             $('arc-rotina-controles').hidden = modo !== 'rotina';
@@ -94,8 +104,10 @@
                 const mapa = fixo ? $('arc-modo-fixo').value : '';
                 const nivel = runtime.motores.mapa?.nivel() || 0;
                 if ($('arc-modo-escolha').value === 'mapa' && mapa && !mapas.some(m => m[0] === mapa && m[2] <= nivel)) throw new Error('Esse mapa exige um nível maior.');
+                const mapaPocoes = $('arc-modo-pocoes-mapa').value;
+                if ($('arc-modo-escolha').value === 'pocoes' && mapaPocoes && !mapas.some(m => m[0] === mapaPocoes && m[2] <= nivel)) throw new Error('Esse mapa de farm exige um nível maior.');
                 runtime.salvar({ modo: $('arc-modo-escolha').value, dungeon: $('arc-modo-dg').value,
-                    mapa, anteriores: $('arc-modo-offset').value, pararReliquia: $('arc-modo-reliquia').checked,
+                    mapa, mapaPocoes, anteriores: $('arc-modo-offset').value, pararReliquia: $('arc-modo-reliquia').checked,
                     limiteMapa: $('arc-modo-limite').value,
                     agendaAtiva: $('arc-agenda-ativa').checked,
                     agendaInicio: $('arc-agenda-inicio').value, agendaFim: $('arc-agenda-fim').value,

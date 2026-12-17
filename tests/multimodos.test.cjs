@@ -94,7 +94,7 @@ test('upar não cria painel antigo e usa o combate compartilhado sem distribuir 
       entregarMissoes = async () => false;
       cuidarDoSpot = async () => globalThis.spotTestado = true;
       if (RT) { const motor = {`));
-    assert.deepEqual(Object.keys(h.runtime.motores), ['upar', 'mapa']);
+    assert.deepEqual(Object.keys(h.runtime.motores), ['upar', 'mapa', 'pocoes']);
     await h.context.upTeste.tarefas();
     assert.equal(h.context.spotTestado, true);
     h.context.upTeste.usarHabilidades(); assert.equal(h.acoes.ataque, 1);
@@ -115,6 +115,32 @@ test('tarefas de Upar continuam cuidando da Caçada acima de 80 mil presas', asy
     await h.context.upTeste.tarefas();
     assert.equal(h.context.cacadaRetomada, true);
 });
+test('farm de poções viaja ao mapa escolhido, procura spots e pausa em 500 de cada tipo', async () => {
+    const h = ambiente('pocoes'), quantidades = [10, 20, 30];
+    let mapa = 'Espinhal Seco';
+    const baseQuery = h.document.querySelector;
+    h.document.querySelector = sel => {
+        if (sel === '.rmp-mini') return { innerText: mapa };
+        const i = ['.rcb-pot.rcb-hp', '.rcb-pot.rcb-mp', '.rcb-pot.rcb-stp'].indexOf(sel);
+        if (i >= 0) return { innerText: String(quantidades[i]), classList: { contains: () => false } };
+        return baseQuery(sel);
+    };
+    carregar(h, 'ARC-Bot-de-Upar.user.js', s => s.replace('    if (RT) {\n        const motor = {', `
+      globalThis.upTeste = { tarefasPocoes };
+      irParaMapa = async m => { globalThis.mapaFarm = m[0]; };
+      cuidarDoSpot = async () => { globalThis.spotFarm = true; };
+      if (RT) { const motor = {`));
+    await h.context.upTeste.tarefasPocoes();
+    assert.equal(h.context.mapaFarm, 'portal4');
+    mapa = 'Clareira do Alvorecer';
+    await h.context.upTeste.tarefasPocoes();
+    assert.equal(h.context.spotFarm, true);
+    quantidades.fill(500);
+    await h.context.upTeste.tarefasPocoes();
+    assert.equal(h.cfg.ligado, false);
+    assert.ok(h.mensagens.some(m => /500 de vida, mana e resistência/.test(m)));
+});
+
 test('chefes de mapa repetem o alvo e não ficam presos no limite antigo de três entradas', async () => {
     const h = ambiente('mapa');
     carregar(h, 'ARC-Bot-de-Upar.user.js', s => s.replace('    if (RT) {\n        const motor = {', `
