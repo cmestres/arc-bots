@@ -35,6 +35,7 @@
     }
     function detectarCaptcha(doc) {
         for (const input of doc.querySelectorAll('input:not([type="hidden"])')) {
+            if (input.closest && input.closest('#arcbot, #arcchat')) continue;   // campos do próprio painel nunca são o CAPTCHA
             if (!visivel(input, doc)) continue;
             let el = input.parentElement;
             for (let n = 0; el && n < 6 && el !== doc.body; n++, el = el.parentElement) {
