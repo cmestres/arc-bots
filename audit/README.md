@@ -8,7 +8,7 @@ A execução é **contínua, sem limite de horas nem de entradas**. Você pode p
 
 | Arquivo | Onde executa | Responsabilidade |
 |---|---|---|
-| `ARC-Bot-de-Chefes.user.js` 2.8.5 | Tampermonkey, no Chrome do jogo | Favoritos, entrada, combate, habilidades, poções, ovos, Caçada e avisos ntfy. |
+| `ARC-Bot-de-Chefes.user.js` 2.8.8 | Tampermonkey, no Chrome do jogo | Favoritos, entrada, combate, habilidades, poções, ovos, Caçada e avisos ntfy. |
 | `audit/ARC-Observador-Captcha.user.js` 0.2.9 | Tampermonkey, no mesmo perfil | Detecta o CAPTCHA, pede a leitura local, responde, controla tentativas e gera o relatório. |
 | `audit/captcha_solver.py` | Python no mesmo computador | Processa cada imagem com dois modelos ddddocr, devolve o resultado e descarta os dados do pedido. |
 | `Iniciar-OCR.bat` e `audit/iniciar_ocr.py` | Windows | Iniciam o OCR em segundo plano ou reutilizam a instância já pronta, sem abrir outra cópia. |
@@ -82,7 +82,7 @@ Nessa execução direta, é normal o terminal ficar ocupado: o serviço está es
 ### 4. Instalar os scripts e iniciar no jogo
 
 1. No perfil do Chrome em que vai jogar, abra o Tampermonkey.
-2. Instale o Bot de Chefes **2.8.5** e o Observador **0.2.9**. Para atualizar, abra cada script existente, substitua todo o conteúdo pelo arquivo correspondente e salve. Desative cópias antigas e outros bots que disputem o personagem.
+2. Instale o Bot de Chefes **2.8.8** e o Observador **0.2.9**. Para atualizar, abra cada script existente, substitua todo o conteúdo pelo arquivo correspondente e salve. Desative cópias antigas e outros bots que disputem o personagem.
 3. Entre no jogo e recarregue a página. Os dois painéis devem aparecer. Se não aparecerem, confira se o Tampermonkey permite executar os scripts nesse perfil e em `arcmmo.com`.
 4. Abra a lista de chefes e selecione favoritos compatíveis com o nível da conta.
 5. Fique fora da arena e sem CAPTCHA antigo aberto. No painel **ARC | Auditoria de CAPTCHA**, clique em **Iniciar automático**. A página recarrega para carregar a configuração.
@@ -133,9 +133,9 @@ Depois, abra o jogo e use **Iniciar automático**. Se esse mesmo serviço já es
 3. Substitua `audit/captcha_solver.py` pela versão desta entrega, na **cópia do projeto usada para executá-lo**. Atualizar o arquivo pelo Git/ZIP já faz essa substituição; não precisa editar código manualmente. As dependências não mudaram.
 4. Inicie com o comando acima, **sem `--reuse-token`**. Um processo já aberto continua executando o código antigo até ser reiniciado.
 5. Confira `/health`: deve mostrar `auth_required: false` e `max_images_per_run: null`.
-6. Atualize o Observador para **0.2.9**, salve, recarregue o jogo e inicie um novo ensaio. O Bot de Chefes continua na versão **2.8.5**.
+6. Atualize o Observador para **0.2.9**, salve, recarregue o jogo e inicie um novo ensaio. O Bot de Chefes continua na versão **2.8.8**.
 
-Para esta atualização, substitua **os dois userscripts**: o Bot de Chefes 2.8.5 reconhece chefes ignorados sem data de expiração, e o Observador 0.2.9 remove os limites de duração e entradas. Ensaios antigos que ainda estavam ativos são migrados sem reiniciar seus contadores. Se a versão anterior já encerrou por um limite, use **Iniciar automático** para abrir uma nova sessão.
+Para esta atualização, substitua **os dois userscripts**: o Bot de Chefes 2.8.8 reconhece chefes ignorados sem data de expiração, e o Observador 0.2.9 remove os limites de duração e entradas. Ensaios antigos que ainda estavam ativos são migrados sem reiniciar seus contadores. Se a versão anterior já encerrou por um limite, use **Iniciar automático** para abrir uma nova sessão.
 
 Os serviços anteriores limitavam o OCR a 12 ou 36 imagens e exigiam chave. Se aparecer `run_limit`, `service_run_limit` ou faltarem os novos campos de saúde, confira se está usando o arquivo atualizado e se o processo foi realmente reiniciado.
 

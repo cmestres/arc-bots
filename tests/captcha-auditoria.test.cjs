@@ -9,6 +9,15 @@ const { decidir, detectarCaptcha, configuracaoTeste } = require('../audit/ARC-Ob
 const run = (estado = 'rodando') => ({ estado, transicaoEm: 1000, expiraEm: 901000, entradas: 0 });
 const obs = (captcha = false, arena = false, agora = 2000) => ({ captcha, arena, agora });
 
+test('metadados e versões exibidas nos painéis permanecem iguais', () => {
+    for (const arquivo of ['../ARC-Bot-de-Chefes.user.js', '../audit/ARC-Observador-Captcha.user.js']) {
+        const source = fs.readFileSync(path.join(__dirname, arquivo), 'utf8');
+        const metadata = source.match(/@version\s+(\S+)/)[1];
+        const exibida = source.match(/const VERSAO = '([^']+)'/)[1];
+        assert.equal(exibida, metadata, arquivo);
+    }
+});
+
 test('CAPTCHA pausa o fluxo; não é tratado como entrada aceita', () => {
     assert.equal(decidir(run(), obs(true)), 'captcha_detectado');
     assert.equal(decidir(run('captcha_detectado'), obs(true, true)), null);

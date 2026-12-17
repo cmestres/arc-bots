@@ -15,6 +15,7 @@
 
 (function () {
     'use strict';
+    const VERSAO = '0.2.9';
     const RUN_KEY = 'arcAuditoriaCaptchaRun';
     const BACKUP_KEY = 'arcAuditoriaCaptchaBackup';
     const CFG_KEY = 'arcBotCfg';
@@ -544,7 +545,7 @@
         const cabecalho = document.createElement('div');
         cabecalho.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:move;user-select:none;touch-action:none';
         const titulo = document.createElement('strong');
-        titulo.textContent = 'ARC | Auditoria de CAPTCHA';
+        titulo.textContent = 'ARC | Auditoria de CAPTCHA v' + VERSAO;
         cabecalho.appendChild(titulo);
         const minimizar = document.createElement('button');
         minimizar.type = 'button';
