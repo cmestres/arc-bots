@@ -351,7 +351,7 @@
         }
         log('enfrentando o chefe de ' + nome + ' (tentativa ' + tentativasChefe[id] + ')');
         pausaAuto = true;
-        setTimeout(() => { pausaAuto = false; }, 9000);
+        setTimeout(() => { pausaAuto = false; }, 1500);
         const tela = await abrirMundo();
         await selecionarNaLista(tela, id, nome);
         const aba = Array.from(document.querySelectorAll('.amf-aba')).find((a) => txt(a) === 'Chefe');
@@ -359,11 +359,42 @@
         const enf = document.querySelector('.amf-ir.amf-enf');
         if (!enf || enf.classList.contains('off')) { fecharMundo(); throw new Error('chefe de ' + nome + ' ainda não liberou'); }
         clicar(enf);
-        await espera(5000);
+        await espera(1200);
         confirmarDialogo(true);
         return true;
     }
     const naArenaChefe = () => /^Arena/i.test(mapaAtual()) || /(?:Boss|Chefe)\s*[·—]/i.test(mapaAtual());
+    let ultimoChefeMapa = null;
+    function cuidarBauChefeMapa() {
+        let W;
+        try {
+            const pagina = typeof unsafeWindow !== 'undefined' ? unsafeWindow : globalThis;
+            W = pagina.ARC_VTCACA?.palcoWin?.() || document.querySelector('iframe')?.contentWindow;
+        } catch (e) { return false; }
+        const C = W?.VT_CHEFE, V = W?.VT_MP;
+        const bruto = C?.mpChefe?.() || C?.estado?.();
+        const e = bruto ? { x: bruto.x, y: bruto.y, hp: bruto.stats ? bruto.stats.hp : bruto.hp } : null;
+        if (e && Number.isFinite(e.x) && Number.isFinite(e.y)) ultimoChefeMapa = { x: e.x, y: e.y };
+        if (e && e.hp > 0) return false;
+        const heroi = C?.heroi?.();
+        if (heroi?.stats?.dead) { ultimoChefeMapa = null; pausaAuto = false; return false; }
+        if (!ultimoChefeMapa || (!naLutaPainel() && !naArenaChefe())) { ultimoChefeMapa = null; pausaAuto = false; return false; }
+        if (!V || !heroi) return true;
+        pausaAuto = true;
+        const distancia = Math.hypot(heroi.x - ultimoChefeMapa.x, heroi.y - ultimoChefeMapa.y);
+        if (distancia > 18) {
+            if (V._dbg?.().auto) V.auto(false);
+            if (pode('bau-chefe-mapa', 1000)) {
+                const k = +dadosDoMapa()?.ks || 1.3;
+                V.vaiPara(ultimoChefeMapa.x * k, ultimoChefeMapa.y * k);
+            }
+            status('indo ao baú do chefe de mapa');
+        } else {
+            if (!V._dbg?.().auto) V.auto(true);
+            status('pegando o baú do chefe de mapa');
+        }
+        return true;
+    }
 
     // caixas "Ir para X?": confirma só quando o próprio bot pediu; senão cancela
     function confirmarDialogo(sim) {
@@ -920,7 +951,11 @@
             if (msgsVistas.has(t)) continue;
             msgsVistas.add(t);
             const c = t.match(/(\S+) derrotado! Pegue o baú/);
-            if (c) { rel.chefes.push({ nome: c[1], hora: Date.now(), mapa: spot.mapa || '' }); salvarRel(); log('chefe ' + c[1] + ' vencido!'); avisar('ARC Arqueira: chefe vencido', c[1] + ' — próximo mapa liberado.'); if (RT.atividadeAtual() === 'mapa') RT.registrarChefeMapa(c[1]); }
+            if (c) {
+                rel.chefes.push({ nome: c[1], hora: Date.now(), mapa: spot.mapa || '' }); salvarRel(); log('chefe ' + c[1] + ' vencido!');
+                if (RT?.atividadeAtual?.() === 'mapa') RT.registrarChefeMapa(c[1]);
+                else avisar('ARC Arqueira: chefe vencido', c[1] + ' — próximo mapa liberado.');
+            }
         }
         if (msgsVistas.size > 3000) msgsVistas.clear();
     }
@@ -1169,6 +1204,7 @@
     let pausaAuto = false;          // true enquanto o bot anda/teleporta (aí o Automático fica desligado de propósito)
     let ultimoXp = '', ultimoXpEm = Date.now(), ultimoNivel = 0;
     async function tarefasMapa() {
+        if (cuidarBauChefeMapa()) return;
         if (naArenaChefe()) return;
         if (RT.limiteMapaAtingido()) { RT.pausar('Limite diário de chefes de mapa atingido; reinicia à meia-noite de Brasília.'); return; }
         const alvo = RT.selecionarMapa(MAPAS, nivel());
@@ -1177,7 +1213,12 @@
         if (pode('chefe-mapa', 15000)) await enfrentarChefe(alvo);
     }
     async function tarefas() {
-        if (naLutaPainel()) { ultimoXpEm = Date.now(); await cuidarDoChefePainel(); return; }   // v0.12
+        if (naLutaPainel()) {
+            ultimoXpEm = Date.now();
+            if (RT.atividadeAtual() === 'mapa' && cuidarBauChefeMapa()) return;
+            await cuidarDoChefePainel();
+            return;
+        }
         if (RT.atividadeAtual() === 'mapa') return tarefasMapa();
         // coisas demoradas, uma de cada vez
         const nv = nivel();
@@ -1233,6 +1274,7 @@
                 ocupado = true;
                 try { await tarefas(); } finally { ocupado = false; }
             }
+            if (RT.atividadeAtual() === 'mapa' && cuidarBauChefeMapa()) return;
             if (RT.atividadeAtual() === 'mapa' && !naArenaChefe()) return;
             if (!cfg.ligado) return;
             // caça

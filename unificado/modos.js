@@ -20,10 +20,9 @@
             <label><input type="checkbox" id="arc-modo-reliquia"> Parar com os materiais da relíquia</label>
           </div>
           <div id="arc-modo-mapa">
-            <label class="lin">Chefe <select id="arc-modo-alvo"><option value="nivel">Pelo nível do herói</option><option value="fixo">Escolher mapa</option></select></label>
-            <label class="lin" id="arc-modo-offset-linha">Mapas anteriores <input id="arc-modo-offset" type="number" min="0" max="99" style="width:60px"></label>
+            <input id="arc-modo-alvo" type="hidden" value="fixo">
+            <input id="arc-modo-offset" type="hidden" value="0">
             <label class="lin" id="arc-modo-fixo-linha">Mapa <select id="arc-modo-fixo" style="max-width:210px"></select></label>
-            <p>0 = o mais forte pela faixa de nível; 1 = o anterior; 2 = dois antes. A liberação do chefe continua sendo validada pelo jogo.</p>
             <p id="arc-modo-alvo-atual"></p>
           </div>
           <label class="lin">Build deste modo <select id="arc-modo-build"><option value="1">Build 1</option><option value="2">Build 2</option><option value="3">Build 3 (VIP)</option></select></label>
@@ -60,7 +59,7 @@
         $('arc-modo-escolha').value = cfg.modo;
         $('arc-modo-dg').value = cfg.dungeon;
         $('arc-modo-reliquia').checked = cfg.pararReliquia;
-        $('arc-modo-alvo').value = cfg.mapa ? 'fixo' : 'nivel';
+        $('arc-modo-alvo').value = 'fixo';
         $('arc-modo-fixo').value = cfg.mapa || mapas[0]?.[0] || '';
         $('arc-modo-offset').value = cfg.anteriores;
         $('arc-modo-limite').value = cfg.limiteMapa;
@@ -84,8 +83,7 @@
             $('arc-modo-build').disabled = modo === 'rotina';
             $('arc-rotina-controles').hidden = modo !== 'rotina';
             $('arc-modo-descricao').textContent = descricoes[modo];
-            const fixo = $('arc-modo-alvo').value === 'fixo';
-            $('arc-modo-offset-linha').hidden = fixo; $('arc-modo-fixo-linha').hidden = !fixo;
+            $('arc-modo-fixo-linha').hidden = false;
         }
         pagina.addEventListener('change', atualizarEscolha);
         // Digitar no painel não pode enviar atalhos para o jogo.

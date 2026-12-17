@@ -119,6 +119,50 @@ test('chefes de mapa repetem o alvo e não ficam presos no limite antigo de trê
     for (let i = 0; i < 5; i++) assert.equal(await h.context.upTeste.enfrentarChefe(m), true);
     assert.equal(entradas, 5);
 });
+test('chefe de mapa morto guarda a posição, vai até o baú e retoma a coleta ao chegar', () => {
+    const h = ambiente('mapa');
+    let estado = { x: 100, y: 120, hp: 50 }, arena = false, auto = true;
+    const heroi = { x: 10, y: 10, stats: { dead: false } }, moves = [], autos = [];
+    const W = {
+        VT_MAPA: { ks: 1.3 },
+        VT_CHEFE: { estado: () => estado, mpChefe: () => estado ? { x: estado.x, y: estado.y, stats: { hp: estado.hp } } : null, heroi: () => heroi },
+        VT_MP: { _dbg: () => ({ auto }), auto(v) { auto = v; autos.push(v); }, vaiPara(x, y) { moves.push([x, y]); } },
+    };
+    h.context.unsafeWindow = { ARC_VTCACA: { palcoWin: () => W } };
+    const baseQuery = h.document.querySelector;
+    h.document.querySelector = sel => {
+        if (sel === 'iframe') return { contentWindow: W };
+        if (sel === '.rmp-mini') return { innerText: arena ? '—Chefe — Nerûl' : 'Espinhal Seco' };
+        return baseQuery(sel);
+    };
+    carregar(h, 'ARC-Bot-de-Upar.user.js', s => s.replace('    if (RT) {\n        const motor = {', `
+      globalThis.upTeste = { cuidarBauChefeMapa };
+      if (RT) { const motor = {`));
+    assert.equal(h.context.upTeste.cuidarBauChefeMapa(), false, 'chefe vivo apenas registra a posição');
+    estado = null; arena = true;
+    assert.equal(h.context.upTeste.cuidarBauChefeMapa(), true);
+    assert.deepEqual(moves, [[130, 156]]);
+    assert.equal(auto, false);
+    heroi.x = 100; heroi.y = 120;
+    assert.equal(h.context.upTeste.cuidarBauChefeMapa(), true);
+    assert.equal(auto, true, 'ao chegar no ponto, religa a coleta automática');
+    arena = false;
+    assert.equal(h.context.upTeste.cuidarBauChefeMapa(), false, 'ao sair do painel, libera a próxima entrada');
+});
+
+test('vitória de chefe de mapa registra o dia sem enviar ntfy', () => {
+    const h = ambiente('mapa'), mensagensChat = [];
+    h.document.querySelectorAll = sel => sel === '.fc-msg.sys' ? mensagensChat : [];
+    carregar(h, 'ARC-Bot-de-Upar.user.js', s => s.replace('    if (RT) {\n        const motor = {', `
+      globalThis.upTeste = { lerChat }; globalThis.avisosMapa = [];
+      avisar = (...args) => globalThis.avisosMapa.push(args);
+      if (RT) { const motor = {`));
+    mensagensChat.push({ textContent: 'Nerûl derrotado! Pegue o baú' });
+    h.context.upTeste.lerChat();
+    assert.equal(h.runtime.chefesMapaHoje(), 1);
+    assert.equal(h.context.avisosMapa.length, 0);
+});
+
 test('dungeon expõe apenas Fornalha, reaproveita atalhos e tenta curar a cada 100 ms', () => {
     const h = ambiente('globais');
     carregar(h, 'ARC-Bot-de-Dungeons.user.js', s => s.replace('  if (RT) {\n    RT.registrar', '  globalThis.dgTeste = { cuidaVida, cfg };\n  if (RT) {\n    RT.registrar'));
