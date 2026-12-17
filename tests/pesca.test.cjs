@@ -8,6 +8,13 @@ function ambiente() {
     const elementos = new Map();
     const elemento = (texto = '') => ({ textContent: texto, offsetParent: {}, click() { this.clicks = (this.clicks || 0) + 1; } });
     elementos.set('#pescaHud .ph-acao', elemento()); elementos.set('#pescaHud .ph-nota', elemento());
+    const isca10 = elemento('10x');
+    let iscaAtiva = true;
+    isca10.disabled = false;
+    isca10.classList = { contains: (classe) => classe === 'on' && iscaAtiva };
+    const clicarIsca = isca10.click;
+    isca10.click = () => { clicarIsca.call(isca10); iscaAtiva = true; };
+    elementos.set('#pescaHud .ph-isca[data-n="10"]', isca10);
     const vt = { pesca: { barra() {} } };
     const frame = { contentWindow: { VT_MAPA: { nome: 'pescaria' }, VT_MP: vt } };
     const doc = {
@@ -31,8 +38,9 @@ function ambiente() {
     };
     const motor = criarPesca({ runtime, doc, getMapa: () => mapa, getVT: () => vt,
         getSala: () => ({ pesqueiros: [{ nome: 'A' }, { nome: 'B' }] }), now: () => agora });
-    return { motor, mapa, vt, acoes, paradas, runtime,
+    return { motor, mapa, vt, acoes, paradas, runtime, isca10,
         setAcao(v) { acao = v; }, setNota(v) { nota = v; }, avancar(ms) { agora += ms; },
+        setIsca10(ativa, disabled = false) { iscaAtiva = ativa; isca10.disabled = disabled; },
         setLigado(v) { ligado = v; }, ativo: () => ativo };
 }
 
@@ -50,6 +58,20 @@ test('pesca instala hook, fisga uma vez e só puxa dentro da zona', () => {
     assert.equal(h.acoes.filter(a => a.tipo === 'acao').length, 1, 'fora do verde não puxa');
     h.vt.pesca.barra({ zona: [20, 15], agulha: 25 }); h.motor.tick();
     assert.equal(h.acoes.filter(a => a.tipo === 'acao').length, 2, 'dentro do verde puxa');
+});
+
+test('pesca seleciona 10x e não lança enquanto o multiplicador estiver indisponível', () => {
+    const h = ambiente(); h.motor.tick();
+    h.setAcao('Lançar (Espaço)'); h.setIsca10(false, true); h.avancar(3000); h.motor.tick();
+    assert.equal(h.acoes.filter(a => a.tipo === 'acao').length, 0);
+    assert.equal(h.isca10.clicks || 0, 0);
+    h.setIsca10(false, false); h.motor.tick();
+    assert.equal(h.isca10.clicks, 1);
+    assert.equal(h.acoes.filter(a => a.tipo === 'acao').length, 0, 'confirma 10x antes de lançar');
+    h.motor.tick();
+    assert.equal(h.acoes.filter(a => a.tipo === 'acao').length, 1);
+    h.avancar(3000); h.motor.tick();
+    assert.equal(h.isca10.clicks, 1, 'não clica novamente quando 10x já está ativo');
 });
 
 test('pausa interrompe a pesca nativa e impede novas ações', () => {

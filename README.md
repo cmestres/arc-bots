@@ -1,12 +1,12 @@
 # ARC Bot Completo
 
-A versão **3.5.2** reúne cinco atividades, a categoria **Rotina completa** e o **Alerta de Chat** em **um userscript e um painel**. A demonstração está na branch [`codex/rotina-completa-20261217`](https://github.com/cmestres/arc-bots/tree/codex/rotina-completa-20261217), baseada no multimodos do Lucas e incluindo agenda, rotina diária, notificações, Pescaria e os alertas da main.
+A versão **3.5.3** reúne cinco atividades, a categoria **Rotina completa** e o **Alerta de Chat** em **um userscript e um painel**. A demonstração está na branch [`codex/rotina-completa-20261217`](https://github.com/cmestres/arc-bots/tree/codex/rotina-completa-20261217), baseada no multimodos do Lucas e incluindo agenda, rotina diária, notificações, Pescaria e os alertas da main.
 
 O Alerta de Chat usa palavras-chave configuráveis, envia pelo ntfy a conversa da pessoa e fica na aba **Chat**. Desabilite o userscript separado para evitar avisos duplicados.
 
 ## Rotina completa 3.0
 
-- **Pescaria:** entra em Menu → Pescaria, clica em Ir pescar, para a Caçada, escolhe pesqueiros reais da Enseada, lança, fisga e puxa apenas quando a agulha está na faixa verde. Sem minhocas, mochila cheia ou bloqueio do servidor, pausa com o motivo.
+- **Pescaria:** entra em Menu → Pescaria, clica em Ir pescar, para a Caçada, escolhe pesqueiros reais da Enseada, confirma a isca **10x antes de cada lançamento**, fisga e puxa apenas quando a agulha está na faixa verde. Sem minhocas, mochila cheia ou bloqueio do servidor, pausa com o motivo.
 - **Agenda:** disponível somente na categoria **Rotina completa**. Janela padrão de 12h às 20h para Chefes globais e atividade alternativa configurável fora dela. A troca espera um ponto seguro. Pausa manual nunca é desfeita pela agenda. Modos isolados nunca trocam de atividade.
 - **Builds na Rotina:** escolhidas pela atividade em execução, não pela categoria. Chefes/Upar/Mapa usam suas builds de combate; Dungeon e Pescaria usam as builds de coleta. Os controles de agenda só aparecem quando Rotina completa está selecionada.
 - **Chefes de mapa:** limite diário configurável, com `0 = ilimitado`. Conta somente chefes cuja derrota foi confirmada pelo jogo. O contador reinicia às **00:00 de Brasília (`America/Sao_Paulo`)**, independentemente do fuso do computador.
@@ -23,7 +23,7 @@ A Pescaria usa os estados expostos pelo próprio jogo: `#pescaHud` para ações 
 ## Instalar e começar
 
 1. Instale ou atualize somente [ARC-Bot-Completo.user.js](ARC-Bot-Completo.user.js) no Tampermonkey. No GitHub, abra **Raw**, copie todo o conteúdo para o script completo existente e salve.
-2. Desative as cópias separadas de Chefes, Upar, Dungeons, Observador e qualquer outro bot nessa mesma aba. Recarregue o jogo e confirme **ARC Bot Completo v3.5.2**.
+2. Desative as cópias separadas de Chefes, Upar, Dungeons, Observador e qualquer outro bot nessa mesma aba. Recarregue o jogo e confirme **ARC Bot Completo v3.5.3**.
 3. Inicie o OCR local com [Iniciar-OCR.bat](Iniciar-OCR.bat), no Windows, ou [Iniciar-OCR.sh](Iniciar-OCR.sh), no Linux. Na primeira instalação, prepare o Python conforme a seção abaixo.
 4. Na aba **Modo**, escolha a função e ajuste as opções. Ao dar Play, o bot aplica uma seleção pendente e recarrega automaticamente; depois, dê Play novamente para iniciar. **Aplicar modo e recarregar** continua disponível para salvar sem ligar. O bot fica pausado após a troca. Saia de uma luta antes de trocar.
 5. Em **Ajustes**, configure os limites de vida/mana/resistência e os atalhos de **buffs** e **skills**. São compartilhados entre os quatro modos. Coloque na barra do jogo as habilidades aprendidas que deseja usar.
@@ -35,7 +35,7 @@ A Pescaria usa os estados expostos pelo próprio jogo: `#pescaHud` para ações 
 | **Chefes globais** | Mantém o fluxo de favoritos, entrada, combate, sorteio e vendas do Bot de Chefes. Selecione os favoritos no jogo e habilite as funções desejadas no painel. |
 | **Dungeon** | Mostra somente as dungeons mapeadas: atualmente **Fornalha de Brasgor**. Reaproveita as rotas, alavancas, runas, baús e chefe do módulo existente. Repete até acabar as chaves; pode parar ao reunir os materiais da relíquia. Em bloqueio/manutenção ou quatro falhas de entrada, pausa com o motivo no painel. |
 | **Chefes de mapa** | Escolha **Pelo nível do herói**: 0 = mapa mais forte pela faixa de nível, 1 = anterior, 2 = dois anteriores, etc.; ou **Escolher mapa**, para fixar um chefe pelo nome do mapa. Exibe o alvo salvo e repete as entradas. O jogo ainda valida nível e desbloqueios; em indisponibilidade, aguarda e tenta novamente. |
-| **Pescaria** | Para a Caçada, entra na Enseada, escolhe o pesqueiro, lança com uma minhoca, fisga e puxa somente na faixa verde. Para por minhoca/mochila/erro e não vende peixes automaticamente. |
+| **Pescaria** | Para a Caçada, entra na Enseada, escolhe o pesqueiro, seleciona **10x** e só lança depois de confirmar o multiplicador. Cada lançamento usa 10 minhocas. Fisga e puxa somente na faixa verde. Para por minhoca/mochila/erro e não vende peixes automaticamente. |
 
 Exemplo: no nível 70, o alvo por nível é Espinhal Seco; com 1 mapa anterior, Areia Esquecida. Selecione um anterior se o atual estiver difícil. A seleção por nível não mede força da build ou sobrevivência.
 
@@ -219,7 +219,7 @@ python3 -m unittest discover -s tests -p 'test_*.py'
 
 ## Validação desta entrega
 
-Verificação local: **112 testes JavaScript e 9 testes Python passaram**. No Chrome, a versão 3.5.2 aplicou a seleção pendente de Dungeon no primeiro Play, recarregou pausada e, no segundo Play, manteve o OCR ativo, confirmou a Build 2 e entrou na Fornalha de Brasgor. A rodada real avançou pelas alavancas A1, A2 e AS, sem navegação de chefe global, e foi pausada pelo operador. Os testes simulam DOM, navegação e estado do jogo; uma entrada real não garante sobrevivência, conclusão da Dungeon ou taxa de OCR em todas as rodadas. Antes de uma sessão longa, confira HP, skills e pausa.
+Verificação local: **113 testes JavaScript e 9 testes Python passaram**. No Chrome, a versão 3.5.2 aplicou a seleção pendente de Dungeon no primeiro Play, recarregou pausada e, no segundo Play, manteve o OCR ativo, confirmou a Build 2 e entrou na Fornalha de Brasgor. A rodada real avançou pelas alavancas A1, A2 e AS, sem navegação de chefe global, e foi pausada pelo operador. Os testes simulam DOM, navegação e estado do jogo; uma entrada real não garante sobrevivência, conclusão da Dungeon ou taxa de OCR em todas as rodadas. Na versão 3.5.3, a Pescaria real selecionou 10x, exibiu o custo de 10 minhocas e manteve o multiplicador na rodada seguinte. Antes de uma sessão longa, confira HP, skills e pausa.
 
 ```powershell
 py -3.12 unificado\build.py --check

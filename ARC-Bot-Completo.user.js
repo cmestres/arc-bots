@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.5.2
+// @version      3.5.3
 // @description  Upar, chefes, dungeons, pesca, rotina, alertas de chat e OCR local em um único painel.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -4693,12 +4693,20 @@
         return !!leitura && Array.isArray(leitura.zona) && leitura.agulha >= leitura.zona[0] && leitura.agulha <= leitura.zona[0] + leitura.zona[1];
     }
     function criarPesca({ runtime, doc, getMapa, getVT, getSala, getMinhocas = () => undefined, now = () => Date.now() }) {
-        let leitura = null, indice = 1, preparado = false, ultimaEntrada = 0, ultimaAcao = 0, fisgouEm = 0, faseAnterior = '';
+        let leitura = null, indice = 1, preparado = false, ultimaEntrada = 0, ultimaAcao = 0, ultimaTrocaIsca = 0, fisgouEm = 0, faseAnterior = '';
         const mapa = () => getMapa();
         const vt = () => getVT();
         const hud = () => doc.querySelector('#pescaHud');
         const nota = () => doc.querySelector('#pescaHud .ph-nota')?.textContent || '';
         const acaoTexto = () => doc.querySelector('#pescaHud .ph-acao')?.textContent || '';
+        function garantirIsca10x() {
+            const botao = doc.querySelector('#pescaHud .ph-isca[data-n="10"]');
+            if (!botao) return false;
+            if (botao.classList.contains('on')) return true;
+            const agora = now();
+            if (!botao.disabled && agora - ultimaTrocaIsca >= 500) { ultimaTrocaIsca = agora; botao.click(); }
+            return false;
+        }
         function instalarHook() {
             const p = vt()?.pesca;
             if (!p || p.__arcCompletoHook) return;
@@ -4755,6 +4763,7 @@
                 mapa().para('ponto_vazio'); indice = (indice + 1) % pesqueiros.length; preparado = true; return;
             }
             const acao = acaoTexto(), agora = now();
+            if (acao.includes('Lançar') && !garantirIsca10x()) { runtime.status('Pescaria: selecionando isca 10x'); return; }
             if (acao.includes('FISGAR')) {
                 if (faseAnterior !== 'mordida') { mapa().acao(); fisgouEm = agora; faseAnterior = 'mordida'; }
                 return;
@@ -5025,7 +5034,7 @@
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.5.2';
+    const VERSAO = '3.5.3';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',
