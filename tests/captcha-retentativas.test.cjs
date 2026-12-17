@@ -19,20 +19,25 @@ async function esgotar(h, tipo = 'offline', antesUltima = () => {}) {
     }
 }
 
-test('abstenção e falhas do serviço têm até três tentativas antes de pular o chefe', { timeout: 3000 }, async () => {
+test('três falhas fecham o desafio e liberam nova entrada com contadores zerados', { timeout: 3000 }, async () => {
     for (const tipo of ['absteve', 'http', 'offline', 'timeout']) {
         const h = observador({ captcha: true });
         await esgotar(h, tipo);
         assert.equal(h.s.value, '', tipo);
         assert.equal(h.s.requests.length, 3);
         assert.equal(h.s.cancelClicks, 1, tipo);
-        const ignorados = JSON.parse(h.storage.get('arcBotChefesIgnorados'));
-        assert.equal(ignorados['nome:krumdar'].ate, h.hooks.getRun().expiraEm);
         h.hooks.observar();
         assert.equal(h.hooks.getRun().estado, 'rodando');
+        assert.equal(h.hooks.getRun().tentativasChefe, 0);
         assert.equal(h.s.botLigado, true);
         assert.equal(h.hooks.getRun().entradasLiberadas, 0);
         assert.equal(h.hooks.getRun().desistencias, 1);
+        const ignorados = JSON.parse(h.storage.get('arcBotChefesIgnorados') || '{}');
+        assert.equal(ignorados['nome:krumdar'], undefined);
+        h.s.captcha = true;
+        h.hooks.observar();
+        await h.request(3);
+        assert.equal(h.hooks.getRun().tentativasChefe, 1);
     }
 });
 
@@ -63,7 +68,7 @@ test('duas respostas recusadas e terceira aceita retomam o combate sem fechar a 
     assert.equal(JSON.stringify(report).includes('token-apenas-local'), false);
 });
 
-test('três respostas recusadas fecham e bloqueiam o chefe sem uma quarta leitura', { timeout: 3000 }, async () => {
+test('três respostas recusadas fecham o desafio sem bloquear uma nova entrada', { timeout: 3000 }, async () => {
     const h = observador({ captcha: true, rejeicoes: 3 });
     for (let i = 0; i < 3; i++) {
         const { promise } = await h.candidato(i);
@@ -75,6 +80,8 @@ test('três respostas recusadas fecham e bloqueiam o chefe sem uma quarta leitur
     assert.equal(h.s.cancelClicks, 1);
     assert.equal(h.hooks.getRun().estado, 'rodando');
     assert.equal(h.s.botLigado, true);
+    assert.equal(h.hooks.getRun().tentativasChefe, 0);
+    assert.equal(JSON.parse(h.storage.get('arcBotChefesIgnorados') || '{}')['nome:krumdar'], undefined);
     assert.equal(h.s.downloads.length, 0);
     assert.equal(h.hooks.getRun().imagens.some((i) => i.dataUrl), false);
 });
@@ -138,13 +145,13 @@ test('sem botão de fechar não clica fora do desafio nem encerra o ensaio', { t
     assert.equal(h.s.downloads.length, 0);
 });
 
-test('chefe não identificado é bloqueado sem impedir favoritos identificáveis', { timeout: 3000 }, async () => {
+test('chefe não identificado também pode gerar nova entrada sem bloqueio', { timeout: 3000 }, async () => {
     const h = observador({ captcha: true, chefe: null });
     await esgotar(h); h.hooks.observar();
     assert.equal(h.s.cancelClicks, 1);
     assert.equal(h.hooks.getRun().estado, 'rodando');
     assert.equal(h.s.botLigado, true);
-    assert.ok(JSON.parse(h.storage.get('arcBotChefesIgnorados')).nao_identificado);
+    assert.equal(JSON.parse(h.storage.get('arcBotChefesIgnorados') || '{}').nao_identificado, undefined);
 });
 
 test('o cancelamento na terceira falha respeita a pausa do operador', { timeout: 3000 }, async () => {

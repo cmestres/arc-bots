@@ -98,7 +98,7 @@ test('um ensaio ativo antigo é migrado sem prazo nem teto e sem reiniciar o con
     assert.equal(h.hooks.getRun().expiraEm, null);
     assert.equal(h.hooks.getRun().limiteEntradas, null);
     assert.equal(h.hooks.getRun().entradas, 1);
-    assert.equal(JSON.parse(h.storage.get('arcBotChefesIgnorados'))['nome:krumdar'].ate, null);
+    assert.equal(h.storage.get('arcBotChefesIgnorados'), undefined);
     h.s.now += 24 * 3600000; h.hooks.observar();
     assert.equal(h.hooks.getRun().estado, 'rodando');
     assert.equal(h.s.botLigado, true);
