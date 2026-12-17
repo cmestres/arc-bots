@@ -131,6 +131,7 @@
     if (window.top !== window.self) return;
     if (!/^\/jogar(?:[/.]|$)/.test(location.pathname)) return;
     const RT = globalThis.ARCCompletoRuntime;
+    const atividadeAtual = () => RT ? (RT.atividadeAtual?.() || RT.config?.modo || 'globais') : 'globais';
     const emEncontro = () => RT ? RT.emEncontro() : /(?:^|\s)(?:boss|chefe)\s*[·—]/i.test(texto(document.querySelector('.rmp-mini')));
     const ler = (key) => { try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) { return null; } };
     let run = ler(RUN_KEY), painel, statusEl, pausaEl, ultimoErro = '';
@@ -450,7 +451,7 @@
             inicio: new Date().toISOString(), expiraEm: null, transicaoEm: Date.now(),
             entradas: 0, limiteEntradas: null, eventos: [],
             entradasLiberadas: 0, imagens: [], imagensTentadas: [], imagensRespondidas: [], tentativasChefe: 0,
-            atividade: RT?.config.modo || 'globais',
+            atividade: atividadeAtual() || 'globais',
             modo: automatico ? 'automatico' : 'manual',
             metodo: automatico ? 'ARC Bot + OCR local ddddocr, candidata sanitizada válida e não ambígua' : 'Bot de Chefes + resposta fornecida pelo operador',
             pausado: false,
@@ -564,8 +565,8 @@
         } finally { ocupado = false; }
     }
     function montar() {
-        if (run && RT && ESTADOS_ATIVOS.includes(run.estado) && run.atividade !== RT.config.modo) {
-            run.atividade = RT.config.modo;
+        if (run && RT && ESTADOS_ATIVOS.includes(run.estado) && run.atividade !== atividadeAtual()) {
+            run.atividade = atividadeAtual();
             registrar('atividade_alterada', { atividade: run.atividade });
         }
         painel = document.createElement('section');
@@ -693,8 +694,8 @@
             const b = e.target.closest('button');
             if (!b) return;
             const global = /^(enter|entrar)$/i.test(texto(b)) && b.closest('#wbList, #wbRows, .wb-abox');
-            const mapa = RT && ['upar', 'mapa'].includes(RT.config.modo) && b.matches('.amf-ir.amf-enf');
-            const dungeon = RT?.config.modo === 'dungeon' && /^Entrar$/i.test(texto(b)) && b.closest('.amk-carta');
+            const mapa = RT && ['upar', 'mapa'].includes(atividadeAtual()) && b.matches('.amf-ir.amf-enf');
+            const dungeon = atividadeAtual() === 'dungeon' && /^Entrar$/i.test(texto(b)) && b.closest('.amk-carta');
             if (!global && !mapa && !dungeon) return;
             run.entradas++;
             ultimaBuscaEmEspera = -Infinity;

@@ -47,7 +47,7 @@ test('limite diário conta conclusões e pausa ao atingir o teto', () => {
 });
 
 test('agenda só troca em ponto seguro', () => {
-    const valores = new Map([[CHAVE, JSON.stringify({ modo: 'upar', agendaAtiva: true })]]);
+    const valores = new Map([[CHAVE, JSON.stringify({ modo: 'rotina', rotinaAtividade: 'upar', agendaAtiva: true })]]);
     const storage = { getItem: k => valores.get(k) || null, setItem: (k, v) => valores.set(k, v) };
     const runtime = criarRuntime({ storage });
     let ocupado = true, trocas = 0;
@@ -59,6 +59,20 @@ test('agenda só troca em ponto seguro', () => {
     ocupado = false;
     assert.equal(runtime.tickAgenda(new Date('2026-12-17T12:00:00-03:00')), true);
     assert.equal(trocas, 1);
+});
+
+test('modo isolado nunca executa agenda; Rotina usa atividade e build próprios', () => {
+    const isolado = criarRuntime({ storage: { getItem: () => JSON.stringify({ modo: 'globais', agendaAtiva: true }), setItem() {} } });
+    isolado.registrarCore({ cfg: { ligado: true }, bloqueado: () => false, emEncontro: () => false });
+    assert.equal(isolado.tickAgenda(new Date('2026-12-17T12:00:00-03:00')), false);
+    const rotina = criarRuntime({ storage: { getItem: () => JSON.stringify({ modo: 'rotina', rotinaAtividade: 'dungeon', agendaAtiva: true }), setItem() {} } });
+    assert.equal(rotina.atividadeAtual(), 'dungeon');
+    assert.equal(rotina.buildNecessaria(), 2);
+    rotina.config.rotinaAtividade = 'pesca';
+    assert.equal(rotina.atividadeAtual(), 'pesca');
+    assert.equal(rotina.buildNecessaria(), 2);
+    rotina.config.rotinaAtividade = 'globais';
+    assert.equal(rotina.buildNecessaria(), 1);
 });
 
 test('notificações distinguem venda de anúncio e detectam essência', () => {

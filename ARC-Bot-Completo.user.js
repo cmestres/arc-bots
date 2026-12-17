@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.3.0
+// @version      3.4.0
 // @description  Upar, chefes, dungeons, pesca, agenda e OCR local em um único painel.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -23,7 +23,7 @@
     'use strict';
     const CHAVE = 'arcCompletoModosV1';
     const DIA_KEY = 'arcCompletoDiarioV1';
-    const MODOS = { globais: 'Chefes globais', upar: 'Upar', dungeon: 'Dungeon', mapa: 'Chefes de mapa', pesca: 'Pescaria' };
+    const MODOS = { globais: 'Chefes globais', upar: 'Upar', dungeon: 'Dungeon', mapa: 'Chefes de mapa', pesca: 'Pescaria', rotina: 'Rotina completa' };
     function diaBrasilia(data = new Date()) {
         const partes = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(data);
         const valor = Object.fromEntries(partes.filter(p => p.type !== 'literal').map(p => [p.type, p.value]));
@@ -36,7 +36,7 @@
     }
     function minuto(hora) { const [h, m] = hora.split(':').map(Number); return h * 60 + m; }
     function modoAgenda(config, data = new Date()) {
-        if (!config.agendaAtiva) return config.modo;
+        if (!config.agendaAtiva) return config.modo === 'rotina' ? config.rotinaAtividade : config.modo;
         const agora = minutosBrasilia(data), inicio = minuto(config.agendaInicio), fim = minuto(config.agendaFim);
         const dentro = inicio === fim || (inicio < fim ? agora >= inicio && agora < fim : agora >= inicio || agora < fim);
         return dentro ? config.agendaModo : config.agendaFora;
@@ -44,6 +44,7 @@
     function normalizarConfig(valor = {}) {
         return {
             modo: Object.hasOwn(MODOS, valor.modo) ? valor.modo : 'globais',
+            rotinaAtividade: Object.hasOwn(MODOS, valor.rotinaAtividade) && valor.rotinaAtividade !== 'rotina' ? valor.rotinaAtividade : 'globais',
             dungeon: String(valor.dungeon || 'fornalha'),
             mapa: String(valor.mapa || ''),
             anteriores: Math.max(0, Math.min(99, Math.trunc(Number(valor.anteriores) || 0))),
@@ -52,8 +53,8 @@
             agendaAtiva: valor.agendaAtiva === true,
             agendaInicio: /^([01]\d|2[0-3]):[0-5]\d$/.test(valor.agendaInicio || '') ? valor.agendaInicio : '12:00',
             agendaFim: /^([01]\d|2[0-3]):[0-5]\d$/.test(valor.agendaFim || '') ? valor.agendaFim : '20:00',
-            agendaModo: Object.hasOwn(MODOS, valor.agendaModo) ? valor.agendaModo : 'globais',
-            agendaFora: Object.hasOwn(MODOS, valor.agendaFora) ? valor.agendaFora : 'upar',
+            agendaModo: Object.hasOwn(MODOS, valor.agendaModo) && valor.agendaModo !== 'rotina' ? valor.agendaModo : 'globais',
+            agendaFora: Object.hasOwn(MODOS, valor.agendaFora) && valor.agendaFora !== 'rotina' ? valor.agendaFora : 'upar',
             builds: Object.fromEntries(Object.keys(MODOS).map(modo => {
                 const padrao = ['dungeon', 'pesca'].includes(modo) ? 2 : 1;
                 const escolhida = Math.trunc(Number(valor.builds?.[modo]) || padrao);
@@ -81,20 +82,21 @@
         function salvarDia() { storage.setItem(DIA_KEY, JSON.stringify(sincronizarDia())); }
         const motores = {};
         let core = null, geracao = 0, ligadoAnterior = false;
+        const atividade = () => config.modo === 'rotina' ? config.rotinaAtividade : config.modo;
         const api = {
-            config, MODOS, motores,
+            config, MODOS, motores, atividadeAtual: atividade,
             registrarCore(valor) { core = valor; ligadoAnterior = !!core.cfg.ligado; },
             registrar(modo, motor) { motores[modo] = motor; },
             get core() { return core; },
             enabled(modos) {
-                return !!core?.cfg.ligado && (Array.isArray(modos) ? modos : [modos]).includes(config.modo);
+                return !!core?.cfg.ligado && (Array.isArray(modos) ? modos : [modos]).includes(atividade());
             },
             canAct(modos) { return api.enabled(modos) && !core.bloqueado(); },
             sync() {
                 const ligado = !!core?.cfg.ligado;
                 if (ligado !== ligadoAnterior) {
                     ligadoAnterior = ligado; geracao++;
-                    if (!ligado) motores[config.modo]?.parar?.();
+                    if (!ligado) motores[atividade()]?.parar?.();
                     else api.aoLigar?.();
                 }
             },
@@ -111,7 +113,7 @@
             log(mensagem) { core?.log(mensagem); },
             atacar() { if (core?.cfg.usarSkills && core.cfg.ligado && !core.bloqueado()) core.atacar(); },
             manutencao() { return !!core?.manutencao(); },
-            emEncontro() { return config.modo === 'globais' ? !!core?.emEncontro() : !!motores[config.modo]?.emEncontro?.(); },
+            emEncontro() { return atividade() === 'globais' ? !!core?.emEncontro() : !!motores[atividade()]?.emEncontro?.(); },
             salvar(valor) {
                 const proxima = normalizarConfig({ ...config, ...valor });
                 if (proxima.modo === 'dungeon' && !motores.dungeon?.dungeons?.some(d => d.id === proxima.dungeon)) {
@@ -131,7 +133,7 @@
                 api.log(`Chefe de mapa ${nome || ''}: ${diario.chefesMapa}/${config.limiteMapa || '∞'} hoje`);
                 if (api.limiteMapaAtingido()) api.pausar('Limite diário de chefes de mapa atingido; reinicia à meia-noite de Brasília.');
             },
-            buildNecessaria(modo = config.modo) { return config.builds[modo] || 1; },
+            buildNecessaria(modo = atividade()) { return config.builds[modo] || 1; },
             prepararModo() {
                 if (!core?.garantirBuild) return true;
                 if (core.buildAtiva?.() === api.buildNecessaria()) return true;
@@ -143,12 +145,13 @@
             },
             prepararColeta() { return core?.prepararPesca ? core.prepararPesca() : true; },
             resumoAgenda(data = new Date()) {
-                return config.agendaAtiva ? `${modoAgenda(config, data)} · ${config.agendaInicio}–${config.agendaFim}` : 'agenda desligada';
+                if (config.modo !== 'rotina') return 'disponível apenas na Rotina completa';
+                return config.agendaAtiva ? `${config.rotinaAtividade} · ${config.agendaInicio}–${config.agendaFim}` : 'agenda desligada';
             },
             tickAgenda(data = new Date()) {
-                if (!config.agendaAtiva || !core) return false;
+                if (config.modo !== 'rotina' || !config.agendaAtiva || !core) return false;
                 const desejado = modoAgenda(config, data);
-                if (desejado === config.modo) return false;
+                if (desejado === config.rotinaAtividade) return false;
                 if (api.emEncontro() || core.bloqueado()) { api.status('Agenda aguardando um ponto seguro para trocar de modo'); return false; }
                 return api.aoTrocarAgenda ? api.aoTrocarAgenda(desejado) : false;
             },
@@ -394,7 +397,7 @@
     }
 
     // ===================== COMPRA DE POÇÕES NO MAGNUS =====================
-    const espera = (ms) => RT ? RT.esperar(ms, RT.config.modo, true) : new Promise((r) => setTimeout(r, ms));
+    const espera = (ms) => RT ? RT.esperar(ms, RT.atividadeAtual(), true) : new Promise((r) => setTimeout(r, ms));
     const POCOES = [
         { id: 'pocao_hp', nome: 'vida', botao: '.rcb-pot.rcb-hp' },
         { id: 'pocao_mp', nome: 'mana', botao: '.rcb-pot.rcb-mp' },
@@ -1281,10 +1284,10 @@
         if (!cfg.ligado) return;
         tetoPresas();
         try { if (conferirCaptcha()) { status('CAPTCHA na tela: aguardando você'); return; } } catch (e) { console.error('[ARC bot] captcha', e); }
-        if (RT && RT.config.modo === 'globais' && !RT.prepararModo()) return;
+        if (RT && RT.atividadeAtual() === 'globais' && !RT.prepararModo()) return;
         // Também cuida do HP no sorteio, na espera e durante as tarefas assíncronas.
         try { vigiarVida(); } catch (e) { console.error('[ARC bot] poções', e); }
-        if (RT && RT.config.modo !== 'globais') return;
+        if (RT && RT.atividadeAtual() !== 'globais') return;
         if (comprando) return;
         try {
             // v2.5: com a Caçada ligada, ao entrar no chefe o jogo pergunta "Pausar caçada e enfrentar?". Confirma
@@ -1998,7 +2001,7 @@
     async function enfrentarChefe(m) {
         const [id, nome] = m;
         tentativasChefe[id] = (tentativasChefe[id] || 0) + 1;
-        if (tentativasChefe[id] > 3 && !(RT?.config.modo === 'mapa')) {
+        if (tentativasChefe[id] > 3 && !(RT.atividadeAtual() === 'mapa')) {
             if (tentativasChefe[id] === 4) { log('perdi 3x pro chefe de ' + nome + '; vou upar mais antes'); avisar('ARC Arqueira: chefe difícil', 'Não consegui vencer o chefe de ' + nome + ' em 3 tentativas. Continuo caçando.'); }
             if (tentativasChefe[id] > 3 + 20) tentativasChefe[id] = 0;    // tenta de novo mais tarde
             return false;
@@ -2574,7 +2577,7 @@
             if (msgsVistas.has(t)) continue;
             msgsVistas.add(t);
             const c = t.match(/(\S+) derrotado! Pegue o baú/);
-            if (c) { rel.chefes.push({ nome: c[1], hora: Date.now(), mapa: spot.mapa || '' }); salvarRel(); log('chefe ' + c[1] + ' vencido!'); avisar('ARC Arqueira: chefe vencido', c[1] + ' — próximo mapa liberado.'); if (RT?.config.modo === 'mapa') RT.registrarChefeMapa(c[1]); }
+            if (c) { rel.chefes.push({ nome: c[1], hora: Date.now(), mapa: spot.mapa || '' }); salvarRel(); log('chefe ' + c[1] + ' vencido!'); avisar('ARC Arqueira: chefe vencido', c[1] + ' — próximo mapa liberado.'); if (RT.atividadeAtual() === 'mapa') RT.registrarChefeMapa(c[1]); }
         }
         if (msgsVistas.size > 3000) msgsVistas.clear();
     }
@@ -2832,7 +2835,7 @@
     }
     async function tarefas() {
         if (naLutaPainel()) { ultimoXpEm = Date.now(); await cuidarDoChefePainel(); return; }   // v0.12
-        if (RT?.config.modo === 'mapa') return tarefasMapa();
+        if (RT.atividadeAtual() === 'mapa') return tarefasMapa();
         // coisas demoradas, uma de cada vez
         const nv = nivel();
         if (nv && nv !== ultimoNivel) {
@@ -2887,7 +2890,7 @@
                 ocupado = true;
                 try { await tarefas(); } finally { ocupado = false; }
             }
-            if (RT?.config.modo === 'mapa' && !naArenaChefe()) return;
+            if (RT.atividadeAtual() === 'mapa' && !naArenaChefe()) return;
             if (!cfg.ligado) return;
             // caça
             const xp = xpTexto();
@@ -2917,7 +2920,7 @@
     // Toma poção e religa o Automático se ele desligou sozinho (o jogo desliga ao clicar no chão, ao
     // trocar de mapa etc.). Só não religa enquanto o próprio bot está andando/teleportando.
     function vigiaRapido() {
-        if (!cfg.ligado || (RT?.config.modo === 'mapa' && !naArenaChefe())) return;
+        if (!cfg.ligado || (RT.atividadeAtual() === 'mapa' && !naArenaChefe())) return;
         try {
             usarPocoes();
             // v0.9: habilidades rodam aqui também, sem depender do loop principal (que fica ocupado com janelas)
@@ -3636,7 +3639,7 @@
       },
       parar() { segura([]); try { const C = ctx(); if (C?.d.auto) C.V.auto(false); } catch (_) {} },
     });
-    if (RT.config.modo !== 'dungeon') return;
+    if (RT.atividadeAtual() !== 'dungeon') return;
   }
   start();
 })();
@@ -3759,6 +3762,7 @@
     if (window.top !== window.self) return;
     if (!/^\/jogar(?:[/.]|$)/.test(location.pathname)) return;
     const RT = globalThis.ARCCompletoRuntime;
+    const atividadeAtual = () => RT ? (RT.atividadeAtual?.() || RT.config?.modo || 'globais') : 'globais';
     const emEncontro = () => RT ? RT.emEncontro() : /(?:^|\s)(?:boss|chefe)\s*[·—]/i.test(texto(document.querySelector('.rmp-mini')));
     const ler = (key) => { try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) { return null; } };
     let run = ler(RUN_KEY), painel, statusEl, pausaEl, ultimoErro = '';
@@ -4078,7 +4082,7 @@
             inicio: new Date().toISOString(), expiraEm: null, transicaoEm: Date.now(),
             entradas: 0, limiteEntradas: null, eventos: [],
             entradasLiberadas: 0, imagens: [], imagensTentadas: [], imagensRespondidas: [], tentativasChefe: 0,
-            atividade: RT?.config.modo || 'globais',
+            atividade: atividadeAtual() || 'globais',
             modo: automatico ? 'automatico' : 'manual',
             metodo: automatico ? 'ARC Bot + OCR local ddddocr, candidata sanitizada válida e não ambígua' : 'Bot de Chefes + resposta fornecida pelo operador',
             pausado: false,
@@ -4192,8 +4196,8 @@
         } finally { ocupado = false; }
     }
     function montar() {
-        if (run && RT && ESTADOS_ATIVOS.includes(run.estado) && run.atividade !== RT.config.modo) {
-            run.atividade = RT.config.modo;
+        if (run && RT && ESTADOS_ATIVOS.includes(run.estado) && run.atividade !== atividadeAtual()) {
+            run.atividade = atividadeAtual();
             registrar('atividade_alterada', { atividade: run.atividade });
         }
         painel = document.createElement('section');
@@ -4321,8 +4325,8 @@
             const b = e.target.closest('button');
             if (!b) return;
             const global = /^(enter|entrar)$/i.test(texto(b)) && b.closest('#wbList, #wbRows, .wb-abox');
-            const mapa = RT && ['upar', 'mapa'].includes(RT.config.modo) && b.matches('.amf-ir.amf-enf');
-            const dungeon = RT?.config.modo === 'dungeon' && /^Entrar$/i.test(texto(b)) && b.closest('.amk-carta');
+            const mapa = RT && ['upar', 'mapa'].includes(atividadeAtual()) && b.matches('.amf-ir.amf-enf');
+            const dungeon = atividadeAtual() === 'dungeon' && /^Entrar$/i.test(texto(b)) && b.closest('.amk-carta');
             if (!global && !mapa && !dungeon) return;
             run.entradas++;
             ultimaBuscaEmEspera = -Infinity;
@@ -4531,6 +4535,7 @@
           </div>
           <label class="lin">Build deste modo <select id="arc-modo-build"><option value="1">Build 1</option><option value="2">Build 2</option><option value="3">Build 3 (VIP)</option></select></label>
           <p id="arc-modo-build-atual"></p>
+          <div id="arc-rotina-controles">
           <div class="sec">Rotina</div>
           <label class="lin">Chefes de mapa/dia (0 = ilimitado) <input id="arc-modo-limite" type="number" min="0" max="9999" style="width:70px"></label>
           <p id="arc-modo-diario"></p>
@@ -4539,6 +4544,7 @@
           <label class="lin">Início <input id="arc-agenda-inicio" type="time"> Fim <input id="arc-agenda-fim" type="time"></label>
           <label class="lin">Fora da janela <select id="arc-agenda-fora" class="arc-agenda-modo"></select></label>
           <p id="arc-agenda-resumo"></p>
+          </div>
           <p>Trocar o modo pausa o bot e recarrega o jogo. Depois use LIGADO ou F8.</p>
           <button class="bt" id="arc-modo-aplicar">Aplicar modo e recarregar</button>
           <button class="bt" id="arc-modo-encerrar">Encerrar sessão e salvar relatório</button>
@@ -4552,7 +4558,7 @@
         }
         for (const [id, nome] of Object.entries(runtime.MODOS)) {
             opcao($('arc-modo-escolha'), id, nome);
-            pagina.querySelectorAll('.arc-agenda-modo').forEach(select => opcao(select, id, nome));
+            if (id !== 'rotina') pagina.querySelectorAll('.arc-agenda-modo').forEach(select => opcao(select, id, nome));
         }
         for (const dg of runtime.motores.dungeon?.dungeons || []) opcao($('arc-modo-dg'), dg.id, dg.nome);
         const mapas = runtime.motores.mapa?.mapas || [];
@@ -4576,11 +4582,14 @@
             dungeon: 'Repete a dungeon mapeada até acabar as chaves ou atingir a condição de parada. Rotas e mecânicas vêm do bot de Dungeons.',
             mapa: 'Repete o chefe do mapa escolhido. Usa o combate e as poções compartilhados.',
             pesca: 'Para a Caçada, vai à Enseada, lança, fisga e puxa somente na faixa verde. Para sem minhocas ou com mochila cheia.',
+            rotina: 'Mistura atividades pela agenda. Só esta categoria troca automaticamente; a build segue a atividade em execução.',
         };
         function atualizarEscolha() {
             const modo = $('arc-modo-escolha').value;
             $('arc-modo-dungeon').hidden = modo !== 'dungeon'; $('arc-modo-mapa').hidden = modo !== 'mapa';
             $('arc-modo-build').value = String(cfg.builds[modo] || 1);
+            $('arc-modo-build').disabled = modo === 'rotina';
+            $('arc-rotina-controles').hidden = modo !== 'rotina';
             $('arc-modo-descricao').textContent = descricoes[modo];
             const fixo = $('arc-modo-alvo').value === 'fixo';
             $('arc-modo-offset-linha').hidden = fixo; $('arc-modo-fixo-linha').hidden = !fixo;
@@ -4611,9 +4620,12 @@
             $('arc-modo-mensagem').textContent = salvo ? 'Sessão encerrada. Relatório final solicitado ao navegador.' : 'Bot pausado. Sem sessão de auditoria ativa.';
         });
         function atualizarEstado() {
-            const motor = runtime.motores[cfg.modo];
-            $('arc-modo-atual').textContent = runtime.MODOS[cfg.modo] + ' · ' + (runtime.core.cfg.ligado ? 'ligado' : 'pausado') + (motor?.resumo ? ' · ' + motor.resumo() : '');
-            $('arc-modo-build-atual').textContent = `Build exigida: Build ${runtime.buildNecessaria()} · troca automática em Menu → Habilidades`;
+            const atividade = runtime.atividadeAtual();
+            const motor = runtime.motores[atividade];
+            $('arc-modo-atual').textContent = runtime.MODOS[cfg.modo] + (cfg.modo === 'rotina' ? ' → ' + runtime.MODOS[atividade] : '') + ' · ' + (runtime.core.cfg.ligado ? 'ligado' : 'pausado') + (motor?.resumo ? ' · ' + motor.resumo() : '');
+            $('arc-modo-build-atual').textContent = cfg.modo === 'rotina'
+                ? `Build por atividade: ${runtime.MODOS[atividade]} = Build ${runtime.buildNecessaria()} · Chefes/farm ${cfg.builds.globais} · Dungeon ${cfg.builds.dungeon} · Pesca ${cfg.builds.pesca}`
+                : `Build exigida: Build ${runtime.buildNecessaria()} · troca automática em Menu → Habilidades`;
             const alvo = runtime.selecionarMapa(mapas, runtime.motores.mapa?.nivel() || 0);
             $('arc-modo-alvo-atual').textContent = 'Alvo salvo: ' + (alvo ? 'Chefe de ' + alvo[1] : 'aguardando nível/mapa válido');
             $('arc-modo-diario').textContent = `Hoje em Brasília: ${runtime.chefesMapaHoje()}/${cfg.limiteMapa || '∞'} chefes de mapa · reset 00:00`;
@@ -4644,9 +4656,9 @@
         api.monitorarOCR(document);
         const runtime = globalThis.ARCCompletoRuntime;
         if (runtime?.core) {
-            runtime.aoTrocarAgenda = (modo) => {
+            runtime.aoTrocarAgenda = (atividade) => {
                 const retomar = !!runtime.core.cfg.ligado;
-                runtime.salvar({ ...runtime.config, modo });
+                runtime.salvar({ ...runtime.config, modo: 'rotina', rotinaAtividade: atividade });
                 if (retomar) localStorage.setItem('arcCompletoAgendaRetomar', '1');
                 else localStorage.removeItem('arcCompletoAgendaRetomar');
                 location.reload();
@@ -4673,7 +4685,7 @@
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.3.0';
+    const VERSAO = '3.4.0';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',

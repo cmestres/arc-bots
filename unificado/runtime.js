@@ -6,7 +6,7 @@
     'use strict';
     const CHAVE = 'arcCompletoModosV1';
     const DIA_KEY = 'arcCompletoDiarioV1';
-    const MODOS = { globais: 'Chefes globais', upar: 'Upar', dungeon: 'Dungeon', mapa: 'Chefes de mapa', pesca: 'Pescaria' };
+    const MODOS = { globais: 'Chefes globais', upar: 'Upar', dungeon: 'Dungeon', mapa: 'Chefes de mapa', pesca: 'Pescaria', rotina: 'Rotina completa' };
     function diaBrasilia(data = new Date()) {
         const partes = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(data);
         const valor = Object.fromEntries(partes.filter(p => p.type !== 'literal').map(p => [p.type, p.value]));
@@ -19,7 +19,7 @@
     }
     function minuto(hora) { const [h, m] = hora.split(':').map(Number); return h * 60 + m; }
     function modoAgenda(config, data = new Date()) {
-        if (!config.agendaAtiva) return config.modo;
+        if (!config.agendaAtiva) return config.modo === 'rotina' ? config.rotinaAtividade : config.modo;
         const agora = minutosBrasilia(data), inicio = minuto(config.agendaInicio), fim = minuto(config.agendaFim);
         const dentro = inicio === fim || (inicio < fim ? agora >= inicio && agora < fim : agora >= inicio || agora < fim);
         return dentro ? config.agendaModo : config.agendaFora;
@@ -27,6 +27,7 @@
     function normalizarConfig(valor = {}) {
         return {
             modo: Object.hasOwn(MODOS, valor.modo) ? valor.modo : 'globais',
+            rotinaAtividade: Object.hasOwn(MODOS, valor.rotinaAtividade) && valor.rotinaAtividade !== 'rotina' ? valor.rotinaAtividade : 'globais',
             dungeon: String(valor.dungeon || 'fornalha'),
             mapa: String(valor.mapa || ''),
             anteriores: Math.max(0, Math.min(99, Math.trunc(Number(valor.anteriores) || 0))),
@@ -35,8 +36,8 @@
             agendaAtiva: valor.agendaAtiva === true,
             agendaInicio: /^([01]\d|2[0-3]):[0-5]\d$/.test(valor.agendaInicio || '') ? valor.agendaInicio : '12:00',
             agendaFim: /^([01]\d|2[0-3]):[0-5]\d$/.test(valor.agendaFim || '') ? valor.agendaFim : '20:00',
-            agendaModo: Object.hasOwn(MODOS, valor.agendaModo) ? valor.agendaModo : 'globais',
-            agendaFora: Object.hasOwn(MODOS, valor.agendaFora) ? valor.agendaFora : 'upar',
+            agendaModo: Object.hasOwn(MODOS, valor.agendaModo) && valor.agendaModo !== 'rotina' ? valor.agendaModo : 'globais',
+            agendaFora: Object.hasOwn(MODOS, valor.agendaFora) && valor.agendaFora !== 'rotina' ? valor.agendaFora : 'upar',
             builds: Object.fromEntries(Object.keys(MODOS).map(modo => {
                 const padrao = ['dungeon', 'pesca'].includes(modo) ? 2 : 1;
                 const escolhida = Math.trunc(Number(valor.builds?.[modo]) || padrao);
@@ -64,20 +65,21 @@
         function salvarDia() { storage.setItem(DIA_KEY, JSON.stringify(sincronizarDia())); }
         const motores = {};
         let core = null, geracao = 0, ligadoAnterior = false;
+        const atividade = () => config.modo === 'rotina' ? config.rotinaAtividade : config.modo;
         const api = {
-            config, MODOS, motores,
+            config, MODOS, motores, atividadeAtual: atividade,
             registrarCore(valor) { core = valor; ligadoAnterior = !!core.cfg.ligado; },
             registrar(modo, motor) { motores[modo] = motor; },
             get core() { return core; },
             enabled(modos) {
-                return !!core?.cfg.ligado && (Array.isArray(modos) ? modos : [modos]).includes(config.modo);
+                return !!core?.cfg.ligado && (Array.isArray(modos) ? modos : [modos]).includes(atividade());
             },
             canAct(modos) { return api.enabled(modos) && !core.bloqueado(); },
             sync() {
                 const ligado = !!core?.cfg.ligado;
                 if (ligado !== ligadoAnterior) {
                     ligadoAnterior = ligado; geracao++;
-                    if (!ligado) motores[config.modo]?.parar?.();
+                    if (!ligado) motores[atividade()]?.parar?.();
                     else api.aoLigar?.();
                 }
             },
@@ -94,7 +96,7 @@
             log(mensagem) { core?.log(mensagem); },
             atacar() { if (core?.cfg.usarSkills && core.cfg.ligado && !core.bloqueado()) core.atacar(); },
             manutencao() { return !!core?.manutencao(); },
-            emEncontro() { return config.modo === 'globais' ? !!core?.emEncontro() : !!motores[config.modo]?.emEncontro?.(); },
+            emEncontro() { return atividade() === 'globais' ? !!core?.emEncontro() : !!motores[atividade()]?.emEncontro?.(); },
             salvar(valor) {
                 const proxima = normalizarConfig({ ...config, ...valor });
                 if (proxima.modo === 'dungeon' && !motores.dungeon?.dungeons?.some(d => d.id === proxima.dungeon)) {
@@ -114,7 +116,7 @@
                 api.log(`Chefe de mapa ${nome || ''}: ${diario.chefesMapa}/${config.limiteMapa || '∞'} hoje`);
                 if (api.limiteMapaAtingido()) api.pausar('Limite diário de chefes de mapa atingido; reinicia à meia-noite de Brasília.');
             },
-            buildNecessaria(modo = config.modo) { return config.builds[modo] || 1; },
+            buildNecessaria(modo = atividade()) { return config.builds[modo] || 1; },
             prepararModo() {
                 if (!core?.garantirBuild) return true;
                 if (core.buildAtiva?.() === api.buildNecessaria()) return true;
@@ -126,12 +128,13 @@
             },
             prepararColeta() { return core?.prepararPesca ? core.prepararPesca() : true; },
             resumoAgenda(data = new Date()) {
-                return config.agendaAtiva ? `${modoAgenda(config, data)} · ${config.agendaInicio}–${config.agendaFim}` : 'agenda desligada';
+                if (config.modo !== 'rotina') return 'disponível apenas na Rotina completa';
+                return config.agendaAtiva ? `${config.rotinaAtividade} · ${config.agendaInicio}–${config.agendaFim}` : 'agenda desligada';
             },
             tickAgenda(data = new Date()) {
-                if (!config.agendaAtiva || !core) return false;
+                if (config.modo !== 'rotina' || !config.agendaAtiva || !core) return false;
                 const desejado = modoAgenda(config, data);
-                if (desejado === config.modo) return false;
+                if (desejado === config.rotinaAtividade) return false;
                 if (api.emEncontro() || core.bloqueado()) { api.status('Agenda aguardando um ponto seguro para trocar de modo'); return false; }
                 return api.aoTrocarAgenda ? api.aoTrocarAgenda(desejado) : false;
             },

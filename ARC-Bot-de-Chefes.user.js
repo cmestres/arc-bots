@@ -248,7 +248,7 @@
     }
 
     // ===================== COMPRA DE POÇÕES NO MAGNUS =====================
-    const espera = (ms) => RT ? RT.esperar(ms, RT.config.modo, true) : new Promise((r) => setTimeout(r, ms));
+    const espera = (ms) => RT ? RT.esperar(ms, RT.atividadeAtual(), true) : new Promise((r) => setTimeout(r, ms));
     const POCOES = [
         { id: 'pocao_hp', nome: 'vida', botao: '.rcb-pot.rcb-hp' },
         { id: 'pocao_mp', nome: 'mana', botao: '.rcb-pot.rcb-mp' },
@@ -1135,10 +1135,10 @@
         if (!cfg.ligado) return;
         tetoPresas();
         try { if (conferirCaptcha()) { status('CAPTCHA na tela: aguardando você'); return; } } catch (e) { console.error('[ARC bot] captcha', e); }
-        if (RT && RT.config.modo === 'globais' && !RT.prepararModo()) return;
+        if (RT && RT.atividadeAtual() === 'globais' && !RT.prepararModo()) return;
         // Também cuida do HP no sorteio, na espera e durante as tarefas assíncronas.
         try { vigiarVida(); } catch (e) { console.error('[ARC bot] poções', e); }
-        if (RT && RT.config.modo !== 'globais') return;
+        if (RT && RT.atividadeAtual() !== 'globais') return;
         if (comprando) return;
         try {
             // v2.5: com a Caçada ligada, ao entrar no chefe o jogo pergunta "Pausar caçada e enfrentar?". Confirma

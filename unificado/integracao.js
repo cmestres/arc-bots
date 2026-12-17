@@ -13,9 +13,9 @@
         api.monitorarOCR(document);
         const runtime = globalThis.ARCCompletoRuntime;
         if (runtime?.core) {
-            runtime.aoTrocarAgenda = (modo) => {
+            runtime.aoTrocarAgenda = (atividade) => {
                 const retomar = !!runtime.core.cfg.ligado;
-                runtime.salvar({ ...runtime.config, modo });
+                runtime.salvar({ ...runtime.config, modo: 'rotina', rotinaAtividade: atividade });
                 if (retomar) localStorage.setItem('arcCompletoAgendaRetomar', '1');
                 else localStorage.removeItem('arcCompletoAgendaRetomar');
                 location.reload();
@@ -42,7 +42,7 @@
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.3.0';
+    const VERSAO = '3.4.0';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',

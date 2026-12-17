@@ -129,7 +129,7 @@ for phrase in ["6213", "Krumdar", "Execução contínua", "Pendente", "não sust
         raise RuntimeError("Texto ausente no PDF: " + phrase)
 
 DELIVERY = {
-    "version": "3.3.0",
+    "version": "3.4.0",
     "branch": "codex/arc-bot-multimodos-20261217",
     "main_base": "43e164957eabb3249806e7e9e6fb4798890731a2",
     "modes": ["upar", "globais", "dungeon", "mapa"],

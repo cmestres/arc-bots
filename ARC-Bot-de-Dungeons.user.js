@@ -579,7 +579,7 @@
       },
       parar() { segura([]); try { const C = ctx(); if (C?.d.auto) C.V.auto(false); } catch (_) {} },
     });
-    if (RT.config.modo !== 'dungeon') return;
+    if (RT.atividadeAtual() !== 'dungeon') return;
   }
   start();
 })();

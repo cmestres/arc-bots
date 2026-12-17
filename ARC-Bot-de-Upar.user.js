@@ -344,7 +344,7 @@
     async function enfrentarChefe(m) {
         const [id, nome] = m;
         tentativasChefe[id] = (tentativasChefe[id] || 0) + 1;
-        if (tentativasChefe[id] > 3 && !(RT?.config.modo === 'mapa')) {
+        if (tentativasChefe[id] > 3 && !(RT.atividadeAtual() === 'mapa')) {
             if (tentativasChefe[id] === 4) { log('perdi 3x pro chefe de ' + nome + '; vou upar mais antes'); avisar('ARC Arqueira: chefe difícil', 'Não consegui vencer o chefe de ' + nome + ' em 3 tentativas. Continuo caçando.'); }
             if (tentativasChefe[id] > 3 + 20) tentativasChefe[id] = 0;    // tenta de novo mais tarde
             return false;
@@ -920,7 +920,7 @@
             if (msgsVistas.has(t)) continue;
             msgsVistas.add(t);
             const c = t.match(/(\S+) derrotado! Pegue o baú/);
-            if (c) { rel.chefes.push({ nome: c[1], hora: Date.now(), mapa: spot.mapa || '' }); salvarRel(); log('chefe ' + c[1] + ' vencido!'); avisar('ARC Arqueira: chefe vencido', c[1] + ' — próximo mapa liberado.'); if (RT?.config.modo === 'mapa') RT.registrarChefeMapa(c[1]); }
+            if (c) { rel.chefes.push({ nome: c[1], hora: Date.now(), mapa: spot.mapa || '' }); salvarRel(); log('chefe ' + c[1] + ' vencido!'); avisar('ARC Arqueira: chefe vencido', c[1] + ' — próximo mapa liberado.'); if (RT.atividadeAtual() === 'mapa') RT.registrarChefeMapa(c[1]); }
         }
         if (msgsVistas.size > 3000) msgsVistas.clear();
     }
@@ -1178,7 +1178,7 @@
     }
     async function tarefas() {
         if (naLutaPainel()) { ultimoXpEm = Date.now(); await cuidarDoChefePainel(); return; }   // v0.12
-        if (RT?.config.modo === 'mapa') return tarefasMapa();
+        if (RT.atividadeAtual() === 'mapa') return tarefasMapa();
         // coisas demoradas, uma de cada vez
         const nv = nivel();
         if (nv && nv !== ultimoNivel) {
@@ -1233,7 +1233,7 @@
                 ocupado = true;
                 try { await tarefas(); } finally { ocupado = false; }
             }
-            if (RT?.config.modo === 'mapa' && !naArenaChefe()) return;
+            if (RT.atividadeAtual() === 'mapa' && !naArenaChefe()) return;
             if (!cfg.ligado) return;
             // caça
             const xp = xpTexto();
@@ -1263,7 +1263,7 @@
     // Toma poção e religa o Automático se ele desligou sozinho (o jogo desliga ao clicar no chão, ao
     // trocar de mapa etc.). Só não religa enquanto o próprio bot está andando/teleportando.
     function vigiaRapido() {
-        if (!cfg.ligado || (RT?.config.modo === 'mapa' && !naArenaChefe())) return;
+        if (!cfg.ligado || (RT.atividadeAtual() === 'mapa' && !naArenaChefe())) return;
         try {
             usarPocoes();
             // v0.9: habilidades rodam aqui também, sem depender do loop principal (que fica ocupado com janelas)
