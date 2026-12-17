@@ -8,7 +8,7 @@ const { criarRuntime } = require('../unificado/runtime.js');
 function bot({ config = {}, sorteio = false, busy = false, hp = 30, ovos = false, cacada = false,
     prontos = 2, vagas = 2, estoque = 20, fecharOvos = false, demoraOvos = 0, individuais = true, todosUm = false, runtime } = {}) {
     const s = { now: 20000, hp, clicks: [], requests: [], mensagens: [], prontos, vagas, estoque, huntActive: false,
-        ovosAberto: false, abaOvos: false, ovosAte: 0, agenda: [], chefeChamando: false, consultasChat: 0, intervalos: [] };
+        ovosAberto: false, abaOvos: false, ovosAte: 0, agenda: [], chefeChamando: false, consultasChat: 0, intervalos: [], presas: 0 };
     const storage = new Map([['arcBotCfg', JSON.stringify({ ligado: true, farmVer: 283,
         ovos: false, cacada: false, entrarChefes: false, vendaLeilao: false, vendaFerreiro: false, ...config })]]);
     const el = (nome, text = '') => ({
@@ -87,7 +87,7 @@ function bot({ config = {}, sorteio = false, busy = false, hp = 30, ovos = false
             return null;
         },
     };
-    const window = {}; window.top = window.self = window;
+    const window = { ArcChar: { presaHuntToday: () => s.presas } }; window.top = window.self = window;
     class Clock extends Date { static now() { return s.now; } }
     const context = {
         document, window, Date: Clock, console, ARCCompletoRuntime: runtime,
@@ -105,7 +105,7 @@ function bot({ config = {}, sorteio = false, busy = false, hp = 30, ovos = false
     const source = fs.readFileSync(path.join(__dirname, '../ARC-Bot-de-Chefes.user.js'), 'utf8');
     vm.runInNewContext(source.replace(/\}\)\(\);\s*$/, `
       globalThis.api = { cfg, tick, usarPocoes, usarHabilidades, lerChat, cuidarDosOvos, ligarCac, reporPocoes, rodarOvos,
-        isBusy: () => comprando, setBusy: (v) => { comprando = v; }, setSearch: (fn) => { procurarChefe = fn; }, TICK_MS, SKILL_GAP_MS, POCAO_CD_MS };
+        isBusy: () => comprando, setBusy: (v) => { comprando = v; }, setSearch: (fn) => { procurarChefe = fn; }, tetoPresas, TICK_MS, SKILL_GAP_MS, POCAO_CD_MS };
     })();`), context);
     context.api.setBusy(busy);
     return { s, api: context.api, ids, storage, vida, skills, put, mensagem: (texto) => el('mensagem', texto) };
@@ -144,6 +144,18 @@ test('Dungeon/Pescaria param a Caçada e só liberam após confirmar a parada', 
     assert.equal(runtime.core.prepararPesca(), true);
     assert.equal(h.s.huntActive, false);
     assert.equal(runtime.core.cfg.cacada, false);
+});
+
+test('80 mil presas para a hunt e não religa até o contador diário mudar', () => {
+    const h = bot({ cacada: true, config: { cacada: true } });
+    h.s.huntActive = true; h.s.presas = 80000; h.api.tick();
+    assert.equal(h.s.huntActive, false);
+    assert.equal(h.api.cfg.cacada, false);
+    h.api.tick();
+    assert.equal(h.s.huntActive, false, 'não reinicia no mesmo dia');
+    h.s.presas = 0; h.api.cfg.cacada = true;
+    assert.equal(h.api.tetoPresas(), false, 'volta a permitir quando o servidor libera um novo dia');
+    assert.equal(h.api.cfg.cacada, true);
 });
 
 test('cura tem vigia independente de 100 ms e skills continuam a 200 ms, respeitando a recarga', () => {
