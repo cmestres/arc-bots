@@ -27,7 +27,7 @@ def health(port: int):
 
 def ready(data):
     return bool(data and data.get("status") == "ready"
-                and data.get("engine") == "ddddocr-1.6.1-consensus-pngfix"
+                and data.get("engine") == "ddddocr-1.6.1-sanitized-pngfix"
                 and data.get("auth_required") is False
                 and data.get("max_images_per_run", "missing") is None
                 and data.get("image_storage") == "none")

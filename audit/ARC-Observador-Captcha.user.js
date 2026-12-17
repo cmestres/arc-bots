@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Observador de CAPTCHA (auditoria)
 // @namespace    arc-auditoria-captcha
-// @version      0.2.8
+// @version      0.2.9
 // @description  Integra o Bot de Chefes ao OCR local em execução contínua e exporta os resultados ao encerrar.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -376,9 +376,10 @@
                 try {
                     const leitura = JSON.parse(resposta.responseText);
                     if (resposta.status !== 200) { falharSolver('erro_no_servico_ocr'); return; }
-                    if (leitura.status !== 'candidate' || !/^[0-9]{4}$/.test(leitura.candidate || '') || leitura.sha256 !== imagem.sha256) {
+                    if (leitura.status !== 'candidate' || !/^[0-9]{4,}$/.test(leitura.candidate || '') || leitura.sha256 !== imagem.sha256) {
                         const leituras = Array.isArray(leitura.readings) ? leitura.readings.slice(0, 2).map((r) => ({
                             modelo: String(r.model || '').slice(0, 50), leitura: String(r.reading || '').slice(0, 20),
+                            sanitizada: String(r.sanitized || '').slice(0, 20),
                         })) : [];
                         falharSolver('ocr_absteve', { sha256: imagem.sha256, leituras, duracaoMs: leitura.duration_ms }); return;
                     }
@@ -398,7 +399,7 @@
                         candidato: leitura.candidate, sha256: imagem.sha256,
                         duracaoMs: leitura.duration_ms, criterio: leitura.criterion,
                     });
-                    // O jogo observado verifica automaticamente ao receber os quatro dígitos.
+                    // O jogo observado verifica automaticamente ao receber os dígitos.
                     const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
                     run.imagensRespondidas = run.imagensRespondidas || [];
                     run.imagensRespondidas.push(imagem.sha256);
@@ -438,7 +439,7 @@
             entradas: 0, limiteEntradas: null, eventos: [],
             entradasLiberadas: 0, imagens: [], imagensTentadas: [], imagensRespondidas: [], tentativasChefe: 0,
             modo: automatico ? 'automatico' : 'manual',
-            metodo: automatico ? 'Bot de Chefes + OCR local ddddocr, duas leituras concordantes' : 'Bot de Chefes + resposta fornecida pelo operador',
+            metodo: automatico ? 'Bot de Chefes + OCR local ddddocr, candidata sanitizada válida e não ambígua' : 'Bot de Chefes + resposta fornecida pelo operador',
             pausado: false,
             configuracao: { compras: false, vendas: false, cacada: true, ovos: true, notificacoesExternas: !!cfg.ntfy },
         };

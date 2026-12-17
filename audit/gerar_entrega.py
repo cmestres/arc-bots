@@ -93,13 +93,13 @@ story += [
     PageBreak(),
     p("REPRODUÇÃO / ENTREGA TÉCNICA", "kicker"),
     p("Integração com o bot existente", "title"),
-    p("A análise inicial usou o commit 3714e13 de cmestres/arc-bots. A entrega atual parte dos scripts anexados pelo operador no teste local: Bot 2.8.2 e Observador 0.2.3. As versões finais são 2.8.5 e 0.2.8."),
+    p("A análise inicial usou o commit 3714e13 de cmestres/arc-bots. A entrega atual parte dos scripts anexados pelo operador no teste local: Bot 2.8.2 e Observador 0.2.3. As versões finais são 2.8.5 e 0.2.9."),
     box("<b>Fluxo preparado</b><br/>Bot de Chefes → CAPTCHA → captura local → dois modelos OCR → uma resposta → entrada observada → retomada do combate."),
     p("Ensaio automático configurado", "h"),
     p("- <b>Execução contínua</b>, sem prazo ou teto de entradas.<br/>"
       "- Até <b>3 tentativas de CAPTCHA por chefe</b>.<br/>"
       "- Leitura local em 127.0.0.1; chave opcional e sem cota total no OCR.<br/>"
-      "- Envio apenas quando dois modelos concordam em quatro dígitos.<br/>"
+      "- Leituras sanitizadas para 0–9; envio de uma única candidata válida com quatro ou mais dígitos.<br/>"
       "- Nova imagem após resposta recusada permite outra tentativa.<br/>"
       "- Esgotadas as tentativas: fecha o CAPTCHA e aguarda outro favorito.<br/>"
       "- Falhas acumuladas; um relatório final JSON ao encerrar.<br/>"

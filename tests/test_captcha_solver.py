@@ -66,11 +66,18 @@ def local_service():
 
 
 class SolverTests(unittest.TestCase):
-    def test_consensus_and_abstention(self):
+    def test_sanitized_candidates_and_abstention(self):
         self.assertEqual(solver.read_consensus([("a", FakeOCR("6213")), ("b", FakeOCR("6213"))], b"x")["candidate"], "6213")
+        self.assertEqual(solver.read_consensus([("a", FakeOCR("信623")), ("b", FakeOCR("1623"))], b"x")["candidate"], "1623")
+        self.assertEqual(solver.read_consensus([("a", FakeOCR("253")), ("b", FakeOCR("2536"))], b"x")["candidate"], "2536")
+        self.assertEqual(solver.read_consensus([("a", FakeOCR("a6b2c1d3")), ("b", FakeOCR("6213"))], b"x")["candidate"], "6213")
+        self.assertEqual(solver.read_consensus([("a", FakeOCR("12-34-56")), ("b", FakeOCR("sem leitura"))], b"x")["candidate"], "123456")
         self.assertEqual(solver.read_consensus([("a", FakeOCR("6213")), ("b", FakeOCR("6218"))], b"x")["status"], "abstain")
-        for text in ["123", "12345", "abc1", ""]:
+        for text in ["123", "abc1", "", "１２３４"]:
             self.assertIsNone(solver.read_consensus([("a", FakeOCR(text)), ("b", FakeOCR(text))], b"x")["candidate"])
+        result = solver.read_consensus([("a", FakeOCR("信623")), ("b", FakeOCR("1623"))], b"x")
+        self.assertEqual(result["readings"][0]["sanitized"], "623")
+        self.assertEqual(result["criterion"], "unique_sanitized_candidate_not_calibrated")
 
     def test_invalid_image_and_limits(self):
         for value in ["https://example.com/image.png", "data:image/png;base64,AA=="]:

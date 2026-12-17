@@ -9,7 +9,7 @@ A execução é **contínua, sem limite de horas nem de entradas**. Você pode p
 | Arquivo | Onde executa | Responsabilidade |
 |---|---|---|
 | `ARC-Bot-de-Chefes.user.js` 2.8.5 | Tampermonkey, no Chrome do jogo | Favoritos, entrada, combate, habilidades, poções, ovos, Caçada e avisos ntfy. |
-| `audit/ARC-Observador-Captcha.user.js` 0.2.8 | Tampermonkey, no mesmo perfil | Detecta o CAPTCHA, pede a leitura local, responde, controla tentativas e gera o relatório. |
+| `audit/ARC-Observador-Captcha.user.js` 0.2.9 | Tampermonkey, no mesmo perfil | Detecta o CAPTCHA, pede a leitura local, responde, controla tentativas e gera o relatório. |
 | `audit/captcha_solver.py` | Python no mesmo computador | Processa cada imagem com dois modelos ddddocr, devolve o resultado e descarta os dados do pedido. |
 | `Iniciar-OCR.bat` e `audit/iniciar_ocr.py` | Windows | Iniciam o OCR em segundo plano ou reutilizam a instância já pronta, sem abrir outra cópia. |
 
@@ -82,7 +82,7 @@ Nessa execução direta, é normal o terminal ficar ocupado: o serviço está es
 ### 4. Instalar os scripts e iniciar no jogo
 
 1. No perfil do Chrome em que vai jogar, abra o Tampermonkey.
-2. Instale o Bot de Chefes **2.8.5** e o Observador **0.2.8**. Para atualizar, abra cada script existente, substitua todo o conteúdo pelo arquivo correspondente e salve. Desative cópias antigas e outros bots que disputem o personagem.
+2. Instale o Bot de Chefes **2.8.5** e o Observador **0.2.9**. Para atualizar, abra cada script existente, substitua todo o conteúdo pelo arquivo correspondente e salve. Desative cópias antigas e outros bots que disputem o personagem.
 3. Entre no jogo e recarregue a página. Os dois painéis devem aparecer. Se não aparecerem, confira se o Tampermonkey permite executar os scripts nesse perfil e em `arcmmo.com`.
 4. Abra a lista de chefes e selecione favoritos compatíveis com o nível da conta.
 5. Fique fora da arena e sem CAPTCHA antigo aberto. No painel **ARC | Auditoria de CAPTCHA**, clique em **Iniciar automático**. A página recarrega para carregar a configuração.
@@ -104,7 +104,7 @@ Uma instância recém-iniciada deve responder:
 ```json
 {
   "status": "ready",
-  "engine": "ddddocr-1.6.1-consensus-pngfix",
+  "engine": "ddddocr-1.6.1-sanitized-pngfix",
   "auth_required": false,
   "max_images_per_run": null,
   "image_storage": "none",
@@ -133,9 +133,9 @@ Depois, abra o jogo e use **Iniciar automático**. Se esse mesmo serviço já es
 3. Substitua `audit/captcha_solver.py` pela versão desta entrega, na **cópia do projeto usada para executá-lo**. Atualizar o arquivo pelo Git/ZIP já faz essa substituição; não precisa editar código manualmente. As dependências não mudaram.
 4. Inicie com o comando acima, **sem `--reuse-token`**. Um processo já aberto continua executando o código antigo até ser reiniciado.
 5. Confira `/health`: deve mostrar `auth_required: false` e `max_images_per_run: null`.
-6. Atualize o Observador para **0.2.8**, salve, recarregue o jogo e inicie um novo ensaio. O Bot de Chefes continua na versão **2.8.5**.
+6. Atualize o Observador para **0.2.9**, salve, recarregue o jogo e inicie um novo ensaio. O Bot de Chefes continua na versão **2.8.5**.
 
-Para esta atualização, substitua **os dois userscripts**: o Bot de Chefes 2.8.5 reconhece chefes ignorados sem data de expiração, e o Observador 0.2.8 remove os limites de duração e entradas. Ensaios antigos que ainda estavam ativos são migrados sem reiniciar seus contadores. Se a versão anterior já encerrou por um limite, use **Iniciar automático** para abrir uma nova sessão.
+Para esta atualização, substitua **os dois userscripts**: o Bot de Chefes 2.8.5 reconhece chefes ignorados sem data de expiração, e o Observador 0.2.9 remove os limites de duração e entradas. Ensaios antigos que ainda estavam ativos são migrados sem reiniciar seus contadores. Se a versão anterior já encerrou por um limite, use **Iniciar automático** para abrir uma nova sessão.
 
 Os serviços anteriores limitavam o OCR a 12 ou 36 imagens e exigiam chave. Se aparecer `run_limit`, `service_run_limit` ou faltarem os novos campos de saúde, confira se está usando o arquivo atualizado e se o processo foi realmente reiniciado.
 
@@ -171,7 +171,7 @@ Os limites de tamanho do pedido, resolução e tamanho de cada imagem continuam 
 ## Comportamento do ensaio
 
 - Execução contínua, **sem teto de horas ou entradas**. Há até **3 tentativas de CAPTCHA por chefe**; esse limite por chefe não encerra a sessão.
-- Uma resposta por imagem, somente quando dois modelos concordam em quatro dígitos. Concordância não garante acerto.
+- Uma resposta por imagem. Cada leitura é sanitizada para conter apenas `0–9`; candidatas com quatro ou mais dígitos são válidas. O serviço envia uma única candidata válida não ambígua, mesmo que apenas um modelo a produza, e se abstém se houver candidatas válidas divergentes. Isso não garante acerto.
 - Após uma leitura concordante, espera **200–1000 ms** e confere se o ensaio continua ativo, sem pausa e com o mesmo desafio.
 - Se o jogo renovar a imagem após uma resposta recusada, tenta a nova imagem. Pode usar um botão visível de renovação. Sem imagem renovada, não reenvia uma resposta já usada.
 - Esgotadas as tentativas, fecha o CAPTCHA e ignora aquele chefe pelo restante do ensaio. Se a janela não fechar, aguarda o fechamento sem clicar fora do desafio.
@@ -196,7 +196,7 @@ Os limites de tamanho do pedido, resolução e tamanho de cada imagem continuam 
 | `/health` dá conexão recusada ou demora até expirar | Confira se o Python está aberto nesse computador e escutando na porta 8765. |
 | `/health` sem chave dá HTTP 403 | O processo ainda exige autenticação. Reinicie a versão nova sem flags ou configure a chave opcional, se quiser manter autenticação. |
 | `run_limit`, `service_run_limit` ou campos novos ausentes em `/health` | Há um processo antigo rodando. Trocar o arquivo no disco não atualiza um processo já aberto; reinicie-o. |
-| Observador ainda exige configurar chave para iniciar | Confira se atualizou, salvou e habilitou a versão 0.2.8 no perfil certo e recarregou o jogo. |
+| Observador ainda exige configurar chave para iniciar | Confira se atualizou, salvou e habilitou a versão 0.2.9 no perfil certo e recarregou o jogo. |
 | HTTP 415 / `json_required` | O pedido ao `/solve` precisa ter `Content-Type: application/json`; o Observador desta entrega já envia esse cabeçalho. |
 | Serviço saudável, mas apenas combate sem CAPTCHA | Inicie pelo painel da auditoria e confirme uma liberação após desafio real. Combate sem desafio não testa o OCR. |
 | `imagem_indisponivel` | A captura falhou antes da leitura: carregamento, dimensão ou restrição de origem podem impedir copiar os pixels. A falha entra no teto de tentativas e no relatório. |

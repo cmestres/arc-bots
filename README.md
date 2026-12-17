@@ -38,7 +38,7 @@ Espere **`OCR pronto em http://127.0.0.1:8765`** e deixe esse terminal aberto. A
 Invoke-RestMethod -Uri 'http://127.0.0.1:8765/health' -TimeoutSec 5 | ConvertTo-Json
 ```
 
-O resultado deve conter `auth_required: false`, `max_images_per_run: null` e `image_storage: none`. No Chrome do jogo, instale o Bot de Chefes **2.8.5** e o Observador **0.2.8**, salve e recarregue. Selecione os chefes favoritos, fique fora da arena e sem desafio antigo aberto e clique em **Iniciar automático** no painel **ARC | Auditoria de CAPTCHA**. Não há chave para copiar no modo padrão. Ligar apenas o Bot de Chefes não inicia o ensaio com OCR.
+O resultado deve conter `auth_required: false`, `max_images_per_run: null` e `image_storage: none`. No Chrome do jogo, instale o Bot de Chefes **2.8.5** e o Observador **0.2.9**, salve e recarregue. Selecione os chefes favoritos, fique fora da arena e sem desafio antigo aberto e clique em **Iniciar automático** no painel **ARC | Auditoria de CAPTCHA**. Não há chave para copiar no modo padrão. Ligar apenas o Bot de Chefes não inicia o ensaio com OCR.
 
 Em outro computador, prepare o OCR também. Perfis do Chrome no mesmo computador podem compartilhar o serviço local. Veja [como confirmar o serviço sem esperar um CAPTCHA](audit/README.md#5-confirmar-o-serviço-sem-esperar-um-captcha). O botão **Chave do OCR (opcional)** serve somente para quem ativar autenticação ou ainda estiver usando um serviço antigo.
 
@@ -50,8 +50,8 @@ Em outro computador, prepare o OCR também. Perfis do Chrome no mesmo computador
 Esta atualização parte dos dois scripts anexados pelo operador: **Bot de Chefes 2.8.2** e **Observador 0.2.3**. As alterações recentes da main não foram incorporadas.
 
 - **Bot de Chefes 2.8.5**: até 6 ovos prontos e 6 novos por visita, Caçada, poções na espera/sorteio/tarefas de fundo, intervalos de 200 ms, filtro `ALL` no ntfy e seleção que ignora chefes abandonados até encerrar a sessão.
-- **Observador 0.2.8**: execução contínua sem prazo/teto de entradas, chave opcional, até 3 tentativas de CAPTCHA por chefe, descarte dos pixels concluídos, relatório final acumulado, espera de 200–1000 ms antes da resposta, Pausar/Retomar e painel móvel/minimizável.
-- **OCR Python**: serviço local sem chave no modo padrão, sem cota total de imagens e sem cache de resultados, mantendo os limites de tamanho/resolução por pedido.
+- **Observador 0.2.9**: execução contínua sem prazo/teto de entradas, chave opcional, até 3 tentativas de CAPTCHA por chefe, descarte dos pixels concluídos, relatório final acumulado, espera de 200–1000 ms antes da resposta, Pausar/Retomar e painel móvel/minimizável.
+- **OCR Python**: serviço local sem chave no modo padrão, sem cota total de imagens e sem cache de resultados. Remove caracteres que não sejam `0–9`, aceita candidatas com quatro ou mais dígitos e usa uma única candidata válida não ambígua.
 
 ### Arquivos necessários para executar
 
@@ -67,7 +67,7 @@ Quando uma resposta falha e o jogo renova a imagem, o Observador tenta o novo de
 
 Em cada visita aos ovos, tenta chocar até **6 prontos** e colocar até **6 novos**, relendo a lista e reabrindo a aba se necessário. Respeita estoque, espaços livres, atualização dos controles, pausa e chamado de chefe. As visitas continuam a cada 5 minutos fora do chefe.
 
-Atualize os dois userscripts para **Bot 2.8.5 / Observador 0.2.8** e recarregue o jogo. Sessões antigas ainda ativas perdem os limites sem zerar os contadores. Se a sessão anterior já encerrou, use **Iniciar automático** para começar outra.
+Atualize os dois userscripts para **Bot 2.8.5 / Observador 0.2.9** e recarregue o jogo. Sessões antigas ainda ativas perdem os limites sem zerar os contadores. Se a sessão anterior já encerrou, use **Iniciar automático** para começar outra.
 
 Inicie o OCR sem flags para usar o modo sem chave. `--require-token` e `--reuse-token` ativam autenticação opcional; não são necessários no roteiro padrão. Os pixels concluídos são descartados no Observador, preservando hashes e eventos no relatório. **Exportar imagem** serve para o desafio ainda aberto.
 

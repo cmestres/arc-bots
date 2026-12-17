@@ -46,18 +46,24 @@ def decode_image(data_url: str) -> bytes:
 
 
 def read_consensus(models, image_bytes: bytes) -> dict:
-    """Concordância não é confiança calibrada nem garantia de acerto."""
-    readings = [
-        {"model": name, "reading": str(model.classification(image_bytes, png_fix=True)).strip()}
-        for name, model in models
-    ]
-    values = [reading["reading"] for reading in readings]
-    agreed = len(values) >= 2 and len(set(values)) == 1 and bool(re.fullmatch(r"[0-9]{4}", values[0]))
+    """Aceita uma candidata sanitizada não ambígua; isso não garante acerto."""
+    readings = []
+    for name, model in models:
+        raw = str(model.classification(image_bytes, png_fix=True)).strip()
+        readings.append({
+            "model": name,
+            "reading": raw,
+            "sanitized": re.sub(r"[^0-9]+", "", raw),
+        })
+    values = [reading["sanitized"] for reading in readings]
+    valid_values = [value for value in values if re.fullmatch(r"[0-9]{4,}", value)]
+    candidates = list(dict.fromkeys(valid_values))
+    candidate = candidates[0] if len(candidates) == 1 else None
     return {
-        "status": "candidate" if agreed else "abstain",
-        "candidate": values[0] if agreed else None,
+        "status": "candidate" if candidate else "abstain",
+        "candidate": candidate,
         "readings": readings,
-        "criterion": "two_model_agreement_not_calibrated",
+        "criterion": "unique_sanitized_candidate_not_calibrated",
         "preprocessing": "png_alpha_white",
     }
 
@@ -71,7 +77,7 @@ def load_models():
         # decode_image aplica os limites antes de entregar bytes ao modelo.
         engine = ddddocr.DdddOcr(show_ad=False, beta=beta)
         # Em 1.6.1, set_ranges(0) devolveu string vazia no teste real do modelo.
-        # A saída é validada como exatamente quatro dígitos em read_consensus.
+        # A saída é sanitizada e precisa ter ao menos quatro dígitos em read_consensus.
         models.append((name, engine))
     return models
 
@@ -127,7 +133,7 @@ def handler_factory(token: str | None, models):
                 return self.send_json(403, {"error": "unauthorized"})
             if self.path != "/health":
                 return self.send_json(404, {"error": "not_found"})
-            return self.send_json(200, {"status": "ready", "engine": "ddddocr-1.6.1-consensus-pngfix",
+            return self.send_json(200, {"status": "ready", "engine": "ddddocr-1.6.1-sanitized-pngfix",
                                         "auth_required": token is not None, "max_images_per_run": None,
                                         "image_storage": "none", **stats})
 

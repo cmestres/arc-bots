@@ -47,8 +47,8 @@ Fluxo automático preparado:
 **Bot de Chefes -> CAPTCHA visível -> captura local -> dois modelos OCR -> uma resposta -> observação da entrada -> retomada do bot.**
 
 - O OCR roda em `127.0.0.1`, com token local. A imagem não é enviada a um provedor externo.
-- O candidato só é enviado quando os dois modelos concordam em exatamente quatro dígitos.
-- Concordância entre modelos não é confiança calibrada nem garantia de resposta correta.
+- As leituras são sanitizadas para `0–9`; uma única candidata válida de quatro ou mais dígitos pode ser enviada, mesmo sem concordância dos dois modelos.
+- Candidatas válidas divergentes causam abstenção; sanitização não é garantia de resposta correta.
 - O ensaio tem duração máxima de **60 minutos**, teto de **12 entradas** e uma resposta por imagem de desafio.
 - Há até 3 tentativas de CAPTCHA por chefe. Uma nova imagem após resposta recusada permite outra leitura. Esgotado o teto, o Observador fecha o desafio, ignora aquele chefe pelo restante do ensaio e deixa o bot aguardar outro favorito. Não repete uma resposta na mesma imagem.
 - Na configuração atual (Bot 2.8.4 / Observador 0.2.6), compras e vendas ficam desligadas; ovos, Caçada e avisos no tópico ntfy registrado ficam ativos. A configuração antiga dos ensaios iniciais desligava também essas três funções.

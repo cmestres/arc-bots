@@ -220,13 +220,13 @@ test('integração simulada: pausa, lê uma vez, envia e retoma o bot após obse
     const body = JSON.parse(request.data);
     assert.deepEqual(Object.keys(body).sort(), ['image', 'run_id', 'sha256']);
     const envio = request.onload({ status: 200, responseText: JSON.stringify({
-        status: 'candidate', candidate: '6213', sha256: body.sha256, duration_ms: 10, criterion: 'consensus',
+        status: 'candidate', candidate: '12345', sha256: body.sha256, duration_ms: 10, criterion: 'unique_sanitized_candidate',
     }) });
     assert.equal(estado.value, '');
     assert.ok(estado.timers[0].ms >= 200 && estado.timers[0].ms <= 1000);
     estado.timers.shift().fn();
     await envio;
-    assert.equal(estado.value, '6213');
+    assert.equal(estado.value, '12345');
     hooks.observar();
     assert.equal(hooks.getRun().entradasLiberadas, 1);
     assert.equal(hooks.getRun().estado, 'rodando');
