@@ -99,7 +99,7 @@ module.exports = function observador({ captcha = false, estado = 'rodando', pref
         if (indice >= 0) s.timers.splice(indice, 1)[0].fn();
         await Promise.resolve();
     }
-    async function userMasterClick() { emit('click', { target: botao, isTrusted: true }); botao.click(); await sincronizarAposControle(); }
+    async function userMasterClick(antesDeSincronizar) { emit('click', { target: botao, isTrusted: true }); botao.click(); antesDeSincronizar?.(); await sincronizarAposControle(); }
     async function userF8() { botao.click(); emit('keydown', { key: 'F8', isTrusted: true }); await sincronizarAposControle(); }
     async function timer() {
         const next = s.timers.shift();

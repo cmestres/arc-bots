@@ -29,6 +29,7 @@
         globalThis.ARCCompletoModos?.montar(document, runtime);
         integrarChatQuandoPronto();
         const iniciarOCR = () => {
+            if (api.aplicarModoPendente(document, globalThis.ARCCompletoRuntime)) return;
             api.verificarOCR(document).then((pronto) => {
                 if (pronto && document.querySelector('#arcbot-liga')?.classList.contains('on')) {
                     api.iniciarAutomaticoSeNecessario(document);
@@ -47,7 +48,7 @@
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.5.0';
+    const VERSAO = '3.5.2';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',
@@ -122,6 +123,15 @@
         pagina.appendChild(conteudo);
         corpo.appendChild(pagina);
         auditoria.remove();
+        return true;
+    }
+
+    function aplicarModoPendente(doc, runtime) {
+        const selecionado = doc.querySelector('#arc-modo-escolha')?.value;
+        const aplicar = doc.querySelector('#arc-modo-aplicar');
+        if (!runtime || !selecionado || selecionado === runtime.config.modo || !aplicar) return false;
+        runtime.pausar();
+        aplicar.click();
         return true;
     }
 
@@ -222,5 +232,5 @@
         return true;
     }
 
-    return { VERSAO, integrarPainel, integrarChat, verificarOCR, atualizarSaude, iniciarAutomaticoSeNecessario, monitorarOCR };
+    return { VERSAO, integrarPainel, integrarChat, verificarOCR, atualizarSaude, aplicarModoPendente, iniciarAutomaticoSeNecessario, monitorarOCR };
 });

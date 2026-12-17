@@ -178,6 +178,13 @@
         }
         mostrar(run.pausado ? 'Pausado pelo operador. Use Retomar ou o botão do Bot de Chefes.' : 'Ensaio retomado.');
     }
+    function devolverControleManual() {
+        if (!run || ESTADOS_ATIVOS.includes(run.estado) || run.restaurado) return;
+        run.restaurado = true;
+        localStorage.removeItem(IGNORADOS_KEY);
+        registrar('controle_manual_devolvido');
+        mostrar('Bot sob controle manual. O ensaio está encerrado.');
+    }
     function sincronizarControleManual() {
         if (!run) return;
         const b = document.getElementById('arcbot-liga');
@@ -186,10 +193,7 @@
         if (ESTADOS_ATIVOS.includes(run.estado)) {
             definirPausa(!ligado, false);
         } else if (ligado) {
-            run.restaurado = true;
-            localStorage.removeItem(IGNORADOS_KEY);
-            registrar('controle_manual_devolvido');
-            mostrar('Bot sob controle manual. O ensaio está encerrado.');
+            devolverControleManual();
         }
     }
     function baixar(nome, conteudo, tipo) {
@@ -685,10 +689,16 @@
             registrar('retomada_apos_recarga');
         }
         document.addEventListener('click', (e) => {
-            if (e.isTrusted && e.target.closest('#arcbot-liga')) setTimeout(sincronizarControleManual, 0);
+            if (e.isTrusted && e.target.closest('#arcbot-liga')) {
+                devolverControleManual();
+                setTimeout(sincronizarControleManual, 0);
+            }
         }, true);
         document.addEventListener('keydown', (e) => {
-            if (e.isTrusted && e.key === 'F8') setTimeout(sincronizarControleManual, 0);
+            if (e.isTrusted && e.key === 'F8') {
+                devolverControleManual();
+                setTimeout(sincronizarControleManual, 0);
+            }
         }, true);
         document.addEventListener('click', (e) => {
             if (!run || run.estado !== 'rodando') return;

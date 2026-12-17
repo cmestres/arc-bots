@@ -1,6 +1,6 @@
 # ARC Bot Completo
 
-A versão **3.5.0** reúne cinco atividades, a categoria **Rotina completa** e o **Alerta de Chat** em **um userscript e um painel**. A demonstração está na branch [`codex/rotina-completa-20261217`](https://github.com/cmestres/arc-bots/tree/codex/rotina-completa-20261217), baseada no multimodos do Lucas e incluindo agenda, rotina diária, notificações, Pescaria e os alertas da main.
+A versão **3.5.2** reúne cinco atividades, a categoria **Rotina completa** e o **Alerta de Chat** em **um userscript e um painel**. A demonstração está na branch [`codex/rotina-completa-20261217`](https://github.com/cmestres/arc-bots/tree/codex/rotina-completa-20261217), baseada no multimodos do Lucas e incluindo agenda, rotina diária, notificações, Pescaria e os alertas da main.
 
 O Alerta de Chat usa palavras-chave configuráveis, envia pelo ntfy a conversa da pessoa e fica na aba **Chat**. Desabilite o userscript separado para evitar avisos duplicados.
 
@@ -15,7 +15,7 @@ O Alerta de Chat usa palavras-chave configuráveis, envia pelo ntfy a conversa d
 - **Caçada:** Dungeon e Pescaria só iniciam depois de confirmar que a Caçada parou; a troca de build também é confirmada pela seleção ativa.
 - **Teto de presas:** ao atingir **80.000 presas no dia**, a hunt é parada e não religa até o contador do servidor indicar o novo dia, à meia-noite de Brasília. O valor vem de `ArcChar.presaHuntToday()`; farm e bosses continuam normalmente.
 - **Equipamentos:** novas instalações usam somente `LENDÁRIO` no filtro de avisos. Preferências já salvas, inclusive `ALL`, são preservadas.
-- **CAPTCHA:** Upar e Pescaria retomam após o desafio sem exigir arena. Cancelamento dentro de Dungeon não incrementa entradas liberadas.
+- **CAPTCHA:** Upar e Pescaria retomam após o desafio sem exigir arena. Cancelamento dentro de Dungeon não incrementa entradas liberadas. Uma sessão encerrada não desliga um novo Play enquanto o OCR é verificado.
 
 A Pescaria usa os estados expostos pelo próprio jogo: `#pescaHud` para ações e `VT_MP.pesca.barra` para `{zona, agulha}`. Não depende de coordenadas fixas de tela nem de tempo fixo para puxar.
 
@@ -23,9 +23,9 @@ A Pescaria usa os estados expostos pelo próprio jogo: `#pescaHud` para ações 
 ## Instalar e começar
 
 1. Instale ou atualize somente [ARC-Bot-Completo.user.js](ARC-Bot-Completo.user.js) no Tampermonkey. No GitHub, abra **Raw**, copie todo o conteúdo para o script completo existente e salve.
-2. Desative as cópias separadas de Chefes, Upar, Dungeons, Observador e qualquer outro bot nessa mesma aba. Recarregue o jogo e confirme **ARC Bot Completo v3.4.0**.
+2. Desative as cópias separadas de Chefes, Upar, Dungeons, Observador e qualquer outro bot nessa mesma aba. Recarregue o jogo e confirme **ARC Bot Completo v3.5.2**.
 3. Inicie o OCR local com [Iniciar-OCR.bat](Iniciar-OCR.bat), no Windows, ou [Iniciar-OCR.sh](Iniciar-OCR.sh), no Linux. Na primeira instalação, prepare o Python conforme a seção abaixo.
-4. Na aba **Modo**, escolha a função, ajuste as opções e clique em **Aplicar modo e recarregar**. O bot fica pausado após a troca. Saia de uma luta antes de trocar.
+4. Na aba **Modo**, escolha a função e ajuste as opções. Ao dar Play, o bot aplica uma seleção pendente e recarrega automaticamente; depois, dê Play novamente para iniciar. **Aplicar modo e recarregar** continua disponível para salvar sem ligar. O bot fica pausado após a troca. Saia de uma luta antes de trocar.
 5. Em **Ajustes**, configure os limites de vida/mana/resistência e os atalhos de **buffs** e **skills**. São compartilhados entre os quatro modos. Coloque na barra do jogo as habilidades aprendidas que deseja usar.
 6. Confira **OCR pronto, sem chave** na aba CAPTCHA. Ligue pelo botão principal ou **F8**. Ambos iniciam a auditoria automática quando o OCR está pronto; pausam e retomam a sessão sem zerar contadores.
 
@@ -39,7 +39,7 @@ A Pescaria usa os estados expostos pelo próprio jogo: `#pescaHud` para ações 
 
 Exemplo: no nível 70, o alvo por nível é Espinhal Seco; com 1 mapa anterior, Areia Esquecida. Selecione um anterior se o atual estiver difícil. A seleção por nível não mede força da build ou sobrevivência.
 
-O botão/F8 controla somente o modo salvo. **Modo → Encerrar sessão e salvar relatório** pausa e pede ao navegador um JSON final compilado. Pausar não baixa relatório. Trocar manualmente de modo encerra a auditoria anterior e começa pausado após o recarregamento; trocas da agenda preservam a sessão.
+O botão/F8 aplica uma seleção de função pendente antes de ligar; sem seleção pendente, controla o modo salvo. **Modo → Encerrar sessão e salvar relatório** pausa e pede ao navegador um JSON final compilado. Pausar não baixa relatório. Trocar manualmente de modo encerra a auditoria anterior e começa pausado após o recarregamento; trocas da agenda preservam a sessão.
 
 ## Cura, combate e tarefas de fundo
 
@@ -219,7 +219,7 @@ python3 -m unittest discover -s tests -p 'test_*.py'
 
 ## Validação desta entrega
 
-Verificação local: **94 testes JavaScript e 9 testes Python passaram**. Os testes simulam DOM, navegação e estado do jogo; não validam uma rodada real nem garantem sobrevivência ou taxa de OCR. Depois de instalar, teste uma entrada por modo e confira HP, skills e pausa antes de uma sessão longa. Não foi feita nova interação com o Chrome nesta entrega.
+Verificação local: **112 testes JavaScript e 9 testes Python passaram**. No Chrome, a versão 3.5.2 aplicou a seleção pendente de Dungeon no primeiro Play, recarregou pausada e, no segundo Play, manteve o OCR ativo, confirmou a Build 2 e entrou na Fornalha de Brasgor. A rodada real avançou pelas alavancas A1, A2 e AS, sem navegação de chefe global, e foi pausada pelo operador. Os testes simulam DOM, navegação e estado do jogo; uma entrada real não garante sobrevivência, conclusão da Dungeon ou taxa de OCR em todas as rodadas. Antes de uma sessão longa, confira HP, skills e pausa.
 
 ```powershell
 py -3.12 unificado\build.py --check

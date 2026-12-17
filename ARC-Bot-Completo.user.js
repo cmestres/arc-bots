@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.5.0
+// @version      3.5.2
 // @description  Upar, chefes, dungeons, pesca, rotina, alertas de chat e OCR local em um único painel.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -3809,6 +3809,13 @@
         }
         mostrar(run.pausado ? 'Pausado pelo operador. Use Retomar ou o botão do Bot de Chefes.' : 'Ensaio retomado.');
     }
+    function devolverControleManual() {
+        if (!run || ESTADOS_ATIVOS.includes(run.estado) || run.restaurado) return;
+        run.restaurado = true;
+        localStorage.removeItem(IGNORADOS_KEY);
+        registrar('controle_manual_devolvido');
+        mostrar('Bot sob controle manual. O ensaio está encerrado.');
+    }
     function sincronizarControleManual() {
         if (!run) return;
         const b = document.getElementById('arcbot-liga');
@@ -3817,10 +3824,7 @@
         if (ESTADOS_ATIVOS.includes(run.estado)) {
             definirPausa(!ligado, false);
         } else if (ligado) {
-            run.restaurado = true;
-            localStorage.removeItem(IGNORADOS_KEY);
-            registrar('controle_manual_devolvido');
-            mostrar('Bot sob controle manual. O ensaio está encerrado.');
+            devolverControleManual();
         }
     }
     function baixar(nome, conteudo, tipo) {
@@ -4316,10 +4320,16 @@
             registrar('retomada_apos_recarga');
         }
         document.addEventListener('click', (e) => {
-            if (e.isTrusted && e.target.closest('#arcbot-liga')) setTimeout(sincronizarControleManual, 0);
+            if (e.isTrusted && e.target.closest('#arcbot-liga')) {
+                devolverControleManual();
+                setTimeout(sincronizarControleManual, 0);
+            }
         }, true);
         document.addEventListener('keydown', (e) => {
-            if (e.isTrusted && e.key === 'F8') setTimeout(sincronizarControleManual, 0);
+            if (e.isTrusted && e.key === 'F8') {
+                devolverControleManual();
+                setTimeout(sincronizarControleManual, 0);
+            }
         }, true);
         document.addEventListener('click', (e) => {
             if (!run || run.estado !== 'rodando') return;
@@ -4996,6 +5006,7 @@
         globalThis.ARCCompletoModos?.montar(document, runtime);
         integrarChatQuandoPronto();
         const iniciarOCR = () => {
+            if (api.aplicarModoPendente(document, globalThis.ARCCompletoRuntime)) return;
             api.verificarOCR(document).then((pronto) => {
                 if (pronto && document.querySelector('#arcbot-liga')?.classList.contains('on')) {
                     api.iniciarAutomaticoSeNecessario(document);
@@ -5014,7 +5025,7 @@
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.5.0';
+    const VERSAO = '3.5.2';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',
@@ -5089,6 +5100,15 @@
         pagina.appendChild(conteudo);
         corpo.appendChild(pagina);
         auditoria.remove();
+        return true;
+    }
+
+    function aplicarModoPendente(doc, runtime) {
+        const selecionado = doc.querySelector('#arc-modo-escolha')?.value;
+        const aplicar = doc.querySelector('#arc-modo-aplicar');
+        if (!runtime || !selecionado || selecionado === runtime.config.modo || !aplicar) return false;
+        runtime.pausar();
+        aplicar.click();
         return true;
     }
 
@@ -5189,5 +5209,5 @@
         return true;
     }
 
-    return { VERSAO, integrarPainel, integrarChat, verificarOCR, atualizarSaude, iniciarAutomaticoSeNecessario, monitorarOCR };
+    return { VERSAO, integrarPainel, integrarChat, verificarOCR, atualizarSaude, aplicarModoPendente, iniciarAutomaticoSeNecessario, monitorarOCR };
 });

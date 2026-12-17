@@ -138,6 +138,19 @@ test('depois de um ensaio encerrado o botão normal devolve controle manual ao b
     assert.equal(h.hooks.getRun().estado, 'ocr_absteve');
 });
 
+test('sessão encerrada não desliga o Play enquanto a nova verificação do OCR está pendente', async () => {
+    const h = observador({ estado: 'encerrado_pelo_operador' });
+    assert.equal(h.s.botLigado, false);
+    await h.userMasterClick(() => {
+        h.hooks.observar();
+        assert.equal(h.s.botLigado, true);
+        assert.equal(h.hooks.getRun().restaurado, true);
+    });
+    h.hooks.observar();
+    assert.equal(h.s.botLigado, true);
+    assert.equal(h.hooks.getRun().eventos.filter(e => e.tipo === 'controle_manual_devolvido').length, 1);
+});
+
 test('minimizar mantém o bot e o ensaio ativos e restaura a preferência', () => {
     const h = observador();
     h.header.children[1].click();

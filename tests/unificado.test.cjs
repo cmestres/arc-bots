@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { integrarPainel, integrarChat, iniciarAutomaticoSeNecessario, VERSAO } = require('../unificado/integracao.js');
+const { integrarPainel, integrarChat, aplicarModoPendente, iniciarAutomaticoSeNecessario, VERSAO } = require('../unificado/integracao.js');
 
 class El {
     constructor(tag, doc) {
@@ -94,6 +94,21 @@ test('integração cria uma aba CAPTCHA e remove o segundo painel uma única vez
     for (const label of ['Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual', 'Pausar', 'Retomar', 'Encerrar', 'Exportar JSON', 'Exportar imagem', 'Restaurar configuração anterior']) {
         assert.equal(botoes[label].style.display, 'none', label);
     }
+});
+
+test('Play aplica a função pendente em vez de ligar o modo salvo', () => {
+    const { doc } = documento();
+    const escolha = new El('select', doc); escolha.id = 'arc-modo-escolha'; escolha.value = 'dungeon'; doc.ids.set(escolha.id, escolha);
+    const aplicar = new El('button', doc); aplicar.id = 'arc-modo-aplicar'; aplicar.clicks = 0; aplicar.click = () => { aplicar.clicks++; }; doc.ids.set(aplicar.id, aplicar);
+    let pausas = 0;
+    const runtime = { config: { modo: 'globais' }, pausar() { pausas++; } };
+    assert.equal(aplicarModoPendente(doc, runtime), true);
+    assert.equal(pausas, 1);
+    assert.equal(aplicar.clicks, 1);
+    escolha.value = 'globais';
+    assert.equal(aplicarModoPendente(doc, runtime), false);
+    assert.equal(pausas, 1);
+    assert.equal(aplicar.clicks, 1);
 });
 
 test('botão principal pode iniciar uma sessão automática somente quando não há sessão ativa', () => {
