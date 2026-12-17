@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot de Upar (Arqueira)
 // @namespace    arc-bot-upar
-// @version      0.20
+// @version      0.21
 // @description  Upa qualquer classe sozinho (perfil de cada classe): caça no mapa certo pro nível, distribui atributos e habilidades, troca de mapa, usa poções e habilidades.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -14,7 +14,7 @@
 (function () {
     'use strict';
     if (window.top !== window.self) return;     // só roda na página principal, nunca dentro do iframe do mapa
-    const VERSAO = '0.20';
+    const VERSAO = '0.21';
 
     // ===================== AJUSTES =====================
     const PADRAO = {
@@ -129,6 +129,33 @@
         L.push([c, 1], [top[0], 2], [top[1], 2], [c, 2], [top[2], 2], [top[0], 3], [top[1], 3], [T.dano, 1], [c, 3],
                [top[2], 3], [top[3], 2], [top[4], 2], [T.buff, 2], [top[0], 4], [top[1], 4], [c, 4], [top[2], 4], [T.dano, 2], [top[3], 3]);
         return L.filter((x) => x[0]);
+    }
+    // v0.21: no Tier 2+ NÃO gasta ponto em técnica fraca do Tier 1. Do Tier 1 só entra o que vai pra barra
+    // (as 8 melhores somando os dois Tiers: reforço + as de maior dano/s) e o crítico do Tier 1 (barato).
+    // Ordem: rank 1 nas técnicas do Tier 2 → rank 1 nas do Tier 1 que vão pra barra → críticos → ranks das
+    // de maior dano/s (dos dois Tiers juntos). Foi o que fiz na Arqueira em 16/12 (Nv 57, 30 pontos).
+    function planoTier2(P) {
+        const T1 = P.t1, T2 = P.t2;
+        const barra = prioridadeBarraTier(P, 2).slice(0, 8);
+        const t1Barra = barra.filter((id) => T1.tec.some((x) => x[0] === id) || id === T1.buff);
+        const dps = {}; for (const x of T1.tec.concat(T2.tec)) dps[x[0]] = x[2];
+        const top = barra.filter((id) => dps[id]).sort((a, b) => dps[b] - dps[a]);
+        const c2 = T2.crit || T2.dano, c1 = T1.crit || T1.dano;
+        const L = [];
+        for (const [id] of T2.tec) L.push([id, 1]);
+        L.push([T2.buff, 1]);
+        for (const id of t1Barra) L.push([id, 1]);
+        for (const x of (T2.extra || [])) L.push([x, 1]);
+        L.push([c2, 1], [c1, 1], [top[0], 2], [top[1], 2], [top[2], 2], [c2, 2], [top[3], 2], [c1, 2], [top[0], 3], [top[1], 3],
+               [T2.dano, 1], [c2, 3], [top[2], 3], [top[4], 2], [top[5], 2], [T2.buff, 2], [top[0], 4], [top[1], 4], [c2, 4], [T2.dano, 2], [top[2], 4]);
+        return L.filter((x) => x[0]);
+    }
+    const ehDoTier2 = (P, id) => /^vt2_/.test(id) || [P.t2.crit, P.t2.dano, P.t2.buff].concat(P.t2.extra || []).includes(id);
+    function prioridadeBarraTier(P, tr) {
+        const ts = [P.t1].concat(tr >= 2 ? [P.t2] : []);
+        const buffs = ts.map((t) => t.buff).reverse();
+        const tec = ts.flatMap((t) => t.tec).sort((a, b) => b[2] - a[2]).map((x) => x[0]);
+        return buffs.concat(tec);
     }
     let classeCache = '';
     function classe() {
@@ -290,8 +317,11 @@
                 let n = 0;
                 // v0.20: plano da classe, Tier a Tier — no Tier 2+ as técnicas do Tier 2 (aba II) vêm primeiro
                 const P = perfil();
-                const abas = [[/^I$/, classe() === 'arqueira' ? HAB_T1 : planoTier(P.t1)]];
-                if (tier() >= 2 && P.t2) abas.unshift([/^II$/, planoTier(P.t2)]);
+                let abas = [[/^I$/, classe() === 'arqueira' ? HAB_T1 : planoTier(P.t1)]];
+                if (tier() >= 2 && P.t2) {
+                    const pl = planoTier2(P);
+                    abas = [[/^II$/, pl.filter((x) => ehDoTier2(P, x[0]))], [/^I$/, pl.filter((x) => !ehDoTier2(P, x[0]))]];
+                }
                 for (const [reAba, PLANO] of abas) {
                 if (!(await abrirAba(reAba))) continue;
                 for (let volta = 0; volta < 40; volta++) {
