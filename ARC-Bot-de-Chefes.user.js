@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot de Chefes
 // @namespace    arc-bot-chefes
-// @version      2.8.6
+// @version      2.8.7
 // @description  Entra nos chefes favoritos (prioridade total), usa buffs e poções, mantém a Caçada, choca ovos, vende itens no Valtor e no Ferreiro, e pausa e avisa no celular quando aparece captcha.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -989,6 +989,10 @@
                 if (media > 0 && !/Ninguém mais está vendendo/i.test(txtV(f))) {
                     preco = Math.max(1, Math.floor(media * (1 - cfg.descontoMercado / 100)));
                     como = `mercado ${Math.round(media)} −${cfg.descontoMercado}%`;
+                    // v2.8.7: a "média de mercado" do jogo mistura todas as raridades do mesmo item (ex.: Cajado Élfico
+                    // Lendário saiu por 206 porque os comuns puxavam a média pra 217). A tabela vira PREÇO MÍNIMO.
+                    const piso = precoTabela(it);
+                    if (preco < piso) { preco = piso; como = `tabela (mercado ${Math.round(media)} abaixo do mínimo)`; }
                 } else { preco = precoTabela(it); como = 'tabela'; }
                 const inp = f.querySelector('input[type=number]');
                 if (!inp) { pulados.add(el.dataset.pbid); return false; }
