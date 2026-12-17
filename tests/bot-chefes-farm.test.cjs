@@ -7,7 +7,7 @@ const vm = require('node:vm');
 function bot({ config = {}, sorteio = false, busy = false, hp = 30, ovos = false, cacada = false,
     prontos = 2, vagas = 2, estoque = 20, fecharOvos = false, demoraOvos = 0, individuais = true, todosUm = false } = {}) {
     const s = { now: 20000, hp, clicks: [], requests: [], mensagens: [], prontos, vagas, estoque, huntActive: false,
-        ovosAberto: false, abaOvos: false, ovosAte: 0, agenda: [], chefeChamando: false };
+        ovosAberto: false, abaOvos: false, ovosAte: 0, agenda: [], chefeChamando: false, consultasChat: 0 };
     const storage = new Map([['arcBotCfg', JSON.stringify({ ligado: true, farmVer: 283,
         ovos: false, cacada: false, entrarChefes: false, vendaLeilao: false, vendaFerreiro: false, ...config })]]);
     const el = (nome, text = '') => ({
@@ -64,7 +64,8 @@ function bot({ config = {}, sorteio = false, busy = false, hp = 30, ovos = false
         evaluate: () => ({ snapshotLength: 0 }),
         getElementById: (id) => cacada && id === 'panelHunt' ? hunt : null,
         querySelectorAll(sel) {
-            if (sel === '.fc-msg.sys' || sel === '.fc-msg.sys, .rch-msg') return s.mensagens;
+            if (sel === '.fc-msg.sys') { s.consultasChat++; return s.mensagens; }
+            if (sel === '.fc-msg.sys, .rch-msg') return s.mensagens;
             if (sel === 'button.rcb-sk') return skills;
             if (sel === 'button' && s.chefeChamando) return [el('chefe', 'Lutar agora')];
             return [];
@@ -133,6 +134,31 @@ test('skills e poções têm intervalo de 200 ms e respeitam a recarga visível'
     h.api.usarPocoes(); h.api.usarHabilidades();
     assert.equal(h.s.clicks.filter((n) => n === 'vida').length, 2);
     assert.equal(h.s.clicks.filter((n) => n.startsWith('skill')).length, 2);
+});
+
+test('o chat é lido uma vez por segundo sem reduzir as poções a cada 200 ms', () => {
+    const h = bot();
+    for (let i = 0; i < 5; i++) { h.api.tick(); h.s.now += 200; }
+    assert.equal(h.s.consultasChat, 1);
+    assert.equal(h.s.clicks.filter((n) => n === 'vida').length, 5);
+    h.api.tick();
+    assert.equal(h.s.consultasChat, 2);
+});
+
+test('histórico grande não é reconstruído repetidamente nem duplica prêmios ao redesenhar', () => {
+    const h = bot({ config: { ntfy: 'topico-do-teste', avisarRaridades: 'ALL' } });
+    h.s.mensagens = Array.from({ length: 3501 }, (_, i) => h.mensagem('10:00 histórico ' + i));
+    h.api.lerChat();
+    const consultas = h.s.consultasChat;
+    for (let i = 0; i < 5; i++) h.api.lerChat();
+    assert.equal(h.s.consultasChat - consultas, 5);
+    h.s.now += 16000;
+    const premio = '10:01 Você ganhou Espada COMUM no sorteio';
+    h.s.mensagens.push(h.mensagem(premio)); h.api.lerChat();
+    assert.equal(h.s.requests.length, 1);
+    h.s.mensagens = h.s.mensagens.map((m) => h.mensagem(m.textContent));
+    h.api.lerChat();
+    assert.equal(h.s.requests.length, 1);
 });
 
 test('pausar o bot, desativar poções ou estar morto impede a tentativa de cura', () => {

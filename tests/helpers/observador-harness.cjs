@@ -6,7 +6,7 @@ const { webcrypto } = require('node:crypto');
 module.exports = function observador({ captcha = false, estado = 'rodando', preferencias = new Map(), registro = true,
     chefe = { chave: 'nome:krumdar', nome: 'Krumdar' }, cancelarDisponivel = true, cancelFecha = true, rejeicoes = 0, renovarDisponivel = false, token = 'token-apenas-local', legado = false } = {}) {
     const s = { now: 20000, captcha, arena: false, botLigado: true, value: '', requests: [], timers: [], downloads: [], cancelClicks: 0,
-        image: 'data:image/png;base64,cGl4ZWxz', respostas: 0, refreshClicks: 0 };
+        image: 'data:image/png;base64,cGl4ZWxz', respostas: 0, refreshClicks: 0, buscasCaptcha: 0, gravacoes: [] };
     const docListeners = new Map();
     const ui = preferencias;
     const run = { id: webcrypto.randomUUID(), estado, modo: 'automatico', entradas: 1, entradasLiberadas: 0,
@@ -66,7 +66,7 @@ module.exports = function observador({ captcha = false, estado = 'rodando', pref
         defaultView: { getComputedStyle: () => ({ visibility: 'visible', display: 'block' }) },
         addEventListener(name, fn) { if (!docListeners.has(name)) docListeners.set(name, []); docListeners.get(name).push(fn); },
         getElementById: (id) => id === 'arcbot-liga' ? botao : null,
-        querySelectorAll: () => s.captcha ? [input] : [],
+        querySelectorAll: () => { s.buscasCaptcha++; return s.captcha ? [input] : []; },
         querySelector: (sel) => sel === '.rmp-mini' ? { innerText: s.arena ? '51,48 Boss · Krumdar' : 'Praça' } : null,
     };
     const window = { innerWidth: 800, innerHeight: 600, addEventListener() {} }; window.top = window.self = window;
@@ -81,7 +81,7 @@ module.exports = function observador({ captcha = false, estado = 'rodando', pref
         location: { pathname: '/jogar', reload() {} }, prompt: () => null,
         Math: Object.assign(Object.create(Math), { random: () => 0 }),
         setInterval() {}, setTimeout(fn, ms) { s.timers.push({ fn, ms }); return s.timers.length; }, clearTimeout() {},
-        localStorage: { getItem: (k) => storage.get(k) || null, setItem: (k, v) => storage.set(k, v), removeItem: (k) => storage.delete(k) },
+        localStorage: { getItem: (k) => storage.get(k) || null, setItem: (k, v) => { s.gravacoes.push(k); storage.set(k, v); }, removeItem: (k) => storage.delete(k) },
         GM_getValue: (k, fallback) => k === 'arcAuditSolverToken' ? token : ui.has(k) ? ui.get(k) : fallback,
         GM_setValue: (k, v) => ui.set(k, v),
         GM_xmlhttpRequest(req) { const n = s.requests.length; s.requests.push(req); ready(req); pendentes.get(n)?.(req); },

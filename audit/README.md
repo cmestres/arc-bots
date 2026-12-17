@@ -1,5 +1,11 @@
 # Demonstração de CAPTCHA com o Bot de Chefes
 
+## Desempenho
+
+O Bot Completo 1.1.2 contém Bot 2.8.9 e Observador 0.3.2. O chat é lido uma vez por segundo e não reconstrói repetidamente históricos grandes. O Observador procura desafios uma vez por segundo enquanto está esperando; com CAPTCHA ou resultado pendente, mantém os 250 ms. Skills e poções continuam nos 200 ms, e pausas não regravam continuamente a mesma configuração.
+
+Perfis do Chrome podem ter extensões, páginas e tempo de sessão diferentes. Para comparar consumo, use manualmente o Gerenciador de tarefas do Chrome e as [orientações oficiais](https://support.google.com/chrome/answer/1385029?hl=pt-BR). Use somente Bot Completo ou os dois módulos separados na guia, para evitar duas cópias disputando a página.
+
 O uso padrão para novas instalações é **ARC Bot Completo**, com um único userscript e uma aba CAPTCHA no painel principal. O OCR pode ser iniciado pelo launcher ou pelo autostart descrito no [README principal](../README.md#migração-para-um-userscript-e-um-painel). Não precisa gerar, copiar ou colar chave. O Python não tem cota total de imagens e não acumula imagens ou resultados anteriores.
 
 A execução é **contínua, sem limite de horas nem de entradas**. Você pode pausar/retomar e usar **Encerrar** para finalizar e salvar o relatório. Continuam as **3 tentativas por CAPTCHA**: se falharem, o Observador fecha o desafio sem ignorar o chefe, zera o ciclo e religa o Bot para clicar em **Entrar** novamente e gerar um CAPTCHA novo.
@@ -8,9 +14,9 @@ A execução é **contínua, sem limite de horas nem de entradas**. Você pode p
 
 | Arquivo | Onde executa | Responsabilidade |
 |---|---|---|
-| `ARC-Bot-Completo.user.js` 1.1.1 | Tampermonkey, no Chrome do jogo | Entrega recomendada: Bot e Observador em um único painel. |
-| `ARC-Bot-de-Chefes.user.js` 2.8.8 | Módulo-fonte; uso separado apenas para rollback | Favoritos, entrada, combate, habilidades, poções, ovos, Caçada e avisos ntfy. |
-| `audit/ARC-Observador-Captcha.user.js` 0.3.1 | Módulo-fonte; uso separado apenas para rollback | Detecta o CAPTCHA, pede a leitura local, responde, controla tentativas e gera o relatório. |
+| `ARC-Bot-Completo.user.js` 1.1.2 | Tampermonkey, no Chrome do jogo | Entrega recomendada: Bot e Observador em um único painel. |
+| `ARC-Bot-de-Chefes.user.js` 2.8.9 | Módulo-fonte; uso separado apenas para rollback | Favoritos, entrada, combate, habilidades, poções, ovos, Caçada e avisos ntfy. |
+| `audit/ARC-Observador-Captcha.user.js` 0.3.2 | Módulo-fonte; uso separado apenas para rollback | Detecta o CAPTCHA, pede a leitura local, responde, controla tentativas e gera o relatório. |
 | `audit/captcha_solver.py` | Python no mesmo computador | Processa cada imagem com dois modelos ddddocr, devolve o resultado e descarta os dados do pedido. |
 | `Iniciar-OCR.bat`, `Iniciar-OCR.sh` e `audit/iniciar_ocr.py` | Windows e Linux | Iniciam o OCR em segundo plano ou reutilizam a instância já pronta, sem abrir outra cópia. |
 
@@ -22,12 +28,12 @@ Não é necessário ChatGPT, API paga ou chave de IA. As dependências/modelos s
 
 ### 1. Baixar a versão certa e abrir a pasta
 
-Use a branch **`codex/audit-demo-20261216`**. Baixe o [pacote completo](https://github.com/cmestres/arc-bots/blob/codex/audit-demo-20261216/output/arc-captcha-demonstracao.zip) pelo botão de download do arquivo no GitHub e extraia o ZIP. Se já está lendo o `LEIA-ME.md` do pacote extraído, continue com essa pasta.
+Use a branch **`main`**. Baixe o [pacote completo](https://github.com/cmestres/arc-bots/blob/main/output/arc-captcha-demonstracao.zip) pelo botão de download do arquivo no GitHub e extraia o ZIP. Se já está lendo o `LEIA-ME.md` do pacote extraído, continue com essa pasta.
 
 Se preferir Git e ainda não tiver uma cópia:
 
 ```powershell
-git clone --branch codex/audit-demo-20261216 --single-branch https://github.com/cmestres/arc-bots.git ARC-Bot
+git clone --branch main --single-branch https://github.com/cmestres/arc-bots.git ARC-Bot
 Set-Location .\ARC-Bot
 ```
 
@@ -84,7 +90,7 @@ Nessa execução direta, é normal o terminal ficar ocupado: o serviço está es
 
 1. No perfil do Chrome em que vai jogar, abra o Tampermonkey.
 2. Execute `py -3.12 unificado\build.py` no Windows ou `python3 unificado/build.py` no Linux para garantir que o arquivo unificado está atualizado.
-3. Instale **ARC Bot Completo 1.1.1**. Desabilite o Bot de Chefes separado, o Observador separado e cópias antigas que disputem o personagem.
+3. Instale **ARC Bot Completo 1.1.2**. Desabilite o Bot de Chefes separado, o Observador separado e cópias antigas que disputem o personagem.
 4. Entre no jogo e recarregue a página. Deve aparecer um único painel **ARC Bot Completo**, contendo a aba **CAPTCHA**.
 5. Abra a lista de chefes e selecione favoritos compatíveis com o nível da conta.
 6. Fique fora da arena e sem CAPTCHA antigo aberto. Na aba **CAPTCHA**, clique em **Iniciar automático**. A página recarrega para carregar a configuração.
@@ -135,9 +141,9 @@ Depois, abra o jogo e use **Iniciar automático**. Se esse mesmo serviço já es
 3. Substitua `audit/captcha_solver.py` pela versão desta entrega, na **cópia do projeto usada para executá-lo**. Atualizar o arquivo pelo Git/ZIP já faz essa substituição; não precisa editar código manualmente. As dependências não mudaram.
 4. Inicie com o comando acima, **sem `--reuse-token`**. Um processo já aberto continua executando o código antigo até ser reiniciado.
 5. Confira `/health`: deve mostrar `auth_required: false` e `max_images_per_run: null`.
-6. Atualize o Observador para **0.3.1**, salve, recarregue o jogo e inicie um novo ensaio. O Bot de Chefes continua na versão **2.8.8**.
+6. Atualize o Observador para **0.3.2**, salve, recarregue o jogo e inicie um novo ensaio. O Bot de Chefes continua na versão **2.8.9**.
 
-Para esta atualização, substitua **os dois userscripts**: o Bot de Chefes 2.8.8 reconhece bloqueios legados, e o Observador 0.3.1 mantém a execução contínua e reinicia o ciclo por uma nova entrada após três falhas. Ensaios antigos que ainda estavam ativos são migrados sem reiniciar seus contadores. Se a versão anterior já encerrou por um limite, use **Iniciar automático** para abrir uma nova sessão.
+Para esta atualização, substitua **os dois userscripts**: o Bot de Chefes 2.8.9 reconhece bloqueios legados, e o Observador 0.3.2 mantém a execução contínua e reinicia o ciclo por uma nova entrada após três falhas. Ensaios antigos que ainda estavam ativos são migrados sem reiniciar seus contadores. Se a versão anterior já encerrou por um limite, use **Iniciar automático** para abrir uma nova sessão.
 
 Os serviços anteriores limitavam o OCR a 12 ou 36 imagens e exigiam chave. Se aparecer `run_limit`, `service_run_limit` ou faltarem os novos campos de saúde, confira se está usando o arquivo atualizado e se o processo foi realmente reiniciado.
 
@@ -198,7 +204,7 @@ Os limites de tamanho do pedido, resolução e tamanho de cada imagem continuam 
 | `/health` dá conexão recusada ou demora até expirar | Confira se o Python está aberto nesse computador e escutando na porta 8765. |
 | `/health` sem chave dá HTTP 403 | O processo ainda exige autenticação. Reinicie a versão nova sem flags ou configure a chave opcional, se quiser manter autenticação. |
 | `run_limit`, `service_run_limit` ou campos novos ausentes em `/health` | Há um processo antigo rodando. Trocar o arquivo no disco não atualiza um processo já aberto; reinicie-o. |
-| Observador ainda exige configurar chave para iniciar | Confira se atualizou, salvou e habilitou a versão 0.3.1 no perfil certo e recarregou o jogo. |
+| Observador ainda exige configurar chave para iniciar | Confira se atualizou, salvou e habilitou a versão 0.3.2 no perfil certo e recarregou o jogo. |
 | HTTP 415 / `json_required` | O pedido ao `/solve` precisa ter `Content-Type: application/json`; o Observador desta entrega já envia esse cabeçalho. |
 | Serviço saudável, mas apenas combate sem CAPTCHA | Inicie pelo painel da auditoria e confirme uma liberação após desafio real. Combate sem desafio não testa o OCR. |
 | `imagem_indisponivel` | A captura falhou antes da leitura: carregamento, dimensão ou restrição de origem podem impedir copiar os pixels. A falha entra no teto de tentativas e no relatório. |
@@ -215,7 +221,7 @@ node --test tests/bot-chefes-farm.test.cjs tests/captcha-auditoria.test.cjs test
 
 O último comando usa imagem **sintética**, não captura do jogo. O resultado em `tmp/ocr/` é diagnóstico do OCR.
 
-A observação inicial registrou um desafio e entrada no Krumdar com visão. Em outra rodada, o painel registrou entrada após CAPTCHA no Thalzor e retomada do bot. Isso não mede taxa geral, ganhos ou farm prolongado. O [relatório](https://github.com/cmestres/arc-bots/blob/codex/audit-demo-20261216/audit/RELATORIO.md), o [registro inicial](https://github.com/cmestres/arc-bots/blob/codex/audit-demo-20261216/audit/evidencia-observada.json) e o PDF do pacote documentam as rodadas anteriores; este guia descreve a configuração atual. Não apresente uma amostra como garantia de 100%.
+A observação inicial registrou um desafio e entrada no Krumdar com visão. Em outra rodada, o painel registrou entrada após CAPTCHA no Thalzor e retomada do bot. Isso não mede taxa geral, ganhos ou farm prolongado. O [relatório](https://github.com/cmestres/arc-bots/blob/main/audit/RELATORIO.md), o [registro inicial](https://github.com/cmestres/arc-bots/blob/main/audit/evidencia-observada.json) e o PDF do pacote documentam as rodadas anteriores; este guia descreve a configuração atual. Não apresente uma amostra como garantia de 100%.
 
 ## Preparação do Python no Linux
 

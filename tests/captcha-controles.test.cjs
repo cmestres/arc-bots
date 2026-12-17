@@ -13,6 +13,29 @@ test('Pausar fica desativado quando ainda não existe ensaio', () => {
     assert.equal(h.button('Pausar').disabled, true);
 });
 
+test('na espera varre uma vez por segundo e durante o desafio mantém 250 ms', async () => {
+    const espera = observador();
+    for (let i = 0; i < 4; i++) { espera.s.now += 250; espera.hooks.observar(); }
+    assert.equal(espera.s.buscasCaptcha, 2);
+    const desafio = observador({ captcha: true });
+    await desafio.requestReady;
+    const buscas = desafio.s.buscasCaptcha;
+    for (let i = 0; i < 4; i++) { desafio.s.now += 250; desafio.hooks.observar(); }
+    assert.equal(desafio.s.buscasCaptcha - buscas, 4);
+    assert.equal(desafio.s.requests.length, 1);
+});
+
+test('uma pausa longa não regrava a configuração a cada verificação', () => {
+    const h = observador();
+    h.hooks.definirPausa(true);
+    const gravacoes = h.s.gravacoes.filter((k) => k === 'arcBotCfg').length;
+    for (let i = 0; i < 20; i++) { h.s.now += 250; h.hooks.observar(); }
+    assert.equal(h.s.gravacoes.filter((k) => k === 'arcBotCfg').length, gravacoes);
+    assert.equal(h.s.botLigado, false);
+    h.hooks.definirPausa(false);
+    assert.equal(h.s.botLigado, true);
+});
+
 test('não envia antes do atraso e envia apenas uma resposta depois da espera', async () => {
     const h = observador({ captcha: true });
     const { promise } = await h.candidato();

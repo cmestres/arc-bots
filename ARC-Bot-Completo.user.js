@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      1.1.1
+// @version      1.1.2
 // @description  Bot de Chefes e Observador de CAPTCHA em um único painel, com OCR local.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -25,7 +25,7 @@
     // ficam na página de verdade (unsafeWindow). Sem isso o bot não enxergava a categoria e não vendia nada.
     const JOGO = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
 
-    const VERSAO = '2.8.8';
+    const VERSAO = '2.8.9';
     const TITULO_ORIG = document.title;
     // ===================== AJUSTES =====================
     const PADRAO = {
@@ -422,6 +422,7 @@
     // assim nada é contado duas vezes nem avisado em dobro.
     const vistas = new WeakSet();
     const textosVistos = new Set();
+    let proximaLimpezaChat = 3000;
     let premiosVistos = [];
     try { premiosVistos = JSON.parse(localStorage.getItem('arcBotPremiosVistos') || '[]'); } catch (e) {}
     const INICIO_SCRIPT = Date.now();
@@ -460,9 +461,10 @@
             }
         }
         // limpa a memória sem "esquecer" o que ainda está na tela (senão contaria de novo)
-        if (textosVistos.size > 3000) {
+        if (textosVistos.size > proximaLimpezaChat) {
             textosVistos.clear();
             document.querySelectorAll('.fc-msg.sys').forEach((m) => textosVistos.add((m.textContent || '').replace(/\s+/g, ' ').trim()));
+            proximaLimpezaChat = Math.max(3000, textosVistos.size + 1000);
         }
     }
 
@@ -1114,7 +1116,7 @@
     let entradas = 0;
     let ultimoEvento = '';     // v1.6.1: último evento (o painel mostra a lista)
     function tick() {
-        try { lerChat(); } catch (e) {}
+        try { if (pode('ler-chat', 1000)) lerChat(); } catch (e) {}
         if (!cfg.ligado) return;
         try { if (conferirCaptcha()) { status('CAPTCHA na tela: aguardando você'); return; } } catch (e) { console.error('[ARC bot] captcha', e); }
         // Também cuida do HP no sorteio, na espera e durante as tarefas assíncronas.
@@ -1267,10 +1269,10 @@
     const elLiga = $('arcbot-liga'), elSt = $('arcbot-st'), elRel = $('arcbot-relbox');
 
     function status(msg) {
-        if (elSt.textContent !== msg) statusDesde = Date.now();
-        elSt.textContent = msg;
+        if (elSt.textContent !== msg) { statusDesde = Date.now(); elSt.textContent = msg; }
         const d = $('arcbot-dot');
-        d.className = 'dot ' + (/lutando|na arena|entrando/.test(msg) ? 'luta' : /vendendo|caçada|ovos|comprando|poções|captcha/.test(msg) ? 'job' : cfg.ligado ? 'ok' : '');
+        const classe = 'dot ' + (/lutando|na arena|entrando/.test(msg) ? 'luta' : /vendendo|caçada|ovos|comprando|poções|captcha/.test(msg) ? 'job' : cfg.ligado ? 'ok' : '');
+        if (d.className !== classe) d.className = classe;
     }
     const eventos = [];
     function evento(msg) {
@@ -1442,7 +1444,7 @@
 
 (function () {
     'use strict';
-    const VERSAO = '0.3.1';
+    const VERSAO = '0.3.2';
     const RUN_KEY = 'arcAuditoriaCaptchaRun';
     const BACKUP_KEY = 'arcAuditoriaCaptchaBackup';
     const CFG_KEY = 'arcBotCfg';
@@ -1556,6 +1558,7 @@
     if (!/^\/jogar(?:[/.]|$)/.test(location.pathname)) return;
     const ler = (key) => { try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) { return null; } };
     let run = ler(RUN_KEY), painel, statusEl, pausaEl, ultimoErro = '';
+    let ultimaBuscaEmEspera = -Infinity;
     function persistir() {
         try { if (run) localStorage.setItem(RUN_KEY, JSON.stringify(run)); }
         catch (e) { ultimoErro = 'Não consegui salvar a evidência local. Exporte o JSON antes de fechar.'; }
@@ -1569,15 +1572,19 @@
         const botao = document.getElementById('arcbot-liga');
         if (botao && botao.classList.contains('on')) botao.click();
         const cfg = ler(CFG_KEY) || {};
-        cfg.ligado = false;
-        localStorage.setItem(CFG_KEY, JSON.stringify(cfg));
+        if (cfg.ligado !== false) {
+            cfg.ligado = false;
+            localStorage.setItem(CFG_KEY, JSON.stringify(cfg));
+        }
         return !!botao && !botao.classList.contains('on');
     }
     function mostrar(mensagem) {
         if (statusEl && statusEl.textContent !== mensagem) statusEl.textContent = mensagem;
         if (pausaEl) {
-            pausaEl.textContent = run && ESTADOS_ATIVOS.includes(run.estado) && run.pausado ? 'Retomar' : 'Pausar';
-            pausaEl.disabled = !run || !ESTADOS_ATIVOS.includes(run.estado);
+            const rotulo = run && ESTADOS_ATIVOS.includes(run.estado) && run.pausado ? 'Retomar' : 'Pausar';
+            const desabilitado = !run || !ESTADOS_ATIVOS.includes(run.estado);
+            if (pausaEl.textContent !== rotulo) pausaEl.textContent = rotulo;
+            if (pausaEl.disabled !== desabilitado) pausaEl.disabled = desabilitado;
         }
     }
     function definirPausa(pausado, controlarBot = true) {
@@ -1923,6 +1930,12 @@
                 mostrar(run.estado + ' | reentradas após falhas: ' + (run.desistencias || 0));
                 return;
             }
+            // Na espera, uma varredura por segundo; desafio ativo mantém os 250 ms.
+            if (run.estado === 'rodando') {
+                const agora = Date.now();
+                if (agora >= ultimaBuscaEmEspera && agora - ultimaBuscaEmEspera < 1000) return;
+                ultimaBuscaEmEspera = agora;
+            }
             const challenge = detectarCaptcha(document);
             const mapa = texto(document.querySelector('.rmp-mini'));
             const arena = /(?:^|\s)(?:boss|chefe)\s*[·—]/i.test(mapa);
@@ -2095,6 +2108,7 @@
             const b = e.target.closest('button');
             if (!b || !/^(enter|entrar)$/i.test(texto(b)) || !b.closest('#wbList, #wbRows, .wb-abox')) return;
             run.entradas++;
+            ultimaBuscaEmEspera = -Infinity;
             run.chefeAtual = identificarChefe(b);
             run.tentativasChefe = 0;
             run.hashDesafioAtual = null;
@@ -2138,7 +2152,7 @@
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '1.1.1';
+    const VERSAO = '1.1.2';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',

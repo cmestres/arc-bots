@@ -24,7 +24,7 @@ class LauncherTests(unittest.TestCase):
             path = Path(directory) / "start.lock"
             with launcher.startup_lock(path):
                 self.assertTrue(path.is_file())
-                self.assertEqual(path.read_bytes(), b"0")
+            self.assertEqual(path.read_bytes(), b"0")
 
 
 if __name__ == "__main__":

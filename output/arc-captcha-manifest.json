@@ -11,7 +11,39 @@
   "files": [
     {
       "path": "ARC-Bot-de-Chefes.user.js",
-      "sha256": "227406354d8ed344e0df07438dcccb38c3fbaee8a6260d88cb1124ff36184824"
+      "sha256": "9c4ce3766dbd2da20362962a8f8e75debc6dea589a4cf02b36c5dab7bf9e5d1c"
+    },
+    {
+      "path": "ARC-Bot-Completo.user.js",
+      "sha256": "8b95574d69af3c3d614aecb6fc085dd5000f32eeb0569251887601451f66b971"
+    },
+    {
+      "path": "unificado/integracao.js",
+      "sha256": "10bf7cc0de20a87beefaa31785e2d5a57ba356658af9071455f5e80bb43c8db6"
+    },
+    {
+      "path": "unificado/build.py",
+      "sha256": "f4026d7b2fb2d6c2d231e2e547143359ac88ed7f6113e7fe2797b204c2523f44"
+    },
+    {
+      "path": "Iniciar-OCR.sh",
+      "sha256": "82fe9ee9b8349204a23bca3ce589db7f91d6ef9b9a01cce27c7bc671cc20c361"
+    },
+    {
+      "path": "unificado/Instalar-Autostart-Windows.ps1",
+      "sha256": "6d488d1c95744ddebfa6c9e677b1ee2c75fb219550aaacb452bbaa58e9c1ab2c"
+    },
+    {
+      "path": "unificado/instalar-autostart-linux.sh",
+      "sha256": "e855f74847dd499851d27327a8d4e9ae391c2b326d83a7a317bf2d3062db76c8"
+    },
+    {
+      "path": "tests/unificado.test.cjs",
+      "sha256": "bb39b971a449343f816aaae068e3352a1c84e50f5be169ea795668582fb03a5d"
+    },
+    {
+      "path": "tests/test_iniciar_ocr.py",
+      "sha256": "0becb3e73a178698d703a737f72ce29f3aa83298fd8fddf4503dba8885792101"
     },
     {
       "path": "Iniciar-OCR.bat",
@@ -19,15 +51,15 @@
     },
     {
       "path": "audit/iniciar_ocr.py",
-      "sha256": "d441986ed8f9987598e64fe3bbcb68c8fa96415c2e1452f4b98f58675dcc8f37"
+      "sha256": "183bf6bba118ba460fd6eb81718aa2f2356787c9b0c352dd9cf9ef63b7bee637"
     },
     {
       "path": "audit/README.md",
-      "sha256": "cb4b202962ab3505e389c62027db7937d1a06dc474706b40ed078880aa7a7dfe"
+      "sha256": "709c12c5d8a8a92cfeb00f95029e0ef551dc1d5276d67e8151d0509b2d3cd318"
     },
     {
       "path": "audit/RELATORIO.md",
-      "sha256": "dd364260cdfac13baef9d83bdeaec33be57a958e2e8db09f375845bc782e0990"
+      "sha256": "b4484a2f6f1b896bbe3655202b28c80c6358db33b7c7317d14127c515377c116"
     },
     {
       "path": "audit/evidencia-observada.json",
@@ -35,11 +67,11 @@
     },
     {
       "path": "audit/ARC-Observador-Captcha.user.js",
-      "sha256": "450692ee04cabed57909933098dfe96dbe9e19e3ca1e1e47fa87462a96255f74"
+      "sha256": "91127dbba41d3f4c51c94ae5f30abc3d802b4a110d27c676adc5dab104c5fb60"
     },
     {
       "path": "audit/captcha_solver.py",
-      "sha256": "77dfdd3c8bd2e2cda0b3768251ddea85fd9952af3fb45fc610de5be96e81811c"
+      "sha256": "efb62d6c136f8e9e6a2d86ce6644860e3396b4f0a7ec78d5f819fec58d618abe"
     },
     {
       "path": "audit/requirements.txt",
@@ -55,11 +87,11 @@
     },
     {
       "path": "audit/gerar_entrega.py",
-      "sha256": "a2501db53ab5afdb8f2fbf8d458f17e4bebe4426e40611429b952cbcf9cb8f83"
+      "sha256": "2fe361b561d1c1364cae07d712e70cc74016e0b1995719cc9a2a0a0dcbc04112"
     },
     {
       "path": "tests/captcha-auditoria.test.cjs",
-      "sha256": "07e48f8cf373a20754314239998fd9610702eab5c3d6af92ad4e23883558fc0b"
+      "sha256": "c1d77ca58c34bd1c3964ccfbcf7a72152f539e9cadcc1818e7f32a4a7e6dd998"
     },
     {
       "path": "tests/captcha-imagem.test.cjs",
@@ -71,23 +103,23 @@
     },
     {
       "path": "tests/captcha-controles.test.cjs",
-      "sha256": "8171493af05d7fffbd42b663dd695a6f3ab8d2a2b900c800391c6834abd8f05b"
+      "sha256": "62e586491ddc5d7c210f3567630e38377a96dc998a1be8d1825b173164de60be"
     },
     {
       "path": "tests/bot-chefes-farm.test.cjs",
-      "sha256": "8b005778371ed4469a8047b96f66c95564a617f1dda968ae62dcdffa3f286426"
+      "sha256": "6accd9f4528c5280a3b28ba582b7fad724a482dd049fb916661c67da328b4d23"
     },
     {
       "path": "tests/captcha-retentativas.test.cjs",
-      "sha256": "8b3b6ab8a7c6f04164cc60f4c4bffe2a7093edec5e0c031ba886944a6aa2cbda"
+      "sha256": "6612e39d44ff476f78dd843b5982fc43a81701521ba59367bdf109f3d2f1607d"
     },
     {
       "path": "tests/helpers/observador-harness.cjs",
-      "sha256": "78be67c259e33e617897283ca0dacb06429904d8b61df3981564a9cb4050c121"
+      "sha256": "9313553440e26cf3ac07b13ff68795fe151bca6b7d928cd8e060b3d4a788b377"
     },
     {
       "path": "tests/test_captcha_solver.py",
-      "sha256": "f598f4a9b60ce537785a16a7e2ea37758e817ead5f06f027c2434b6cf37405a5"
+      "sha256": "b9385d08c8cc04c1e07b1fa1770dfb82e52915b85d27630fdde8e3887d326f4e"
     },
     {
       "path": "output/pdf/ARC-CAPTCHA-001.pdf",

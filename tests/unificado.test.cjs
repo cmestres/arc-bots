@@ -109,7 +109,9 @@ test('botão principal pode iniciar uma sessão automática somente quando não 
 });
 
 test('build é reproduzível e contém um único cabeçalho userscript', () => {
-    const resultado = spawnSync('python3', ['unificado/build.py', '--check'], {
+    const python = process.env.ARC_PYTHON_EXE || (process.platform === 'win32' ? 'py' : 'python3');
+    const prefixo = process.platform === 'win32' && !process.env.ARC_PYTHON_EXE ? ['-3'] : [];
+    const resultado = spawnSync(python, [...prefixo, 'unificado/build.py', '--check'], {
         cwd: path.join(__dirname, '..'), encoding: 'utf8',
     });
     assert.equal(resultado.status, 0, resultado.stderr);

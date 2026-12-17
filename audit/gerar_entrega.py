@@ -93,7 +93,7 @@ story += [
     PageBreak(),
     p("REPRODUÇÃO / ENTREGA TÉCNICA", "kicker"),
     p("Integração com o bot existente", "title"),
-    p("A análise inicial usou o commit 3714e13 de cmestres/arc-bots. A entrega atual parte dos scripts anexados pelo operador no teste local: Bot 2.8.2 e Observador 0.2.3. As versões finais são 2.8.8 e 0.3.1."),
+    p("A análise inicial usou o commit 3714e13 de cmestres/arc-bots. A entrega atual parte dos scripts anexados pelo operador no teste local: Bot 2.8.2 e Observador 0.2.3. As versões finais são 2.8.9 e 0.3.2."),
     box("<b>Fluxo preparado</b><br/>Bot de Chefes → CAPTCHA → captura local → dois modelos OCR → uma resposta → entrada observada → retomada do combate."),
     p("Ensaio automático configurado", "h"),
     p("- <b>Execução contínua</b>, sem prazo ou teto de entradas.<br/>"
@@ -130,6 +130,9 @@ for phrase in ["6213", "Krumdar", "Execução contínua", "Pendente", "não sust
 
 files = [
     "ARC-Bot-de-Chefes.user.js",
+    "ARC-Bot-Completo.user.js", "unificado/integracao.js", "unificado/build.py",
+    "Iniciar-OCR.sh", "unificado/Instalar-Autostart-Windows.ps1", "unificado/instalar-autostart-linux.sh",
+    "tests/unificado.test.cjs", "tests/test_iniciar_ocr.py",
     "Iniciar-OCR.bat", "audit/iniciar_ocr.py",
     "audit/README.md", "audit/RELATORIO.md", "audit/evidencia-observada.json",
     "audit/ARC-Observador-Captcha.user.js", "audit/captcha_solver.py",
