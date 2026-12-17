@@ -22,9 +22,10 @@
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '1.1.0';
+    const VERSAO = '1.1.1';
     const CONTROLES_OCULTOS = new Set([
-        'Chave do OCR (opcional)', 'Iniciar automático', 'Pausar', 'Retomar', 'Encerrar',
+        'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
+        'Pausar', 'Retomar', 'Encerrar',
         'Exportar JSON', 'Exportar imagem', 'Restaurar configuração anterior',
     ]);
 

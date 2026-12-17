@@ -86,7 +86,7 @@ Consulte o [guia de instalação e execução](audit/README.md) para a demonstra
 
 `ARC-Bot-Completo.user.js` é a entrega unificada. O Bot de Chefes e o Observador continuam como módulos separados no código-fonte, e `unificado/integracao.js` adiciona a aba **CAPTCHA** ao painel principal. Não é necessário manter dois painéis abertos.
 
-Na versão 1.1.0, a aba CAPTCHA mostra apenas o estado do OCR/sessão e o fallback **Iniciar com resposta manual**. Chave, início automático, pausa, encerramento, exportações e restauração ficam ocultos nessa interface, mas continuam disponíveis no módulo separado para diagnóstico. Ao ligar o Bot principal com o OCR pronto e sem sessão ativa, a integração inicia o modo automático. O botão principal/F8 continua controlando pausa e retomada.
+Na versão 1.1.1, a aba CAPTCHA é somente informativa e mostra o estado do OCR e da sessão. Chave, início automático/manual, pausa, encerramento, exportações e restauração ficam ocultos nessa interface, mas continuam disponíveis no módulo separado para diagnóstico. Ao ligar o Bot principal com o OCR pronto e sem sessão ativa, a integração inicia o modo automático. O botão principal/F8 continua controlando pausa e retomada.
 
 ### Estrutura e build
 

@@ -91,10 +91,9 @@ test('integração cria uma aba CAPTCHA e remove o segundo painel uma única vez
     assert.equal(integrarPainel(doc), true);
     assert.equal(abas.children.length, 1);
     const botoes = Object.fromEntries(conteudo.querySelectorAll('button').map((botao) => [botao.textContent, botao]));
-    for (const label of ['Chave do OCR (opcional)', 'Iniciar automático', 'Pausar', 'Retomar', 'Encerrar', 'Exportar JSON', 'Exportar imagem', 'Restaurar configuração anterior']) {
+    for (const label of ['Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual', 'Pausar', 'Retomar', 'Encerrar', 'Exportar JSON', 'Exportar imagem', 'Restaurar configuração anterior']) {
         assert.equal(botoes[label].style.display, 'none', label);
     }
-    assert.notEqual(botoes['Iniciar com resposta manual'].style.display, 'none');
 });
 
 test('botão principal pode iniciar uma sessão automática somente quando não há sessão ativa', () => {

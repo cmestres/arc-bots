@@ -8,7 +8,7 @@ A execução é **contínua, sem limite de horas nem de entradas**. Você pode p
 
 | Arquivo | Onde executa | Responsabilidade |
 |---|---|---|
-| `ARC-Bot-Completo.user.js` 1.1.0 | Tampermonkey, no Chrome do jogo | Entrega recomendada: Bot e Observador em um único painel. |
+| `ARC-Bot-Completo.user.js` 1.1.1 | Tampermonkey, no Chrome do jogo | Entrega recomendada: Bot e Observador em um único painel. |
 | `ARC-Bot-de-Chefes.user.js` 2.8.8 | Módulo-fonte; uso separado apenas para rollback | Favoritos, entrada, combate, habilidades, poções, ovos, Caçada e avisos ntfy. |
 | `audit/ARC-Observador-Captcha.user.js` 0.3.1 | Módulo-fonte; uso separado apenas para rollback | Detecta o CAPTCHA, pede a leitura local, responde, controla tentativas e gera o relatório. |
 | `audit/captcha_solver.py` | Python no mesmo computador | Processa cada imagem com dois modelos ddddocr, devolve o resultado e descarta os dados do pedido. |
@@ -84,7 +84,7 @@ Nessa execução direta, é normal o terminal ficar ocupado: o serviço está es
 
 1. No perfil do Chrome em que vai jogar, abra o Tampermonkey.
 2. Execute `py -3.12 unificado\build.py` no Windows ou `python3 unificado/build.py` no Linux para garantir que o arquivo unificado está atualizado.
-3. Instale **ARC Bot Completo 1.1.0**. Desabilite o Bot de Chefes separado, o Observador separado e cópias antigas que disputem o personagem.
+3. Instale **ARC Bot Completo 1.1.1**. Desabilite o Bot de Chefes separado, o Observador separado e cópias antigas que disputem o personagem.
 4. Entre no jogo e recarregue a página. Deve aparecer um único painel **ARC Bot Completo**, contendo a aba **CAPTCHA**.
 5. Abra a lista de chefes e selecione favoritos compatíveis com o nível da conta.
 6. Fique fora da arena e sem CAPTCHA antigo aberto. Na aba **CAPTCHA**, clique em **Iniciar automático**. A página recarrega para carregar a configuração.

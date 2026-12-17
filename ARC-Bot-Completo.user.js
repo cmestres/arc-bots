@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      1.1.0
+// @version      1.1.1
 // @description  Bot de Chefes e Observador de CAPTCHA em um único painel, com OCR local.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -2138,9 +2138,10 @@
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '1.1.0';
+    const VERSAO = '1.1.1';
     const CONTROLES_OCULTOS = new Set([
-        'Chave do OCR (opcional)', 'Iniciar automático', 'Pausar', 'Retomar', 'Encerrar',
+        'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
+        'Pausar', 'Retomar', 'Encerrar',
         'Exportar JSON', 'Exportar imagem', 'Restaurar configuração anterior',
     ]);
 
