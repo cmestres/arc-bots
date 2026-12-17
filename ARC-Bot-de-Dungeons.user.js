@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot de Dungeons
 // @namespace    arc-bot-dungeons
-// @version      1.7.4
+// @version      1.7.5
 // @description  Faz as dungeons sozinho: pega moedas, baús, alavancas (na ordem certa), runas, câmara secreta e chefe; entra de novo até acabar as chaves e avisa no ntfy.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -289,7 +289,13 @@
     // eixo: termina primeiro o maior; troca quando faltar pouco nele
     let eixo = D.empEixo;
     if (!dx && !dy) { dx = p.x >= C.px ? 1 : -1; }                   // em cima mas não encaixou: dá um toque
-    if (!eixo || (eixo === 'x' && Math.abs(dx) < 4) || (eixo === 'y' && Math.abs(dy) < 4)) { eixo = Math.abs(dx) >= Math.abs(dy) ? 'x' : 'y'; D.empEixo = eixo; D.empPronto = false; }
+    // v1.7.5: a placa só encaixa com a estátua ALINHADA (no vertical a tolerância é ~25 px). Então alinha primeiro
+    // o eixo MENOR e só depois empurra no maior — antes ela passava reto por cima do olho e ia parar na parede.
+    if (!eixo || (eixo === 'x' && Math.abs(dx) < 4) || (eixo === 'y' && Math.abs(dy) < 4)) {
+      const precisaY = Math.abs(dy) > 6, precisaX = Math.abs(dx) > 6;
+      eixo = (precisaX && precisaY) ? (Math.abs(dx) < Math.abs(dy) ? 'x' : 'y') : (precisaX ? 'x' : 'y');
+      D.empEixo = eixo; D.empPronto = false;
+    }
     const sx = eixo === 'x' ? Math.sign(dx) : 0, sy = eixo === 'y' ? Math.sign(dy) : 0;
     const atras = { x: e.x - sx * R, y: e.y - sy * R, id: alvo.est };
     if (!D.empPronto) {
@@ -299,7 +305,11 @@
       }
       D.empPronto = true; D.empMov = agora(); D.empUlt = { x: C.px, y: C.py };
     }
-    segura([eixo === 'x' ? (sx > 0 ? 'ArrowRight' : 'ArrowLeft') : (sy > 0 ? 'ArrowDown' : 'ArrowUp')]);
+    // perto do ponto: empurra aos toquinhos pra não passar do lugar
+    const falta1 = Math.abs(eixo === 'x' ? dx : dy);
+    const tecla1 = eixo === 'x' ? (sx > 0 ? 'ArrowRight' : 'ArrowLeft') : (sy > 0 ? 'ArrowDown' : 'ArrowUp');
+    if (falta1 < 40) { const fase = (agora() % 300) < 90; segura(fase ? [tecla1] : []); }
+    else segura([tecla1]);
     // andou na direção do empurrão? a estátua foi junto
     const anda = (C.px - D.empUlt.x) * sx + (C.py - D.empUlt.y) * sy;
     const movE = viva && D.empEUlt ? Math.hypot(viva.x - D.empEUlt.x, viva.y - D.empEUlt.y) : 0;
