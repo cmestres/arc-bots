@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot de Dungeons
 // @namespace    arc-bot-dungeons
-// @version      1.6.0
+// @version      1.7.0
 // @description  Faz as dungeons sozinho: pega moedas, baús, alavancas (na ordem certa), runas, câmara secreta e chefe; entra de novo até acabar as chaves e avisa no ntfy.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -236,7 +236,10 @@
     for (const a of todas) {
       if (!a || !a.id || vistos.has(a.id)) continue; vistos.add(a.id);
       if (a.t === 'quebra') {
-        const k = 'Q:' + a.id; if (a.quebrada || a.morto || a.hp === 0 || ativos.has(a.id) || ig(k)) continue;
+        const k = 'Q:' + a.id; if (a.quebrada || a.morto || ativos.has(a.id) || ig(k)) continue;
+        // v1.7.0: paredes/selos/vasos são "inimigos" pro jogo, com vida — vida 0 = quebrado
+        const ent = C.V._inim().find(m => Math.hypot(m.x * C.k - a.x, m.y * C.k - a.y) < 60 && m.stats && m.stats.base && /parede|selo|vaso/i.test((m.name || '') + (m.kind || '')));
+        if (ent && (ent.morto || ent.stats.hp <= 0)) continue;
         if (a.grupo === 'canopos' && !chefeVivo(C)) continue;            // vasos só na luta do chefe
         L.push({ k, id: a.id, t: 'quebra', x: a.x, y: a.y, r: a.r || 30, pri: a.grupo === 'canopos' ? -1 : 0 });
       }
@@ -260,13 +263,17 @@
   function empurrar(C, alvo) {
     D.estPos = D.estPos || {};
     const viva = C.arm.find(a => a.t === 'empurra' && a.id === alvo.est);
-    const e = D.estPos[alvo.est] || (viva ? { x: viva.x, y: viva.y } : { x: alvo.x, y: alvo.y });
+    // v1.7.0: o jogo manda a posição REAL da estátua (_arm) — usa ela; só a estimativa se faltar
+    const e = viva ? { x: viva.x, y: viva.y } : (D.estPos[alvo.est] || { x: alvo.x, y: alvo.y });
     const p = alvo.placa, R = 44;
-    const dx = p.x - e.x, dy = p.y - e.y;
-    if (Math.hypot(dx, dy) < 16) { segura([]); return 'pronto'; }
+    const placa = C.arm.find(a => a.t === 'peso' && a.id === alvo.id);
+    if (placa && placa.ativa) { segura([]); return 'pronto'; }        // encaixou no olho
+    let dx = p.x - e.x, dy = p.y - e.y;
+    if (Math.hypot(dx, dy) < 6) { dx = 0; dy = 0; }
     // eixo: termina primeiro o maior; troca quando faltar pouco nele
     let eixo = D.empEixo;
-    if (!eixo || (eixo === 'x' && Math.abs(dx) < 8) || (eixo === 'y' && Math.abs(dy) < 8)) { eixo = Math.abs(dx) >= Math.abs(dy) ? 'x' : 'y'; D.empEixo = eixo; D.empPronto = false; }
+    if (!dx && !dy) { dx = p.x >= C.px ? 1 : -1; }                   // em cima mas não encaixou: dá um toque
+    if (!eixo || (eixo === 'x' && Math.abs(dx) < 4) || (eixo === 'y' && Math.abs(dy) < 4)) { eixo = Math.abs(dx) >= Math.abs(dy) ? 'x' : 'y'; D.empEixo = eixo; D.empPronto = false; }
     const sx = eixo === 'x' ? Math.sign(dx) : 0, sy = eixo === 'y' ? Math.sign(dy) : 0;
     const atras = { x: e.x - sx * R, y: e.y - sy * R, id: alvo.id };
     if (!D.empPronto) {
@@ -279,7 +286,9 @@
     segura([eixo === 'x' ? (sx > 0 ? 'ArrowRight' : 'ArrowLeft') : (sy > 0 ? 'ArrowDown' : 'ArrowUp')]);
     // andou na direção do empurrão? a estátua foi junto
     const anda = (C.px - D.empUlt.x) * sx + (C.py - D.empUlt.y) * sy;
-    if (anda > 2) { D.empMov = agora(); D.empUlt = { x: C.px, y: C.py }; D.estPos[alvo.est] = { x: C.px + sx * R, y: C.py + sy * R }; }
+    const movE = viva && D.empEUlt ? Math.hypot(viva.x - D.empEUlt.x, viva.y - D.empEUlt.y) : 0;
+    if (viva) D.empEUlt = { x: viva.x, y: viva.y };
+    if (anda > 2 || movE > 1) { D.empMov = agora(); D.empUlt = { x: C.px, y: C.py }; if (!viva) D.estPos[alvo.est] = { x: C.px + sx * R, y: C.py + sy * R }; }
     // não está alinhado com a estátua (escorregou de lado)? reposiciona
     if (Math.abs(eixo === 'x' ? C.py - e.y : C.px - e.x) > 18) { D.empPronto = false; segura([]); return 'realinhando'; }
     if (agora() - D.empMov > 3500) { D.empPronto = false; D.empEixo = null; return 'preso'; }
@@ -403,7 +412,7 @@
     if (pos !== D.ultPos) { D.ultPos = pos; D.paradoT = agora(); }
 
     // chegou em cima do alvo. Baú não muda "ativa": confere pelo contador "Baús N/8" do HUD
-    if (D.alvo && Math.hypot(D.alvo.x - C.px, D.alvo.y - C.py) < 26) {
+    if (D.alvo && !/quebra|empurra/.test(D.alvo.t) && Math.hypot(D.alvo.x - C.px, D.alvo.y - C.py) < 26) {
       if (!D.alvo.chegou) { D.alvo.chegou = agora(); if (D.alvo.bauAntes == null) { const b = bausHud(); D.alvo.bauAntes = b ? b.n : -1; } }
       else if (agora() - D.alvo.chegou > (D.alvo.t === 'bau' ? 1500 : 4000)) {
         if (D.alvo.t === 'bau') {
@@ -450,7 +459,7 @@
       if (dist < (D.alvo.r || 30) + 90 || (fimRota && dist < 170) || (D.alvo.bateuT && dist < 200)) {
         if (C.d.auto) C.V.auto(false);
         if (!D.alvo.bateuT) { D.alvo.bateuT = agora(); D.alvo.faltaAntes = falta(); D.alvo.viraT = 0; }
-        if (falta() !== D.alvo.faltaAntes) { segura([]); log('quebrou ' + D.alvo.id); D.feitos.add(D.alvo.k); D.alvo = null; return; }
+        if (falta() !== D.alvo.faltaAntes || !listaAlvos(C).find(a => a.k === D.alvo.k)) { segura([]); log('quebrou ' + D.alvo.id); D.feitos.add(D.alvo.k); D.alvo = null; return; }
         if (agora() - D.alvo.bateuT > 45000) { segura([]); log('não quebrou ' + D.alvo.id + ' em 45 s — tento depois'); D.ignora.set(D.alvo.k, agora() + 60000); D.alvo = null; return; }
         // chega mais perto (encostado) e vira pro alvo; depois ataca parado
         const ddx = D.alvo.x - C.px, ddy = D.alvo.y - C.py;
