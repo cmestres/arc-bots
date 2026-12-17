@@ -4,7 +4,7 @@ from __future__ import annotations
 import argparse
 from contextlib import contextmanager
 import json
-import msvcrt
+import os
 from pathlib import Path
 import socket
 import subprocess
@@ -12,6 +12,11 @@ import sys
 import time
 from urllib.error import HTTPError, URLError
 from urllib.request import urlopen
+
+if os.name == "nt":
+    import msvcrt
+else:
+    import fcntl
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -43,7 +48,7 @@ def port_in_use(port: int):
 
 @contextmanager
 def startup_lock(path: Path):
-    # Serializa dois cliques no mesmo atalho; o Windows libera a trava se ele fechar.
+    # Serializa inicializações simultâneas; o sistema libera a trava se o processo fechar.
     with path.open("a+b") as lock:
         if lock.tell() == 0:
             lock.write(b"0")
@@ -52,7 +57,10 @@ def startup_lock(path: Path):
         while True:
             try:
                 lock.seek(0)
-                msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+                if os.name == "nt":
+                    msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+                else:
+                    fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
                 break
             except OSError:
                 if time.monotonic() >= deadline:
@@ -62,7 +70,10 @@ def startup_lock(path: Path):
             yield
         finally:
             lock.seek(0)
-            msvcrt.locking(lock.fileno(), msvcrt.LK_UNLCK, 1)
+            if os.name == "nt":
+                msvcrt.locking(lock.fileno(), msvcrt.LK_UNLCK, 1)
+            else:
+                fcntl.flock(lock.fileno(), fcntl.LOCK_UN)
 
 
 def start(port=8765):
@@ -82,12 +93,16 @@ def start(port=8765):
         out_path = runtime / f"solver{suffix}-out.log"
         err_path = runtime / f"solver{suffix}-err.log"
         print("Iniciando OCR em segundo plano. Aguarde a carga dos modelos...", flush=True)
+        process_options = {}
+        if os.name == "nt":
+            process_options["creationflags"] = subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP
+        else:
+            process_options["start_new_session"] = True
         with out_path.open("ab") as stdout, err_path.open("ab") as stderr:
             process = subprocess.Popen(
                 [sys.executable, "-u", str(script), "--port", str(port)], cwd=ROOT,
                 stdin=subprocess.DEVNULL, stdout=stdout, stderr=stderr,
-                creationflags=subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP,
-                close_fds=True,
+                close_fds=True, **process_options,
             )
         (runtime / f"solver{suffix}.pid").write_text(str(process.pid), encoding="ascii")
         deadline = time.monotonic() + 25

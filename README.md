@@ -81,3 +81,138 @@ Consulte o [guia de instalação e execução](audit/README.md) para a demonstra
 
 - [Pacote completo da demonstração](output/arc-captcha-demonstracao.zip)
 - [Relatório em PDF](output/pdf/ARC-CAPTCHA-001.pdf)
+
+## Migração para um userscript e um painel
+
+`ARC-Bot-Completo.user.js` é a entrega unificada. O Bot de Chefes e o Observador continuam como módulos separados no código-fonte, e `unificado/integracao.js` adiciona a aba **CAPTCHA** ao painel principal. Não é necessário manter dois painéis abertos.
+
+### Estrutura e build
+
+- `ARC-Bot-de-Chefes.user.js`: módulo de chefes, combate, vendas, ovos e Caçada.
+- `audit/ARC-Observador-Captcha.user.js`: módulo de CAPTCHA, OCR e reentradas.
+- `unificado/integracao.js`: integração do painel e saúde do OCR.
+- `unificado/build.py`: gera `ARC-Bot-Completo.user.js` usando somente a biblioteca padrão do Python.
+
+Gerar ou verificar:
+
+```bash
+python3 unificado/build.py
+python3 unificado/build.py --check
+```
+
+No Windows, use `py -3.12 unificado\build.py`. A versão unificada fica somente em `unificado/integracao.js`, na constante `VERSAO`; o build copia esse valor para o metadado do Tampermonkey.
+
+### Migrar no Tampermonkey
+
+1. Desabilite `ARC - Bot de Chefes`, `ARC - Observador de CAPTCHA (auditoria)` e cópias antigas que disputem o personagem.
+2. Instale `ARC-Bot-Completo.user.js`.
+3. Recarregue o jogo. Deve existir apenas o painel **ARC Bot Completo**, com a aba **CAPTCHA**.
+4. Não deixe o userscript completo e os dois módulos antigos habilitados ao mesmo tempo.
+
+Os arquivos modulares continuam disponíveis para manutenção e rollback, mas a execução normal usa apenas o userscript completo.
+
+### Iniciar o OCR manualmente
+
+Windows, depois de preparar `.venv-audit`:
+
+```bat
+Iniciar-OCR.bat --sem-pausa
+```
+
+Linux:
+
+```bash
+chmod +x Iniciar-OCR.sh
+./Iniciar-OCR.sh
+```
+
+O launcher reutiliza uma instância saudável e não abre outra cópia. A aba CAPTCHA informa `pronto, sem chave` ou `offline` conforme `http://127.0.0.1:8765/health`.
+
+### Autostart no Windows
+
+O instalador cria a tarefa agendada `ARC-OCR`, executada no logon do usuário atual, sem exigir administrador:
+
+```powershell
+Set-ExecutionPolicy -Scope Process Bypass
+& .\unificado\Instalar-Autostart-Windows.ps1
+```
+
+Verificar:
+
+```powershell
+Get-ScheduledTask -TaskName 'ARC-OCR'
+Invoke-RestMethod 'http://127.0.0.1:8765/health'
+```
+
+Reiniciar após atualizar o Python:
+
+```powershell
+Stop-ScheduledTask -TaskName 'ARC-OCR'
+Start-ScheduledTask -TaskName 'ARC-OCR'
+```
+
+Remover o autostart:
+
+```powershell
+Stop-ScheduledTask -TaskName 'ARC-OCR' -ErrorAction SilentlyContinue
+Unregister-ScheduledTask -TaskName 'ARC-OCR' -Confirm:$false
+```
+
+### Autostart no Linux
+
+O instalador cria e habilita `arc-ocr.service` como serviço de usuário do `systemd`, sem `sudo`:
+
+```bash
+chmod +x unificado/instalar-autostart-linux.sh
+./unificado/instalar-autostart-linux.sh
+```
+
+Verificar:
+
+```bash
+systemctl --user status arc-ocr.service
+curl http://127.0.0.1:8765/health
+```
+
+Reiniciar após atualizar o Python:
+
+```bash
+systemctl --user restart arc-ocr.service
+```
+
+Remover o autostart:
+
+```bash
+systemctl --user disable --now arc-ocr.service
+rm "${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/arc-ocr.service"
+systemctl --user daemon-reload
+```
+
+O serviço inicia no logon gráfico do usuário. Para iniciar antes do login em um servidor sem sessão gráfica, consulte `loginctl enable-linger` e a política do seu sistema.
+
+### Atualizar a instalação
+
+Na branch usada na instalação:
+
+```bash
+git fetch origin
+git pull --ff-only
+```
+
+Se a versão unificada mudou, incremente `VERSAO` em `unificado/integracao.js`, gere e valide o userscript:
+
+```bash
+python3 unificado/build.py
+python3 unificado/build.py --check
+```
+
+No Windows, use `py -3.12 unificado\build.py`. Abra `ARC-Bot-Completo.user.js` no Tampermonkey e confirme **Update**. Recarregue o jogo e confira a nova versão no painel.
+
+Se `audit/captcha_solver.py`, suas dependências ou `audit/iniciar_ocr.py` mudaram, reinicie o OCR com os comandos de autostart acima. Em uma execução manual, encerre somente o processo anterior do OCR e execute o launcher novamente; trocar o arquivo no disco não altera um processo Python já aberto.
+
+Para validar tudo antes de publicar uma alteração:
+
+```bash
+node --test tests/*.test.cjs
+python3 -m unittest discover -s tests -p 'test_*.py'
+```

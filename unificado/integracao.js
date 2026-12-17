@@ -1,0 +1,95 @@
+(function (factory) {
+    const api = factory();
+    if (typeof module === 'object' && module.exports) {
+        module.exports = api;
+        return;
+    }
+    let tentativas = 0;
+    function iniciar() {
+        if (!api.integrarPainel(document)) {
+            if (++tentativas < 40) setTimeout(iniciar, 250);
+            return;
+        }
+        api.monitorarOCR(document);
+        document.querySelector('#arcbot-liga')?.addEventListener('click', () => api.verificarOCR(document));
+    }
+    setTimeout(iniciar, 0);
+})(function () {
+    'use strict';
+    const VERSAO = '1.0.0';
+
+    function atualizarSaude(doc, pronto, mensagem) {
+        const el = doc.querySelector('#arc-ocr-saude-valor');
+        if (el) {
+            el.textContent = mensagem;
+            el.style.color = pronto ? '#4cd07d' : '#ff8a80';
+        }
+        return pronto;
+    }
+
+    function verificarOCR(doc = document) {
+        return new Promise((resolve) => {
+            GM_xmlhttpRequest({
+                method: 'GET', url: 'http://127.0.0.1:8765/health', timeout: 3000,
+                onload: (resposta) => {
+                    try {
+                        const data = JSON.parse(resposta.responseText);
+                        const pronto = resposta.status === 200 && data.status === 'ready' && data.auth_required === false;
+                        resolve(atualizarSaude(doc, pronto, pronto ? 'pronto, sem chave' : 'serviço incompatível'));
+                    } catch (e) {
+                        resolve(atualizarSaude(doc, false, 'resposta inválida'));
+                    }
+                },
+                onerror: () => resolve(atualizarSaude(doc, false, 'offline — veja o autostart')),
+                ontimeout: () => resolve(atualizarSaude(doc, false, 'sem resposta')),
+            });
+        });
+    }
+
+    function integrarPainel(doc = document) {
+        if (doc.querySelector('#arc-captcha-unificado')) return true;
+        const bot = doc.querySelector('#arcbot');
+        const auditoria = doc.querySelector('#arc-audit-captcha');
+        if (!bot || !auditoria || !auditoria.children[1]) return false;
+        const abas = bot.querySelector('.abas');
+        const corpo = bot.querySelector('.corpo');
+        if (!abas || !corpo) return false;
+
+        const titulo = bot.querySelector('.tit');
+        const versao = bot.querySelector('.ver');
+        if (titulo) titulo.textContent = 'ARC Bot Completo';
+        if (versao) versao.textContent = 'v' + VERSAO;
+
+        const aba = doc.createElement('button');
+        aba.className = 'aba';
+        aba.dataset.p = 'captcha';
+        aba.textContent = 'CAPTCHA';
+        abas.appendChild(aba);
+
+        const pagina = doc.createElement('div');
+        pagina.className = 'pag';
+        pagina.dataset.p = 'captcha';
+        pagina.id = 'arc-captcha-unificado';
+        const secao = doc.createElement('div');
+        secao.className = 'sec';
+        secao.textContent = auditoria.querySelector('strong')?.textContent || 'Auditoria de CAPTCHA';
+        pagina.appendChild(secao);
+        const saude = doc.createElement('div');
+        saude.className = 'lin';
+        saude.innerHTML = '<span>OCR local</span><span id="arc-ocr-saude-valor">verificando…</span>';
+        pagina.appendChild(saude);
+        const conteudo = auditoria.children[1];
+        conteudo.hidden = false;
+        pagina.appendChild(conteudo);
+        corpo.appendChild(pagina);
+        auditoria.remove();
+        return true;
+    }
+
+    function monitorarOCR(doc = document) {
+        verificarOCR(doc);
+        setInterval(() => verificarOCR(doc), 10000);
+    }
+
+    return { VERSAO, integrarPainel, verificarOCR, atualizarSaude, monitorarOCR };
+});

@@ -1,6 +1,6 @@
 # Demonstração de CAPTCHA com o Bot de Chefes
 
-O uso padrão agora é: **dar dois cliques em `Iniciar-OCR.bat`, abrir o jogo e clicar em Iniciar automático**. Não precisa gerar, copiar ou colar chave. O Python não tem cota total de imagens e não acumula imagens ou resultados anteriores.
+O uso padrão para novas instalações é **ARC Bot Completo**, com um único userscript e uma aba CAPTCHA no painel principal. O OCR pode ser iniciado pelo launcher ou pelo autostart descrito no [README principal](../README.md#migração-para-um-userscript-e-um-painel). Não precisa gerar, copiar ou colar chave. O Python não tem cota total de imagens e não acumula imagens ou resultados anteriores.
 
 A execução é **contínua, sem limite de horas nem de entradas**. Você pode pausar/retomar e usar **Encerrar** para finalizar e salvar o relatório. Continuam as **3 tentativas por CAPTCHA**: se falharem, o Observador fecha o desafio sem ignorar o chefe, zera o ciclo e religa o Bot para clicar em **Entrar** novamente e gerar um CAPTCHA novo.
 
@@ -8,10 +8,11 @@ A execução é **contínua, sem limite de horas nem de entradas**. Você pode p
 
 | Arquivo | Onde executa | Responsabilidade |
 |---|---|---|
-| `ARC-Bot-de-Chefes.user.js` 2.8.8 | Tampermonkey, no Chrome do jogo | Favoritos, entrada, combate, habilidades, poções, ovos, Caçada e avisos ntfy. |
-| `audit/ARC-Observador-Captcha.user.js` 0.3.0 | Tampermonkey, no mesmo perfil | Detecta o CAPTCHA, pede a leitura local, responde, controla tentativas e gera o relatório. |
+| `ARC-Bot-Completo.user.js` 1.0.0 | Tampermonkey, no Chrome do jogo | Entrega recomendada: Bot e Observador em um único painel. |
+| `ARC-Bot-de-Chefes.user.js` 2.8.8 | Módulo-fonte; uso separado apenas para rollback | Favoritos, entrada, combate, habilidades, poções, ovos, Caçada e avisos ntfy. |
+| `audit/ARC-Observador-Captcha.user.js` 0.3.0 | Módulo-fonte; uso separado apenas para rollback | Detecta o CAPTCHA, pede a leitura local, responde, controla tentativas e gera o relatório. |
 | `audit/captcha_solver.py` | Python no mesmo computador | Processa cada imagem com dois modelos ddddocr, devolve o resultado e descarta os dados do pedido. |
-| `Iniciar-OCR.bat` e `audit/iniciar_ocr.py` | Windows | Iniciam o OCR em segundo plano ou reutilizam a instância já pronta, sem abrir outra cópia. |
+| `Iniciar-OCR.bat`, `Iniciar-OCR.sh` e `audit/iniciar_ocr.py` | Windows e Linux | Iniciam o OCR em segundo plano ou reutilizam a instância já pronta, sem abrir outra cópia. |
 
 Não é necessário ChatGPT, API paga ou chave de IA. As dependências/modelos são baixados na instalação; as imagens são processadas no próprio computador, em CPU. O navegador e o processo Python precisam continuar abertos.
 
@@ -82,10 +83,11 @@ Nessa execução direta, é normal o terminal ficar ocupado: o serviço está es
 ### 4. Instalar os scripts e iniciar no jogo
 
 1. No perfil do Chrome em que vai jogar, abra o Tampermonkey.
-2. Instale o Bot de Chefes **2.8.8** e o Observador **0.3.0**. Para atualizar, abra cada script existente, substitua todo o conteúdo pelo arquivo correspondente e salve. Desative cópias antigas e outros bots que disputem o personagem.
-3. Entre no jogo e recarregue a página. Os dois painéis devem aparecer. Se não aparecerem, confira se o Tampermonkey permite executar os scripts nesse perfil e em `arcmmo.com`.
-4. Abra a lista de chefes e selecione favoritos compatíveis com o nível da conta.
-5. Fique fora da arena e sem CAPTCHA antigo aberto. No painel **ARC | Auditoria de CAPTCHA**, clique em **Iniciar automático**. A página recarrega para carregar a configuração.
+2. Execute `py -3.12 unificado\build.py` no Windows ou `python3 unificado/build.py` no Linux para garantir que o arquivo unificado está atualizado.
+3. Instale **ARC Bot Completo 1.0.0**. Desabilite o Bot de Chefes separado, o Observador separado e cópias antigas que disputem o personagem.
+4. Entre no jogo e recarregue a página. Deve aparecer um único painel **ARC Bot Completo**, contendo a aba **CAPTCHA**.
+5. Abra a lista de chefes e selecione favoritos compatíveis com o nível da conta.
+6. Fique fora da arena e sem CAPTCHA antigo aberto. Na aba **CAPTCHA**, clique em **Iniciar automático**. A página recarrega para carregar a configuração.
 
 Ligar somente o Bot de Chefes não inicia o ensaio com OCR. O botão **Chave do OCR (opcional)** pode ser ignorado no uso padrão. Uma chave antiga salva também não impede o uso do novo serviço sem chave.
 
@@ -214,3 +216,21 @@ node --test tests/bot-chefes-farm.test.cjs tests/captcha-auditoria.test.cjs test
 O último comando usa imagem **sintética**, não captura do jogo. O resultado em `tmp/ocr/` é diagnóstico do OCR.
 
 A observação inicial registrou um desafio e entrada no Krumdar com visão. Em outra rodada, o painel registrou entrada após CAPTCHA no Thalzor e retomada do bot. Isso não mede taxa geral, ganhos ou farm prolongado. O [relatório](https://github.com/cmestres/arc-bots/blob/codex/audit-demo-20261216/audit/RELATORIO.md), o [registro inicial](https://github.com/cmestres/arc-bots/blob/codex/audit-demo-20261216/audit/evidencia-observada.json) e o PDF do pacote documentam as rodadas anteriores; este guia descreve a configuração atual. Não apresente uma amostra como garantia de 100%.
+
+## Preparação do Python no Linux
+
+O ambiente verificado usa Python 3.12 de 64 bits. Na raiz do clone:
+
+```bash
+python3.12 --version
+python3.12 -m venv .venv-audit
+.venv-audit/bin/python -m pip install -r audit/requirements-lock.txt
+chmod +x Iniciar-OCR.sh
+./Iniciar-OCR.sh
+```
+
+Se o executável 3.12 tiver outro nome, substitua `python3.12` apenas na criação do ambiente. Para autostart, reinício após atualização e remoção do serviço, siga a [seção de autostart do README principal](../README.md#autostart-no-linux).
+
+## Atualização
+
+O procedimento completo de `git pull`, rebuild, atualização do userscript único e reinício do OCR está no [README principal](../README.md#atualizar-a-instalação). Sempre execute `python3 unificado/build.py --check` depois do build; no Windows, use `py -3.12 unificado\build.py --check`.
