@@ -177,6 +177,19 @@ test('comandos entendem frases soltas e trazem botões', () => {
     assert.equal(b[0].url, 'https://ntfy.sh/arc-x-cmd');
 });
 
+test('status: consultas e controle remoto separados em grupos de três', () => {
+    const { botoes } = require('../unificado/integracao.js');
+    for (const alerta of [false, true, 'desligado']) {
+        const consultas = botoes('arc-x-cmd', alerta, 'consultas');
+        const controle = botoes('arc-x-cmd', alerta, 'controle');
+        assert.deepEqual(consultas.map((x) => x.body), ['/status', '/relatorio', '/chat']);
+        assert.deepEqual(controle.map((x) => x.body), ['/ligar', '/desligar', '/f5']);
+        assert.ok(controle.every((x) => x.method === 'POST' && x.url === 'https://ntfy.sh/arc-x-cmd' && x.clear === false));
+    }
+    assert.deepEqual(botoes('arc-x-cmd', true).map((x) => x.body), ['/status', '/f5', '/desligar']);
+    assert.deepEqual(botoes('arc-x-cmd', 'desligado').map((x) => x.body), ['/status', '/ligar', '/f5']);
+});
+
 test('saúde: diferencia ligado de trabalhando', () => {
     const { avaliarSaude } = require('../unificado/integracao.js');
     const agora = 100 * 60000;
