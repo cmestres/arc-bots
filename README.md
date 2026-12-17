@@ -1,6 +1,6 @@
 # ARC Bot Completo
 
-A versão **3.5.9** reúne cinco atividades, a categoria **Rotina completa** e o **Alerta de Chat** em **um userscript e um painel**. A demonstração está na branch [`codex/rotina-completa-20261217`](https://github.com/cmestres/arc-bots/tree/codex/rotina-completa-20261217), baseada no multimodos do Lucas e incluindo agenda, rotina diária, notificações, Pescaria e os alertas da main.
+A versão **3.5.9** reúne cinco atividades, a categoria **Rotina completa** e o **Alerta de Chat** em **um userscript e um painel**. A versão atual está na branch [`main`](https://github.com/cmestres/arc-bots/tree/main), baseada no multimodos do Lucas e incluindo agenda, rotina diária, notificações, Pescaria, comandos via ntfy e os alertas da main.
 
 O Alerta de Chat usa palavras-chave configuráveis, envia pelo ntfy a conversa da pessoa e fica na aba **Chat**. Desabilite o userscript separado para evitar avisos duplicados.
 
