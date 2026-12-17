@@ -137,13 +137,13 @@ test('cancelar esperas na pausa libera o estado ocupado de compras e ovos', asyn
     await h.api.rodarOvos(); assert.equal(h.api.isBusy(), false);
 });
 
-test('Dungeon/Pescaria param a Caçada e só liberam após confirmar a parada', () => {
+test('Dungeon/Pescaria param a Caçada sem apagar a preferência e só liberam após confirmar a parada', () => {
     const runtime = criarRuntime({ storage: { getItem: () => JSON.stringify({ modo: 'pesca' }), setItem() {} } });
-    const h = bot({ runtime, cacada: true });
+    const h = bot({ runtime, cacada: true, config: { cacada: true } });
     h.s.huntActive = true;
     assert.equal(runtime.core.prepararPesca(), true);
     assert.equal(h.s.huntActive, false);
-    assert.equal(runtime.core.cfg.cacada, false);
+    assert.equal(runtime.core.cfg.cacada, true);
 });
 
 test('Caçada continua antes, durante e após 80 mil presas sem desligar a função salva', () => {
@@ -161,13 +161,25 @@ test('Caçada continua antes, durante e após 80 mil presas sem desligar a funç
     }
 });
 
-test('Caçada pode ser religada acima de 80 mil presas e respeita a opção manual desligada', async () => {
+test('Caçada pode ser religada acima de 80 mil presas e o ciclo reativa uma preferência desligada', async () => {
     const h = bot({ cacada: true, config: { cacada: true } }); h.s.presas = 120000;
     assert.equal(await h.api.ligarCac(), true);
     assert.equal(h.s.huntActive, true);
     const parado = bot({ cacada: true, config: { cacada: false } }); parado.s.presas = 120000;
     assert.equal(await parado.api.ligarCac(), false);
-    assert.equal(parado.s.huntActive, false);
+    parado.api.tick();
+    assert.equal(parado.api.cfg.cacada, true);
+    assert.equal(JSON.parse(parado.storage.get('arcBotCfg')).cacada, true);
+});
+
+test('Caçada não religa durante Dungeon/Pescaria, mas volta ao trocar para um modo permitido', () => {
+    const runtime = criarRuntime({ storage: { getItem: () => JSON.stringify({ modo: 'pesca' }), setItem() {} } });
+    const h = bot({ runtime, cacada: true, config: { cacada: false } });
+    h.api.tick();
+    assert.equal(h.api.cfg.cacada, false);
+    runtime.config.modo = 'globais';
+    h.api.tick();
+    assert.equal(h.api.cfg.cacada, true);
 });
 
 test('cura tem vigia independente de 100 ms e skills continuam a 200 ms, respeitando a recarga', () => {

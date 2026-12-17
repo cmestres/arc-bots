@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.5.10
+// @version      3.5.11
 // @description  Upar, chefes, dungeons, pesca, rotina, alertas de chat e OCR local em um único painel.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -1269,9 +1269,14 @@
     // ===================== LAÇO PRINCIPAL =====================
     let entradas = 0;
     let ultimoEvento = '';     // v1.6.1: último evento (o painel mostra a lista)
+    function garantirCacadaSempreQuePossivel() {
+        const bloqueadaPeloModo = RT && ['dungeon', 'pesca'].includes(RT.atividadeAtual());
+        if (cfg.ligado && !bloqueadaPeloModo && !cfg.cacada) { cfg.cacada = true; salvar(); }
+    }
     function tick() {
         try { if (pode('ler-chat', 1000)) lerChat(); } catch (e) {}
         if (!cfg.ligado) return;
+        garantirCacadaSempreQuePossivel();
         try { if (conferirCaptcha()) { status('CAPTCHA na tela: aguardando você'); return; } } catch (e) { console.error('[ARC bot] captcha', e); }
         if (RT && RT.atividadeAtual() === 'globais' && !RT.prepararModo()) return;
         // Também cuida do HP no sorteio, na espera e durante as tarefas assíncronas.
@@ -1635,7 +1640,6 @@
         pausar() { if (cfg.ligado) alternar(); },
         retomar() { if (!cfg.ligado) alternar(); },
         prepararPesca() {
-            cfg.cacada = false; salvar();
             const st = lerCac();
             if (st.chefe) return false;
             if (st.parar && visivel(st.parar)) { clicar(st.parar); cac.ativa = false; }
@@ -5063,7 +5067,7 @@
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.5.10';
+    const VERSAO = '3.5.11';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',
