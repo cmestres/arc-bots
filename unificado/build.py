@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Gera o userscript único a partir dos módulos Bot, Observador e integração."""
+"""Gera o userscript único a partir dos módulos Bot, Observador, Alerta de Chat e integração."""
 from __future__ import annotations
 
 import argparse
@@ -18,6 +18,7 @@ def module_source(path: Path) -> str:
 def build() -> str:
     bot = module_source(ROOT / "ARC-Bot-de-Chefes.user.js")
     observer = module_source(ROOT / "audit/ARC-Observador-Captcha.user.js")
+    chat = module_source(ROOT / "ARC-Alerta-de-Chat.user.js")
     integration = (ROOT / "unificado/integracao.js").read_text(encoding="utf-8").strip()
     match = re.search(r"const VERSAO = '([^']+)'", integration)
     if not match:
@@ -27,7 +28,7 @@ def build() -> str:
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
 // @version      {version}
-// @description  Bot de Chefes e Observador de CAPTCHA em um único painel, com OCR local.
+// @description  Bot de Chefes, Observador de CAPTCHA e Alerta de Chat em um único painel, com OCR local.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
 // @noframes
@@ -39,7 +40,7 @@ def build() -> str:
 // @connect      127.0.0.1
 // @run-at       document-idle
 // ==/UserScript=="""
-    return metadata + "\n\n" + bot + "\n\n" + observer + "\n\n" + integration + "\n"
+    return metadata + "\n\n" + bot + "\n\n" + observer + "\n\n" + chat + "\n\n" + integration + "\n"
 
 
 def main() -> int:

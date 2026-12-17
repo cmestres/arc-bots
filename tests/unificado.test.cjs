@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { integrarPainel, iniciarAutomaticoSeNecessario, VERSAO } = require('../unificado/integracao.js');
+const { integrarPainel, integrarChat, iniciarAutomaticoSeNecessario, VERSAO } = require('../unificado/integracao.js');
 
 class El {
     constructor(tag, doc) {
@@ -106,6 +106,28 @@ test('botão principal pode iniciar uma sessão automática somente quando não 
     const ativo = { getItem: () => JSON.stringify({ estado: 'rodando' }) };
     assert.equal(iniciarAutomaticoSeNecessario(doc, ativo), false);
     assert.equal(iniciar.clicks, 1);
+});
+
+test('integração leva o Alerta de Chat para uma aba Chat, sem painel solto, uma única vez', () => {
+    const { doc, bot } = documento();
+    assert.equal(integrarChat(doc), false, 'sem o painel do chat ainda não integra');
+    const chat = new El('div', doc); chat.id = 'arcchat'; doc.ids.set(chat.id, chat);
+    assert.equal(integrarChat(doc), true);
+    const abas = bot.querySelector('.abas');
+    assert.equal(abas.children.length, 1);
+    assert.equal(abas.children[0].dataset.p, 'chat');
+    assert.equal(abas.children[0].textContent, 'Chat');
+    const pagina = doc.ids.get('arc-chat-unificado');
+    assert.equal(pagina.parentElement, bot.querySelector('.corpo'));
+    assert.equal(chat.parentElement, pagina);
+    assert.equal(integrarChat(doc), true);
+    assert.equal(abas.children.length, 1);
+});
+
+test('build inclui o Alerta de Chat no userscript completo', () => {
+    const gerado = fs.readFileSync(path.join(__dirname, '..', 'ARC-Bot-Completo.user.js'), 'utf8');
+    assert.match(gerado, /id = 'arcchat'/);
+    assert.ok(gerado.indexOf("id = 'arcchat'") < gerado.indexOf('function integrarChat'));
 });
 
 test('build é reproduzível e contém um único cabeçalho userscript', () => {

@@ -5,7 +5,7 @@
 | `ARC-Bot-de-Chefes.user.js` | 2.8.8 | Entra nos chefes favoritos (prioridade total), usa buffs/habilidades/poções, repõe poções no Magnus, mantém a Caçada ligada, choca ovos e, enquanto espera, anuncia no Valtor (Raro/Épico/Lendário, Categoria A/B, por ouro) e vende comuns no Ferreiro — nunca vende item da sua classe melhor que o equipado; exceções configuráveis no painel. Ao detectar CAPTCHA, aguarda sua resolução; com o Observador, respeita os chefes abandonados no ensaio. Painel com abas e chaves liga/desliga. Liga/desliga: **F8**. |
 | `ARC-Bot-de-Dungeons.user.js` | 1.2 | **Modo Assistência (F7):** você anda e faz a dungeon na mão; o bot bebe poções e, com inimigo perto, solta as skills e os buffs (teclas configuráveis no painel). **Modo automático (F10):** faz as dungeons sozinho: pega moedas e baús, puxa as alavancas (runas na ordem certa, evita as falsas e o mímico), abre a câmara secreta, mata o chefe e sai com o prêmio a 100%. Entra de novo até acabar as chaves, o limite de runs ou dar pra forjar a relíquia, e avisa no ntfy. Escolha a dungeon no painel. No automático, a lista de dungeons mostra só as já mapeadas (hoje: Fornalha de Brasgor) (as outras, como a Tumba, têm estátuas, selos e câmaras que ele ainda não sabe fazer — nelas, use a Assistência). |
 | `ARC-Bot-de-Upar.user.js` | 0.15 | Upa o personagem sozinho: distribui atributos e habilidades (Ritmo de Caça primeiro), troca de mapa, enfrenta o chefe do mapa, escolhe spot cheio e sem outros jogadores, procura grupo do mesmo mapa e nível, mantém a Caçada na maior dificuldade, entrega e aceita missões, choca ovos. Liga/desliga: **F9**. |
-| `ARC-Alerta-de-Chat.user.js` | 1.1.0 | Avisa no celular (ntfy), com a conversa inteira de quem falou, quando alguém escreve no chat (Geral, Clã ou Grupo) uma das palavras-chave escolhidas no painel, ou o seu nick. Opções: só palavra inteira, ignorar jogadores, não repetir por N s, destacar no chat, bipe. Roda ao lado do Bot Completo sem mexer nele. |
+| `ARC-Alerta-de-Chat.user.js` | 1.1.0 | Avisa no celular (ntfy), com a conversa inteira de quem falou, quando alguém escreve no chat (Geral, Clã ou Grupo) uma das palavras-chave escolhidas no painel, ou o seu nick. Opções: só palavra inteira, ignorar jogadores, não repetir por N s, destacar no chat, bipe. Já vem dentro do Bot Completo (aba **Chat**); este arquivo separado continua para quem usa outro bot. |
 
 ## Instalar
 1. Instale a extensão **Tampermonkey** no Chrome.
@@ -89,11 +89,14 @@ Consulte o [guia de instalação e execução](audit/README.md) para a demonstra
 
 Na versão 1.1.1, a aba CAPTCHA é somente informativa e mostra o estado do OCR e da sessão. Chave, início automático/manual, pausa, encerramento, exportações e restauração ficam ocultos nessa interface, mas continuam disponíveis no módulo separado para diagnóstico. Ao ligar o Bot principal com o OCR pronto e sem sessão ativa, a integração inicia o modo automático. O botão principal/F8 continua controlando pausa e retomada.
 
+Na versão 1.2.0, o **Alerta de Chat** também vem dentro do Bot Completo, na aba **Chat** do painel principal: palavras-chave, canais, tópico ntfy, opções, jogadores ignorados e últimos avisos, com o mesmo visual das outras abas. Ele tem o próprio botão LIGADO/DESLIGADO, independente do F8, e não muda nada no Bot de Chefes nem no CAPTCHA. Se você usava o `ARC-Alerta-de-Chat.user.js` separado, desabilite-o no Tampermonkey (senão chegam dois avisos) e cadastre de novo as palavras e o tópico na aba Chat: o Tampermonkey guarda a configuração de cada script separada.
+
 ### Estrutura e build
 
 - `ARC-Bot-de-Chefes.user.js`: módulo de chefes, combate, vendas, ovos e Caçada.
 - `audit/ARC-Observador-Captcha.user.js`: módulo de CAPTCHA, OCR e reentradas.
-- `unificado/integracao.js`: integração do painel e saúde do OCR.
+- `ARC-Alerta-de-Chat.user.js`: módulo de alerta de chat (ntfy).
+- `unificado/integracao.js`: integração do painel (abas CAPTCHA e Chat) e saúde do OCR.
 - `unificado/build.py`: gera `ARC-Bot-Completo.user.js` usando somente a biblioteca padrão do Python.
 
 Gerar ou verificar:
@@ -107,9 +110,9 @@ No Windows, use `py -3.12 unificado\build.py`. A versão unificada fica somente 
 
 ### Migrar no Tampermonkey
 
-1. Desabilite `ARC - Bot de Chefes`, `ARC - Observador de CAPTCHA (auditoria)` e cópias antigas que disputem o personagem.
+1. Desabilite `ARC - Bot de Chefes`, `ARC - Observador de CAPTCHA (auditoria)`, `ARC - Alerta de Chat` e cópias antigas que disputem o personagem.
 2. Instale `ARC-Bot-Completo.user.js`.
-3. Recarregue o jogo. Deve existir apenas o painel **ARC Bot Completo**, com a aba **CAPTCHA**.
+3. Recarregue o jogo. Deve existir apenas o painel **ARC Bot Completo**, com as abas **CAPTCHA** e **Chat**.
 4. Não deixe o userscript completo e os dois módulos antigos habilitados ao mesmo tempo.
 
 Os arquivos modulares continuam disponíveis para manutenção e rollback, mas a execução normal usa apenas o userscript completo.
