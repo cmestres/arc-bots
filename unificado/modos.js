@@ -26,6 +26,14 @@
             <p>0 = o mais forte pela faixa de nível; 1 = o anterior; 2 = dois antes. A liberação do chefe continua sendo validada pelo jogo.</p>
             <p id="arc-modo-alvo-atual"></p>
           </div>
+          <div class="sec">Rotina</div>
+          <label class="lin">Chefes de mapa/dia (0 = ilimitado) <input id="arc-modo-limite" type="number" min="0" max="9999" style="width:70px"></label>
+          <p id="arc-modo-diario"></p>
+          <label><input type="checkbox" id="arc-agenda-ativa"> Usar agenda automática</label>
+          <label class="lin">Dentro da janela <select id="arc-agenda-modo" class="arc-agenda-modo"></select></label>
+          <label class="lin">Início <input id="arc-agenda-inicio" type="time"> Fim <input id="arc-agenda-fim" type="time"></label>
+          <label class="lin">Fora da janela <select id="arc-agenda-fora" class="arc-agenda-modo"></select></label>
+          <p id="arc-agenda-resumo"></p>
           <p>Trocar o modo pausa o bot e recarrega o jogo. Depois use LIGADO ou F8.</p>
           <button class="bt" id="arc-modo-aplicar">Aplicar modo e recarregar</button>
           <button class="bt" id="arc-modo-encerrar">Encerrar sessão e salvar relatório</button>
@@ -37,7 +45,10 @@
         function opcao(select, value, text, disabled = false) {
             const el = doc.createElement('option'); el.value = value; el.textContent = text; el.disabled = disabled; select.appendChild(el);
         }
-        for (const [id, nome] of Object.entries(runtime.MODOS)) opcao($('arc-modo-escolha'), id, nome);
+        for (const [id, nome] of Object.entries(runtime.MODOS)) {
+            opcao($('arc-modo-escolha'), id, nome);
+            pagina.querySelectorAll('.arc-agenda-modo').forEach(select => opcao(select, id, nome));
+        }
         for (const dg of runtime.motores.dungeon?.dungeons || []) opcao($('arc-modo-dg'), dg.id, dg.nome);
         const mapas = runtime.motores.mapa?.mapas || [];
         for (const m of mapas) opcao($('arc-modo-fixo'), m[0], m[1] + ' · Nv ' + m[2]);
@@ -48,11 +59,18 @@
         $('arc-modo-alvo').value = cfg.mapa ? 'fixo' : 'nivel';
         $('arc-modo-fixo').value = cfg.mapa || mapas[0]?.[0] || '';
         $('arc-modo-offset').value = cfg.anteriores;
+        $('arc-modo-limite').value = cfg.limiteMapa;
+        $('arc-agenda-ativa').checked = cfg.agendaAtiva;
+        $('arc-agenda-inicio').value = cfg.agendaInicio;
+        $('arc-agenda-fim').value = cfg.agendaFim;
+        $('arc-agenda-modo').value = cfg.agendaModo;
+        $('arc-agenda-fora').value = cfg.agendaFora;
         const descricoes = {
             globais: 'Entra nos favoritos dos chefes globais, com o fluxo já existente.',
             upar: 'Caça e troca de mapa pelo nível. Usa os atalhos de skills e buffs de Ajustes, para qualquer classe. Mantém atributos, habilidades aprendidas, equipamentos e barra atuais.',
             dungeon: 'Repete a dungeon mapeada até acabar as chaves ou atingir a condição de parada. Rotas e mecânicas vêm do bot de Dungeons.',
             mapa: 'Repete o chefe do mapa escolhido. Usa o combate e as poções compartilhados.',
+            pesca: 'Para a Caçada, vai à Enseada, lança, fisga e puxa somente na faixa verde. Para sem minhocas ou com mochila cheia.',
         };
         function atualizarEscolha() {
             const modo = $('arc-modo-escolha').value;
@@ -71,7 +89,11 @@
                 const nivel = runtime.motores.mapa?.nivel() || 0;
                 if ($('arc-modo-escolha').value === 'mapa' && mapa && !mapas.some(m => m[0] === mapa && m[2] <= nivel)) throw new Error('Esse mapa exige um nível maior.');
                 runtime.salvar({ modo: $('arc-modo-escolha').value, dungeon: $('arc-modo-dg').value,
-                    mapa, anteriores: $('arc-modo-offset').value, pararReliquia: $('arc-modo-reliquia').checked });
+                    mapa, anteriores: $('arc-modo-offset').value, pararReliquia: $('arc-modo-reliquia').checked,
+                    limiteMapa: $('arc-modo-limite').value,
+                    agendaAtiva: $('arc-agenda-ativa').checked,
+                    agendaInicio: $('arc-agenda-inicio').value, agendaFim: $('arc-agenda-fim').value,
+                    agendaModo: $('arc-agenda-modo').value, agendaFora: $('arc-agenda-fora').value });
                 runtime.encerrarAuditoria?.();
                 location.reload();
             } catch (e) { $('arc-modo-mensagem').textContent = e.message; }
@@ -86,11 +108,15 @@
             $('arc-modo-atual').textContent = runtime.MODOS[cfg.modo] + ' · ' + (runtime.core.cfg.ligado ? 'ligado' : 'pausado') + (motor?.resumo ? ' · ' + motor.resumo() : '');
             const alvo = runtime.selecionarMapa(mapas, runtime.motores.mapa?.nivel() || 0);
             $('arc-modo-alvo-atual').textContent = 'Alvo salvo: ' + (alvo ? 'Chefe de ' + alvo[1] : 'aguardando nível/mapa válido');
+            $('arc-modo-diario').textContent = `Hoje em Brasília: ${runtime.chefesMapaHoje()}/${cfg.limiteMapa || '∞'} chefes de mapa · reset 00:00`;
+            $('arc-agenda-resumo').textContent = 'Agenda: ' + runtime.resumoAgenda();
         }
         // Mostra a escolha de função logo ao abrir o painel.
         bot.querySelectorAll('.aba').forEach(el => el.classList.toggle('on', el === aba));
         bot.querySelectorAll('.pag').forEach(el => el.classList.toggle('on', el === pagina));
         atualizarEscolha(); atualizarEstado(); setInterval(atualizarEstado, 2000);
+        setInterval(() => runtime.tickAgenda(), 15000);
+        setTimeout(() => runtime.tickAgenda(), 2000);
     }
     return { montar };
 });

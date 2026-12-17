@@ -1,11 +1,23 @@
 # ARC Bot Completo
 
-A versão **2.0.0** reúne quatro modos em **um userscript e um painel**. A demonstração está na branch [`codex/arc-bot-multimodos-20261217`](https://github.com/cmestres/arc-bots/tree/codex/arc-bot-multimodos-20261217), baseada na main atual e incluindo as otimizações de desempenho anteriores. A main não é alterada por esta entrega.
+A versão **3.1.0** reúne cinco modos em **um userscript e um painel**. A demonstração está na branch [`codex/rotina-completa-20261217`](https://github.com/cmestres/arc-bots/tree/codex/rotina-completa-20261217), baseada no multimodos do Lucas e incluindo agenda, rotina diária, notificações e Pescaria.
+
+## Rotina completa 3.0
+
+- **Pescaria:** entra em Menu → Pescaria, clica em Ir pescar, para a Caçada, escolhe pesqueiros reais da Enseada, lança, fisga e puxa apenas quando a agulha está na faixa verde. Sem minhocas, mochila cheia ou bloqueio do servidor, pausa com o motivo.
+- **Agenda:** janela padrão de 12h às 20h para Chefes globais e atividade alternativa configurável fora dela. A troca espera um ponto seguro. Pausa manual nunca é desfeita pela agenda.
+- **Chefes de mapa:** limite diário configurável, com `0 = ilimitado`. Conta somente chefes cuja derrota foi confirmada pelo jogo. O contador reinicia às **00:00 de Brasília (`America/Sao_Paulo`)**, independentemente do fuso do computador.
+- **Notificações:** venda concluída no leilão e essência coletada têm filtros próprios. Anunciar um item não conta como venda.
+- **Equipamentos:** novas instalações usam somente `LENDÁRIO` no filtro de avisos. Preferências já salvas, inclusive `ALL`, são preservadas.
+- **CAPTCHA:** Upar e Pescaria retomam após o desafio sem exigir arena. Cancelamento dentro de Dungeon não incrementa entradas liberadas.
+
+A Pescaria usa os estados expostos pelo próprio jogo: `#pescaHud` para ações e `VT_MP.pesca.barra` para `{zona, agulha}`. Não depende de coordenadas fixas de tela nem de tempo fixo para puxar.
+
 
 ## Instalar e começar
 
 1. Instale ou atualize somente [ARC-Bot-Completo.user.js](ARC-Bot-Completo.user.js) no Tampermonkey. No GitHub, abra **Raw**, copie todo o conteúdo para o script completo existente e salve.
-2. Desative as cópias separadas de Chefes, Upar, Dungeons, Observador e qualquer outro bot nessa mesma aba. Recarregue o jogo e confirme **ARC Bot Completo v2.0.0**.
+2. Desative as cópias separadas de Chefes, Upar, Dungeons, Observador e qualquer outro bot nessa mesma aba. Recarregue o jogo e confirme **ARC Bot Completo v3.1.0**.
 3. Inicie o OCR local com [Iniciar-OCR.bat](Iniciar-OCR.bat), no Windows, ou [Iniciar-OCR.sh](Iniciar-OCR.sh), no Linux. Na primeira instalação, prepare o Python conforme a seção abaixo.
 4. Na aba **Modo**, escolha a função, ajuste as opções e clique em **Aplicar modo e recarregar**. O bot fica pausado após a troca. Saia de uma luta antes de trocar.
 5. Em **Ajustes**, configure os limites de vida/mana/resistência e os atalhos de **buffs** e **skills**. São compartilhados entre os quatro modos. Coloque na barra do jogo as habilidades aprendidas que deseja usar.
@@ -17,10 +29,11 @@ A versão **2.0.0** reúne quatro modos em **um userscript e um painel**. A demo
 | **Chefes globais** | Mantém o fluxo de favoritos, entrada, combate, sorteio e vendas do Bot de Chefes. Selecione os favoritos no jogo e habilite as funções desejadas no painel. |
 | **Dungeon** | Mostra somente as dungeons mapeadas: atualmente **Fornalha de Brasgor**. Reaproveita as rotas, alavancas, runas, baús e chefe do módulo existente. Repete até acabar as chaves; pode parar ao reunir os materiais da relíquia. Em bloqueio/manutenção ou quatro falhas de entrada, pausa com o motivo no painel. |
 | **Chefes de mapa** | Escolha **Pelo nível do herói**: 0 = mapa mais forte pela faixa de nível, 1 = anterior, 2 = dois anteriores, etc.; ou **Escolher mapa**, para fixar um chefe pelo nome do mapa. Exibe o alvo salvo e repete as entradas. O jogo ainda valida nível e desbloqueios; em indisponibilidade, aguarda e tenta novamente. |
+| **Pescaria** | Para a Caçada, entra na Enseada, escolhe o pesqueiro, lança com uma minhoca, fisga e puxa somente na faixa verde. Para por minhoca/mochila/erro e não vende peixes automaticamente. |
 
 Exemplo: no nível 70, o alvo por nível é Espinhal Seco; com 1 mapa anterior, Areia Esquecida. Selecione um anterior se o atual estiver difícil. A seleção por nível não mede força da build ou sobrevivência.
 
-O botão/F8 controla somente o modo salvo. **Modo → Encerrar sessão e salvar relatório** pausa e pede ao navegador um JSON final compilado. Pausar não baixa relatório. Trocar de modo encerra a auditoria anterior e começa pausado após o recarregamento. Pesca fica para uma próxima etapa.
+O botão/F8 controla somente o modo salvo. **Modo → Encerrar sessão e salvar relatório** pausa e pede ao navegador um JSON final compilado. Pausar não baixa relatório. Trocar manualmente de modo encerra a auditoria anterior e começa pausado após o recarregamento; trocas da agenda preservam a sessão.
 
 ## Cura, combate e tarefas de fundo
 

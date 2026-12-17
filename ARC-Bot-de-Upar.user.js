@@ -919,7 +919,7 @@
             if (msgsVistas.has(t)) continue;
             msgsVistas.add(t);
             const c = t.match(/(\S+) derrotado! Pegue o baú/);
-            if (c) { rel.chefes.push({ nome: c[1], hora: Date.now(), mapa: spot.mapa || '' }); salvarRel(); log('chefe ' + c[1] + ' vencido!'); avisar('ARC Arqueira: chefe vencido', c[1] + ' — próximo mapa liberado.'); }
+            if (c) { rel.chefes.push({ nome: c[1], hora: Date.now(), mapa: spot.mapa || '' }); salvarRel(); log('chefe ' + c[1] + ' vencido!'); avisar('ARC Arqueira: chefe vencido', c[1] + ' — próximo mapa liberado.'); if (RT?.config.modo === 'mapa') RT.registrarChefeMapa(c[1]); }
         }
         if (msgsVistas.size > 3000) msgsVistas.clear();
     }
@@ -1169,6 +1169,7 @@
     let ultimoXp = '', ultimoXpEm = Date.now(), ultimoNivel = 0;
     async function tarefasMapa() {
         if (naArenaChefe()) return;
+        if (RT.limiteMapaAtingido()) { RT.pausar('Limite diário de chefes de mapa atingido; reinicia à meia-noite de Brasília.'); return; }
         const alvo = RT.selecionarMapa(MAPAS, nivel());
         if (!alvo) { status('aguardando nível ou mapa liberado para o chefe escolhido'); return; }
         status('chefe de ' + alvo[1]);

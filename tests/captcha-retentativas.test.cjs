@@ -86,6 +86,15 @@ test('três respostas recusadas fecham o desafio sem bloquear uma nova entrada',
     assert.equal(h.hooks.getRun().imagens.some((i) => i.dataUrl), false);
 });
 
+test('cancelamento dentro de Dungeon não conta entrada liberada', { timeout: 3000 }, async () => {
+    const runtime = { config: { modo: 'dungeon' }, emEncontro: () => true, core: { cfg: {}, liberarCaptcha() {} } };
+    const h = observador({ captcha: true, runtime });
+    await esgotar(h); h.hooks.observar();
+    assert.equal(h.hooks.getRun().estado, 'rodando');
+    assert.equal(h.hooks.getRun().entradasLiberadas, 0);
+    assert.equal(h.hooks.getRun().desistencias, 1);
+});
+
 test('o botão Nova imagem pode renovar um desafio sem candidato do OCR', { timeout: 3000 }, async () => {
     const h = observador({ captcha: true, renovarDisponivel: true });
     const req = await h.request(0);

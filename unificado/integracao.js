@@ -11,7 +11,22 @@
             return;
         }
         api.monitorarOCR(document);
-        globalThis.ARCCompletoModos?.montar(document, globalThis.ARCCompletoRuntime);
+        const runtime = globalThis.ARCCompletoRuntime;
+        if (runtime?.core) {
+            runtime.aoTrocarAgenda = (modo) => {
+                const retomar = !!runtime.core.cfg.ligado;
+                runtime.salvar({ ...runtime.config, modo });
+                if (retomar) localStorage.setItem('arcCompletoAgendaRetomar', '1');
+                else localStorage.removeItem('arcCompletoAgendaRetomar');
+                location.reload();
+                return true;
+            };
+            if (localStorage.getItem('arcCompletoAgendaRetomar') === '1') {
+                localStorage.removeItem('arcCompletoAgendaRetomar');
+                runtime.core.retomar?.();
+            }
+        }
+        globalThis.ARCCompletoModos?.montar(document, runtime);
         const iniciarOCR = () => {
             api.verificarOCR(document).then((pronto) => {
                 if (pronto && document.querySelector('#arcbot-liga')?.classList.contains('on')) {
@@ -27,7 +42,7 @@
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '2.0.0';
+    const VERSAO = '3.1.0';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Observador de CAPTCHA (auditoria)
 // @namespace    arc-auditoria-captcha
-// @version      0.4.0
+// @version      0.4.1
 // @description  Integra o Bot de Chefes ao OCR local em execução contínua e exporta os resultados ao encerrar.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -15,7 +15,7 @@
 
 (function () {
     'use strict';
-    const VERSAO = '0.4.0';
+    const VERSAO = '0.4.1';
     const RUN_KEY = 'arcAuditoriaCaptchaRun';
     const BACKUP_KEY = 'arcAuditoriaCaptchaBackup';
     const CFG_KEY = 'arcBotCfg';
@@ -113,7 +113,10 @@
         if (!run || !ESTADOS_ATIVOS.includes(run.estado)) return null;
         if (run.pausado) return null;
         if (run.estado === 'cancelando_chefe') return null;
-        if (['captcha_detectado', 'ocr_em_andamento', 'resposta_enviada', 'aguardando_resultado', 'aguardando_novo_captcha'].includes(run.estado) && !observacao.captcha && observacao.arena) return 'entrada_observada';
+        if (['captcha_detectado', 'ocr_em_andamento', 'resposta_enviada', 'aguardando_resultado', 'aguardando_novo_captcha'].includes(run.estado) && !observacao.captcha) {
+            if (['upar', 'pesca'].includes(run.atividade)) return 'desafio_concluido';
+            if (observacao.arena) return 'entrada_observada';
+        }
         if (run.estado === 'resposta_enviada' && observacao.agora - run.transicaoEm >= 8000) return 'resposta_sem_entrada_observada';
         if (observacao.captcha) return run.estado === 'rodando' ? 'captcha_detectado' : null;
         if (run.estado === 'captcha_detectado') return 'aguardando_resultado';
@@ -301,6 +304,7 @@
         if ((run.tentativasChefe || 0) >= LIMITE_TENTATIVAS_CAPTCHA) { desistirDoChefe('limite_de_tentativas_captcha'); return; }
         if (!challenge) {
             RT?.core.liberarCaptcha?.();
+            if (['upar', 'pesca'].includes(run.atividade)) return;
             if (!arena && Date.now() - run.transicaoEm >= 3000) desistirDoChefe('desafio_fechado_sem_entrada');
             return;
         }
@@ -336,14 +340,8 @@
         const challenge = detectarCaptcha(document);
         if (!challenge) {
             RT?.core.liberarCaptcha?.();
-            const arena = emEncontro();
-            if (arena) {
-                run.entradasLiberadas = (run.entradasLiberadas || 0) + 1;
-                registrar('entrada_observada_apos_cancelamento');
-            } else {
-                run.desistencias = (run.desistencias || 0) + 1;
-                registrar('captcha_cancelado', { chefe: cancelamento.chefe, motivo: cancelamento.motivo });
-            }
+            run.desistencias = (run.desistencias || 0) + 1;
+            registrar('captcha_cancelado', { chefe: cancelamento.chefe, motivo: cancelamento.motivo });
             run.tentativasChefe = 0;
             run.hashDesafioAtual = null;
             run.renovacaoSolicitada = false;
@@ -539,9 +537,10 @@
                 if (proximo === 'captcha_detectado') {
                     tentarCaptcha(challenge);
                 }
-                if (proximo === 'entrada_observada') {
+                if (proximo === 'entrada_observada' || proximo === 'desafio_concluido') {
                     RT?.core.liberarCaptcha?.();
-                    run.entradasLiberadas = (run.entradasLiberadas || 0) + 1;
+                    if (proximo === 'entrada_observada') run.entradasLiberadas = (run.entradasLiberadas || 0) + 1;
+                    else run.desafiosResolvidos = (run.desafiosResolvidos || 0) + 1;
                     descartarPixels(run);
                     if (run.modo === 'automatico') {
                         run.estado = 'rodando';
@@ -565,6 +564,10 @@
         } finally { ocupado = false; }
     }
     function montar() {
+        if (run && RT && ESTADOS_ATIVOS.includes(run.estado) && run.atividade !== RT.config.modo) {
+            run.atividade = RT.config.modo;
+            registrar('atividade_alterada', { atividade: run.atividade });
+        }
         painel = document.createElement('section');
         painel.id = 'arc-audit-captcha';
         painel.style.cssText = 'position:fixed;right:12px;top:12px;z-index:2147483647;width:310px;background:#132433;color:#fff;padding:12px;border:1px solid #75cbd4;border-radius:10px;font:12px/1.5 Arial';

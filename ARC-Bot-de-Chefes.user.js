@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot de Chefes
 // @namespace    arc-bot-chefes
-// @version      2.9.0
+// @version      2.9.1
 // @description  Entra nos chefes favoritos (prioridade total), usa buffs e poções, mantém a Caçada, choca ovos, vende itens no Valtor e no Ferreiro, e pausa e avisa no celular quando aparece captcha.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -22,7 +22,7 @@
     // ficam na página de verdade (unsafeWindow). Sem isso o bot não enxergava a categoria e não vendia nada.
     const JOGO = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
 
-    const VERSAO = '2.9.0';
+    const VERSAO = '2.9.1';
     const RT = globalThis.ARCCompletoRuntime;
     const TITULO_ORIG = document.title;
     // ===================== AJUSTES =====================
@@ -34,7 +34,9 @@
         buffs: 'Z,X',    // buffs: usados primeiro, sempre que saem da recarga
         skills: '4,5,6,7,Q,E',   // v1.3: habilidades de ataque, também usadas assim que saem da recarga
         ntfy: '',                // v1.4: tópico do ntfy (ex.: arc-cayetano-8k2p). Vazio = sem avisos no celular
-        avisarRaridades: 'ÉPICO,LENDÁRIO,MÍTICO',   // v1.4: avisa no celular quando ganhar item dessas raridades
+        avisarRaridades: 'LENDÁRIO',   // padrão para novas instalações; configurações salvas são preservadas
+        avisarVendaLeilao: true,
+        avisarEssencia: true,
         mochilaAviso: 90,        // v1.4: avisa no celular quando a mochila passar desse %
         entrarChefes: true,      // v2.0: chaves liga/desliga de cada função (aba Funções do painel)
         usarSkills: true,
@@ -1306,6 +1308,8 @@
         ['vendaLeilao', 'Anunciar no Valtor', 'Raro/Épico/Lendário · Categoria A e B · por ouro'],
         ['vendaFerreiro', 'Vender comuns no Ferreiro', 'equipamentos verdes'],
         ['avisos', 'Avisos no celular (ntfy)', 'drops, mochila cheia, recarga, CAPTCHA'],
+        ['avisarVendaLeilao', 'Avisar venda concluída no leilão', 'somente venda confirmada, não anúncio'],
+        ['avisarEssencia', 'Avisar essência coletada', 'nome e quantidade quando o jogo confirmar'],
     ];
     function desenharFuncoes() {
         $('arcbot-func').innerHTML = FUNCOES.map(([k, t, s]) =>
@@ -1452,12 +1456,21 @@
     setInterval(atualizarPainel, 2000);
     atualizarPainel();
     if (RT) RT.registrarCore({
-        cfg, status, log: evento, atacar: usarHabilidades, curar: usarPocoes,
+        cfg, status, log: evento, atacar: usarHabilidades, curar: usarPocoes, notificar: avisar,
         captcha: () => !!captchaDesde,
         liberarCaptcha() { captchaDesde = 0; captchaAvisado = 0; bannerCaptcha(false); },
         emEncontro: naArena,
         bloqueado: () => !!captchaDesde || comprando,
         pausar() { if (cfg.ligado) alternar(); },
+        retomar() { if (!cfg.ligado) alternar(); },
+        prepararPesca() {
+            cfg.cacada = false; salvar();
+            const st = lerCac();
+            if (st.chefe) return false;
+            if (st.parar && visivel(st.parar)) { clicar(st.parar); cac.ativa = false; return true; }
+            if (st.ativa) { clicar(document.querySelector('.rtp-it[data-k="cacada"]')); return false; }
+            return true;
+        },
         manutencao() {
             if (!cfg.ligado || comprando || captchaDesde || RT.emEncontro() || sorteioAberto()) return false;
             if (cfg.ovos && pode('ovos', 300000)) { rodarOvos(); return true; }
