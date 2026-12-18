@@ -94,7 +94,7 @@ test('Builds, Upar e perfis de compra isolados por slot',()=>{
         assert(el('arc-builds'));
         assert.equal(el('ab-classe').children.length,6);
         for(const cl of Object.keys(global.ARCCompletoFarm.nomes)){
-            for(const tipo of ['farm','dg','pvp','boss']){
+            for(const tipo of ['farm','dg','pesca','pvp','boss']){
                 el('ab-classe').value=cl;el('ab-tipo').value=tipo;el('ab-tier').value='2';el('ab-nv').value='200';
                 el('arc-builds').listeners.change();
                 assert(!/undefined|NaN/.test(el('ab-resumo').textContent));
@@ -103,7 +103,7 @@ test('Builds, Upar e perfis de compra isolados por slot',()=>{
         }
         const change=(id,value)=>{el(id).value=value;el('arc-modos').listeners.change({target:el(id)});};
         change('arc-modo-escolha','upar');
-        for(const [b,lista] of [[1,['manual','skills','farm']],[2,['manual','dg']],[3,['manual','pvp']]]){
+        for(const [b,lista] of [[1,['manual','skills','farm']],[2,['manual','joias']],[3,['manual','pvp']]]){
             change('arc-modo-build',String(b));
             assert.deepEqual(el('arc-farm-plano').children.map(x=>x.value),lista);
             el('arc-farm-plano').value=lista.at(-1);el('arc-modo-aplicar').click();

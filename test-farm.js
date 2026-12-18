@@ -1,7 +1,8 @@
 const assert=require('node:assert/strict');
 const f=require('./unificado/farm'),rt=require('./unificado/runtime');
 assert.equal(rt.normalizarConfig({}).presetFarm,'manual');
-for(const presetFarm of ['manual','farm','skills','dg','pvp'])assert.equal(rt.normalizarConfig({presetFarm}).presetFarm,presetFarm);
+assert.equal(rt.normalizarConfig({presetFarm:'dg'}).presetFarm,'manual');
+for(const presetFarm of ['manual','farm','skills','joias','pvp'])assert.equal(rt.normalizarConfig({presetFarm}).presetFarm,presetFarm);
 let casos=0;
 for(const [cl,ts] of Object.entries(f.planos)){
  for(const [t,rota] of Object.entries(ts)){

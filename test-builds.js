@@ -32,8 +32,8 @@ for(const cl of Object.keys(f.nomes))for(let t=1;t<=3;t++)for(let b=1;b<=3;b++){
             }else{
                 assert(permitidas[b].includes(aba));
                 const fim=['a_tempestade','u_lenda_cacada','d_lenda_masmorra','g_campeao_coliseu','j_obra_prima'].includes(id);
-                const tres=['d_folego_heroi','g_passo_arena','u_ima_butim','a_elemental'].includes(id);
-                const dois=['a_poder_arcano','a_barreira','u_toque_brasgor','u_faro_raro','g_vigor_campeao','g_folego_arena','d_pe_leve','d_pele_pedra','j_pechincha'].includes(id);
+                const tres=['j_mao_aldric','d_folego_heroi','g_passo_arena','u_ima_butim','a_elemental'].includes(id);
+                const dois=['a_poder_arcano','a_barreira','u_toque_brasgor','u_faro_raro','g_vigor_campeao','g_folego_arena','d_pe_leve','d_pele_pedra','j_pechincha','j_afinidade'].includes(id);
                 assert(nv>=(fim||tres?40:dois?25:10));
                 assert((gasto[aba]||0)>=(fim?20:tres?18:dois?8:0));
                 assert(r<=(fim?1:5));assert.equal(c,fim?5:[0,1,1,2,2,3][r]);assert.equal(g,fim?2000:[0,150,250,400,600,900][r]);
@@ -51,14 +51,14 @@ for(const cl of Object.keys(f.nomes))for(let t=1;t<=3;t++)for(let b=1;b<=3;b++){
         }
     }
     if(b===1)assert.equal(ranks.u_ritmo_caca,5);
-    if(b===2){assert(ranks.d_lenda_masmorra);assert.equal(!!ranks.j_obra_prima,t>=2);}
+    if(b===2){assert(ranks.d_lenda_masmorra);assert.equal(gasto.Joalheiro,50);}
     if(b===3)assert(ranks.g_campeao_coliseu&&ranks.a_tempestade);
     const obtido=ativos.reduce((s,x)=>{let k=ranks[x[0]]-1;return s+x[5]*(b===3||!(x[6]&1)?1:b===2?2:1.5)*(1+k/10)/(1-k/20)},0);
     assert(Math.abs(obtido-max)<1e-6);
     totals.push({cl,t,b,custo,ouro,gasto});
 }
 assert.equal(totals.length,54);
-for(const [m,slot] of [['farm',1],['skills',1],['dg',2],['pvp',3],['manual',0],['simular',0],['original',0]]){
+for(const [m,slot] of [['farm',1],['skills',1],['joias',2],['pvp',3],['manual',0],['simular',0],['original',0]]){
  for(let a=1;a<=3;a++)for(let b=1;b<=3;b++)for(let c=1;c<=3;c++){
     const rt={config:{presetFarm:m},canAct:()=>true,core:{buildAtiva:()=>a,bloqueado:()=>false},buildNecessaria:()=>b};
     const abas=['I','II','III','IV'].map((nome,i)=>({nome,lock:i>1}));
@@ -68,7 +68,7 @@ for(const [m,slot] of [['farm',1],['skills',1],['dg',2],['pvp',3],['manual',0],[
 console.log({planos:totals.length,niveis,combinacoes,validas});
 async function simular(cl,t,b){
     let nv=1,saldo=0,aberto=false,aba,compras=0;
-    const ranks={},rota=f.rotaBuild(cl,t,b),modo=['','skills','dg','pvp'][b];
+    const ranks={},rota=f.rotaBuild(cl,t,b),modo=['','skills','joias','pvp'][b];
     const abas=['I','II','III','IV'].map((nome,i)=>({nome,lock:i>=t,classList:{contains:()=>i>=t}}));
     const fixos={
         '#vtCampo':{getAttribute:()=>'?classe='+cl+'&mapa=teste'},

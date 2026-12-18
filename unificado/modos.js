@@ -9,20 +9,45 @@
         aba.className='aba';aba.dataset.p='builds';aba.textContent='Builds';abas.appendChild(aba);
         const pag=doc.createElement('div');
         pag.className='pag';pag.id='arc-builds';pag.dataset.p='builds';
-        pag.innerHTML=`<div class="sec">Builds · plano por nível</div>
+        pag.innerHTML=`<div class="sec">Preparar agora · herói ativo</div>
+          <p>Um clique pausa o bot e ativa a build sem copiar. Gasta pontos e ouro, inclusive em ranks máximos que exigem Pedra para reverter. Atributos ficam intactos.</p>
+          <div style="display:grid;gap:5px">
+            <button id="ab-farm">1 · Farm — Mestre do Up + Arcanista</button>
+            <label><input type="checkbox" id="ab-soProf"> B2 · comprar só a profissão e poupar ouro</label>
+            <button id="ab-dg" style="border-color:#dfb066">2 · Joalheiro → DG + Delver</button>
+            <button id="ab-pesca">2 · Pescador → DG + Delver</button>
+            <button id="ab-pvp">3 · PvP — Gladiador + Arcanista (VIP)</button>
+            <button id="ab-voltar">Voltar à Build 1 sem gastar</button>
+            <button id="ab-parar" disabled>Interromper preparação</button>
+          </div>
+          <p id="ab-status" role="status">Na Build 2 escolha uma profissão. São 50 pontos e 13.500 de ouro até o Nv 51. O bot fica pausado ao final.</p>
+          <div class="sec">Consultar plano · sem gastos</div>
           <label class="lin">Classe<select id="ab-classe"></select></label>
           <label class="lin">Tier de consulta<select id="ab-tier"><option value="1">I</option><option value="2">II</option><option value="3">III</option></select></label>
           <label class="lin">Nível<input id="ab-nv" type="number" min="1" max="300" style="width:76px"></label>
-          <label class="lin">Plano<select id="ab-tipo"><option value="farm">1 · Farm</option><option value="boss">1 · World Boss</option><option value="dg">2 · DG e Forja</option><option value="pvp">3 · PvP (VIP)</option></select></label>
+          <label class="lin">Plano<select id="ab-tipo"><option value="farm">1 · Farm</option><option value="boss">1 · World Boss</option><option value="dg">2 · Joalheiro e DG</option><option value="pesca">2 · Pescador e DG</option><option value="pvp">3 · PvP (VIP)</option></select></label>
           <p id="ab-impacto"></p><div id="ab-resumo" style="padding:10px;border:1px solid #6696aa55;border-radius:10px;white-space:pre-line;line-height:1.6"></div>
           <div class="sec">Barra sugerida · ajuste no jogo</div><p id="ab-barra"></p>
           <details><summary>Ver compras por nível</summary><div style="max-height:205px;overflow:auto;white-space:pre-line" id="ab-rota"></div></details>
-          <div class="sec">Como aplicar</div><p>Consulta sem gastos. Para investir, escolha Modo → Upar, a build e a distribuição. Use a mesma build na atividade desejada. A barra e a Forja são manuais. Atributos são compartilhados.</p>
-          <p id="ab-config"></p>`;
+          <p>A consulta não altera o personagem. Ajuste a barra e faça a Forja manualmente.</p><p id="ab-config"></p>`;
         corpo.appendChild(pag);
         const api=globalThis.ARCCompletoFarm;
         if(!api)return;
         const el=id=>pag.querySelector('#ab-'+id);
+        const acoes=['farm','dg','pesca','pvp','voltar'];
+        let cancelar=false,ocupado=false;
+        el('parar').onclick=()=>{cancelar=true;};
+        for(const tipo of acoes)el(tipo).onclick=async()=>{
+            if(ocupado)return;
+            ocupado=true;cancelar=false;
+            const bloquear=v=>{for(const k of acoes)el(k).disabled=v;el('parar').disabled=!v;};
+            const notificar=s=>{el('status').textContent=s;};
+            bloquear(true);
+            try{
+                await globalThis.ARCPrepararBuild.aplicar({doc,rt:runtime,farm:api,tipo,soProfissao:el('soProf').checked,notificar,cancelado:()=>cancelar});
+            }catch(e){notificar(e.message);}
+            finally{ocupado=false;bloquear(false);runtime.log('Builds · '+el('status').textContent);}
+        };
         for(const [id,n] of Object.entries(api.nomes)){
             const opt=doc.createElement('option');opt.value=id;opt.textContent=n;el('classe').appendChild(opt);
         }
@@ -41,7 +66,8 @@
             el('impacto').textContent={
                 farm:'Mestre do Up e Arcanista. Garanta Ritmo 5 antes dos outros ranks.',
                 boss:'Mesmas compras do farm. Barra por dano teórico por segundo em um alvo, supondo todos os acertos.',
-                dg:'Delver e Arcanista. Equilibre área com ataques rápidos para o chefe. Joalheiro entra a partir do Nv 105 no T2/T3.',
+                dg:'Joalheiro até Nv 51. Depois, técnicas e Delver. Arcanista ofensivo usa 10 pt no T1 e 25 no T2/T3. Com pouco crítico, ranks de ataque podem render mais no T1.',
+                pesca:'Pescador até Nv 51. Mesmo plano de combate de Joalheiro. Escolha uma profissão por build.',
                 pvp:'Gladiador e Arcanista. Priorize controle, defesa e dano concentrado. Requer Build 3 VIP liberada.'
             }[tipo];
             el('resumo').textContent='Build '+b+' · '+(nv-1-saldo)+' / '+(nv-1)+' pontos · '+saldo+' em reserva\n'+
@@ -134,7 +160,7 @@
             if(b===1){
                 opcao(sel,'skills','Farm · só habilidades e maestrias');
                 opcao(sel,'farm','Farm · INT → VIT + habilidades');
-            }else if(b===2)opcao(sel,'dg','DG e Forja · habilidades e maestrias');
+            }else if(b===2)opcao(sel,'joias','Joalheiro → DG · habilidades e maestrias');
             else if(b===3)opcao(sel,'pvp','PvP VIP · habilidades e maestrias');
             sel.value=cfg.builds.upar===b?cfg.presetFarm:'manual';
             if(!sel.value)sel.value='manual';

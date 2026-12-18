@@ -46,17 +46,19 @@ Ao atualizar para **3.5.10**, se a versão anterior já havia desligado a Caçad
 
 ## Pontos no modo Upar
 
-A aba **Builds** mostra o plano para a combinação de classe, tier, nível e objetivo escolhida. É uma consulta sem gastos. Selecione o tier manualmente após um reset. A escolha para consulta não altera o personagem nem o modo em execução.
+Em **Builds → Preparar agora**, cada botão usa o herói ativo. Saia do combate primeiro. O bot pausa, abre Habilidades, seleciona a build, escolhe começar do zero se estiver vazia e compra os ranks pendentes até o nível atual. **Um clique gasta pontos e ouro e aceita os avisos de custo e de rank máximo das maestrias.** Esses ranks podem exigir Pedra para reverter. Interromper impede novas compras e preserva as concluídas. Consulte o histórico antes de repetir.
+
+Na Build 2 escolha Joalheiro ou Pescador. Se quiser poupar o ouro de combate, marque **comprar só a profissão** antes de clicar. O bot evita misturar as duas profissões. Faça a Forja ou ajuste a barra manualmente. Use **Voltar à Build 1 sem gastar** assim que a recarga permitir e retome o bot quando quiser. A preparação deixa o bot pausado e mantém atributos e modos salvos. A consulta abaixo dos botões é independente e permite conferir todos os planos sem gastar.
 
 Para distribuir pontos, use **Modo → Upar → Build deste modo** e escolha a opção de **Pontos**. Aplique e recarregue, depois ligue o bot. A classe, o tier e o nível usados na execução são lidos do jogo. Confira os atalhos e monte a barra no jogo.
 
 | Build | Opções além de Manual | Uso |
 |---|---|---|
 | 1 | Farm com habilidades e maestrias ou Farm com atributos também | Caça e Chefes globais. World Boss sugere uma barra de alvo único com as mesmas compras. |
-| 2 | DG e Forja | Delver e Arcanista. Joalheiro a partir do Nv 105 nos Tiers 2 e 3. Equipa-se a build manualmente antes de forjar. |
+| 2 | Joalheiro → DG | Profissão até o Nv 51, depois combate. Pescador está disponível apenas na preparação avulsa. |
 | 3 VIP | PvP | Gladiador e Arcanista. Requer a terceira build liberada. |
 
-**Manual** não distribui pontos. Configurações antigas Original e Simular passam a Manual. Para as outras opções, o bot tenta comprar apenas no modo Upar e na build escolhida e confirmada. Para preparar a Build 2, por exemplo, escolha Upar, Build 2 e DG e Forja. Depois volte a Upar com a Build 1 e o perfil de farm desejado. Selecione a Build 2 também no modo Dungeon. O bot não redistribui pontos já gastos e pode aguardar uma confirmação do jogo. Os perfis não executam Forja nem duelos.
+**Manual** mantém os pontos intactos durante Upar. As opções antigas Original, Simular e DG e Forja passam a Manual. Escolha explicitamente o novo perfil para investir em Joalheiro durante Upar. A compra automática durante Upar pode aguardar confirmação do jogo.
 
 **Atributos são compartilhados.** Só Farm com atributos na Build 1 distribui INT até 3,00× de conjuração ou 95 INT, depois VIT. É uma escolha de sobrevivência que sacrifica dano mágico nas classes mágicas. Use só habilidades se quiser controlar esse equilíbrio. Maestrias gastam ouro. Os valores do painel partem de um reset e supõem saldo disponível.
 

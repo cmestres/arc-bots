@@ -2,6 +2,13 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## 3.9.0
+
+- Preparação pela aba Builds para as seis classes nos tiers 1 a 3, com pausa, início sem cópia, registro de compras, interrupção e retorno à Build 1.
+- Build 2 prioriza Joalheiro ou Pescador até o nível 51. É possível comprar só a profissão. O perfil antigo de DG no Upar migra para Manual.
+- Comparação de Arcanista com ranks de ataques e crítico e revisão dos índices de alvo único em [Builds](BUILDS.md).
+- Preparação validada em interface simulada. Falta validação no jogo real.
+
 ## 3.8.0
 
 - Nova aba **Builds** com 54 planos de evolução, cobrindo seis classes, três tiers e três builds. Barra de World Boss baseada nas compras da Build 1.

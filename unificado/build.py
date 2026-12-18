@@ -18,6 +18,7 @@ def module_source(path: Path) -> str:
 def build() -> str:
     bot = module_source(ROOT / "ARC-Bot-de-Chefes.user.js")
     observer = module_source(ROOT / "audit/ARC-Observador-Captcha.user.js")
+    preparo = (ROOT / "unificado/builds.js").read_text(encoding="utf-8").strip()
     farm = (ROOT / "unificado/farm.js").read_text(encoding="utf-8").strip()
     leveling = module_source(ROOT / "ARC-Bot-de-Upar.user.js")
     hook = "async function distribuirHabilidades() {"
@@ -56,7 +57,7 @@ def build() -> str:
 // @connect      127.0.0.1
 // @run-at       document-idle
 // ==/UserScript=="""
-    return metadata + "\n\n" + "\n\n".join([runtime, bot, farm, leveling, dungeon, observer, chat, fishing, mining, notifications, modes, integration]) + "\n"
+    return metadata + "\n\n" + "\n\n".join([runtime, bot, farm, preparo, leveling, dungeon, observer, chat, fishing, mining, notifications, modes, integration]) + "\n"
 
 
 def main() -> int:

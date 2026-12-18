@@ -1819,14 +1819,24 @@
         dano.forEach(incluir);
         return lista.slice(0,8);
     }
-    function criarEspecial(cl,t,b){
+    Object.assign(itens,{
+        j_afinidade:['Afinidade Natural','Joalheiro'],j_mao_aldric:['Mão de Aldric','Joalheiro'],
+        p_isca_certeira:['Isca Certeira','Pescador'],p_paciencia:['Paciência','Pescador'],
+        p_linha_forte:['Linha Forte','Pescador'],p_pesca_farta:['Pesca Farta','Pescador'],
+        p_faro_raridade:['Faro de Raridade','Pescador'],p_mestre_aguas:['Mestre das Águas','Pescador']
+    });
+    function criarEspecial(cl,t,b,tipo){
         const pvp=b===3,rota=[],ranks={},gastos={},limite=100*t;
         const arc=[['a_mente_afiada',5,10],['a_fluxo',2,10],['a_poder_arcano',5,25],['a_tempestade',1,40]];
         const dg=[['d_chave_mestra',5,10],['d_saqueador',2,10],['d_pele_pedra',5,25],['d_lenda_masmorra',1,40]];
-        const forja=[['j_maos_ourives',5,10],['j_olho_clinico',2,10],['j_pechincha',5,25],['j_obra_prima',1,40]];
+        const forja=[['j_maos_ourives',5,10],['j_olho_clinico',5,10],['j_pechincha',5,25],
+            ['j_obra_prima',1,40],['j_mao_aldric',5,40],['j_afinidade',5,25]];
+        const pesca=[['p_paciencia',5,10],['p_isca_certeira',5,10],['p_pesca_farta',5,25],
+            ['p_mestre_aguas',1,40],['p_faro_raridade',5,40],['p_linha_forte',5,25]];
+        const profissao=tipo==='pesca'?pesca:forja;
         const arena=[['g_golpe_sujo',5,10],['g_pele_dura',5,10],['g_vigor_campeao',2,25],['g_campeao_coliseu',1,40]];
         const fases=pvp?[[10,arena],[45,arc],[105,[['g_vigor_campeao',5,25],['a_barreira',4,25]]],[205,[['g_passo_arena',4,40],['g_folego_arena',3,25],['a_barreira',5,25]]]]:
-            [[10,dg],[45,t===1?arc.slice(0,1):arc],[105,forja],[160,[['d_pe_leve',4,25],['a_barreira',3,25]]],[205,[['d_folego_heroi',4,40],['d_pe_leve',5,25],['j_olho_clinico',4,10],['a_barreira',4,25]]]];
+            [[10,profissao],[52,dg],[85,t===1?[['a_mente_afiada',4,10],['a_fluxo',2,10],['a_poder_arcano',2,25]]:arc],[160,[['d_pe_leve',4,25]]],[205,[['d_folego_heroi',4,40],['d_pe_leve',5,25],['a_barreira',4,25]]]];
         let saldo=0;
         for(let nv=2;nv<=limite;nv++){
             saldo++;
@@ -1835,13 +1845,15 @@
             const passivas=lista.filter(x=>['crit','vida','base'].includes(x[4])).reverse();
             const alvos=[...new Set([...ativas.slice(0,3),...passivas.filter(x=>x[4]==='crit'),...ativas,...passivas])];
             while(saldo){
-                let id=ativas.find(x=>!ranks[x[0]])?.[0];
+                const formando=!pvp&&profissao.some(([id,r])=>(ranks[id]||0)<r);
+                let id=formando?null:ativas.find(x=>!ranks[x[0]])?.[0];
                 if(!id)for(const [inicio,grupo] of fases){
                     if(nv<inicio)continue;
-                    const alvo=grupo.find(([k,r,lv])=>nv>=lv&&(ranks[k]||0)<r&&
+                    const alvo=grupo.find(([k,r,lv])=>!(grupo===profissao&&nv<40&&((ranks[k]||0)>=4)&&['j_afinidade','p_linha_forte'].includes(k))&&nv>=lv&&(ranks[k]||0)<r&&
                         (gastos[itens[k][1]]||0)>=(lv===40?20:lv===25?8:0));
                     if(alvo){id=alvo[0];break;}
                 }
+                if(formando&&!id)break;
                 if(!id){
                     const candidatas=alvos.filter(x=>{
                         const n=ranks[x[0]]||0;
@@ -1852,7 +1864,7 @@
                 }
                 if(!id)break;
                 const n=ranks[id]||0,aba=itens[id][1],maestria=typeof aba==='string';
-                const final=['a_tempestade','d_lenda_masmorra','g_campeao_coliseu','j_obra_prima'].includes(id);
+                const final=['a_tempestade','d_lenda_masmorra','g_campeao_coliseu','j_obra_prima','p_mestre_aguas'].includes(id);
                 const pts=final?5:maestria?[1,1,2,2,3][n]:2**n;
                 if(pts>saldo)break;
                 const ouro=final?2000:maestria?[150,250,400,600,900][n]:0;
@@ -1903,28 +1915,28 @@
         }
         return {rota,ativos,orcamento,total:melhor.total};
     }
-    function referencia(cl,t,b){return b===1?planos[cl][t]:criarEspecial(cl,t,b);}
+    function referencia(cl,t,b,tipo){return b===1?planos[cl][t]:criarEspecial(cl,t,b,tipo);}
 
     const especiais=new Map();
-    function rotaBuild(cl,t,b){
+    function rotaBuild(cl,t,b,tipo){
         if(!Object.hasOwn(planos,cl)||![1,2,3].includes(t)||![1,2,3].includes(b))return [];
 
-        const chave=[cl,t,b].join('/');
-        if(!especiais.has(chave))especiais.set(chave,otimizar(cl,t,b,referencia(cl,t,b)).rota);
+        const chave=[cl,t,b,tipo==='pesca'&&b===2?1:0].join('/');
+        if(!especiais.has(chave))especiais.set(chave,otimizar(cl,t,b,referencia(cl,t,b,tipo)).rota);
         return especiais.get(chave);
     }
     function resumoBuild(cl,t,nv,tipo){
-        const b=tipo==='pvp'?3:tipo==='dg'?2:1,rota=rotaBuild(cl,t,b);
+        const b=tipo==='pvp'?3:['dg','pesca'].includes(tipo)?2:1,rota=rotaBuild(cl,t,b,tipo);
         const ate=rota.filter(x=>x[0]<=nv),ranks=Object.fromEntries(ate.map(x=>[x[1],x[2]]));
         const resumo={};
         for(const [,id,,pts] of ate){
             const aba=itens[id][1],nome=typeof aba==='string'?aba:'Luta';
             resumo[nome]=(resumo[nome]||0)+pts;
         }
-        return {b,rota,ate,ranks,resumo,barra:barra(cl,t,nv,tipo,ranks).map(x=>x[1]),ouro:ate.reduce((s,x)=>s+x[4],0)};
+        return {b,rota,ate,ranks,resumo,barra:barra(cl,t,nv,b===2?'dg':tipo,ranks).map(x=>x[1]),ouro:ate.reduce((s,x)=>s+x[4],0)};
     }
 
-    const slot=modo=>modo==='dg'?2:modo==='pvp'?3:1;
+    const slot=modo=>modo==='joias'?2:modo==='pvp'?3:1;
     const q=s=>document.querySelector(s), all=s=>Array.from(document.querySelectorAll(s));
     function atributo(int,vel){
         if(!Number.isInteger(int)||int<0||!Number.isFinite(vel)||vel<1||vel>3)return null;
@@ -1935,14 +1947,14 @@
         return plano.find(([lv,id,r])=>lv<=nv && (ranks[id]??0)<r);
     }
     function autorizado(rt,modo,t,abas,build){
-        return ['farm','skills','dg','pvp'].includes(modo)&&rt.config.presetFarm===modo&&rt.canAct('upar')&&
+        return ['farm','skills','joias','pvp'].includes(modo)&&rt.config.presetFarm===modo&&rt.canAct('upar')&&
             rt.buildNecessaria()===slot(modo)&&rt.core.buildAtiva()===slot(modo)&&!rt.core.bloqueado()&&build===String(slot(modo)-1)&&
             [1,2,3].includes(t)&&abas.length===4&&abas.every((a,i)=>a.nome===['I','II','III','IV'][i]&&a.lock===(i>=t));
     }
     let reserva=null;
     async function executar({rt,txt,visivel,espera,log,abrirAba,nivel,tier}){
         const modo=rt.config.presetFarm,b=slot(modo);
-        if(!['farm','skills','dg','pvp'].includes(modo))return false;
+        if(!['farm','skills','joias','pvp'].includes(modo))return false;
         const mapa=()=>q('#vtCampo')?.getAttribute('src')||'';
         const classe=()=>mapa().match(/[?&]classe=([a-z]+)(?:&|$)/)?.[1];
         const cl=classe(),nv=nivel(),pl=planos[cl];
@@ -1968,10 +1980,12 @@
             const ranks={};
             if(pontos()>0){
                 const ids=[...new Set(plano.filter(x=>x[0]<=nv).map(x=>x[1]))];
+                if(b===2&&nv>=10)for(const [id,[,arvore]] of Object.entries(itens))if(arvore==='Pescador')ids.push(id);
                 for(const a of new Set(ids.map(id=>itens[id][1]))){
                     if(!ok()||!await aba(a)||!ok())return false;
                     for(const id of ids.filter(x=>itens[x][1]===a)){
                         ranks[id]=rank(id);
+                        if(itens[id][1]==='Pescador'&&ranks[id]>0){aviso('Pescador já iniciado. Joalheiro suspenso.');return false;}
                         if(ranks[id]===null){aviso('rank não identificado · '+itens[id][0]);return false;}
                     }
                 }
