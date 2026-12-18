@@ -96,7 +96,7 @@ assert.equal(motivoPausa('Mochila cheia Picareta quebrada',livre,false),'Picaret
 console.log('OK: aviso antigo da Caçada, lotação real, alerta nas Minas e ferramenta quebrada');
 
 let lista=[],acoes=[],ms=0;
-const mapa={mina:true,pos:[47,23],info:f(122,68),el:{}};
+const mapa={mina:true,pos:[86,24],info:f(122,68),el:{}};
 const prova=criar({...rt,canAct:()=>true,prepararColeta:()=>true,pausar:m=>assert.fail(m)},
 {ler:()=>mapa,fechar:()=>{mapa.el=null;return true},campo:(pos,p,r)=>{acoes.push([p,r]);return true}},
 ()=>ms,{ler:()=>lista,ocupado:()=>false,limpar(){}});
