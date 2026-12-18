@@ -2,6 +2,14 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## 3.8.0
+
+- Nova aba **Builds** com 54 planos de evolução, cobrindo seis classes, três tiers e três builds. Barra de World Boss baseada nas compras da Build 1.
+- Upar pode investir em habilidades e maestrias da Build 2 de DG e Forja ou da Build 3 VIP de PvP quando o perfil correspondente estiver selecionado. Essas duas opções não alteram atributos. Maestrias usam ouro.
+- Removidas as opções Original e Simular. Ambas migram para Manual. Para ativar compras, escolha a build e o plano em Modo → Upar, aplique e recarregue.
+- Ajustada a abertura de Habilidades para o botão atual do jogo. Corrigida a seleção de pontos quando a build muda.
+- Incluídos [critérios de otimização e testes controlados](BUILDS.md). A barra continua manual. Não houve medição em partidas reais.
+
 ## Documentação · 18/12/2026
 
 - Explicadas as cinco opções de distribuição de pontos de Upar, incluindo o comportamento de Original e Simular no Tier 3.

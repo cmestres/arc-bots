@@ -46,23 +46,21 @@ Ao atualizar para **3.5.10**, se a versão anterior já havia desligado a Caçad
 
 ## Pontos no modo Upar
 
-Em **Modo → Upar**, o seletor **Pontos · Build 1** controla apenas a distribuição. O bot continua caçando nas cinco opções. Para distribuir ou simular, selecione a Build 1 e confira se ela está ativa no jogo.
+A aba **Builds** mostra o plano para a combinação de classe, tier, nível e objetivo escolhida. É uma consulta sem gastos. Selecione o tier manualmente após um reset. A escolha para consulta não altera o personagem nem o modo em execução.
 
-| Opção no painel | O que acontece com os pontos | Quando escolher |
+Para distribuir pontos, use **Modo → Upar → Build deste modo** e escolha a opção de **Pontos**. Aplique e recarregue, depois ligue o bot. A classe, o tier e o nível usados na execução são lidos do jogo. Confira os atalhos e monte a barra no jogo.
+
+| Build | Opções além de Manual | Uso |
 |---|---|---|
-| **Original · T1–2** | Usa a regra antiga e gasta pontos de atributos, habilidades e maestrias nos Tiers 1 e 2. No Tier 3, guarda tudo. | Para manter o comportamento anterior. É a opção padrão de uma instalação sem configuração salva. |
-| **Simular · T1–3** | Abre os painéis, lê os saldos e registra a próxima compra prevista ou a reserva no histórico. Não confirma a distribuição nem gasta ouro com ela. | Para conferir a decisão do plano Farm antes de permitir compras. |
-| **Só habilidades e maestrias** | Compra técnicas, passivas e maestrias do plano novo nos Tiers 1 a 3. Deixa todos os atributos para você. | Para decidir pessoalmente quanto investir em INT, VIT, FOR e AGI. |
-| **Farm · INT → VIT + habilidades** | Faz as mesmas compras e distribui os atributos. Prioriza INT até a ficha mostrar 3,00× de conjuração ou atingir 95 INT, o que ocorrer primeiro. Depois investe em VIT. | Para automatizar as duas distribuições nos Tiers 1 a 3. |
-| **Manual** | Pula a rotina de pontos. Não abre a ficha para recomendar compras. | Para escolher tudo por conta própria enquanto o bot caça. |
+| 1 | Farm com habilidades e maestrias ou Farm com atributos também | Caça e Chefes globais. World Boss sugere uma barra de alvo único com as mesmas compras. |
+| 2 | DG e Forja | Delver e Arcanista. Joalheiro a partir do Nv 105 nos Tiers 2 e 3. Equipa-se a build manualmente antes de forjar. |
+| 3 VIP | PvP | Gladiador e Arcanista. Requer a terceira build liberada. |
 
-**Simular é opcional.** Para trocar de opção, escolha **Aplicar modo e recarregar** e ligue o bot após o recarregamento. A simulação não impede que outras funções do bot executem ações reais. Os atributos afetam todas as builds. Maestrias custam ouro e mudar de opção não devolve pontos já investidos.
+**Manual** não distribui pontos. Configurações antigas Original e Simular passam a Manual. Para as outras opções, o bot tenta comprar apenas no modo Upar e na build escolhida e confirmada. Para preparar a Build 2, por exemplo, escolha Upar, Build 2 e DG e Forja. Depois volte a Upar com a Build 1 e o perfil de farm desejado. Selecione a Build 2 também no modo Dungeon. O bot não redistribui pontos já gastos e pode aguardar uma confirmação do jogo. Os perfis não executam Forja nem duelos.
 
-### Exemplo de Lutador no Tier 3
+**Atributos são compartilhados.** Só Farm com atributos na Build 1 distribui INT até 3,00× de conjuração ou 95 INT, depois VIT. É uma escolha de sobrevivência que sacrifica dano mágico nas classes mágicas. Use só habilidades se quiser controlar esse equilíbrio. Maestrias gastam ouro. Os valores do painel partem de um reset e supõem saldo disponível.
 
-Com quatro pontos de habilidade livres no nível 5 e nenhuma técnica aprendida, **Original** não distribui nada. **Simular** indica Jab Elétrico no rank 1 como primeira compra e mantém os quatro pontos livres. **Farm** e **Só habilidades e maestrias** tentam aprender Jab Elétrico, Punho do Dragão, Jab Rápido e Pisão de Guerra, todos no rank 1.
-
-Dos níveis 6 a 9, o plano novo guarda pontos para Ritmo de Caça. Com saldo suficiente, chega ao rank 3 no nível 10, ao 4 no 11 e ao 5 no 14. São 9 pontos e 2.300 de ouro no total para +10% de XP no Campo de Up. Fluxo Arcano fica no rank 2. As habilidades aprendidas precisam estar na barra e nos atalhos configurados para serem usadas.
+A abertura do farm dá rank 1 às primeiras técnicas e guarda pontos para Ritmo de Caça 5. Com ouro suficiente, chega ao máximo nos níveis 12, 13 e 14 conforme o tier. A rota inclui Fluxo Arcano 2. Veja [cálculos, limites e testes por tier](BUILDS.md).
 
 ## Cura, combate e tarefas de fundo
 

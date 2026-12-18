@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict');
 const f=require('./unificado/farm'),rt=require('./unificado/runtime');
-assert.equal(rt.normalizarConfig({}).presetFarm,'original');
-for(const presetFarm of ['manual','farm','skills','simular'])assert.equal(rt.normalizarConfig({presetFarm}).presetFarm,presetFarm);
+assert.equal(rt.normalizarConfig({}).presetFarm,'manual');
+for(const presetFarm of ['manual','farm','skills','dg','pvp'])assert.equal(rt.normalizarConfig({presetFarm}).presetFarm,presetFarm);
 let casos=0;
 for(const [cl,ts] of Object.entries(f.planos)){
  for(const [t,rota] of Object.entries(ts)){
@@ -65,8 +65,8 @@ async function testarModo(modo){
  }};
  const params={rt:{...rt0,config:{presetFarm:modo}},txt:e=>e?.nome||'',visivel:Boolean,espera:async()=>{},log:()=>{},nivel:()=>5,tier:()=>3,abrirAba:async re=>{aba=botoes.findIndex(b=>re.test(b.nome))+1;return true}};
  await f.executar(params);
- assert.equal(aberto,false);assert.equal(gastos,modo==='simular'?0:4);
+ assert.equal(aberto,false);assert.equal(gastos,modo==='manual'?0:4);
  if(gastos)assert.deepEqual(Object.keys(ranks),['vt3_l_jab','vt2_l_dragao','vt_l_soco','vt_l_pisao']);
 }
-(async()=>{for(const m of ['simular','skills','farm'])await testarModo(m);console.log('VIRUS Nv 5: simulação sem gasto e quatro compras corretas em ambiente de teste')})().catch(e=>{console.error(e);process.exitCode=1});
+(async()=>{for(const m of ['manual','skills','farm'])await testarModo(m);console.log('VIRUS Nv 5: manual sem gasto e quatro compras corretas em ambiente de teste')})().catch(e=>{console.error(e);process.exitCode=1});
 

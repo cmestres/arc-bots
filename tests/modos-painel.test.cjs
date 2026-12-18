@@ -62,7 +62,7 @@ test('painel abre na escolha de modo e mostra opções específicas sem duplicar
     assert.equal(h.$('arc-modo-dungeon').hidden, false);
     assert.equal(h.$('arc-modo-mapa').hidden, true);
     montar(h.doc, h.runtime);
-    assert.equal(h.doc.querySelector('#arcbot').querySelector('.abas').children.length, 1);
+    assert.equal(h.doc.querySelector('#arcbot').querySelector('.abas').children.length, 2);
 });
 test('aplicar mapa fixo acima do nível é recusado; um mapa válido pausa, salva e recarrega', () => {
     const h = painel(); let recargas = 0;
@@ -85,3 +85,30 @@ test('encerrar pelo painel pausa e pede o relatório compilado uma vez por cliqu
     assert.equal(h.cfg.ligado, false); assert.equal(encerramentos, 1);
     assert.match(h.$('arc-modo-mensagem').textContent, /Relatório final/);
 });
+test('Builds, Upar e perfis de compra isolados por slot',()=>{
+    global.ARCCompletoFarm=require('../unificado/farm');
+    const anterior=global.location;
+    global.location={reload(){}};
+    try{
+        const h=painel(),el=h.$;
+        assert(el('arc-builds'));
+        assert.equal(el('ab-classe').children.length,6);
+        for(const cl of Object.keys(global.ARCCompletoFarm.nomes)){
+            for(const tipo of ['farm','dg','pvp','boss']){
+                el('ab-classe').value=cl;el('ab-tipo').value=tipo;el('ab-tier').value='2';el('ab-nv').value='200';
+                el('arc-builds').listeners.change();
+                assert(!/undefined|NaN/.test(el('ab-resumo').textContent));
+                assert.match(el('ab-resumo').textContent,/199 pontos/);
+            }
+        }
+        const change=(id,value)=>{el(id).value=value;el('arc-modos').listeners.change({target:el(id)});};
+        change('arc-modo-escolha','upar');
+        for(const [b,lista] of [[1,['manual','skills','farm']],[2,['manual','dg']],[3,['manual','pvp']]]){
+            change('arc-modo-build',String(b));
+            assert.deepEqual(el('arc-farm-plano').children.map(x=>x.value),lista);
+            el('arc-farm-plano').value=lista.at(-1);el('arc-modo-aplicar').click();
+            const salvo=JSON.parse(h.valores.get(CHAVE));assert.equal(salvo.presetFarm,lista.at(-1));assert.equal(salvo.builds.upar,b);
+        }
+    }finally{global.location=anterior;delete global.ARCCompletoFarm;}
+});
+

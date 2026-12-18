@@ -24,7 +24,7 @@ def build() -> str:
     if leveling.count(hook) != 1:
         raise RuntimeError("Entrada de distribuição não encontrada")
     leveling = leveling.replace(hook, hook + """
-        if (RT && RT.config.presetFarm !== 'original') {
+        if (RT) {
             if (RT.config.presetFarm === 'manual') return false;
             return globalThis.ARCCompletoFarm.executar({rt:RT,txt,visivel,espera,log,abrirAba,nivel,tier});
         }""")

@@ -34,7 +34,7 @@
             anteriores: Math.max(0, Math.min(99, Math.trunc(Number(valor.anteriores) || 0))),
             pararReliquia: valor.pararReliquia !== false,
             limiteMapa: Math.max(0, Math.min(9999, Math.trunc(Number(valor.limiteMapa) || 0))),
-            presetFarm: ['simular','farm','skills','manual'].includes(valor.presetFarm) ? valor.presetFarm : 'original',
+            presetFarm: ['farm','skills','manual','dg','pvp'].includes(valor.presetFarm) ? valor.presetFarm : 'manual',
             comprarFerro: valor.comprarFerro === true,
             agendaAtiva: valor.agendaAtiva === true,
             agendaInicio: /^([01]\d|2[0-3]):[0-5]\d$/.test(valor.agendaInicio || '') ? valor.agendaInicio : '12:00',

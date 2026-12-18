@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.7.1.1
+// @version      3.8.0
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -51,7 +51,7 @@
             anteriores: Math.max(0, Math.min(99, Math.trunc(Number(valor.anteriores) || 0))),
             pararReliquia: valor.pararReliquia !== false,
             limiteMapa: Math.max(0, Math.min(9999, Math.trunc(Number(valor.limiteMapa) || 0))),
-            presetFarm: ['simular','farm','skills','manual'].includes(valor.presetFarm) ? valor.presetFarm : 'original',
+            presetFarm: ['farm','skills','manual','dg','pvp'].includes(valor.presetFarm) ? valor.presetFarm : 'manual',
             comprarFerro: valor.comprarFerro === true,
             agendaAtiva: valor.agendaAtiva === true,
             agendaInicio: /^([01]\d|2[0-3]):[0-5]\d$/.test(valor.agendaInicio || '') ? valor.agendaInicio : '12:00',
@@ -193,7 +193,7 @@
     // ficam na página de verdade (unsafeWindow). Sem isso o bot não enxergava a categoria e não vendia nada.
     const JOGO = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
 
-    const VERSAO = '2.9.9';
+    const VERSAO = '2.9.10';
     const RT = globalThis.ARCCompletoRuntime;
     const TITULO_ORIG = document.title;
     // ===================== AJUSTES =====================
@@ -1835,7 +1835,7 @@
         garantirBuild(numero) {
             const botoes = [...document.querySelectorAll('.rhb-build')];
             if (!botoes.length || !botoes.some(visivel)) {
-                const hab = document.querySelector('.rtp-hab[data-k="hab"]');
+                const hab = document.querySelector('button.rtp-hab');
                 if (hab && !hab.offsetParent) clicar(document.querySelector('.rtp-menu'));
                 else clicar(hab);
                 return false;
@@ -3479,42 +3479,365 @@
 "s3_veu":["Véu Prateado",3],
 "s3_luz":["Luz da Lua",3],
 "s_luz":["Luz Interior",1]};
+    // Técnicas por classe: identificador, nome, tier, nível, papel, %/s teórico e prioridades (área, PvP, defesa).
+    const catalogo={"cavaleiro":[["c_fe_sagrada","Fé Sagrada",1,10,"base",0,0],
+["c_pele_ferro","Pele de Ferro",1,25,"vida",0,0],
+["vt_corte","Corte do Vazio",1,1,"ataque",52.22,0],
+["vt_estocada","Estocada Relâmpago",1,5,"ataque",50.0,2],
+["vt_tormenta","Tormenta de Aço",1,10,"ataque",63.0,1],
+["vt_lua","Lua Carmesim",1,15,"ataque",28.89,0],
+["vt_anel","Anel de Espadas",1,20,"ataque",32.0,1],
+["vt_prisao","Prisão de Lâminas",1,25,"ataque",37.92,2],
+["vt_egide","Égide Sagrada",1,30,"reforço",0.0,4],
+["vt_juizo","Juízo Celestial",1,35,"ataque",40.0,0],
+["vt_ciclone","Ciclone Carmesim",1,45,"ataque",54.38,1],
+["vt_cortes","Mil Cortes Suspensos",1,55,"ataque",44.44,0],
+["vt_orbita","Órbita Soberana",1,65,"ataque",50.91,1],
+["vt_iai","Iai: Céu Partido",1,75,"ataque",50.0,0],
+["c2_fe","Fé Inabalável",2,10,"base",0,0],
+["c2_ira","Ira Justa",2,20,"crit",0,0],
+["c2_armadura","Armadura Sagrada",2,25,"vida",0,0],
+["vt2_c_ruptura","Ruptura Sísmica",2,1,"ataque",78.4,1],
+["vt2_c_vendaval","Vendaval de Lâminas",2,10,"ataque",77.0,1],
+["vt2_c_martelo","Martelo Celestial",2,20,"ataque",55.58,2],
+["vt2_c_bastiao","Bastião Divino",2,30,"reforço",0.0,0],
+["vt2_c_espectral","Tempestade Espectral",2,45,"ataque",78.67,1],
+["vt2_c_cataclismo","Cataclismo Sagrado",2,60,"ataque",74.65,1],
+["c3_gelo","Aço Real",3,10,"base",0,0],
+["c3_ira","Fúria do Guardião",3,20,"crit",0,0],
+["c3_escudo","Escudo Real",3,25,"vida",0,0],
+["vt3_c_escudo","Investida do Escudo Real",3,1,"ataque",112.6,2],
+["vt3_c_inverno","Leque da Guarda Real",3,10,"ataque",111.85,1],
+["vt3_c_muralha","Juramento de Aço",3,20,"ataque",83.43,2],
+["vt3_c_egide","Estandarte do Rei",3,30,"reforço",0.0,0],
+["vt3_c_avalanche","Cavalgada Real",3,45,"ataque",108.6,1],
+["vt3_c_juizo","Decreto do Rei",3,60,"ataque",111.72,1]],"magico":[["mg_poder_arcano","Poder Arcano",1,10,"base",0,0],
+["mg_foco","Foco Arcano",1,25,"crit",0,0],
+["mg_manto","Manto Etéreo",1,30,"vida",0,0],
+["vt_m_lanca","Lança Ígnea",1,1,"ataque",42.86,0],
+["vt_m_dreno","Drenagem Sombria",1,5,"ataque",25.71,0],
+["vt_m_inverno","Inverno Eterno",1,10,"ataque",16.0,3],
+["vt_m_meteoros","Meteoros",1,15,"ataque",54.55,1],
+["vt_m_pulso","Pulso Vital",1,20,"utilidade",0.0,6],
+["vt_m_singular","Singularidade",1,25,"ataque",27.69,3],
+["vt_m_manto","Manto Arcano",1,30,"reforço",0.0,0],
+["vt_m_portas","Portas do Infinito",1,35,"ataque",66.67,1],
+["vt_m_hora","Hora Zero",1,45,"utilidade",0.0,2],
+["vt_m_sol","Sol do Fim",1,55,"ataque",53.57,1],
+["vt_m_decreto","Decreto de Morte",1,65,"utilidade",0.0,0],
+["m2_arcano","Arcano Supremo",2,10,"base",0,0],
+["m2_foco","Foco Absoluto",2,25,"crit",0,0],
+["m2_veu","Véu Etéreo",2,30,"vida",0,0],
+["vt2_m_cometa","Cometa Arcano",2,1,"ataque",60.71,0],
+["vt2_m_nevasca","Nevasca Eterna",2,10,"ataque",56.54,3],
+["vt2_m_corrente","Corrente Arcana",2,20,"ataque",89.86,1],
+["vt2_m_coroa","Coroa Estelar",2,30,"reforço",0.0,0],
+["vt2_m_fenda","Fenda do Vazio",2,45,"ataque",64.4,0],
+["vt2_m_apocalipse","Apocalipse Ígneo",2,60,"ataque",73.0,1],
+["m3_mares","Poder das Marés",3,10,"base",0,0],
+["m3_foco","Olho da Tempestade",3,25,"crit",0,0],
+["m3_veu","Véu de Bruma",3,30,"vida",0,0],
+["vt3_m_onda","Onda das Marés",3,1,"ataque",83.29,0],
+["vt3_m_redemoinho","Redemoinho",3,10,"ataque",79.38,3],
+["vt3_m_maremoto","Maremoto",3,20,"ataque",131.0,3],
+["vt3_m_veu","Véu das Marés",3,30,"reforço",0.0,0],
+["vt3_m_tufao","Tufão",3,45,"ataque",88.8,0],
+["vt3_m_diluvio","Dilúvio",3,60,"ataque",121.81,1]],"arqueira":[["a_mira","Mira Certeira",1,10,"base",0,0],
+["a_olho_aguia","Olho de Águia",1,20,"crit",0,0],
+["a_couro","Couro de Patrulheira",1,25,"vida",0,0],
+["vt_a_perfura","Flecha Perfurante",1,1,"ataque",53.33,0],
+["vt_a_leque","Leque de Flechas",1,5,"ataque",83.33,1],
+["vt_a_veneno","Flecha Venenosa",1,10,"ataque",41.25,0],
+["vt_a_chuva","Chuva de Flechas",1,15,"ataque",36.36,1],
+["vt_a_salto","Salto do Vento",1,20,"ataque",42.22,2],
+["vt_a_glacial","Flecha Glacial",1,25,"ataque",23.33,6],
+["vt_a_foco","Foco do Caçador",1,30,"reforço",0.0,0],
+["vt_a_trovao","Flecha do Trovão",1,35,"ataque",60.0,3],
+["vt_a_tempestade","Tempestade de Flechas",1,45,"ataque",44.0,1],
+["vt_a_lanca","Lança Celestial",1,55,"ataque",45.83,2],
+["vt_a_fenix","Flecha da Fênix",1,65,"ataque",42.0,1],
+["a2_mira","Mira Perfeita",2,10,"base",0,0],
+["a2_falcao","Olhos do Falcão",2,20,"crit",0,0],
+["a2_couro","Couro Élfico",2,25,"vida",0,0],
+["vt2_a_rajada","Rajada Tripla",2,1,"ataque",82.8,0],
+["vt2_a_espinhos","Flecha de Espinhos",2,10,"ataque",67.33,0],
+["vt2_a_glacial","Chuva Glacial",2,20,"ataque",70.15,3],
+["vt2_a_vento","Espírito do Vento",2,30,"reforço",0.0,0],
+["vt2_a_falcao","Falcão Espiritual",2,45,"ataque",58.67,2],
+["vt2_a_cometa","Flecha do Cometa",2,60,"ataque",65.25,1],
+["a3_mira","Mira da Selva",3,10,"base",0,0],
+["a3_instinto","Instinto Selvagem",3,20,"crit",0,0],
+["a3_casca","Casca de Carvalho",3,25,"vida",0,0],
+["vt3_a_seiva","Flecha de Seiva",3,1,"ataque",132.8,0],
+["vt3_a_raizes","Raízes Vivas",3,10,"ataque",108.23,2],
+["vt3_a_espinhos","Chuva de Espinhos",3,20,"ataque",116.21,1],
+["vt3_a_selva","Espírito da Selva",3,30,"reforço",0.0,0],
+["vt3_a_enxame","Enxame Venenoso",3,45,"ataque",89.8,1],
+["vt3_a_natureza","Fúria da Natureza",3,60,"ataque",102.66,1]],"heroifoice":[["f_gume","Gume Negro",1,10,"base",0,0],
+["f_sede","Sede de Sangue",1,20,"crit",0,0],
+["f_couraca","Couraça de Ossos",1,25,"vida",0,0],
+["vt_f_ceifa","Ceifada",1,1,"ataque",66.44,0],
+["vt_f_gancho","Gancho Sombrio",1,5,"ataque",27.86,6],
+["vt_f_colheita","Colheita de Almas",1,10,"ataque",26.0,1],
+["vt_f_turbilhao","Turbilhão da Foice",1,15,"ataque",39.0,1],
+["vt_f_marca","Marca da Morte",1,20,"ataque",37.82,2],
+["vt_f_costas","Golpe Pelas Costas",1,25,"ataque",49.11,2],
+["vt_f_pacto","Pacto de Sangue",1,30,"reforço",0.0,0],
+["vt_f_sangria","Sangria",1,35,"ataque",25.07,0],
+["vt_f_espectro","Ceifador Espectral",1,45,"ataque",58.5,1],
+["vt_f_necropole","Necrópole",1,55,"ataque",42.25,1],
+["vt_f_execucao","Execução",1,65,"ataque",65.0,2],
+["f2_gume","Gume do Abismo",2,10,"base",0,0],
+["f2_sede","Fome Carmesim",2,20,"crit",0,0],
+["f2_couraca","Couraça do Ceifador",2,25,"vida",0,0],
+["vt2_f_rasgo","Rasgo Carmesim",2,1,"ataque",89.6,0],
+["vt2_f_abismo","Correntes do Abismo",2,10,"ataque",64.77,3],
+["vt2_f_cadaver","Explosão de Cadáveres",2,20,"ataque",81.64,1],
+["vt2_f_ritual","Ritual Sombrio",2,30,"reforço",0.0,0],
+["vt2_f_furia","Fúria do Ceifador",2,45,"ataque",77.9,0],
+["vt2_f_juizo","Juízo do Ceifador",2,60,"ataque",85.12,1],
+["f3_gume","Gume do Vazio",3,10,"base",0,0],
+["f3_sede","Fome do Vazio",3,20,"crit",0,0],
+["f3_couraca","Couraça Sombria",3,25,"vida",0,0],
+["vt3_f_vazio","Corte do Vazio",3,1,"ataque",128.8,0],
+["vt3_f_grilhoes","Grilhões Sombrios",3,10,"ataque",90.38,2],
+["vt3_f_garras","Garras do Abismo",3,20,"ataque",112.0,1],
+["vt3_f_manto","Manto do Vazio",3,30,"reforço",0.0,0],
+["vt3_f_danca","Dança da Morte",3,45,"ataque",107.65,3],
+["vt3_f_eclipse","Eclipse do Ceifador",3,60,"ataque",116.62,1]],"lutador":[["l_braco","Punho de Ferro",1,10,"base",0,0],
+["l_furia","Instinto de Luta",1,20,"crit",0,0],
+["l_pele","Guarda Alta",1,25,"vida",0,0],
+["vt_l_soco","Jab Rápido",1,1,"ataque",78.0,0],
+["vt_l_pisao","Pisão de Guerra",1,5,"ataque",22.86,1],
+["vt_l_rajada","Rajada de Socos",1,10,"ataque",39.0,0],
+["vt_l_quebra","Investida do Touro",1,15,"ataque",38.0,2],
+["vt_l_salto","Salto do Titã",1,20,"ataque",34.18,0],
+["vt_l_gancho","Gancho Ascendente",1,25,"ataque",45.56,2],
+["vt_l_grito","Esquiva",1,30,"reforço",0.0,6],
+["vt_l_chamas","Punhos Flamejantes",1,35,"ataque",23.14,0],
+["vt_l_onda","Onda de Choque",1,45,"ataque",51.5,1],
+["vt_l_furia","Fúria do Titã",1,55,"ataque",37.0,1],
+["vt_l_meteoro","Punho Meteoro",1,65,"ataque",57.0,0],
+["l2_braco","Punho de Titã",2,10,"base",0,0],
+["l2_furia","Fúria do Duelista",2,20,"crit",0,0],
+["l2_pele","Pele de Magma",2,25,"vida",0,0],
+["vt2_l_dragao","Punho do Dragão",2,1,"ataque",93.2,0],
+["vt2_l_pilares","Pilares de Fogo",2,10,"ataque",58.46,1],
+["vt2_l_brasas","Tempestade de Brasas",2,20,"ataque",75.21,1],
+["vt2_l_vulcao","Coração do Vulcão",2,30,"reforço",0.0,0],
+["vt2_l_massacre","Massacre",2,45,"ataque",68.85,0],
+["vt2_l_cataclismo","Cataclismo do Titã",2,60,"ataque",75.0,1],
+["l3_braco","Punho Elétrico",3,10,"base",0,0],
+["l3_furia","Reflexo do Trovão",3,20,"crit",0,0],
+["l3_pele","Pele Estática",3,25,"vida",0,0],
+["vt3_l_jab","Jab Elétrico",3,1,"ataque",168.0,0],
+["vt3_l_gancho","Gancho Trovejante",3,10,"ataque",81.85,2],
+["vt3_l_tempestade","Tempestade de Punhos",3,20,"ataque",102.93,1],
+["vt3_l_pulso","Pulso do Trovão",3,30,"reforço",0.0,0],
+["vt3_l_relampago","Fúria Relâmpago",3,45,"ataque",95.25,3],
+["vt3_l_ceus","Punho dos Céus",3,60,"ataque",102.66,1]],"sacerdotisa":[["s_luz","Luz Interior",1,10,"base",0,0],
+["s_fe","Fé Inabalável",1,20,"crit",0,0],
+["s_veu","Véu Sagrado",1,25,"vida",0,0],
+["vt_s_raio","Raio Solar",1,1,"ataque",51.11,0],
+["vt_s_cura","Luz Curativa",1,5,"utilidade",0.0,6],
+["vt_s_castigo","Castigo Sagrado",1,10,"ataque",22.5,0],
+["vt_s_nova","Nova Sagrada",1,15,"ataque",16.0,1],
+["vt_s_purifica","Purificação",1,20,"ataque",27.27,2],
+["vt_s_fonte","Fonte da Vida",1,25,"ataque",14.06,3],
+["vt_s_bencao","Bênção do Sol",1,30,"reforço",0.0,0],
+["vt_s_danca","Dança Solar",1,35,"ataque",21.43,1],
+["vt_s_milagre","Milagre",1,45,"ataque",27.27,7],
+["vt_s_julgamento","Julgamento Divino",1,55,"ataque",32.5,0],
+["vt_s_ira","Ira do Sol",1,65,"ataque",50.0,1],
+["s2_luz","Luz Celeste",2,10,"base",0,0],
+["s2_fe","Fé Radiante",2,20,"crit",0,0],
+["s2_veu","Manto Celestial",2,25,"vida",0,0],
+["vt2_s_lanca","Lança Celeste",2,1,"ataque",68.8,0],
+["vt2_s_prisao","Prisão Celestial",2,10,"ataque",40.77,2],
+["vt2_s_florescer","Florescer da Vida",2,20,"ataque",45.0,1],
+["vt2_s_aurora","Aurora Celeste",2,30,"reforço",0.0,0],
+["vt2_s_revoada","Revoada Celeste",2,45,"ataque",41.0,1],
+["vt2_s_juizo","Juízo Celestial",2,60,"ataque",65.44,1],
+["s3_luz","Luz da Lua",3,10,"base",0,0],
+["s3_fe","Fé Lunar",3,20,"crit",0,0],
+["s3_veu","Véu Prateado",3,25,"vida",0,0],
+["vt3_s_lunar","Raio Lunar",3,1,"ataque",111.4,0],
+["vt3_s_espiritos","Chamas Espirituais",3,10,"ataque",63.54,0],
+["vt3_s_jardim","Jardim Lunar",3,20,"ataque",69.25,3],
+["vt3_s_lua","Bênção da Lua",3,30,"reforço",0.0,0],
+["vt3_s_coro","Coro Celestial",3,45,"ataque",63.1,1],
+["vt3_s_luacheia","Lua Cheia",3,60,"ataque",100.38,3]]};
+    const nomes={sacerdotisa:'Sacerdotisa',magico:'Mágico',lutador:'Lutador',arqueira:'Arqueira',heroifoice:'Ceifador',cavaleiro:'Cavaleiro'};
+    for(const lista of Object.values(catalogo))for(const [id,n,t] of lista)itens[id]=[n,t];
+    Object.assign(itens,{
+        d_chave_mestra:['Chave Mestra','Delver'],d_saqueador:['Saqueador','Delver'],d_pele_pedra:['Pele de Pedra','Delver'],
+        d_folego_heroi:['Fôlego de Herói','Delver'],d_pe_leve:['Pé Leve','Delver'],d_lenda_masmorra:['Lenda da Masmorra','Delver'],
+        j_maos_ourives:['Mãos de Ourives','Joalheiro'],j_olho_clinico:['Olho Clínico','Joalheiro'],
+        j_pechincha:['Pechincha','Joalheiro'],j_obra_prima:['Obra-Prima','Joalheiro'],
+        g_passo_arena:['Passo de Arena','Gladiador'],g_folego_arena:['Fôlego de Arena','Gladiador'],g_pele_dura:['Pele Dura','Gladiador'],g_golpe_sujo:['Golpe Sujo','Gladiador'],g_vigor_campeao:['Vigor de Campeão','Gladiador'],
+        g_campeao_coliseu:['Campeão do Coliseu','Gladiador']
+    });
+    function barra(cl,t,nv,tipo,ranks){
+        const disponiveis=catalogo[cl].filter(([id,,tr,lv])=>tr<=t&&lv<=nv&&(!ranks||ranks[id]));
+        const ganho=r=>{const extra=(ranks?.[r[0]]||1)-1;return r[5]*(1+.10*extra)/(1-.05*extra)};
+        const dano=disponiveis.filter(r=>r[5]).sort((a,b)=>ganho(b)-ganho(a));
+        const lista=[];
+        const incluir=r=>{if(r&&!lista.includes(r))lista.push(r)};
+        const grupo=tipo==='dg', duelo=tipo==='pvp';
+        incluir(disponiveis.filter(r=>r[4]==='reforço').at(-1));
+        if(grupo||duelo)incluir(disponiveis.find(r=>r[6]&4));
+        incluir(dano[0]);
+        if(grupo||duelo||tipo==='farm'){
+            const foco=disponiveis.filter(r=>r[6]&(duelo?2:1)).sort((a,b)=>ganho(b)-ganho(a));
+            foco.filter(r=>!lista.includes(r)).slice(0,duelo?4:tipo==='farm'?2:3).forEach(incluir);
+        }
+        if(tipo==='farm')incluir(disponiveis.find(r=>r[4]==='utilidade'&&(r[6]&4)));
+        dano.forEach(incluir);
+        return lista.slice(0,8);
+    }
+    function criarEspecial(cl,t,b){
+        const pvp=b===3,rota=[],ranks={},gastos={},limite=100*t;
+        const arc=[['a_mente_afiada',5,10],['a_fluxo',2,10],['a_poder_arcano',5,25],['a_tempestade',1,40]];
+        const dg=[['d_chave_mestra',5,10],['d_saqueador',2,10],['d_pele_pedra',5,25],['d_lenda_masmorra',1,40]];
+        const forja=[['j_maos_ourives',5,10],['j_olho_clinico',2,10],['j_pechincha',5,25],['j_obra_prima',1,40]];
+        const arena=[['g_golpe_sujo',5,10],['g_pele_dura',5,10],['g_vigor_campeao',2,25],['g_campeao_coliseu',1,40]];
+        const fases=pvp?[[10,arena],[45,arc],[105,[['g_vigor_campeao',5,25],['a_barreira',4,25]]],[205,[['g_passo_arena',4,40],['g_folego_arena',3,25],['a_barreira',5,25]]]]:
+            [[10,dg],[45,t===1?arc.slice(0,1):arc],[105,forja],[160,[['d_pe_leve',4,25],['a_barreira',3,25]]],[205,[['d_folego_heroi',4,40],['d_pe_leve',5,25],['j_olho_clinico',4,10],['a_barreira',4,25]]]];
+        let saldo=0;
+        for(let nv=2;nv<=limite;nv++){
+            saldo++;
+            const lista=catalogo[cl].filter(x=>x[2]<=t&&x[3]<=nv);
+            const ativas=barra(cl,t,nv,pvp?'pvp':'dg');
+            const passivas=lista.filter(x=>['crit','vida','base'].includes(x[4])).reverse();
+            const alvos=[...new Set([...ativas.slice(0,3),...passivas.filter(x=>x[4]==='crit'),...ativas,...passivas])];
+            while(saldo){
+                let id=ativas.find(x=>!ranks[x[0]])?.[0];
+                if(!id)for(const [inicio,grupo] of fases){
+                    if(nv<inicio)continue;
+                    const alvo=grupo.find(([k,r,lv])=>nv>=lv&&(ranks[k]||0)<r&&
+                        (gastos[itens[k][1]]||0)>=(lv===40?20:lv===25?8:0));
+                    if(alvo){id=alvo[0];break;}
+                }
+                if(!id){
+                    const candidatas=alvos.filter(x=>{
+                        const n=ranks[x[0]]||0;
+                        return n<(x[4]==='utilidade'?1:4)&&2**n<=saldo+limite-nv;
+                    });
+                    const peso=x=>({crit:5,vida:pvp?3:1,base:.5,'reforço':1.5}[x[4]]||1+x[5]/60)/2**(ranks[x[0]]||0);
+                    id=candidatas.sort((a,b)=>peso(b)-peso(a))[0]?.[0];
+                }
+                if(!id)break;
+                const n=ranks[id]||0,aba=itens[id][1],maestria=typeof aba==='string';
+                const final=['a_tempestade','d_lenda_masmorra','g_campeao_coliseu','j_obra_prima'].includes(id);
+                const pts=final?5:maestria?[1,1,2,2,3][n]:2**n;
+                if(pts>saldo)break;
+                const ouro=final?2000:maestria?[150,250,400,600,900][n]:0;
+                saldo-=pts;ranks[id]=n+1;gastos[aba]=(gastos[aba]||0)+pts;
+                rota.push([nv,id,n+1,pts,ouro]);
+            }
+        }
+        return rota;
+    }
+    // Mantém a barra de referência, os desbloqueios e os pontos de suporte.
+    // Maximiza o dano estimado dos ataques com o orçamento livre de ranks.
+    const mult=r=>(1+.10*(r-1))/(1-.05*(r-1));
+    function otimizar(cl,t,b,original){
+        const fim=100*t,final=Object.fromEntries(original.map(x=>[x[1],x[2]]));
+        const tipo=['','farm','dg','pvp'][b];
+        const ativos=barra(cl,t,fim,tipo,final).filter(x=>x[5]);
+        const peso=x=>x[5]*(b===3?1:(x[6]&1)?(b===2?2:1.5):1);
+        const ids=new Set(ativos.map(x=>x[0]));
+        const livre=x=>ids.has(x[1])&&x[2]>1;
+        const orcamento=fim-1-original.filter(x=>!livre(x)).reduce((n,x)=>n+x[3],0);
+        let dp=new Map([[0,{total:0,alvos:{}}]]);
+        for(const x of ativos){
+            const novo=new Map();
+            for(const [c,prev] of dp)for(let r=1;r<=4;r++){
+                const custo=c+2**r-2,total=prev.total+peso(x)*mult(r);
+                if(custo<=orcamento&&(!novo.has(custo)||novo.get(custo).total<total))
+                    novo.set(custo,{total,alvos:{...prev.alvos,[x[0]]:r}});
+            }
+            dp=novo;
+        }
+        const melhor=[...dp.values()].sort((a,b)=>b.total-a.total)[0];
+        const atual={},rota=[];
+        let saldo=0;
+        for(let nv=2;nv<=fim;nv++){
+            for(const x of original.filter(x=>x[0]===nv)){
+                if(livre(x))saldo+=x[3];
+                else {rota.push(x);atual[x[1]]=x[2];}
+            }
+            if(nv===fim)saldo=orcamento-rota.filter(livre).reduce((n,x)=>n+x[3],0);
+            while(saldo>=2){
+                const candidatos=ativos.filter(([id])=>atual[id]&&atual[id]<melhor.alvos[id]&&2**atual[id]<=saldo);
+                const ganho=x=>{const n=atual[x[0]];return peso(x)*(mult(n+1)-mult(n))/2**n;};
+                const x=candidatos.sort((a,b)=>ganho(b)-ganho(a))[0];
+                if(!x)break;
+                const id=x[0],custo=2**atual[id];
+                saldo-=custo;rota.push([nv,id,++atual[id],custo,0]);
+            }
+        }
+        return {rota,ativos,orcamento,total:melhor.total};
+    }
+    function referencia(cl,t,b){return b===1?planos[cl][t]:criarEspecial(cl,t,b);}
+
+    const especiais=new Map();
+    function rotaBuild(cl,t,b){
+        if(!Object.hasOwn(planos,cl)||![1,2,3].includes(t)||![1,2,3].includes(b))return [];
+
+        const chave=[cl,t,b].join('/');
+        if(!especiais.has(chave))especiais.set(chave,otimizar(cl,t,b,referencia(cl,t,b)).rota);
+        return especiais.get(chave);
+    }
+    function resumoBuild(cl,t,nv,tipo){
+        const b=tipo==='pvp'?3:tipo==='dg'?2:1,rota=rotaBuild(cl,t,b);
+        const ate=rota.filter(x=>x[0]<=nv),ranks=Object.fromEntries(ate.map(x=>[x[1],x[2]]));
+        const resumo={};
+        for(const [,id,,pts] of ate){
+            const aba=itens[id][1],nome=typeof aba==='string'?aba:'Luta';
+            resumo[nome]=(resumo[nome]||0)+pts;
+        }
+        return {b,rota,ate,ranks,resumo,barra:barra(cl,t,nv,tipo,ranks).map(x=>x[1]),ouro:ate.reduce((s,x)=>s+x[4],0)};
+    }
+
+    const slot=modo=>modo==='dg'?2:modo==='pvp'?3:1;
     const q=s=>document.querySelector(s), all=s=>Array.from(document.querySelectorAll(s));
     function atributo(int,vel){
         if(!Number.isInteger(int)||int<0||!Number.isFinite(vel)||vel<1||vel>3)return null;
-        // Com Fluxo 5 e Tempestade, 83 é uma estimativa. A ficha real prevalece.
+        // Com Fluxo 2 e Tempestade, 90 é uma estimativa. A ficha real prevalece.
         return vel>=3||int>=95?'Vitalidade':'Inteligência';
     }
     function proxima(plano,nv,ranks){
         return plano.find(([lv,id,r])=>lv<=nv && (ranks[id]??0)<r);
     }
     function autorizado(rt,modo,t,abas,build){
-        return ['simular','farm','skills'].includes(modo)&&rt.config.presetFarm===modo&&rt.canAct('upar')&&
-            rt.buildNecessaria()===1&&rt.core.buildAtiva()===1&&!rt.core.bloqueado()&&build==='0'&&
+        return ['farm','skills','dg','pvp'].includes(modo)&&rt.config.presetFarm===modo&&rt.canAct('upar')&&
+            rt.buildNecessaria()===slot(modo)&&rt.core.buildAtiva()===slot(modo)&&!rt.core.bloqueado()&&build===String(slot(modo)-1)&&
             [1,2,3].includes(t)&&abas.length===4&&abas.every((a,i)=>a.nome===['I','II','III','IV'][i]&&a.lock===(i>=t));
     }
     let reserva=null;
     async function executar({rt,txt,visivel,espera,log,abrirAba,nivel,tier}){
-        const modo=rt.config.presetFarm, sim=modo==='simular';
+        const modo=rt.config.presetFarm,b=slot(modo);
+        if(!['farm','skills','dg','pvp'].includes(modo))return false;
         const mapa=()=>q('#vtCampo')?.getAttribute('src')||'';
         const classe=()=>mapa().match(/[?&]classe=([a-z]+)(?:&|$)/)?.[1];
         const cl=classe(),nv=nivel(),pl=planos[cl];
-        const base=()=>rt.canAct('upar')&&rt.config.presetFarm===modo&&rt.buildNecessaria()===1&&rt.core.buildAtiva()===1&&
+        const base=()=>rt.canAct('upar')&&rt.config.presetFarm===modo&&rt.buildNecessaria()===b&&rt.core.buildAtiva()===b&&
             !rt.core.bloqueado()&&classe()===cl&&nivel()===nv&&!visivel(q('#cfmBox'));
         const attr=q('.rav-t[data-k="attr"]'),skill=q('.rav-t[data-k="skill"]');
-        if(!Object.hasOwn(planos,cl)||!pl||!nv||!base()||(!visivel(attr)&&!visivel(skill))||visivel(q('#rhbOverlay'))||visivel(q('#ricOverlay')))return false;
+        if(!Object.hasOwn(planos,cl)||!pl||!nv||!base()||(!visivel(skill)&&(modo!=='farm'||!visivel(attr)))||visivel(q('#rhbOverlay'))||visivel(q('#ricOverlay')))return false;
         const chave=[cl,nv,modo,txt(attr),txt(skill)].join('|');
         if(reserva?.chave===chave&&Date.now()-reserva.em<180000)return false;
         const abrir=visivel(skill)?skill:q('.rtp-hab');
         if(!visivel(abrir))return false;
         abrir.click();await espera(650);
-        const t=tier(),plano=pl[t];
+        const t=tier(),plano=rotaBuild(cl,t,b);
         const ok=()=>base()&&visivel(q('#rhbOverlay'))&&autorizado(rt,modo,t,all('.rhb-aba').slice(0,4).map(a=>({nome:txt(a),lock:a.classList.contains('is-lock')})),q('.rhb-build.is-on')?.dataset.i);
         const linha=id=>q('[data-rhbid="'+id+'"]');
         const rank=id=>{const m=txt(linha(id)?.querySelector('.rhb-lv,.rmm-lv')).match(/^(\d+)\s*\/\s*[15]$/);return m?+m[1]:null};
         const pontos=()=>{const s=txt(q('.rhb-pts b'));return /^\d+$/.test(s)?+s:null};
         const aba=a=>abrirAba(typeof a==='number'?[null,/^I$/,/^II$/,/^III$/][a]:new RegExp(a));
-        const aviso=m=>log((sim?'Simulação':'Farm')+' · '+cl+' T'+t+' Nv '+nv+' · '+m);
+        const aviso=m=>log(('Build '+b)+' · '+cl+' T'+t+' Nv '+nv+' · '+m);
         let alterou=false;
         try{
             if(!plano||!ok())return false;
@@ -3533,7 +3856,7 @@
                     if(!item){reserva={chave,em:Date.now()};aviso('reservando '+pontos()+' ponto(s) para o próximo nível de compra');break;}
                     const [,id,r,c,g]=item,[nome,a]=itens[id];
                     const msg=nome+' R'+r+' · '+c+' pt'+(g?' · '+g+' ouro':'');
-                    if(sim||pontos()<c){reserva={chave,em:Date.now()};aviso('próxima compra · '+msg);break;}
+                    if(pontos()<c){reserva={chave,em:Date.now()};aviso('próxima compra · '+msg);break;}
                     if(!ok()||!await aba(a)||!ok()||rank(id)!==r-1)return false;
                     const b=linha(id)?.querySelector('.rhb-mais'),antes=pontos();
                     if(!visivel(b)||b.disabled||antes===null||antes<c){aviso('aguardando saldo ou liberação · '+msg);break;}
@@ -3551,7 +3874,7 @@
             if(!visivel(q('#cfmBox'))&&visivel(q('#rhbOverlay'))&&rt.canAct('upar')&&classe()===cl){q('.rhb-x')?.click();await espera(350);}
         }
         const btn=q('.rav-t[data-k="attr"]');
-        if(modo==='skills'||!base()||!visivel(btn)||visivel(q('#ricOverlay'))||visivel(q('#rhbOverlay')))return alterou;
+        if(modo!=='farm'||!base()||!visivel(btn)||visivel(q('#ricOverlay'))||visivel(q('#rhbOverlay')))return alterou;
         btn.click();await espera(500);
         const ficha=()=>txt(q('#ricOverlay .ric-info'));
         const ler=()=>{
@@ -3563,7 +3886,7 @@
             const s=ler(),nome=atributo(s.int,s.vel);
             if(!base()||!nome||!s.pts||!visivel(q('.ric-atrib'))||!q('.ric-ok')?.disabled)return alterou;
             const qtd=nome==='Inteligência'?Math.min(10,s.pts,95-s.int,Math.ceil((3-s.vel)/.02-1e-6)):Math.min(10,s.pts);
-            if(sim){aviso('atributos · +'+qtd+' '+nome+' · conjuração '+s.vel);return alterou;}
+
             const row=()=>all('.ric-atrib .ric-lin').find(e=>txt(e.querySelector('.ric-an'))===nome);
             const valor=()=>txt(row()?.querySelector('.ric-av b'));
             const inicial=valor();
@@ -3581,13 +3904,13 @@
             if(base()&&visivel(q('.ric-info .ric-x')))q('.ric-info .ric-x').click();
         }
     }
-    return {planos,itens,atributo,proxima,autorizado,executar};
+    return {planos,itens,atributo,proxima,autorizado,executar,nomes,rotaBuild,resumoBuild,catalogo,referencia,otimizar};
 });
 
 (function () {
     'use strict';
     if (window.top !== window.self) return;     // só roda na página principal, nunca dentro do iframe do mapa
-    const VERSAO = '0.21.4';
+    const VERSAO = '0.21.5';
     const RT = globalThis.ARCCompletoRuntime;
     const MODOS = ['upar', 'mapa', 'pocoes'];
 
@@ -3891,7 +4214,7 @@
     // tentativa sem compra. Antes ela abria a cada 15s à toa quando os pontos estavam guardados p/ maestria.
     let ultimaTentativaHab = '';
     async function distribuirHabilidades() {
-        if (RT && RT.config.presetFarm !== 'original') {
+        if (RT) {
             if (RT.config.presetFarm === 'manual') return false;
             return globalThis.ARCCompletoFarm.executar({rt:RT,txt,visivel,espera,log,abrirAba,nivel,tier});
         }
@@ -5134,7 +5457,10 @@
         }
         const m = mapaAtual();
         if (m && !/^Arena|Praça/.test(m) && rel.mapas[rel.mapas.length - 1] !== m) { rel.mapas.push(m); salvarRel(); }
-        if (buildDeUp() && !naArenaChefe() && pode('hab', 30000) && await distribuirHabilidades()) return;
+        const perfilPontos = RT.config.presetFarm;
+        const slotPontos = perfilPontos === 'dg' ? 2 : perfilPontos === 'pvp' ? 3 : 1;
+        const podeDistribuir = RT.canAct('upar') && RT.buildNecessaria() === slotPontos && RT.core.buildAtiva() === slotPontos;
+        if (podeDistribuir && !naArenaChefe() && pode('hab', 30000) && await distribuirHabilidades()) return;
         if (!RT && pode('equip', 300000)) { await equiparMelhores(); }
         if (cfg.ovos && !naArenaChefe() && pode('ovos', 300000)) { await cuidarDosOvos(); }
         if (!RT && !naArenaChefe() && pode('barra', 300000)) { try { if (await arrumarBarra()) return; } catch (e) { log('barra: ' + e.message); } }
@@ -7732,6 +8058,57 @@
     else globalThis.ARCCompletoModos = api;
 })(function () {
     'use strict';
+    function montarBuilds(doc,bot,abas,corpo,runtime){
+        const aba=doc.createElement('button');
+        aba.className='aba';aba.dataset.p='builds';aba.textContent='Builds';abas.appendChild(aba);
+        const pag=doc.createElement('div');
+        pag.className='pag';pag.id='arc-builds';pag.dataset.p='builds';
+        pag.innerHTML=`<div class="sec">Builds · plano por nível</div>
+          <label class="lin">Classe<select id="ab-classe"></select></label>
+          <label class="lin">Tier de consulta<select id="ab-tier"><option value="1">I</option><option value="2">II</option><option value="3">III</option></select></label>
+          <label class="lin">Nível<input id="ab-nv" type="number" min="1" max="300" style="width:76px"></label>
+          <label class="lin">Plano<select id="ab-tipo"><option value="farm">1 · Farm</option><option value="boss">1 · World Boss</option><option value="dg">2 · DG e Forja</option><option value="pvp">3 · PvP (VIP)</option></select></label>
+          <p id="ab-impacto"></p><div id="ab-resumo" style="padding:10px;border:1px solid #6696aa55;border-radius:10px;white-space:pre-line;line-height:1.6"></div>
+          <div class="sec">Barra sugerida · ajuste no jogo</div><p id="ab-barra"></p>
+          <details><summary>Ver compras por nível</summary><div style="max-height:205px;overflow:auto;white-space:pre-line" id="ab-rota"></div></details>
+          <div class="sec">Como aplicar</div><p>Consulta sem gastos. Para investir, escolha Modo → Upar, a build e a distribuição. Use a mesma build na atividade desejada. A barra e a Forja são manuais. Atributos são compartilhados.</p>
+          <p id="ab-config"></p>`;
+        corpo.appendChild(pag);
+        const api=globalThis.ARCCompletoFarm;
+        if(!api)return;
+        const el=id=>pag.querySelector('#ab-'+id);
+        for(const [id,n] of Object.entries(api.nomes)){
+            const opt=doc.createElement('option');opt.value=id;opt.textContent=n;el('classe').appendChild(opt);
+        }
+        const atual=doc.querySelector('#vtCampo')?.getAttribute('src')?.match(/[?&]classe=([a-z]+)/)?.[1];
+        el('classe').value=Object.hasOwn(api.nomes,atual)?atual:Object.keys(api.nomes)[0];
+        el('tier').value=String(Math.min(3,Math.ceil((runtime.motores.mapa?.nivel?.()||1)/100)));
+        el('nv').value=String(runtime.motores.mapa?.nivel?.()||1);
+        el('tipo').value='farm';
+        function mostrar(){
+            const cl=el('classe').value,t=+el('tier').value,tipo=el('tipo').value;
+            const nv=Math.min(t*100,Math.max(1,Math.floor(+el('nv').value)||1));
+            el('nv').max=t*100;el('nv').value=nv;
+            const {b,rota,ate,resumo,barra,ouro}=api.resumoBuild(cl,t,nv,tipo);
+            const proxima=rota[ate.length],saldo=nv-1-Object.values(resumo).reduce((a,x)=>a+x,0);
+            const linha=([lv,id,r,c,g])=>'Nv '+lv+' · '+api.itens[id][0]+' R'+r+' · '+c+' pt'+(g?' · '+g+' ouro':'');
+            el('impacto').textContent={
+                farm:'Mestre do Up e Arcanista. Garanta Ritmo 5 antes dos outros ranks.',
+                boss:'Mesmas compras do farm. Barra por dano teórico por segundo em um alvo, supondo todos os acertos.',
+                dg:'Delver e Arcanista. Equilibre área com ataques rápidos para o chefe. Joalheiro entra a partir do Nv 105 no T2/T3.',
+                pvp:'Gladiador e Arcanista. Priorize controle, defesa e dano concentrado. Requer Build 3 VIP liberada.'
+            }[tipo];
+            el('resumo').textContent='Build '+b+' · '+(nv-1-saldo)+' / '+(nv-1)+' pontos · '+saldo+' em reserva\n'+
+                Object.entries(resumo).map(([k,v])=>k+' '+v).join(' · ')+'\nOuro de maestrias · '+ouro.toLocaleString('pt-BR')+
+                '\nPróxima · '+(proxima?linha(proxima):'Fim do plano');
+            el('barra').textContent=barra.join(' · ')||'Aguardando a primeira técnica.';
+            el('rota').textContent=rota.map(linha).join('\n');
+            const cfg=runtime.config.builds;
+            el('config').textContent='Salvo · Upar B'+cfg.upar+' · Chefes globais B'+cfg.globais+' · Dungeon B'+cfg.dungeon;
+        }
+        pag.addEventListener('change',mostrar);pag.addEventListener('keydown',e=>e.stopPropagation());mostrar();
+    }
+
     function montar(doc, runtime) {
         if (!runtime?.core || doc.querySelector('#arc-modos')) return;
         const bot = doc.querySelector('#arcbot'), abas = bot.querySelector('.abas'), corpo = bot.querySelector('.corpo');
@@ -7745,14 +8122,8 @@
           <p id="arc-modo-descricao"></p>
           <label class="lin" id="arc-min-op"><span>Comprar a primeira picareta de ferro (5.000 de ouro)</span><input type="checkbox" id="arc-min-ferro"></label>
           <div id="arc-farm-op">
-            <label class="lin">Pontos · Build 1 <select id="arc-farm-plano">
-              <option value="original">Original · T1–2</option>
-              <option value="simular">Simular · T1–3</option>
-              <option value="skills">Só habilidades e maestrias</option>
-              <option value="farm">Farm · INT → VIT + habilidades</option>
-              <option value="manual">Manual</option>
-            </select></label>
-            <p>Farm usa Fluxo 2, Ritmo 5 e INT até conjuração 3,00× ou 95, depois VIT. Atributos afetam todas as builds. Maestrias gastam ouro. Simular só registra a próxima compra.</p>
+            <label class="lin">Pontos<select id="arc-farm-plano" style="max-width:70%"></select></label>
+            <p id="arc-farm-aviso"></p>
           </div>
           <div id="arc-modo-dungeon">
             <label class="lin">Dungeon <select id="arc-modo-dg"></select></label>
@@ -7783,6 +8154,8 @@
           <div class="sec">Modo em execução</div><p id="arc-modo-atual"></p>
           <p>Verificação de poções a cada 50 ms, com mínimo de 100 ms por tipo. Skills e buffs a cada 100 ms. Respeita estoque e recargas.</p>`;
         corpo.prepend(pagina);
+        montarBuilds(doc,bot,abas,corpo,runtime);
+        abas.querySelectorAll('.aba').forEach(el=>{el.style.flexBasis='64px';});
         const $ = id => pagina.querySelector('#' + id);
         function opcao(select, value, text, disabled = false) {
             const el = doc.createElement('option'); el.value = value; el.textContent = text; el.disabled = disabled; select.appendChild(el);
@@ -7808,7 +8181,19 @@
         $('arc-agenda-fim').value = cfg.agendaFim;
         $('arc-agenda-modo').value = cfg.agendaModo;
         $('arc-agenda-fora').value = cfg.agendaFora;
-        $('arc-farm-plano').value = cfg.presetFarm;
+        function preencherPontos(){
+            const b=+$('arc-modo-build').value,sel=$('arc-farm-plano');
+            sel.innerHTML='';
+            opcao(sel,'manual','Manual');
+            if(b===1){
+                opcao(sel,'skills','Farm · só habilidades e maestrias');
+                opcao(sel,'farm','Farm · INT → VIT + habilidades');
+            }else if(b===2)opcao(sel,'dg','DG e Forja · habilidades e maestrias');
+            else if(b===3)opcao(sel,'pvp','PvP VIP · habilidades e maestrias');
+            sel.value=cfg.builds.upar===b?cfg.presetFarm:'manual';
+            if(!sel.value)sel.value='manual';
+            $('arc-farm-aviso').textContent='Veja os planos na aba Builds. Manual não gasta pontos. Maestrias usam ouro. '+(b===1?'INT até 3,00× ou 95, depois VIT. Atributos são compartilhados.':'Não muda atributos. Só distribui durante Upar com esta build ativa.');
+        }
         $('arc-min-ferro').checked = !!cfg.comprarFerro;
         const descricoes = {
             mineracao: 'Menu → Profissões → Minas Profundas. 1º andar: Ferro Nv 1, Jade e Granada a partir do Nv 2. Confere XP e durabilidade. Não conserta nem vende itens.',
@@ -7826,12 +8211,14 @@
             $('arc-min-op').hidden = modo !== 'mineracao';
             $('arc-modo-dungeon').hidden = modo !== 'dungeon'; $('arc-modo-mapa').hidden = modo !== 'mapa';
             $('arc-modo-build').value = String(cfg.builds[modo] || 1);
+            if(modo==='upar')preencherPontos();
             $('arc-modo-build').disabled = modo === 'rotina' || modo === 'sobrevivencia';
             $('arc-rotina-controles').hidden = modo !== 'rotina';
             $('arc-modo-descricao').textContent = descricoes[modo];
             $('arc-modo-fixo-linha').hidden = false;
         }
-        pagina.addEventListener('change', e => { if (e.target.id === 'arc-modo-escolha') atualizarEscolha(); });
+        pagina.addEventListener('change', e => { if (e.target.id === 'arc-modo-escolha') atualizarEscolha();
+            if(e.target.id==='arc-modo-build'&&$('arc-modo-escolha').value==='upar')preencherPontos(); });
         // Digitar no painel não pode enviar atalhos para o jogo.
         pagina.addEventListener('keydown', e => e.stopPropagation());
         $('arc-modo-aplicar').addEventListener('click', () => {
@@ -7840,7 +8227,7 @@
                 const mapa = fixo ? $('arc-modo-fixo').value : '';
                 const nivel = runtime.motores.mapa?.nivel() || 0;
                 if ($('arc-modo-escolha').value === 'mapa' && mapa && !mapas.some(m => m[0] === mapa && m[2] <= nivel)) throw new Error('Esse mapa exige um nível maior.');
-                runtime.salvar({ presetFarm: $('arc-farm-plano').value, comprarFerro: $('arc-min-ferro').checked, modo: $('arc-modo-escolha').value, dungeon: $('arc-modo-dg').value,
+                runtime.salvar({ presetFarm: $('arc-modo-escolha').value==='upar'?$('arc-farm-plano').value:cfg.presetFarm, comprarFerro: $('arc-min-ferro').checked, modo: $('arc-modo-escolha').value, dungeon: $('arc-modo-dg').value,
                     mapa, anteriores: $('arc-modo-offset').value, pararReliquia: $('arc-modo-reliquia').checked,
                     limiteMapa: $('arc-modo-limite').value,
                     agendaAtiva: $('arc-agenda-ativa').checked,
@@ -7933,7 +8320,7 @@
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.7.1.1';
+    const VERSAO = '3.8.0';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',

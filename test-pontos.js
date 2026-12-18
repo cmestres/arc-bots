@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const src = require('node:fs').readFileSync('ARC-Bot-de-Upar.user.js','utf8');
 const guard = src.slice(src.indexOf('function buildDeUp()'),src.indexOf('async function distribuirAtributos'));
-assert.match(src,/if \(buildDeUp\(\).*await distribuirHabilidades/);
+assert.match(src,/if \(podeDistribuir.*await distribuirHabilidades/);
 function permitido(t, build=1, classe='arqueira', modo='upar', alvo=1) {
     const abas=['I','II','III','IV'].map((s,i)=>({s,classList:{contains:()=>i>=t}}));
     const doc={querySelectorAll:()=>abas,querySelector:()=>({dataset:{i:String(build-1)}})};

@@ -4,6 +4,57 @@
     else globalThis.ARCCompletoModos = api;
 })(function () {
     'use strict';
+    function montarBuilds(doc,bot,abas,corpo,runtime){
+        const aba=doc.createElement('button');
+        aba.className='aba';aba.dataset.p='builds';aba.textContent='Builds';abas.appendChild(aba);
+        const pag=doc.createElement('div');
+        pag.className='pag';pag.id='arc-builds';pag.dataset.p='builds';
+        pag.innerHTML=`<div class="sec">Builds · plano por nível</div>
+          <label class="lin">Classe<select id="ab-classe"></select></label>
+          <label class="lin">Tier de consulta<select id="ab-tier"><option value="1">I</option><option value="2">II</option><option value="3">III</option></select></label>
+          <label class="lin">Nível<input id="ab-nv" type="number" min="1" max="300" style="width:76px"></label>
+          <label class="lin">Plano<select id="ab-tipo"><option value="farm">1 · Farm</option><option value="boss">1 · World Boss</option><option value="dg">2 · DG e Forja</option><option value="pvp">3 · PvP (VIP)</option></select></label>
+          <p id="ab-impacto"></p><div id="ab-resumo" style="padding:10px;border:1px solid #6696aa55;border-radius:10px;white-space:pre-line;line-height:1.6"></div>
+          <div class="sec">Barra sugerida · ajuste no jogo</div><p id="ab-barra"></p>
+          <details><summary>Ver compras por nível</summary><div style="max-height:205px;overflow:auto;white-space:pre-line" id="ab-rota"></div></details>
+          <div class="sec">Como aplicar</div><p>Consulta sem gastos. Para investir, escolha Modo → Upar, a build e a distribuição. Use a mesma build na atividade desejada. A barra e a Forja são manuais. Atributos são compartilhados.</p>
+          <p id="ab-config"></p>`;
+        corpo.appendChild(pag);
+        const api=globalThis.ARCCompletoFarm;
+        if(!api)return;
+        const el=id=>pag.querySelector('#ab-'+id);
+        for(const [id,n] of Object.entries(api.nomes)){
+            const opt=doc.createElement('option');opt.value=id;opt.textContent=n;el('classe').appendChild(opt);
+        }
+        const atual=doc.querySelector('#vtCampo')?.getAttribute('src')?.match(/[?&]classe=([a-z]+)/)?.[1];
+        el('classe').value=Object.hasOwn(api.nomes,atual)?atual:Object.keys(api.nomes)[0];
+        el('tier').value=String(Math.min(3,Math.ceil((runtime.motores.mapa?.nivel?.()||1)/100)));
+        el('nv').value=String(runtime.motores.mapa?.nivel?.()||1);
+        el('tipo').value='farm';
+        function mostrar(){
+            const cl=el('classe').value,t=+el('tier').value,tipo=el('tipo').value;
+            const nv=Math.min(t*100,Math.max(1,Math.floor(+el('nv').value)||1));
+            el('nv').max=t*100;el('nv').value=nv;
+            const {b,rota,ate,resumo,barra,ouro}=api.resumoBuild(cl,t,nv,tipo);
+            const proxima=rota[ate.length],saldo=nv-1-Object.values(resumo).reduce((a,x)=>a+x,0);
+            const linha=([lv,id,r,c,g])=>'Nv '+lv+' · '+api.itens[id][0]+' R'+r+' · '+c+' pt'+(g?' · '+g+' ouro':'');
+            el('impacto').textContent={
+                farm:'Mestre do Up e Arcanista. Garanta Ritmo 5 antes dos outros ranks.',
+                boss:'Mesmas compras do farm. Barra por dano teórico por segundo em um alvo, supondo todos os acertos.',
+                dg:'Delver e Arcanista. Equilibre área com ataques rápidos para o chefe. Joalheiro entra a partir do Nv 105 no T2/T3.',
+                pvp:'Gladiador e Arcanista. Priorize controle, defesa e dano concentrado. Requer Build 3 VIP liberada.'
+            }[tipo];
+            el('resumo').textContent='Build '+b+' · '+(nv-1-saldo)+' / '+(nv-1)+' pontos · '+saldo+' em reserva\n'+
+                Object.entries(resumo).map(([k,v])=>k+' '+v).join(' · ')+'\nOuro de maestrias · '+ouro.toLocaleString('pt-BR')+
+                '\nPróxima · '+(proxima?linha(proxima):'Fim do plano');
+            el('barra').textContent=barra.join(' · ')||'Aguardando a primeira técnica.';
+            el('rota').textContent=rota.map(linha).join('\n');
+            const cfg=runtime.config.builds;
+            el('config').textContent='Salvo · Upar B'+cfg.upar+' · Chefes globais B'+cfg.globais+' · Dungeon B'+cfg.dungeon;
+        }
+        pag.addEventListener('change',mostrar);pag.addEventListener('keydown',e=>e.stopPropagation());mostrar();
+    }
+
     function montar(doc, runtime) {
         if (!runtime?.core || doc.querySelector('#arc-modos')) return;
         const bot = doc.querySelector('#arcbot'), abas = bot.querySelector('.abas'), corpo = bot.querySelector('.corpo');
@@ -17,14 +68,8 @@
           <p id="arc-modo-descricao"></p>
           <label class="lin" id="arc-min-op"><span>Comprar a primeira picareta de ferro (5.000 de ouro)</span><input type="checkbox" id="arc-min-ferro"></label>
           <div id="arc-farm-op">
-            <label class="lin">Pontos · Build 1 <select id="arc-farm-plano">
-              <option value="original">Original · T1–2</option>
-              <option value="simular">Simular · T1–3</option>
-              <option value="skills">Só habilidades e maestrias</option>
-              <option value="farm">Farm · INT → VIT + habilidades</option>
-              <option value="manual">Manual</option>
-            </select></label>
-            <p>Farm usa Fluxo 2, Ritmo 5 e INT até conjuração 3,00× ou 95, depois VIT. Atributos afetam todas as builds. Maestrias gastam ouro. Simular só registra a próxima compra.</p>
+            <label class="lin">Pontos<select id="arc-farm-plano" style="max-width:70%"></select></label>
+            <p id="arc-farm-aviso"></p>
           </div>
           <div id="arc-modo-dungeon">
             <label class="lin">Dungeon <select id="arc-modo-dg"></select></label>
@@ -55,6 +100,8 @@
           <div class="sec">Modo em execução</div><p id="arc-modo-atual"></p>
           <p>Verificação de poções a cada 50 ms, com mínimo de 100 ms por tipo. Skills e buffs a cada 100 ms. Respeita estoque e recargas.</p>`;
         corpo.prepend(pagina);
+        montarBuilds(doc,bot,abas,corpo,runtime);
+        abas.querySelectorAll('.aba').forEach(el=>{el.style.flexBasis='64px';});
         const $ = id => pagina.querySelector('#' + id);
         function opcao(select, value, text, disabled = false) {
             const el = doc.createElement('option'); el.value = value; el.textContent = text; el.disabled = disabled; select.appendChild(el);
@@ -80,7 +127,19 @@
         $('arc-agenda-fim').value = cfg.agendaFim;
         $('arc-agenda-modo').value = cfg.agendaModo;
         $('arc-agenda-fora').value = cfg.agendaFora;
-        $('arc-farm-plano').value = cfg.presetFarm;
+        function preencherPontos(){
+            const b=+$('arc-modo-build').value,sel=$('arc-farm-plano');
+            sel.innerHTML='';
+            opcao(sel,'manual','Manual');
+            if(b===1){
+                opcao(sel,'skills','Farm · só habilidades e maestrias');
+                opcao(sel,'farm','Farm · INT → VIT + habilidades');
+            }else if(b===2)opcao(sel,'dg','DG e Forja · habilidades e maestrias');
+            else if(b===3)opcao(sel,'pvp','PvP VIP · habilidades e maestrias');
+            sel.value=cfg.builds.upar===b?cfg.presetFarm:'manual';
+            if(!sel.value)sel.value='manual';
+            $('arc-farm-aviso').textContent='Veja os planos na aba Builds. Manual não gasta pontos. Maestrias usam ouro. '+(b===1?'INT até 3,00× ou 95, depois VIT. Atributos são compartilhados.':'Não muda atributos. Só distribui durante Upar com esta build ativa.');
+        }
         $('arc-min-ferro').checked = !!cfg.comprarFerro;
         const descricoes = {
             mineracao: 'Menu → Profissões → Minas Profundas. 1º andar: Ferro Nv 1, Jade e Granada a partir do Nv 2. Confere XP e durabilidade. Não conserta nem vende itens.',
@@ -98,12 +157,14 @@
             $('arc-min-op').hidden = modo !== 'mineracao';
             $('arc-modo-dungeon').hidden = modo !== 'dungeon'; $('arc-modo-mapa').hidden = modo !== 'mapa';
             $('arc-modo-build').value = String(cfg.builds[modo] || 1);
+            if(modo==='upar')preencherPontos();
             $('arc-modo-build').disabled = modo === 'rotina' || modo === 'sobrevivencia';
             $('arc-rotina-controles').hidden = modo !== 'rotina';
             $('arc-modo-descricao').textContent = descricoes[modo];
             $('arc-modo-fixo-linha').hidden = false;
         }
-        pagina.addEventListener('change', e => { if (e.target.id === 'arc-modo-escolha') atualizarEscolha(); });
+        pagina.addEventListener('change', e => { if (e.target.id === 'arc-modo-escolha') atualizarEscolha();
+            if(e.target.id==='arc-modo-build'&&$('arc-modo-escolha').value==='upar')preencherPontos(); });
         // Digitar no painel não pode enviar atalhos para o jogo.
         pagina.addEventListener('keydown', e => e.stopPropagation());
         $('arc-modo-aplicar').addEventListener('click', () => {
@@ -112,7 +173,7 @@
                 const mapa = fixo ? $('arc-modo-fixo').value : '';
                 const nivel = runtime.motores.mapa?.nivel() || 0;
                 if ($('arc-modo-escolha').value === 'mapa' && mapa && !mapas.some(m => m[0] === mapa && m[2] <= nivel)) throw new Error('Esse mapa exige um nível maior.');
-                runtime.salvar({ presetFarm: $('arc-farm-plano').value, comprarFerro: $('arc-min-ferro').checked, modo: $('arc-modo-escolha').value, dungeon: $('arc-modo-dg').value,
+                runtime.salvar({ presetFarm: $('arc-modo-escolha').value==='upar'?$('arc-farm-plano').value:cfg.presetFarm, comprarFerro: $('arc-min-ferro').checked, modo: $('arc-modo-escolha').value, dungeon: $('arc-modo-dg').value,
                     mapa, anteriores: $('arc-modo-offset').value, pararReliquia: $('arc-modo-reliquia').checked,
                     limiteMapa: $('arc-modo-limite').value,
                     agendaAtiva: $('arc-agenda-ativa').checked,
