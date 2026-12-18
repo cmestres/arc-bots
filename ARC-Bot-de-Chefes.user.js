@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot de Chefes
 // @namespace    arc-bot-chefes
-// @version      2.9.8
+// @version      2.9.9
 // @description  Entra nos chefes favoritos (prioridade total), usa buffs e poções, mantém a Caçada, choca ovos, vende itens no Valtor e no Ferreiro, e pausa e avisa no celular quando aparece captcha.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -22,7 +22,7 @@
     // ficam na página de verdade (unsafeWindow). Sem isso o bot não enxergava a categoria e não vendia nada.
     const JOGO = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
 
-    const VERSAO = '2.9.8';
+    const VERSAO = '2.9.9';
     const RT = globalThis.ARCCompletoRuntime;
     const TITULO_ORIG = document.title;
     // ===================== AJUSTES =====================
@@ -572,81 +572,37 @@
     // nunca clica em "Resgatar" nem em "Abrir o Discord".
     const POPUPS = /Cupom Rel[aâ]mpago/i;
     const PROIBIDO = /resgatar|discord|comprar|aceitar|confirmar|pagar|doar/i;
-    // v1.6.1: busca mais robusta. Procura o TÍTULO pelo texto próprio do elemento (em qualquer tag, e também
-    // dentro de iframes do jogo). Pra achar o X tenta 2 jeitos: (1) botão com "✕/×/X" ou classe de fechar;
-    // (2) se não achar, pega o que estiver desenhado no CANTO DE CIMA À DIREITA da janela (onde fica o X vermelho).
-    let popupTentativas = 0;
-    function acharTituloPopup() {
-        const docs = [document];
-        for (const f of document.querySelectorAll('iframe')) { try { if (f.contentDocument) docs.push(f.contentDocument); } catch (e) {} }
-        for (const d of docs) {
-            for (const e of d.querySelectorAll('body *')) {
-                const tp = textoProprio(e);
-                if (!tp || !POPUPS.test(tp)) continue;
-                if (painel.contains(e) || ehChat(e)) continue;
-                if (visivel(e)) return e;
-            }
-        }
-        return null;
-    }
     const proibido = (el) => !el || PROIBIDO.test((el.textContent || '').trim() + ' ' + (el.title || '') + ' ' + (el.getAttribute && el.getAttribute('aria-label') || ''));
     function dispensarCupom(doc){
-        for(const janela of doc.querySelectorAll('dialog[open],[role="dialog"],[aria-modal="true"]')){
-            if(!visivel(janela) || janela.closest('#arcbot') || !POPUPS.test(janela.getAttribute('aria-label')||janela.textContent))continue;
-            const botoes=Array.from(janela.querySelectorAll('button,[role="button"]'));
-            if(!botoes.some(b=>/^Resgatar$/i.test(txtC(b))))continue;
-            const x=botoes.find(b=>visivel(b) && !b.disabled && !proibido(b) &&
-                [txtC(b),b.title,b.getAttribute('aria-label')].some(t=>/^(?:fechar(?: cupom)?|×|✕|✖|x)$/i.test((t||'').trim())));
-            if(!x)continue;
-            x.click();
-            evento('Fechei o Cupom Relâmpago');
+        const janela=doc.querySelector?.('#cupBox .cup-win');
+        const janelas=janela && visivel(janela) ? [janela] :
+            doc.querySelectorAll('dialog[open],[role="dialog"],[aria-modal="true"]');
+        for(const el of janelas){
+            if(!visivel(el)||el.closest('#arcbot'))continue;
+            const oficial=el===janela;
+            if(!oficial && !POPUPS.test(el.getAttribute('aria-label')||''))continue;
+            const fechar=Array.from(el.querySelectorAll('button,[role="button"]')).find(b=>{
+                if(!visivel(b)||b.disabled||proibido(b)||b.getAttribute('aria-disabled')==='true')return false;
+                if(oficial && b.matches('button.cup-x'))return true;
+                return [txtC(b),b.title,b.getAttribute('aria-label')].some(v=>/^(?:fechar(?: cupom)?|×|✕|✖|x)$/i.test((v||'').trim()));
+            });
+            if(!fechar)continue;
+            fechar.click();
+            setTimeout(()=>{
+                if(!el.isConnected||!visivel(el))evento('Fechei o Cupom Relâmpago');
+            },300);
             return true;
         }
         return false;
     }
     function fecharPopups() {
-        const titulo = acharTituloPopup();
-        if (!titulo) { popupTentativas = 0; return; }
-        const doc = titulo.ownerDocument;
-        let jan = titulo;                                       // sobe até a janela inteira do pop-up
-        while (jan && jan !== doc.body) {
-            const r = jan.getBoundingClientRect();
-            if (r.height >= 150 && r.width >= 250) break;
-            jan = jan.parentElement;
-        }
-        if (!jan || jan === doc.body) return;
-
-        // jeito 1: botão de fechar pelo texto/classe
-        let fechar = Array.from(jan.querySelectorAll('*')).find((b) => {
-            if (!visivel(b) || b.children.length > 2 || proibido(b)) return false;
-            const tx = (b.textContent || '').trim();
-            const cls = String(b.className && b.className.baseVal !== undefined ? b.className.baseVal : b.className || '') +
-                ' ' + (b.getAttribute('aria-label') || '') + ' ' + (b.title || '');
-            return /^[✕×xX✖✗]$/.test(tx) || /(^|[\s_-])(x|close|fechar|sair)([\s_-]|$)/i.test(cls);
-        });
-
-        // jeito 2: o que estiver no canto de cima à direita da janela
-        if (!fechar) {
-            const r = jan.getBoundingClientRect();
-            const rt = titulo.getBoundingClientRect();
-            const y = rt.top + rt.height / 2;
-            for (const dx of [18, 26, 34, 12]) {
-                const el = doc.elementFromPoint(r.right - dx, y);
-                if (el && jan.contains(el) && el !== jan && !el.contains(titulo) && !proibido(el)) {
-                    fechar = el.closest('button,[role="button"],a') || el;
-                    break;
-                }
+        if(!cfg.ligado||captchaDesde||!pode('fechar-cupom',500))return;
+        try {
+            if(dispensarCupom(document))return;
+            for(const f of document.querySelectorAll('iframe')){
+                try{if(f.contentDocument&&dispensarCupom(f.contentDocument))return;}catch{}
             }
-        }
-
-        if (fechar) {
-            clicar(fechar);
-            popupTentativas++;
-            evento('fechei o Cupom Relâmpago');
-            if (popupTentativas === 3) console.warn('[ARC bot] cliquei 3x no X do cupom e ele não fechou:', fechar, jan);
-        } else if (pode('log-popup', 60000)) {
-            console.warn('[ARC bot] achei o Cupom Relâmpago mas não achei o X:', jan);
-        }
+        }catch(e){console.warn('[ARC bot] Falha ao fechar cupom',e);}
     }
 
     // ===================== OVOS (V → Fox → Chocar) =====================
@@ -1177,7 +1133,7 @@
         if (!cfg.ligado) return;
         garantirCacadaSempreQuePossivel();
         try { if (conferirCaptcha()) { status('CAPTCHA na tela: aguardando você'); return; } } catch (e) { console.error('[ARC bot] captcha', e); }
-        if (!captchaDesde && pode('fechar-cupom', 750) && dispensarCupom(document)) return;
+        fecharPopups(); // Todos os modos, antes de qualquer retorno específico de atividade.
         if (RT && RT.atividadeAtual() === 'globais' && !RT.prepararModo()) return;
         if (cfg.cacada && !comprando && (!RT || ['upar', 'globais', 'mapa'].includes(RT.atividadeAtual())) &&
             resultadoCac() && manutencaoPermitida() && !RT?.emEncontro() && pode('retomar-ondas', 12000)) rodarCacada();
@@ -1190,7 +1146,6 @@
             // (a Caçada volta sozinha depois da luta). Antes o bot ficava parado nessa pergunta.
             { const box = document.getElementById('cfmBox');
               if (visivel(box) && /Pausar caçada e enfrentar|caçada será pausada/i.test(txtV(box))) { clicar(document.getElementById('cfmYes')); status('entrando (pausei a Caçada)'); return; } }
-            if (pode('popup', 2000)) fecharPopups();
             if (pode('vigia', 5000)) { conferirConexao(); conferirTravamento(); }
             if (pode('mochila', 30000)) conferirMochila();
             if (sorteioAberto()) { status('sorteio em andamento: aguardando'); return; }
