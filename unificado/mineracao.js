@@ -346,6 +346,11 @@
         }
         return {iniciar,medir,conferir,resumo};
     }
+    function passoBusca(pos,p,passos){
+        const dx=p[0]-pos[0],dy=p[1]-pos[1],dist=Math.hypot(dx,dy);
+        const raio=Math.min(8,4+2*passos), f=Math.min(.8,raio/(dist||1));
+        return [pos[0]+dx*f,pos[1]+dy*f];
+    }
     function criar(runtime, ui, agora=Date.now, radar=null) {
         let viuBarra=false,premioAnterior=null,semAlvoDesde=0,podeLog=0,deslocamento=null, inicioRadar=null, ultimoAlvo='', ignorarAte=0, passos=0;
         let ritmo=estimador();
@@ -389,7 +394,9 @@
                 if(radar && inicioRadar===null && s.mina)inicioRadar=t;
                 if(deslocamento){
                     if(posicao!==s.pos.join(',')){posicao=s.pos.join(',');parado=t;}
-                    if(t-partida<9000 && t-parado<420)return;
+                    const avistou=visiveis.some(r=>r.nv<=anterior.nv && t-r.t<180);
+                    if(!avistou && t-partida<9000 && t-parado<420)return;
+                    if(avistou)parado=t-300;
                     ate.set(deslocamento,t+13000);deslocamento=null;
                 }
                 if(alvo){
@@ -471,10 +478,10 @@
                     if(!p){dizer('aguardando jazida visível · '+(radar.diag?.()||''));espera=t+550;return;}
                     if(passos>=5 && !lote)return pausa('Sem alvo confirmado após 5 deslocamentos · '+(radar.diag?.()||''));
                     // O destino de marcha fica a poucas casas, sem mirar na coordenada da jazida.
-                    const dx=p[0]-s.pos[0],dy=p[1]-s.pos[1],f=Math.min(.65,4/Math.hypot(dx,dy));
-                    if(!ui.campo(s.pos,[s.pos[0]+dx*f,s.pos[1]+dy*f])){ate.set(p,t+6000);return;}
+                    const destino=passoBusca(s.pos,p,passos);
+                    if(!ui.campo(s.pos,destino)){ate.set(p,t+6000);return;}
                     deslocamento=p;passos++;partida=parado=t;posicao=s.pos.join(',');espera=t+360;
-                    dizer('procurando jazida · deslocamento '+passos+' · '+visiveis.length+' visível(is) · '+(radar.diag?.()||''));return;
+                    dizer('busca até '+Math.min(8,2+2*passos)+' casas · passo '+passos+' · '+visiveis.length+' visível(is) · '+(radar.diag?.()||''));return;
                 }
                 if(!p){dizer('aguardando reaparecimento das jazidas');espera=t+5000;return;}
                 if(!ui.campo(s.pos,p)){
@@ -494,5 +501,5 @@
         motor.raras=criarOportunista(runtime,ui,criarRadar(doc));
         runtime.registrar('mineracao',motor);setInterval(motor.tick,210);
     }
-    return {nasMinas,lerImagem,motivoPausa,estimador,criarOportunista,lerRotulos,escolherRara,criar,iniciar,ficha,ganho,escolher,ferro,gemas,interfaceJogo};
+    return {passoBusca,nasMinas,lerImagem,motivoPausa,estimador,criarOportunista,lerRotulos,escolherRara,criar,iniciar,ficha,ganho,escolher,ferro,gemas,interfaceJogo};
 });
