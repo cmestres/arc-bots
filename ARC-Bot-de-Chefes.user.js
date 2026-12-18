@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot de Chefes
 // @namespace    arc-bot-chefes
-// @version      2.9.6
+// @version      2.9.7
 // @description  Entra nos chefes favoritos (prioridade total), usa buffs e poções, mantém a Caçada, choca ovos, vende itens no Valtor e no Ferreiro, e pausa e avisa no celular quando aparece captcha.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -22,7 +22,7 @@
     // ficam na página de verdade (unsafeWindow). Sem isso o bot não enxergava a categoria e não vendia nada.
     const JOGO = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
 
-    const VERSAO = '2.9.6';
+    const VERSAO = '2.9.7';
     const RT = globalThis.ARCCompletoRuntime;
     const TITULO_ORIG = document.title;
     // ===================== AJUSTES =====================
@@ -1606,6 +1606,46 @@
     desenharFuncoes(); desenharExc(); desenharLog();
     setInterval(atualizarPainel, 2000);
     atualizarPainel();
+    function pararOndasParaMinerar() {
+        const st = lerCac();
+        if (st.chefe) return false;
+        const box = document.getElementById('cfmBox');
+        if (visivel(box)) {
+            if (/(parar|encerrar|interromper)\s+(?:a\s+)?caçada/i.test(txtC(box)))
+                clicar(box.querySelector('#cfmYes'));
+            return false;
+        }
+        const botoes = todos('button,[role="button"]').filter(b => !b.closest('#arcbot') &&
+            /^parar(?:\s+(?:a\s+)?caçada)?$/i.test(txtC(b)) && visivel(b));
+        const parar = botoes.find(b => {
+            if (/parar\s+(?:a\s+)?caçada/i.test([txtC(b),b.title,b.getAttribute('aria-label')].join(' '))) return true;
+            let p=b.parentElement;
+            for(let i=0;p && p!==document.body && i<4;i++,p=p.parentElement){
+                const texto=txtC(p);
+                if(texto.length<550 && /\bonda\s*\d+/i.test(texto)) return true;
+            }
+            return false;
+        });
+        if (parar) {
+            clicar(parar);
+            evento('Mineração · solicitei a parada da Caçada');
+            return false;
+        }
+        const sinal = /Caçada em andamento/i.test(document.querySelector('.rtp-pesca')?.title || '');
+        if (st.ativa || sinal) {
+            if (st.parar && visivel(st.parar)) clicar(st.parar);
+            else if (!paineisCac().some(visivel)) {
+                const btn=document.querySelector('.rtp-it[data-k="cacada"]');
+                clicar(visivel(btn) ? btn : document.querySelector('.rtp-menu'));
+            }
+            return false;
+        }
+        if (paineisCac().some(visivel) && visivel(document.querySelector('.up-city-close'))) {
+            fecharCac(); return false;
+        }
+        cac.ativa=false;
+        return true;
+    }
     if (RT) RT.registrarCore({
         cfg, salvarConfig: salvar, status, log: evento, atacar: usarHabilidades, curar: usarPocoes, notificar: avisar,
         presasHoje,
@@ -1634,21 +1674,7 @@
         pausar() { if (cfg.ligado) alternar(); },
         retomar() { if (!cfg.ligado) alternar(); },
         prepararPesca() {
-            if (RT.atividadeAtual() === 'mineracao') {
-                const st = lerCac();
-                if (st.chefe) return false;
-                const sinal = /Caçada em andamento/i.test(document.querySelector('.rtp-pesca')?.title || '');
-                if (st.ativa || sinal) {
-                    if (st.parar && visivel(st.parar)) { clicar(st.parar); cac.ativa = false; }
-                    else if (!paineisCac().some(visivel)) {
-                        const btn = document.querySelector('.rtp-it[data-k="cacada"]');
-                        clicar(visivel(btn) ? btn : document.querySelector('.rtp-menu'));
-                    }
-                    return false;
-                }
-                if (paineisCac().some(visivel)) { fecharCac(); return false; }
-                return true;
-            }
+            if (RT.atividadeAtual() === 'mineracao') return pararOndasParaMinerar();
             const st = lerCac();
             if (st.chefe) return false;
             if (st.parar && visivel(st.parar)) { clicar(st.parar); cac.ativa = false; }

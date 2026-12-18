@@ -19,9 +19,10 @@ let s={pos:[114,42],praca:true,mina:false,el:{},info:{sem:true},t:'Sem picareta 
 const ui={ler:()=>s,comprar(){n++;return true},viajar(){viagem++;return true},fechar(){s.el=null;return true},campo(){cliques++;return true},abrir(){abriu++;s.el={}}};
 const m=criar(rt,ui,()=>t);const tick=(ms=2000)=>{t+=ms;m.tick()};
 tick();assert(ligado);assert.equal(n,0);assert.equal(viagem,0);cacada=false;
-tick();assert.equal(n,0);assert(!ligado);
+tick();assert(ligado);tick();assert.equal(n,0);assert(!ligado);
 cfg.comprarFerro=true;ligado=true;tick();tick(5000);assert.equal(n,1);assert(!ligado);
-m.parar();ligado=true;s.info=f(0,81);tick();assert.equal(viagem,1);
+m.parar();ligado=true;s.info=f(0,81);tick();assert.equal(viagem,0);
+cacada=true;tick();assert.equal(viagem,0);cacada=false;tick();tick();assert.equal(viagem,1);
 s.mina=true;s.praca=false;s.pos=[20,22];tick(7000);tick();assert.equal(cliques,1);
 tick(2000);assert.equal(cliques,1);
 tick(4000);assert.equal(cliques,2);assert.equal(abriu,0);
@@ -72,3 +73,15 @@ assert.match(ritmo.resumo(f(152,70),2),/≈176\/300/);
 ritmo.medir(f(260,73),{...f(10,69),nv:2},4,200000);
 assert.match(ritmo.resumo(f(10,69),0),/medindo XP/);
 console.log('OK: estimativa adaptativa, variação de XP, troca de nível, ferramenta e tempo limite');
+
+const coreSrc=require('node:fs').readFileSync('ARC-Bot-de-Chefes.user.js','utf8');
+const trecho=coreSrc.slice(coreSrc.indexOf('function pararOndasParaMinerar()'),coreSrc.indexOf('if (RT) RT.registrarCore'));
+let ativo=true, acionado=null;
+const botao=(nome,contexto)=>({nome,parentElement:{nome:contexto},closest:()=>null,getAttribute:()=>null});
+const falso=botao('Parar','Pesca'), certo=botao('Parar','Parar Onda 66');
+const checar=Function('lerCac','document','visivel','todos','txtC','clicar','evento','paineisCac','cac',trecho+';return pararOndasParaMinerar')(
+()=>({ativa:ativo}),{getElementById:()=>null,querySelector:()=>null},Boolean,
+()=>ativo?[falso,certo]:[falso],x=>x.nome,x=>acionado=x,()=>{},()=>[],{});
+assert.equal(checar(),false);assert.equal(acionado,certo);
+ativo=false;acionado=null;assert(checar());assert.equal(acionado,null);
+console.log('OK: parada compacta só nas ondas, rechecagem da Caçada após carregamento');

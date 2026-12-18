@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.6.3
+// @version      3.6.4
 // @description  Upar, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -191,7 +191,7 @@
     // ficam na página de verdade (unsafeWindow). Sem isso o bot não enxergava a categoria e não vendia nada.
     const JOGO = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
 
-    const VERSAO = '2.9.6';
+    const VERSAO = '2.9.7';
     const RT = globalThis.ARCCompletoRuntime;
     const TITULO_ORIG = document.title;
     // ===================== AJUSTES =====================
@@ -1775,6 +1775,46 @@
     desenharFuncoes(); desenharExc(); desenharLog();
     setInterval(atualizarPainel, 2000);
     atualizarPainel();
+    function pararOndasParaMinerar() {
+        const st = lerCac();
+        if (st.chefe) return false;
+        const box = document.getElementById('cfmBox');
+        if (visivel(box)) {
+            if (/(parar|encerrar|interromper)\s+(?:a\s+)?caçada/i.test(txtC(box)))
+                clicar(box.querySelector('#cfmYes'));
+            return false;
+        }
+        const botoes = todos('button,[role="button"]').filter(b => !b.closest('#arcbot') &&
+            /^parar(?:\s+(?:a\s+)?caçada)?$/i.test(txtC(b)) && visivel(b));
+        const parar = botoes.find(b => {
+            if (/parar\s+(?:a\s+)?caçada/i.test([txtC(b),b.title,b.getAttribute('aria-label')].join(' '))) return true;
+            let p=b.parentElement;
+            for(let i=0;p && p!==document.body && i<4;i++,p=p.parentElement){
+                const texto=txtC(p);
+                if(texto.length<550 && /\bonda\s*\d+/i.test(texto)) return true;
+            }
+            return false;
+        });
+        if (parar) {
+            clicar(parar);
+            evento('Mineração · solicitei a parada da Caçada');
+            return false;
+        }
+        const sinal = /Caçada em andamento/i.test(document.querySelector('.rtp-pesca')?.title || '');
+        if (st.ativa || sinal) {
+            if (st.parar && visivel(st.parar)) clicar(st.parar);
+            else if (!paineisCac().some(visivel)) {
+                const btn=document.querySelector('.rtp-it[data-k="cacada"]');
+                clicar(visivel(btn) ? btn : document.querySelector('.rtp-menu'));
+            }
+            return false;
+        }
+        if (paineisCac().some(visivel) && visivel(document.querySelector('.up-city-close'))) {
+            fecharCac(); return false;
+        }
+        cac.ativa=false;
+        return true;
+    }
     if (RT) RT.registrarCore({
         cfg, salvarConfig: salvar, status, log: evento, atacar: usarHabilidades, curar: usarPocoes, notificar: avisar,
         presasHoje,
@@ -1803,21 +1843,7 @@
         pausar() { if (cfg.ligado) alternar(); },
         retomar() { if (!cfg.ligado) alternar(); },
         prepararPesca() {
-            if (RT.atividadeAtual() === 'mineracao') {
-                const st = lerCac();
-                if (st.chefe) return false;
-                const sinal = /Caçada em andamento/i.test(document.querySelector('.rtp-pesca')?.title || '');
-                if (st.ativa || sinal) {
-                    if (st.parar && visivel(st.parar)) { clicar(st.parar); cac.ativa = false; }
-                    else if (!paineisCac().some(visivel)) {
-                        const btn = document.querySelector('.rtp-it[data-k="cacada"]');
-                        clicar(visivel(btn) ? btn : document.querySelector('.rtp-menu'));
-                    }
-                    return false;
-                }
-                if (paineisCac().some(visivel)) { fecharCac(); return false; }
-                return true;
-            }
+            if (RT.atividadeAtual() === 'mineracao') return pararOndasParaMinerar();
             const st = lerCac();
             if (st.chefe) return false;
             if (st.parar && visivel(st.parar)) { clicar(st.parar); cac.ativa = false; }
@@ -5629,11 +5655,11 @@
     function criar(runtime, ui, agora=Date.now) {
         let ritmo=estimador();
         let espera=0, etapa='', desde=0, tentativas=0, anterior=null, alvo=null, total=0, falhas=0, estado='aguardando', compra=false, verificada=false;
-        let lote=0, partida=0, parado=0, posicao='', coletaPronta=false;
+        let lote=0, partida=0, parado=0, posicao='', coletaPronta=false, estavelDesde=null;
         const ate=new Map();
         function dizer(m){if(m!==estado){estado=m;runtime.status('Mineração · '+m);}}
         function pausa(m){dizer(m);runtime.pausar('Mineração · '+m);}
-        function parar(){ritmo=estimador();lote=0;coletaPronta=false;ate.clear();espera=0;etapa='';anterior=null;alvo=null;verificada=false;falhas=0;estado='pausado';}
+        function parar(){ritmo=estimador();lote=0;coletaPronta=false;estavelDesde=null;ate.clear();espera=0;etapa='';anterior=null;alvo=null;verificada=false;falhas=0;estado='pausado';}
         function passo(nome, ms, acao, max=4){
             const t=agora();
             if(etapa!==nome){etapa=nome;desde=t;tentativas=0;}
@@ -5643,12 +5669,18 @@
         function tick(){
             if(!runtime.canAct('mineracao') || agora()<espera) return;
             try {
-                if(!coletaPronta){
-                    if(!runtime.prepararColeta()) return passo('aguardando o fim da Caçada',1100,()=>{},30);
-                    coletaPronta=true;
-                    runtime.log('Mineração · Caçada inativa, preparando rota');
-                }
                 const s=ui.ler(!!alvo), t=agora();
+                if(!s.mina || !coletaPronta){
+                    if(!s.pos){estavelDesde=null;return passo('aguardando mapa',1500,()=>{},20);}
+                    if(!runtime.prepararColeta()){
+                        coletaPronta=false;estavelDesde=null;
+                        return passo('aguardando o fim da Caçada',1250,()=>{},30);
+                    }
+                    if(estavelDesde===null)estavelDesde=t;
+                    if(t-estavelDesde<1500){dizer('confirmando fim da Caçada');return;}
+                    if(!coletaPronta)runtime.log('Mineração · Caçada inativa, preparando rota');
+                    coletaPronta=true;
+                }
                 if(s.stop) return pausa(s.stop);
                 if(s.mina && (s.pos?.[0]>65 || s.pos?.[1]>55))return pausa('Volte ao salão inicial das Minas Profundas.');
                 if(s.mina && /(?:andar\s*[2-5]|[2-5]º?\s*andar)/i.test(s.mapa||''))return pausa('Rota disponível apenas no primeiro andar.');
@@ -5966,7 +5998,7 @@
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.6.3';
+    const VERSAO = '3.6.4';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',

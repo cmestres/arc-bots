@@ -213,11 +213,11 @@
     function criar(runtime, ui, agora=Date.now) {
         let ritmo=estimador();
         let espera=0, etapa='', desde=0, tentativas=0, anterior=null, alvo=null, total=0, falhas=0, estado='aguardando', compra=false, verificada=false;
-        let lote=0, partida=0, parado=0, posicao='', coletaPronta=false;
+        let lote=0, partida=0, parado=0, posicao='', coletaPronta=false, estavelDesde=null;
         const ate=new Map();
         function dizer(m){if(m!==estado){estado=m;runtime.status('Mineração · '+m);}}
         function pausa(m){dizer(m);runtime.pausar('Mineração · '+m);}
-        function parar(){ritmo=estimador();lote=0;coletaPronta=false;ate.clear();espera=0;etapa='';anterior=null;alvo=null;verificada=false;falhas=0;estado='pausado';}
+        function parar(){ritmo=estimador();lote=0;coletaPronta=false;estavelDesde=null;ate.clear();espera=0;etapa='';anterior=null;alvo=null;verificada=false;falhas=0;estado='pausado';}
         function passo(nome, ms, acao, max=4){
             const t=agora();
             if(etapa!==nome){etapa=nome;desde=t;tentativas=0;}
@@ -227,12 +227,18 @@
         function tick(){
             if(!runtime.canAct('mineracao') || agora()<espera) return;
             try {
-                if(!coletaPronta){
-                    if(!runtime.prepararColeta()) return passo('aguardando o fim da Caçada',1100,()=>{},30);
-                    coletaPronta=true;
-                    runtime.log('Mineração · Caçada inativa, preparando rota');
-                }
                 const s=ui.ler(!!alvo), t=agora();
+                if(!s.mina || !coletaPronta){
+                    if(!s.pos){estavelDesde=null;return passo('aguardando mapa',1500,()=>{},20);}
+                    if(!runtime.prepararColeta()){
+                        coletaPronta=false;estavelDesde=null;
+                        return passo('aguardando o fim da Caçada',1250,()=>{},30);
+                    }
+                    if(estavelDesde===null)estavelDesde=t;
+                    if(t-estavelDesde<1500){dizer('confirmando fim da Caçada');return;}
+                    if(!coletaPronta)runtime.log('Mineração · Caçada inativa, preparando rota');
+                    coletaPronta=true;
+                }
                 if(s.stop) return pausa(s.stop);
                 if(s.mina && (s.pos?.[0]>65 || s.pos?.[1]>55))return pausa('Volte ao salão inicial das Minas Profundas.');
                 if(s.mina && /(?:andar\s*[2-5]|[2-5]º?\s*andar)/i.test(s.mapa||''))return pausa('Rota disponível apenas no primeiro andar.');
