@@ -100,6 +100,39 @@ function setup(){
  assert.match(cmd('/follow off'),/desligado/);x.a.online=false;await x.rotinaCampo(36);assert.equal(x.acoes.at(-1),'ir portal26',JSON.stringify({acoes:x.acoes,follow:x.memoriaUp().v,pausa:x.pausaAuto,mapa:x.m}));
  assert.deepEqual(api.botoes('teste-cmd',false,'follow').map(b=>b.body),['/follow','/follow status','/follow off']);
  delete global.ARCCompletoRuntime;
+ // Reconvite após troca: a identificação precisa ser exata e a nova party deve estar confirmada.
+ for(const convite of ['cartao','estado']){
+  x=setup();
+  let grupo='antigo', remetente='';
+  x.window.ARC_PARTY.party=()=>({leader:x.lista[1]?.nick,id:grupo});
+  x.window.ARC_PARTY.state=()=>({invite:{from:remetente}});
+  x.follow('follow');x.a.serv=2;
+  await x.rotinaCampo(36);
+  assert.deepEqual(x.acoes,['trocar']);
+  x.ids.ptyInvAccept=x.el('Aceitar',()=>{grupo=null;x.eu.serv=2;x.lista=[x.eu,x.a];x.acoes.push('aceitou');});
+  for(const texto of ['VIRUS2 · líder Nv 35','X VIRUS · líder Nv 35','VIRUS','']){
+   x.ids.partyInviteCard=x.el(texto);
+   await x.rotinaCampo(36);
+  }
+  x.ids.partyInviteCard=x.el('VIRUS · líder Nv 35');remetente='VIRUS2';
+  await x.rotinaCampo(36);
+  assert.deepEqual(x.acoes,['trocar']);
+  remetente=convite==='estado'?'VIRUS':'';
+  if(remetente)delete x.ids.partyInviteCard;
+  await x.rotinaCampo(36);
+  assert.deepEqual(x.acoes,['trocar','aceitou']);
+  await x.rotinaCampo(36);
+  assert.equal(x.memoriaUp().v.follow.grupo,'antigo','aguarda ID do novo grupo');
+  grupo='novo';x.m=x.dest;
+  await x.rotinaCampo(36);
+  assert.equal(x.memoriaUp().v.follow.grupo,'novo');
+  assert.equal(x.memoriaUp().v.follow.transferencia,undefined);
+  assert.equal(x.acoes.at(-1),'ir portal25');
+  x.avanca(362);await x.rotinaCampo(36);
+  assert.equal(x.memoriaUp().v.follow.grupo,'novo');
+  grupo='terceiro';await x.rotinaCampo(36);
+  assert.equal(x.memoriaUp().v.follow.grupo,'novo','fora da transferência não altera o ID');
+ }
  x=setup();x.m=x.dest;x.follow('follow');let seguirOn=false;
  x.els['.rgp-bt-seguir']={classList:{contains:c=>c==='on'&&seguirOn},click(){seguirOn=true;x.acoes.push('seguir nativo');x.ids.cfmYes=x.el('Ir',()=>{seguirOn=false;x.acoes.push('confirmar seguir');x.m=x.MAPAS[4];delete x.ids.cfmBox;});x.ids.cfmBox={text:'VIRUS está em Bambuzal Prateado. Teleportar até o líder?',querySelectorAll:()=>[]};}};
  await x.rotinaCampo(36);assert.deepEqual(x.acoes,['seguir nativo','confirmar seguir']);

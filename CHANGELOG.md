@@ -2,6 +2,11 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## 3.11.2
+
+- Atualize o Bot Completo e recarregue a aba. No Follow, após trocar de servidor, o convite exige o nome exato do líder. Convites sem identificação ou com informações divergentes ficam para confirmação manual.
+- Quando o grupo é recriado no destino, o Follow confirma o líder e o servidor antes de salvar o novo ID e retomar a navegação. A janela continua em cinco minutos. Motor Upar 0.23.1. Sem mudanças em builds, tiers ou gastos.
+
 ## 3.11.1
 
 - Atualize o Bot Completo e recarregue a página. Para registrar uma partida manual, aplique **Aprendizado de Dungeon** antes de entrar. Os módulos automáticos ficam desligados. Baixe o JSON na mesma aba antes de fechá-la. A Tumba ainda não tem rota automática.

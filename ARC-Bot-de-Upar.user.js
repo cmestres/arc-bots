@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot de Upar (Arqueira)
 // @namespace    arc-bot-upar
-// @version      0.23.0
+// @version      0.23.1
 // @description  Upa qualquer classe sozinho (perfil de cada classe): caça no mapa certo pro nível, distribui atributos e habilidades, troca de mapa, usa poções e habilidades.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -15,7 +15,7 @@
 (function () {
     'use strict';
     if (window.top !== window.self) return;     // só roda na página principal, nunca dentro do iframe do mapa
-    const VERSAO = '0.23.0';
+    const VERSAO = '0.23.1';
     const RT = globalThis.ARCCompletoRuntime;
     const MODOS = ['upar', 'mapa', 'pocoes'];
 
@@ -1529,10 +1529,11 @@
     }
     function aceitarConviteDoLider(f){
         const sim=document.getElementById('ptyInvAccept');
-        if(!f.transferencia||!visivel(sim)||servidorAtual()!==f.transferencia.serv)return false;
+        if(!semGrupo()||!visivel(sim)||sim.disabled||servidorAtual()!==f.transferencia.serv)return false;
         const convite=G()?.state?.()?.invite||{},cartao=document.getElementById('partyInviteCard');
-        const nick=convite.from||convite.leader||'';
-        if(nick?nick!==f.nick:!txt(cartao).includes(f.nick))return false;
+        const nomeCartao=txt(cartao).match(/^([^·]+?)\s*·\s*líder\s+Nv\s*\d+\b/i)?.[1].trim();
+        const nomes=[convite.from,convite.leader,nomeCartao].filter(n=>n!=null&&n!=='');
+        if(!nomes.length||nomes.some(n=>n!==f.nick))return false;
         clicar(sim);log('Follow · convite aceito de '+f.nick+' após a troca de servidor');return true;
     }
     async function teleporteDoLider(l,dest,atual){
@@ -1554,16 +1555,25 @@
     async function acompanharLider(m,nv){
         const memo=memoriaUp(),f=memo?.v.follow;
         if(!f)return false;
-        const l=liderCampo();
-        if(!l||l.nick!==f.nick||f.grupo&&G()?.party?.()?.id!==f.grupo){
-            if(f.transferencia&&Date.now()-f.transferencia.em<300000){aceitarConviteDoLider(f);return true;}
+        const l=liderCampo(), grupo=G()?.party?.()?.id, tr=f.transferencia;
+        const transferindo=tr&&tr.nick===f.nick&&Date.now()-tr.em<300000;
+        const eu=membros().find(x=>x.nick===G()?.you?.());
+        // A party pode ser recriada com outro ID. Só vincular após confirmar o destino e o líder.
+        if(transferindo&&servidorAtual()===tr.serv){
+            if(!l||l.nick!==f.nick){aceitarConviteDoLider(f);return true;}
+            if(!eu?.serv||eu.serv!==l.serv||jogoUp().ARC_SERVIDORES?.nome?.(l.serv)!==tr.serv)return true;
+            if(f.grupo!=null&&grupo==null)return true;
+            f.grupo=grupo??null;
+            delete f.transferencia;delete f.ausente;memo.salvar();
+        }
+        if(!l||l.nick!==f.nick||f.grupo!=null&&grupo!==f.grupo){
+            if(f.transferencia&&transferindo)return true;
             if(f.transferencia){delete f.transferencia;memo.salvar();}
             if(!f.ausente){f.ausente=Date.now();memo.salvar();}
             if(Date.now()-f.ausente>60000){follow('followOff');return false;}
             return true;
         }
         if(f.ausente){delete f.ausente;memo.salvar();}
-        const eu=membros().find(x=>x.nick===G()?.you?.());
         if(eu&&l.serv&&eu.serv&&l.serv!==eu.serv){
             const dest=mapaLider(l),serv=jogoUp().ARC_SERVIDORES?.nome?.(l.serv);
             if(!dest||!serv||!pode('follow-servidor:'+serv,30000))return true;
