@@ -69,6 +69,21 @@ function setup(){
  x=setup();x.nv=34;x.RT.config.trocarServidor=false;x.rows=[x.anuncio('distante',5,'S2')];await x.ver();x.avanca(46);await x.ver();assert.deepEqual(x.acoes,[]);
  x=setup();x.RT.config.grupo=false;await x.rotinaCampo(36);assert(!x.mensagens.length);assert.deepEqual(x.acoes,['ir portal26']);
  x=setup();x.window.arcCampoPen=()=>95;await x.rotinaCampo(36);assert.deepEqual(x.acoes,['ir portal26']);
+ for(const vence of [true,false]){
+  x=setup();x.lista.push({...x.a,nick:'B'},{...x.a,nick:'C'});
+  const xp=v=>{for(let i=0;i<5;i++)x.sistema.push({id:x.sistema.length+1,text:'+'+v+' XP'});};
+  await x.rotinaCampo(36);x.avanca(20);xp(100);await x.rotinaCampo(36);x.avanca(26);await x.rotinaCampo(36);
+  assert.deepEqual(x.acoes,['ir portal26']);
+  x.m=x.dest;await x.rotinaCampo(36);x.avanca(20);xp(vence?50:110);await x.rotinaCampo(36);
+  x.avanca(26);await x.rotinaCampo(36);
+  assert.deepEqual(x.acoes,vence?['ir portal26','ir portal25']:['ir portal26']);
+  if(vence){
+   x.m=x.MAPAS[4];await x.rotinaCampo(36);x.avanca(20);xp(100);await x.rotinaCampo(36);x.avanca(26);await x.rotinaCampo(36);
+   assert.equal(x.acoes.length,2);
+   for(const colega of x.lista.slice(1))colega.room='portal26';
+   await x.rotinaCampo(36);assert.equal(x.acoes.at(-1),'ir portal26');
+  }
+ }
  x=setup();x.m=x.MAPAS.find(m=>m[2]===48);x.nv=49;await x.combateCampo(x.m,49);assert(!x.p.combate);
  x.nv=50;await x.combateCampo(x.m,50);assert(x.p.combate);x.avanca(20);
  x.ids.vtMorte={};x.observarQueda();x.observarQueda();await x.combateCampo(x.m,50);assert(x.p.combate);

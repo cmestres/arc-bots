@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot de Upar (Arqueira)
 // @namespace    arc-bot-upar
-// @version      0.22.0
+// @version      0.22.1
 // @description  Upa qualquer classe sozinho (perfil de cada classe): caça no mapa certo pro nível, distribui atributos e habilidades, troca de mapa, usa poções e habilidades.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -15,7 +15,7 @@
 (function () {
     'use strict';
     if (window.top !== window.self) return;     // só roda na página principal, nunca dentro do iframe do mapa
-    const VERSAO = '0.22.0';
+    const VERSAO = '0.22.1';
     const RT = globalThis.ARCCompletoRuntime;
     const MODOS = ['upar', 'mapa', 'pocoes'];
 
@@ -1420,6 +1420,60 @@
         revisao.saida=agora;G().leave();log('Grupo · solicitei saída · '+(melhor?'alternativa em '+m[1]:'5 min sem parceiros no campo'));
         return true;
     }
+    // Compara o XP já creditado. Não reaplica bônus nem penalidade à amostra.
+    let faixa=null;
+    function compararFaixas(m,alvo,nv,ms,pen){
+        const velho=anteriorDe(alvo),agora=Date.now();
+        if(!velho||semGrupo()||![alvo,velho].includes(m)||nv<alvo[2]||nv>alvo[3]||acesso(alvo)?.ok!==true)return null;
+        const k=[chaveUp(),servidorAtual(),G()?.party?.()?.leader,alvo[0]].join('/');
+        const antigos=ms.filter(x=>x.online&&x.local===velho),novos=ms.filter(x=>x.online&&x.local===alvo);
+        const predomina=antigos.length>=2&&antigos.length>novos.length;
+        if(!faixa||faixa.k!==k)faixa={k,volta:0};
+        const f=faixa;
+        if(f.nv!==nv){
+            f.nv=nv;f.antiga=null;f.mapa=null;f.nova=null;
+        }
+        const assumir=m===velho;
+        if(!predomina){
+            f.mapa=null;f.antiga=null;f.nova=null;
+            return null;
+        }
+        const e=acesso(velho),taxa=assumir?pen:jogoUp().arcCampoPen?.(velho[0]);
+        if(e?.ok!==true||!Number.isFinite(taxa)||taxa<0||taxa>=100)return null;
+        if(!assumir&&agora-f.volta<300000){f.mapa=null;return null;}
+        if(f.mapa!==m){
+            f.mapa=m;f.desde=agora;f.checado=0;
+        }
+        // A contagem é só um filtro para iniciar uma medição sem histórico.
+        const estimativa=rendimento(1+antigos.length,taxa)/rendimento(1+novos.length);
+        if(!f.antiga&&estimativa<1.10&&!f.nova)return null;
+        if(agora-f.desde<45000)return 'medir';
+        if(!assumir&&agora-f.desde>90000)return null;
+        const recente=amostra.xp.filter(([em])=>em>f.desde&&agora-em<45000);
+        const xp=Math.round(recente.reduce((a,x)=>a+x[1],0)*4/3);
+        if(assumir){
+            if(!f.nova){
+                if(recente.length>=4)f.antiga={xp,em:agora};
+                log('Grupo · '+m[1]+' · '+xp+' XP/min com punição · medindo '+alvo[1]);
+                return 'avancar';
+            }
+            if(agora-f.checado<15000)return 'manter';
+            f.checado=agora;
+            const ficar=recente.length>=4&&xp>f.nova.xp*1.15&&agora-f.nova.em<300000;
+            log('Grupo · '+xp+' XP/min em '+m[1]+' contra '+f.nova.xp+' em '+alvo[1]+(ficar?' · mantendo grupo':' · avançando'));
+            if(!ficar){f.volta=agora;f.nova=null;f.antiga=null;}
+            return ficar?'manter':'avancar';
+        }
+        if(f.antiga&&agora-f.antiga.em>150000)f.antiga=null;
+        if(f.antiga&&f.antiga.xp<=xp*1.15){
+            log('Grupo · '+alvo[1]+' '+xp+' XP/min · anterior '+f.antiga.xp+' · fico aqui');
+            f.volta=agora;return null;
+        }
+        if(!f.antiga&&estimativa<1.25)return null;
+        f.nova={xp,em:agora};f.volta=agora;
+        log('Grupo · '+xp+' XP/min no destino · '+(f.antiga?f.antiga.xp+' XP/min no anterior':'testando o anterior por 45 s')+' · '+antigos.length+' colegas em '+velho[1]);
+        return 'voltar';
+    }
     async function rotinaCampo(nv){
         if(!nv||!emUp()||naArenaChefe()||naLutaPainel()||G()?.hunt?.())return false;
         const m=campoUp(),alvo=mapaAlvo(nv);
@@ -1432,11 +1486,18 @@
             try{
                 const ms=lerMembros(m),pen=punicao(m,nv);
                 mensagemGrupo(m,nv,ms);
+                const decisao=compararFaixas(m,alvo,nv,ms,pen);
+                if(decisao==='voltar'&&!pausaAuto&&podeGrupo(m)&&nivel()===nv){
+                    try{await irParaMapa(anteriorDe(alvo));ultimoXpEm=Date.now();}
+                    catch(e){fecharMundo();log('Grupo · retorno indisponível · '+e.message);}
+                    return true;
+                }
+                if(decisao==='medir'||decisao==='manter')return false;
                 if(m===alvo&&nv<=m[3]&&!(nv===m[3]&&chefeFeito(m)===false&&!ultimo['chefe-faixa:'+m[0]])){
                     if(await revisarGrupo(m,nv,ms))return true;
                 }else if(nv>m[3]){
                     const juntos=1+ms.filter(x=>x.aqui&&x.ativo).length;
-                    ajudar=ajudaCurta(m,nv,ms)&&pen!==null&&rendimento(juntos,pen)>=1;
+                    ajudar=decisao!=='avancar'&&ajudaCurta(m,nv,ms)&&pen!==null&&rendimento(juntos,pen)>=1;
                     if(pode('pen:'+m[0]+':'+nv+':'+pen,60000)){
                         const n=1+ms.filter(x=>x.aqui).length;
                         log('Grupo · '+m[1]+' · '+(pen===null?'punição desconhecida':'−'+pen+'% · '+rendimento(n,pen).toFixed(2)+'× solo se todos produzirem igual')+(ajudar?' · ajuda breve':' · avançando'));

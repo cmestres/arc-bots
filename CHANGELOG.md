@@ -2,6 +2,11 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## 3.10.1
+
+- Atualize o Completo e recarregue a aba. O Upar 0.22.1 compara duas amostras de 45 s de XP do Sistema quando a maioria entre os dois campos está no anterior, com pelo menos dois colegas confirmados lá. Pode retornar se a vantagem medida passar de 15% ou testar o anterior se não houver histórico e a projeção indicar pelo menos 25% de vantagem.
+- Revisão de presença e proteção contra trocas repetidas. Sem mudança nos presets ou nos gastos de pontos. Testes simulam vantagem, desvantagem e migração dos colegas.
+
 ## 3.10.0
 
 - Bot Completo 3.10.0 e módulo Upar 0.22.0. Atualize o Completo e recarregue o jogo. Em Modo → Upar → Grupo e combate em campo, revise os novos padrões antes de ligar. Não ative o Upar avulso junto com o Completo.
