@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.11.2
+// @version      3.12.0
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -279,7 +279,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
     const CHAVE = 'arcCompletoModosV1';
     const DIA_KEY = 'arcCompletoDiarioV1';
     const FARM_KEY = 'arcCompletoFarmPocoesV1';
-    const MODOS = { globais: 'Chefes globais', upar: 'Upar', sobrevivencia: 'Sobrevivência', pocoes: 'Farmar poções', dungeon: 'Dungeon', mapa: 'Chefes de mapa', pesca: 'Pescaria', mineracao: 'Mineração', rotina: 'Rotina completa' };
+    const MODOS = { globais: 'Chefes globais', chefesXP: 'Chefes + Upar', upar: 'Upar', sobrevivencia: 'Sobrevivência', pocoes: 'Farmar poções', dungeon: 'Dungeon', mapa: 'Chefes de mapa', pesca: 'Pescaria', mineracao: 'Mineração', rotina: 'Rotina completa' };
     function diaBrasilia(data = new Date()) {
         const partes = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(data);
         const valor = Object.fromEntries(partes.filter(p => p.type !== 'literal').map(p => [p.type, p.value]));
@@ -347,13 +347,13 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
         const motores = {};
         let core = null, geracao = 0, ligadoAnterior = false, farmPocoes = false;
         try { farmPocoes = JSON.parse(storage.getItem(FARM_KEY) || 'null')?.ativo === true; } catch (_) {}
-        if (config.modo === 'sobrevivencia') farmPocoes = false;
+        if (['sobrevivencia', 'chefesXP'].includes(config.modo === 'rotina' ? config.rotinaAtividade : config.modo)) farmPocoes = false;
         const atividade = () => farmPocoes ? 'pocoes' : (config.modo === 'rotina' ? config.rotinaAtividade : config.modo);
         const api = {
             config, MODOS, motores, atividadeAtual: atividade,
             farmPocoesAtiva: () => farmPocoes,
             iniciarFarmPocoes() {
-                if (config.modo === 'sobrevivencia' || !core?.cfg.ligado || !core.cfg.farmarPocoes) return false;
+                if (config.modo === 'sobrevivencia' || atividade() === 'chefesXP' || !core?.cfg.ligado || !core.cfg.farmarPocoes) return false;
                 if (farmPocoes) return true;
                 farmPocoes = true; geracao++;
                 storage.setItem(FARM_KEY, JSON.stringify({ ativo: true }));
@@ -395,7 +395,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
             log(mensagem) { core?.log(mensagem); },
             atacar() { if (core?.cfg.usarSkills && core.cfg.ligado && !core.bloqueado()) core.atacar(); },
             manutencao() { return !!core?.manutencao(); },
-            emEncontro() { return atividade() === 'globais' ? !!core?.emEncontro() : !!motores[atividade()]?.emEncontro?.(); },
+            emEncontro() { return ['globais', 'chefesXP'].includes(atividade()) ? !!core?.emEncontro() : !!motores[atividade()]?.emEncontro?.(); },
             ativarPontosManuais() {
                 // Revoga o gasto inclusive para rotinas que já passaram por um await.
                 config.presetFarm = 'manual';
@@ -777,10 +777,16 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
         if (janelaChefeAberta() && pode('fechar', 1500)) clicar(document.querySelector('.wb-abox .wb-x'));
     }
 
+    const modoGlobal = () => !RT || ['globais', 'chefesXP'].includes(RT.atividadeAtual());
+    const campoXP = () => RT?.atividadeAtual() === 'chefesXP' ? RT.motores.chefesXP : null;
+    let entradaXPAte = 0;
     function procurarChefe() {
         if (!pode('busca', BUSCA_MS)) return;
 
+        const xp = campoXP();
+        if (xp && Date.now() < entradaXPAte) return;
         if (!listaAberta()) {
+            if (xp?.navegando()) return;
             // CORRIGIDO (v1.1): existem dois botões "Abrir" com a classe mg-open;
             // o primeiro é o do Mercado de Valtor (Casa de Trocas). Agora pega só o do Chefe.
             const abrir = document.querySelector('#btnWorldBoss, button.mg-open[title*="Chefe"]');
@@ -799,10 +805,19 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
 
         const entrar = botaoEntrar();
         if (entrar) {
+            if (xp) {
+                xp.interromper();
+                entradaXPAte = Date.now() + 7000;
+            }
             clicar(entrar);
             entradas++;
             status('chefe favorito no campo: entrando');
         } else {
+            if (xp) {
+                xp.aguardar(() => cfg.entrarChefes && !naArena() && !sorteioAberto() && !captchaDesde &&
+                    !(listaAberta() && abaFavoritos()?.classList.contains('on') && botaoEntrar()));
+                return;
+            }
             // sem chefe pra entrar agora: aproveita pra repor poções se alguma estiver abaixo de 50
             const lista = faltando();
             if (cfg.farmarPocoes && lista.length && RT?.iniciarFarmPocoes?.()) return;
@@ -1567,7 +1582,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
     let entradas = 0;
     let ultimoEvento = '';     // v1.6.1: último evento (o painel mostra a lista)
     function garantirCacadaSempreQuePossivel() {
-        const bloqueadaPeloModo = RT && ['dungeon', 'pesca', 'mineracao', 'pocoes'].includes(RT.atividadeAtual());
+        const bloqueadaPeloModo = RT && ['dungeon', 'pesca', 'mineracao', 'pocoes', 'chefesXP'].includes(RT.atividadeAtual());
         if (cfg.ligado && !bloqueadaPeloModo && !cfg.cacada) { cfg.cacada = true; salvar(); }
     }
     function tick() {
@@ -1586,12 +1601,12 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
             return;
         }
         fecharPopups(); // Sobrevivência só interage com os botões de poções.
-        if (RT && RT.atividadeAtual() === 'globais' && !RT.prepararModo()) return;
+        if (RT && modoGlobal() && !RT.prepararModo()) return;
         if (cfg.cacada && !comprando && (!RT || ['upar', 'globais', 'mapa'].includes(RT.atividadeAtual())) &&
             resultadoCac() && manutencaoPermitida() && !RT?.emEncontro() && pode('retomar-ondas', 12000)) rodarCacada();
         // Também cuida do HP no sorteio, na espera e durante as tarefas assíncronas.
         try { vigiarVida(); } catch (e) { console.error('[ARC bot] poções', e); }
-        if (RT && RT.atividadeAtual() !== 'globais') return;
+        if (!modoGlobal()) return;
         if (comprando) return;
         try {
             // v2.5: com a Caçada ligada, ao entrar no chefe o jogo pergunta "Pausar caçada e enfrentar?". Confirma
@@ -1600,8 +1615,10 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
               if (visivel(box) && /Pausar caçada e enfrentar|caçada será pausada/i.test(txtV(box))) { clicar(document.getElementById('cfmYes')); status('entrando (pausei a Caçada)'); return; } }
             if (pode('vigia', 5000)) { conferirConexao(); conferirTravamento(); }
             if (pode('mochila', 30000)) conferirMochila();
-            if (sorteioAberto()) { status('sorteio em andamento: aguardando'); return; }
+            if (sorteioAberto()) { campoXP()?.interromper(); status('sorteio em andamento: aguardando'); return; }
             if (naArena()) {
+                campoXP()?.interromper();
+                entradaXPAte = 0;
                 acompanharLuta();
                 fecharJanelaChefe();
                 garantirAutomatico();
@@ -1611,6 +1628,11 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
             }
             fecharLuta();                      // saiu da arena: guarda o resultado no relatório
             autoLigadoNestaArena = false;      // saiu da arena: na próxima entrada liga de novo
+            if (RT?.atividadeAtual() === 'chefesXP') {
+                if (!cfg.entrarChefes) { status('entrada em chefes desligada · ative em Funções'); return; }
+                procurarChefe();
+                return;
+            }
             if (cfg.ovos && pode('ovos', 300000)) { rodarOvos(); return; }
             if (cfg.cacada && !resultadoCac() && pode('cacada', 60000)) { rodarCacada(); return; }
             if (!cfg.entrarChefes) {
@@ -1626,7 +1648,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
     }
     function vigiarSkillsGlobais() {
         if (!cfg.ligado || !cfg.usarSkills || captchaDesde || comprando) return;
-        if (RT && (RT.atividadeAtual() !== 'globais' || RT.core.buildAtiva() !== RT.buildNecessaria())) return;
+        if (RT && (!modoGlobal() || RT.core.buildAtiva() !== RT.buildNecessaria())) return;
         if (naArena() && !sorteioAberto()) usarHabilidades();
     }
     setInterval(vigiarSkillsGlobais, SKILL_GAP_MS);
@@ -1645,9 +1667,10 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
         for (const el of alvos) if (el) observarVida.observe(el, { attributeFilter: ['style'] });
     }
     function vigiarVida() {
-        sincronizarBarras(cfg.ligado && cfg.usarPocoes && !captchaDesde &&
-            ['upar', 'sobrevivencia'].includes(RT?.atividadeAtual()));
-        if (!cfg.ligado || !cfg.usarPocoes || captchaDesde) return;
+        const usar = cfg.usarPocoes || RT?.atividadeAtual() === 'chefesXP';
+        sincronizarBarras(cfg.ligado && usar && !captchaDesde &&
+            ['upar', 'sobrevivencia', 'chefesXP'].includes(RT?.atividadeAtual()));
+        if (!cfg.ligado || !usar || captchaDesde) return;
         // A dungeon pode ler a vida diretamente no iframe; os demais usam a barra do HUD.
         if (RT?.atividadeAtual() === 'dungeon' && RT.motores.dungeon?.vida) RT.motores.dungeon.vida();
         else usarPocoes();
@@ -4551,6 +4574,9 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
     const pode = (k, ms) => { const a = Date.now(); if ((ultimo[k] || 0) + ms > a) return false; ultimo[k] = a; return true; };
     function clicar(el) {
         if (RT && !RT.canAct(MODOS)) return false;
+        return acionar(el);
+    }
+    function acionar(el) {
         if (!el) return false;
         const o = { bubbles: true, cancelable: true, pointerId: 1, isPrimary: true, button: 0 };
         el.dispatchEvent(new PointerEvent('pointerdown', o));
@@ -4800,7 +4826,8 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
 
     // ===================== TELEPORTE (Mapa → Mundo) =====================
     // Abre o mapa (M) → "Mundo" → escolhe o mapa na lista. Funciona sem VIP.
-    async function abrirMundo() {
+    const navegacao = { clicar, espera };
+    async function abrirMundo({ clicar, espera } = navegacao) {
         clicar(document.querySelector('.rmp-ob[title="Mapa (M)"]'));
         await espera(800);
         const mundo = Array.from(document.querySelectorAll('.rmp-at')).find((b) => /Mundo/.test(txt(b) + ' ' + (b.title || '')));
@@ -4811,11 +4838,11 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
         if (!visivel(tela)) throw new Error('a lista de mapas não abriu');
         return tela;
     }
-    function fecharMundo() {
+    function fecharMundo(clicar = navegacao.clicar) {
         for (const s of ['.amf-x', '.amut-x']) { const b = document.querySelector(s); if (visivel(b)) clicar(b); }
         fecharMapa();
     }
-    async function selecionarNaLista(tela, id, nome) {
+    async function selecionarNaLista(tela, id, nome, { clicar, espera } = navegacao) {
         let li = tela.querySelector(`.amut-li[data-li="${id}"]`);
         const pags = tela.querySelectorAll('.amu-pags i');
         for (let i = 0; !li && i < pags.length; i++) {
@@ -4828,22 +4855,24 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
         await espera(600);
     }
     // devolve: 'ok', 'chefe' (precisa vencer o chefe do mapa anterior) ou lança erro
-    async function irParaMapa(m, valido=()=>true) {
+    async function irParaMapa(m, valido=()=>true, nav=navegacao) {
+        const { clicar, espera } = nav;
         const [id, nome] = m;
         log('indo para ' + nome);
         pausaAuto = true;
         setTimeout(() => { pausaAuto = false; }, 12000);
-        const tela = await abrirMundo();
-        await selecionarNaLista(tela, id, nome);
+        const tela = await abrirMundo(nav);
+        await selecionarNaLista(tela, id, nome, nav);
         const ir = Array.from(document.querySelectorAll('.amf-ir')).find((b) => !b.classList.contains('amf-enf'));
         if (!ir || ir.classList.contains('off')) {
             const motivo = txt(ir);
-            fecharMundo();
+            fecharMundo(clicar);
             if (/Chefe/i.test(motivo)) return 'chefe';
             throw new Error(nome + ' bloqueado: ' + motivo);
         }
-        if(!valido()){fecharMundo();return 'cancelado';}
+        if(!valido()){fecharMundo(clicar);return 'cancelado';}
         clicar(ir);
+        if (nav.confirmarViagem) return nav.confirmarViagem(nome);
         await espera(4000);
         if(!valido()){confirmarDialogo(false);return 'cancelado';}
         confirmarDialogo(true);
@@ -5002,7 +5031,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
         } catch (e) {}
     }
     escutarJogadores();
-    setInterval(() => { if (!RT || RT.canAct(MODOS)) escutarJogadores(); }, 1000);
+    setInterval(() => { if (!RT || RT.canAct(MODOS) || RT.canAct('chefesXP')) escutarJogadores(); }, 1000);
 
     // VT_MP.outros fornece os demais personagens, inclusive a PT.
     const listaRecente = () => outros.em > 0 && Date.now() - outros.em <= 10000;
@@ -5028,7 +5057,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
     const posicao = () => { const m = txt(document.querySelector('.rmp-mini')).match(/(\d+)\s*,\s*(\d+)/); return m ? [+m[1], +m[2]] : null; };
     // "pontos de XP" contínuos: nível*100 + % da barra (pra medir XP/min mesmo quando sobe de nível)
     const xpTotal = () => { const m = xpTexto().match(/\((\d+(?:[.,]\d+)?)%\)/); return nivel() * 100 + (m ? parseFloat(m[1].replace(',', '.')) : 0); };
-    async function irAteCoordenada(x, y) {
+    async function irAteCoordenada(x, y, { clicar, espera } = navegacao) {
         pausaAuto = true;
         setTimeout(() => { pausaAuto = false; }, 5000);       // depois de andar, o vigia religa o Automático
         const ov = document.getElementById('rmpOverlay');
@@ -6233,6 +6262,125 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
     setInterval(vigiaRapido, RT ? 100 : 500);
     // Os formatadores também são usados pelas tarefas, mesmo sem o painel antigo.
     const fmt = (n) => Number(n || 0).toLocaleString('pt-BR');
+    // Chefes + Upar usa só navegação e Automático. O tick completo do Upar fica desligado.
+    function criarEsperaChefes() {
+        let tarefa = null, ponto = null, chegada = 0, proximaViagem = 0, proximoPasso = 0;
+        const bloqueios = new Map();
+        const informar = texto => RT.status('aguardando um chefe · ' + texto);
+        function interromper() {
+            if (tarefa?.mapaAberto && RT.canAct('chefesXP')) {
+                const box = document.getElementById('cfmBox');
+                if (visivel(box) && /Ir para/i.test(txt(box)) && txt(box).includes(tarefa.destino)) {
+                    acionar(Array.from(box.querySelectorAll('button')).find(b => /Cancelar|Não/i.test(txt(b))));
+                }
+                fecharMundo(acionar);
+            }
+            tarefa = null; ponto = null; chegada = proximaViagem = proximoPasso = 0;
+        }
+        function destino(nv) {
+            const melhor = mapaAlvo(nv);
+            for (let i = MAPAS.indexOf(melhor); i >= 0; i--) {
+                const m = MAPAS[i];
+                if (bloqueios.get(m[0]) > Date.now() || acesso(m)?.ok === false) continue;
+                return m;
+            }
+        }
+        async function aguardar(livre) {
+            if (tarefa || !RT.canAct('chefesXP')) return;
+            const atual = tarefa = {};
+            const valido = () => tarefa === atual && RT.canAct('chefesXP') && livre() &&
+                !naArenaChefe() && !visivel(document.getElementById('vtMorte')) && !jogoUp().ARC_PK?.emLuta?.();
+            const checar = () => {
+                if (!valido()) throw Object.assign(new Error('Espera interrompida'), { name: 'ArcPausa' });
+            };
+            const nav = {
+                clicar(el) { checar(); return acionar(el); },
+                async espera(ms) { await RT.esperar(ms, 'chefesXP'); checar(); },
+                async confirmarViagem(nome) {
+                    for (let i = 0; i < 25; i++) {
+                        await nav.espera(200);
+                        if (mapaAtual().includes(nome)) return 'ok';
+                        const box = document.getElementById('cfmBox');
+                        if (!visivel(box)) continue;
+                        if (!/Ir para/i.test(txt(box)) || !txt(box).includes(nome)) return 'cancelado';
+                        const sim = Array.from(box.querySelectorAll('button')).find(b => /^(Ir|Sim|Confirmar)$/i.test(txt(b)));
+                        if (sim) { nav.clicar(sim); return 'ok'; }
+                    }
+                    return 'cancelado';
+                },
+            };
+            try {
+                if (!valido() || visivel(document.getElementById('cfmBox'))) return;
+                const nv = nivel(), nome = mapaAtual();
+                if (!nv || (!nome && !visivel(document.querySelector('.rmp-ob[title="Mapa (M)"]')))) {
+                    informar('lendo nível e mapa'); return;
+                }
+                const alvo = destino(nv);
+                if (!alvo) { informar('nenhum mapa liberado'); return; }
+                if (!nome.includes(alvo[1])) {
+                    ponto = null; chegada = proximoPasso = 0;
+                    if (Date.now() < proximaViagem) return;
+                    proximaViagem = Date.now() + 12000;
+                    informar('indo para ' + alvo[1]);
+                    atual.mapaAberto = true;
+                    atual.destino = alvo[1];
+                    const resultado = await irParaMapa(alvo, valido, nav);
+                    checar();
+                    if (resultado === 'cancelado') fecharMundo(nav.clicar);
+                    if (resultado === 'chefe') {
+                        bloqueios.set(alvo[0], Date.now() + 120000);
+                        proximaViagem = 0;
+                    }
+                    return;
+                }
+                proximaViagem = 0;
+                const pos = posicao();
+                if (ponto?.mapa !== alvo[0] && Date.now() >= proximoPasso) {
+                    const spots = calcularSpots(nome);
+                    const i = listaRecente() ? escolherSpotSemVaga(spots, s => jogadoresPerto(s.x, s.y).length) : 0;
+                    ponto = spots[i] ? { ...spots[i], mapa: alvo[0] } : null;
+                    chegada = 0;
+                    proximoPasso = ponto ? 0 : Date.now() + 3000;
+                }
+                const distancia = ponto && pos ? Math.hypot(pos[0] - ponto.x, pos[1] - ponto.y) : null;
+                if (distancia !== null && distancia <= 4) chegada = -1;
+                // Se a caminhada falhou ou o jogo nos devolveu à entrada, tente o mesmo ponto.
+                if (distancia > 18 && Date.now() >= proximoPasso) chegada = 0;
+                if (ponto && ponto.mapa === alvo[0] && !chegada) {
+                    informar('indo ao ponto ' + ponto.x + ',' + ponto.y);
+                    atual.mapaAberto = true;
+                    await irAteCoordenada(ponto.x, ponto.y, nav);
+                    checar();
+                    chegada = Date.now() + 10000;
+                    proximoPasso = Date.now() + 30000;
+                    return;
+                }
+                if (chegada > Date.now()) return;
+                const b = botaoAuto();
+                if (!b || b.disabled) { informar('aguardando Automático em ' + alvo[1]); return; }
+                if (!autoLigado() && pode('auto-chefes-xp', 2000)) nav.clicar(b);
+                informar('XP em ' + alvo[1] + (ponto ? ' · ' + ponto.x + ',' + ponto.y : ' · lendo pontos'));
+            } catch (e) {
+                if (tarefa !== atual) return;
+                if (atual.mapaAberto && RT.canAct('chefesXP') && !naArenaChefe()) fecharMundo(acionar);
+                if (e.name !== 'ArcPausa') {
+                    if (atual.destino && /bloqueado/i.test(e.message)) {
+                        const m = MAPAS.find(m => m[1] === atual.destino);
+                        if (m) bloqueios.set(m[0], Date.now() + 120000);
+                        proximaViagem = 0;
+                    }
+                    if (ponto) { ponto = null; proximoPasso = Date.now() + 5000; }
+                    if (pode('erro-chefes-xp', 10000)) log('Chefes + Upar · ' + e.message);
+                }
+            } finally {
+                if (tarefa === atual) tarefa = null;
+            }
+        }
+        return { aguardar, interromper, navegando: () => !!tarefa, parar() {
+            interromper();
+            if (!naArenaChefe() && autoLigado()) botaoAuto()?.click();
+        } };
+    }
     if (RT) {
         const motor = {
             mapas: MAPAS, nivel, follow, emEncontro: naArenaChefe,
@@ -6248,6 +6396,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
                 : 'Nv ' + nivel() + ' · ' + mapaAtual(),
             parar() { coletandoRara=false; RT.motores.mineracao?.raras?.parar(); pausaAuto = false; if (autoLigado()) botaoAuto()?.click(); },
         };
+        RT.registrar('chefesXP', criarEsperaChefes());
         RT.registrar('upar', motor); RT.registrar('mapa', motor); RT.registrar('pocoes', motor);
         return;
     }
@@ -8897,6 +9046,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
 
         const descricoes = {
             mineracao: 'Menu → Profissões → Minas Profundas. 1º andar: Ferro Nv 1, Jade e Granada a partir do Nv 2. Confere XP e durabilidade. Não conserta nem vende itens.',
+            chefesXP: 'Prioriza os chefes globais favoritos. Na espera, escolhe um mapa pelo nível, vai a um ponto de caça e mantém Automático e poções ativos. Ajustes → Poções define os limites. Zero desativa o recurso. Não distribui pontos.',
             globais: 'Entra nos favoritos dos chefes globais, com o fluxo já existente.',
             sobrevivencia: 'Só usa poções. Ative Tomar poções em Funções e defina os limites em Ajustes → Poções. Zero desativa o recurso. O automático do jogo continua sob seu controle.',
             upar: 'Caça e troca de mapa pelo nível. Usa os atalhos de skills e buffs de Ajustes, para qualquer classe. Mantém a build salva e tenta minerar jazidas visíveis de nível compatível com vida ≥ 85%.',
@@ -9053,7 +9203,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.11.2';
+    const VERSAO = '3.12.0';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',

@@ -202,6 +202,9 @@
     const pode = (k, ms) => { const a = Date.now(); if ((ultimo[k] || 0) + ms > a) return false; ultimo[k] = a; return true; };
     function clicar(el) {
         if (RT && !RT.canAct(MODOS)) return false;
+        return acionar(el);
+    }
+    function acionar(el) {
         if (!el) return false;
         const o = { bubbles: true, cancelable: true, pointerId: 1, isPrimary: true, button: 0 };
         el.dispatchEvent(new PointerEvent('pointerdown', o));
@@ -447,7 +450,8 @@
 
     // ===================== TELEPORTE (Mapa → Mundo) =====================
     // Abre o mapa (M) → "Mundo" → escolhe o mapa na lista. Funciona sem VIP.
-    async function abrirMundo() {
+    const navegacao = { clicar, espera };
+    async function abrirMundo({ clicar, espera } = navegacao) {
         clicar(document.querySelector('.rmp-ob[title="Mapa (M)"]'));
         await espera(800);
         const mundo = Array.from(document.querySelectorAll('.rmp-at')).find((b) => /Mundo/.test(txt(b) + ' ' + (b.title || '')));
@@ -458,11 +462,11 @@
         if (!visivel(tela)) throw new Error('a lista de mapas não abriu');
         return tela;
     }
-    function fecharMundo() {
+    function fecharMundo(clicar = navegacao.clicar) {
         for (const s of ['.amf-x', '.amut-x']) { const b = document.querySelector(s); if (visivel(b)) clicar(b); }
         fecharMapa();
     }
-    async function selecionarNaLista(tela, id, nome) {
+    async function selecionarNaLista(tela, id, nome, { clicar, espera } = navegacao) {
         let li = tela.querySelector(`.amut-li[data-li="${id}"]`);
         const pags = tela.querySelectorAll('.amu-pags i');
         for (let i = 0; !li && i < pags.length; i++) {
@@ -475,22 +479,24 @@
         await espera(600);
     }
     // devolve: 'ok', 'chefe' (precisa vencer o chefe do mapa anterior) ou lança erro
-    async function irParaMapa(m, valido=()=>true) {
+    async function irParaMapa(m, valido=()=>true, nav=navegacao) {
+        const { clicar, espera } = nav;
         const [id, nome] = m;
         log('indo para ' + nome);
         pausaAuto = true;
         setTimeout(() => { pausaAuto = false; }, 12000);
-        const tela = await abrirMundo();
-        await selecionarNaLista(tela, id, nome);
+        const tela = await abrirMundo(nav);
+        await selecionarNaLista(tela, id, nome, nav);
         const ir = Array.from(document.querySelectorAll('.amf-ir')).find((b) => !b.classList.contains('amf-enf'));
         if (!ir || ir.classList.contains('off')) {
             const motivo = txt(ir);
-            fecharMundo();
+            fecharMundo(clicar);
             if (/Chefe/i.test(motivo)) return 'chefe';
             throw new Error(nome + ' bloqueado: ' + motivo);
         }
-        if(!valido()){fecharMundo();return 'cancelado';}
+        if(!valido()){fecharMundo(clicar);return 'cancelado';}
         clicar(ir);
+        if (nav.confirmarViagem) return nav.confirmarViagem(nome);
         await espera(4000);
         if(!valido()){confirmarDialogo(false);return 'cancelado';}
         confirmarDialogo(true);
@@ -649,7 +655,7 @@
         } catch (e) {}
     }
     escutarJogadores();
-    setInterval(() => { if (!RT || RT.canAct(MODOS)) escutarJogadores(); }, 1000);
+    setInterval(() => { if (!RT || RT.canAct(MODOS) || RT.canAct('chefesXP')) escutarJogadores(); }, 1000);
 
     // VT_MP.outros fornece os demais personagens, inclusive a PT.
     const listaRecente = () => outros.em > 0 && Date.now() - outros.em <= 10000;
@@ -675,7 +681,7 @@
     const posicao = () => { const m = txt(document.querySelector('.rmp-mini')).match(/(\d+)\s*,\s*(\d+)/); return m ? [+m[1], +m[2]] : null; };
     // "pontos de XP" contínuos: nível*100 + % da barra (pra medir XP/min mesmo quando sobe de nível)
     const xpTotal = () => { const m = xpTexto().match(/\((\d+(?:[.,]\d+)?)%\)/); return nivel() * 100 + (m ? parseFloat(m[1].replace(',', '.')) : 0); };
-    async function irAteCoordenada(x, y) {
+    async function irAteCoordenada(x, y, { clicar, espera } = navegacao) {
         pausaAuto = true;
         setTimeout(() => { pausaAuto = false; }, 5000);       // depois de andar, o vigia religa o Automático
         const ov = document.getElementById('rmpOverlay');
@@ -1880,6 +1886,125 @@
     setInterval(vigiaRapido, RT ? 100 : 500);
     // Os formatadores também são usados pelas tarefas, mesmo sem o painel antigo.
     const fmt = (n) => Number(n || 0).toLocaleString('pt-BR');
+    // Chefes + Upar usa só navegação e Automático. O tick completo do Upar fica desligado.
+    function criarEsperaChefes() {
+        let tarefa = null, ponto = null, chegada = 0, proximaViagem = 0, proximoPasso = 0;
+        const bloqueios = new Map();
+        const informar = texto => RT.status('aguardando um chefe · ' + texto);
+        function interromper() {
+            if (tarefa?.mapaAberto && RT.canAct('chefesXP')) {
+                const box = document.getElementById('cfmBox');
+                if (visivel(box) && /Ir para/i.test(txt(box)) && txt(box).includes(tarefa.destino)) {
+                    acionar(Array.from(box.querySelectorAll('button')).find(b => /Cancelar|Não/i.test(txt(b))));
+                }
+                fecharMundo(acionar);
+            }
+            tarefa = null; ponto = null; chegada = proximaViagem = proximoPasso = 0;
+        }
+        function destino(nv) {
+            const melhor = mapaAlvo(nv);
+            for (let i = MAPAS.indexOf(melhor); i >= 0; i--) {
+                const m = MAPAS[i];
+                if (bloqueios.get(m[0]) > Date.now() || acesso(m)?.ok === false) continue;
+                return m;
+            }
+        }
+        async function aguardar(livre) {
+            if (tarefa || !RT.canAct('chefesXP')) return;
+            const atual = tarefa = {};
+            const valido = () => tarefa === atual && RT.canAct('chefesXP') && livre() &&
+                !naArenaChefe() && !visivel(document.getElementById('vtMorte')) && !jogoUp().ARC_PK?.emLuta?.();
+            const checar = () => {
+                if (!valido()) throw Object.assign(new Error('Espera interrompida'), { name: 'ArcPausa' });
+            };
+            const nav = {
+                clicar(el) { checar(); return acionar(el); },
+                async espera(ms) { await RT.esperar(ms, 'chefesXP'); checar(); },
+                async confirmarViagem(nome) {
+                    for (let i = 0; i < 25; i++) {
+                        await nav.espera(200);
+                        if (mapaAtual().includes(nome)) return 'ok';
+                        const box = document.getElementById('cfmBox');
+                        if (!visivel(box)) continue;
+                        if (!/Ir para/i.test(txt(box)) || !txt(box).includes(nome)) return 'cancelado';
+                        const sim = Array.from(box.querySelectorAll('button')).find(b => /^(Ir|Sim|Confirmar)$/i.test(txt(b)));
+                        if (sim) { nav.clicar(sim); return 'ok'; }
+                    }
+                    return 'cancelado';
+                },
+            };
+            try {
+                if (!valido() || visivel(document.getElementById('cfmBox'))) return;
+                const nv = nivel(), nome = mapaAtual();
+                if (!nv || (!nome && !visivel(document.querySelector('.rmp-ob[title="Mapa (M)"]')))) {
+                    informar('lendo nível e mapa'); return;
+                }
+                const alvo = destino(nv);
+                if (!alvo) { informar('nenhum mapa liberado'); return; }
+                if (!nome.includes(alvo[1])) {
+                    ponto = null; chegada = proximoPasso = 0;
+                    if (Date.now() < proximaViagem) return;
+                    proximaViagem = Date.now() + 12000;
+                    informar('indo para ' + alvo[1]);
+                    atual.mapaAberto = true;
+                    atual.destino = alvo[1];
+                    const resultado = await irParaMapa(alvo, valido, nav);
+                    checar();
+                    if (resultado === 'cancelado') fecharMundo(nav.clicar);
+                    if (resultado === 'chefe') {
+                        bloqueios.set(alvo[0], Date.now() + 120000);
+                        proximaViagem = 0;
+                    }
+                    return;
+                }
+                proximaViagem = 0;
+                const pos = posicao();
+                if (ponto?.mapa !== alvo[0] && Date.now() >= proximoPasso) {
+                    const spots = calcularSpots(nome);
+                    const i = listaRecente() ? escolherSpotSemVaga(spots, s => jogadoresPerto(s.x, s.y).length) : 0;
+                    ponto = spots[i] ? { ...spots[i], mapa: alvo[0] } : null;
+                    chegada = 0;
+                    proximoPasso = ponto ? 0 : Date.now() + 3000;
+                }
+                const distancia = ponto && pos ? Math.hypot(pos[0] - ponto.x, pos[1] - ponto.y) : null;
+                if (distancia !== null && distancia <= 4) chegada = -1;
+                // Se a caminhada falhou ou o jogo nos devolveu à entrada, tente o mesmo ponto.
+                if (distancia > 18 && Date.now() >= proximoPasso) chegada = 0;
+                if (ponto && ponto.mapa === alvo[0] && !chegada) {
+                    informar('indo ao ponto ' + ponto.x + ',' + ponto.y);
+                    atual.mapaAberto = true;
+                    await irAteCoordenada(ponto.x, ponto.y, nav);
+                    checar();
+                    chegada = Date.now() + 10000;
+                    proximoPasso = Date.now() + 30000;
+                    return;
+                }
+                if (chegada > Date.now()) return;
+                const b = botaoAuto();
+                if (!b || b.disabled) { informar('aguardando Automático em ' + alvo[1]); return; }
+                if (!autoLigado() && pode('auto-chefes-xp', 2000)) nav.clicar(b);
+                informar('XP em ' + alvo[1] + (ponto ? ' · ' + ponto.x + ',' + ponto.y : ' · lendo pontos'));
+            } catch (e) {
+                if (tarefa !== atual) return;
+                if (atual.mapaAberto && RT.canAct('chefesXP') && !naArenaChefe()) fecharMundo(acionar);
+                if (e.name !== 'ArcPausa') {
+                    if (atual.destino && /bloqueado/i.test(e.message)) {
+                        const m = MAPAS.find(m => m[1] === atual.destino);
+                        if (m) bloqueios.set(m[0], Date.now() + 120000);
+                        proximaViagem = 0;
+                    }
+                    if (ponto) { ponto = null; proximoPasso = Date.now() + 5000; }
+                    if (pode('erro-chefes-xp', 10000)) log('Chefes + Upar · ' + e.message);
+                }
+            } finally {
+                if (tarefa === atual) tarefa = null;
+            }
+        }
+        return { aguardar, interromper, navegando: () => !!tarefa, parar() {
+            interromper();
+            if (!naArenaChefe() && autoLigado()) botaoAuto()?.click();
+        } };
+    }
     if (RT) {
         const motor = {
             mapas: MAPAS, nivel, follow, emEncontro: naArenaChefe,
@@ -1895,6 +2020,7 @@
                 : 'Nv ' + nivel() + ' · ' + mapaAtual(),
             parar() { coletandoRara=false; RT.motores.mineracao?.raras?.parar(); pausaAuto = false; if (autoLigado()) botaoAuto()?.click(); },
         };
+        RT.registrar('chefesXP', criarEsperaChefes());
         RT.registrar('upar', motor); RT.registrar('mapa', motor); RT.registrar('pocoes', motor);
         return;
     }

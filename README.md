@@ -4,6 +4,14 @@
 
 O Bot Completo reúne as atividades do jogo, a categoria **Rotina completa** e o **Alerta de Chat** em **um userscript e um painel**. A versão atual está na branch [`main`](https://github.com/cmestres/arc-bots/tree/main), baseada no multimodos do Lucas e incluindo agenda, rotina diária, notificações, Pescaria, comandos via ntfy e os alertas da main.
 
+## Chefes + Upar · 3.12.0
+
+Marque os chefes globais favoritos no jogo e ative **Entrar nos chefes favoritos** em Funções. Escolha **Modo → Função → Chefes + Upar**, selecione a build, aplique e ligue com F8. A mesma build vale para o campo e para os chefes. O padrão é Build 1.
+
+Quando nenhum favorito está disponível, o bot procura o mapa de maior nível liberado. Se estiver bloqueado, tenta um anterior. Escolhe um ponto com monstros longe da entrada, dando preferência a locais menos ocupados quando há dados de jogadores. Mantém o Automático do jogo ligado no campo e volta a procurar o ponto se retornar à cidade. Ao detectar um favorito, interrompe a navegação, entra na luta e espera o sorteio terminar antes de retomar.
+
+A Sobrevivência fica ativa neste modo mesmo se **Tomar poções** estiver desligado nos outros modos. Em **Ajustes → Poções**, zero desativa o consumo do recurso correspondente. O modo não inicia Caçada em ondas, vendas, compras, farm de reposição de poções, gestão de grupo ou distribuição de pontos. Confira o estoque antes de ligar.
+
 ## Aprendizado de Dungeon · 3.11.1
 
 1. Atualize o Bot Completo, desative outros bots na aba e recarregue o jogo. Antes de entrar, escolha **Modo → Função → Aprendizado de Dungeon → Aplicar modo e recarregar**.
@@ -52,6 +60,7 @@ A Pescaria usa os estados expostos pelo próprio jogo: `#pescaHud` para ações 
 | Modo | Comportamento e opções |
 |---|---|
 | **Upar** | Escolhe mapa pela faixa de nível, procura spots, caça, entrega missões e enfrenta o chefe necessário à progressão. Usa os mesmos atalhos de combate de Chefes, em qualquer classe. A [distribuição de pontos](#pontos-no-modo-upar) depende da opção escolhida. Equipamentos e organização da barra ficam manuais. O modo Upar gerencia grupos, compara servidores e pode ativar o Modo Combate. |
+| **Chefes + Upar** | Prioriza os favoritos e mantém o personagem caçando no campo com Automático e poções durante a espera. |
 | **Chefes globais** | Mantém o fluxo de favoritos, entrada, combate, sorteio e vendas do Bot de Chefes. Selecione os favoritos no jogo e habilite as funções desejadas no painel. |
 | **Dungeon** | Mostra somente as dungeons mapeadas: atualmente **Fornalha de Brasgor**. Reaproveita as rotas, alavancas, runas, baús e chefe do módulo existente. Repete até acabar as chaves; pode parar ao reunir os materiais da relíquia. Em bloqueio/manutenção ou quatro falhas de entrada, pausa com o motivo no painel. |
 | **Chefes de mapa** | Escolha o mapa diretamente; não há seleção por nível. Exibe o alvo salvo e repete as entradas. Inicia o combate com espera reduzida, usa Automático, skills, buffs e poções. Após a morte, guarda a posição do chefe, vai até esse ponto e coleta o baú antes da próxima entrada. Vitórias não enviam ntfy. O jogo ainda valida nível e desbloqueios; em indisponibilidade, aguarda e tenta novamente. |
@@ -103,7 +112,7 @@ A abertura do farm dá rank 1 às primeiras técnicas e guarda pontos para Ritmo
 
 ## Cura, combate e tarefas de fundo
 
-No Bot Completo, o ciclo de poções verifica vida, mana e resistência a cada **50 ms**, com intervalo mínimo de **100 ms por tipo**. Upar e Sobrevivência também reagem às mudanças nas barras. Em Upar, o ciclo rápido verifica buffs e habilidades a cada **100 ms**, com pelo menos **100 ms** entre habilidades. Esses tempos são os solicitados ao navegador. Recarga, estoque, dano súbito, latência e suspensão da aba podem impedir a cura a tempo.
+No Bot Completo, o ciclo de poções verifica vida, mana e resistência a cada **50 ms**, com intervalo mínimo de **100 ms por tipo**. Upar, Chefes + Upar e Sobrevivência também reagem às mudanças nas barras. Em Upar, o ciclo rápido verifica buffs e habilidades a cada **100 ms**, com pelo menos **100 ms** entre habilidades. Esses tempos são os solicitados ao navegador. Recarga, estoque, dano súbito, latência e suspensão da aba podem impedir a cura a tempo.
 
 **Sobrevivência** fica em Modo → Função. Aplique o modo, ative **Tomar poções** em Funções e use **Ajustes → Poções** para definir cada limite de 0 a 100%. A poção é usada abaixo do limite. Zero desativa aquele tipo. Ligue com F8. O painel mostra os três percentuais. O modo não inicia ataques, troca de build, deslocamento, farm ou resolução automática de CAPTCHA. O automático do próprio jogo permanece como você o deixou. Pausa, CAPTCHA detectado e morte interrompem o uso de poções.
 

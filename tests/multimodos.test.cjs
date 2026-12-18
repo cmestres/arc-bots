@@ -106,7 +106,7 @@ test('upar não cria painel antigo e usa o combate compartilhado sem distribuir 
       entregarMissoes = async () => false;
       cuidarDoSpot = async () => globalThis.spotTestado = true;
       if (RT) { const motor = {`));
-    assert.deepEqual(Object.keys(h.runtime.motores), ['upar', 'mapa', 'pocoes']);
+    assert.deepEqual(Object.keys(h.runtime.motores), ['chefesXP', 'upar', 'mapa', 'pocoes']);
     await h.context.upTeste.tarefas();
     assert.equal(h.context.spotTestado, true);
     h.context.upTeste.usarHabilidades(); assert.equal(h.acoes.ataque, 1);
@@ -310,4 +310,51 @@ test('Dungeon zera a espera com movimento, combate e pausa e não destrava perto
     h.runtime.pausar(); h.advance(15000); h.cfg.ligado = true; h.runtime.sync(); passo(0);
     passo(8000); heroi.x = alvo.x; passo(1200);
     assert.equal(botao.cliques, 0);
+});
+
+test('Chefes + Upar sai da cidade, evita mapa bloqueado e cancela navegação pendente', async () => {
+    const h = ambiente('chefesXP'), cliques = [];
+    const botao = nome => ({ dispatchEvent() {}, click() { cliques.push(nome); }, innerText: nome, classList: { contains: () => false } });
+    h.window.arcTpEstado = id => ({ ok: id !== 'portal35' });
+    h.document.querySelector = sel => sel === '.rpv-par' ? {innerText:'Nv 70'} :
+        sel === '.rmp-mini' ? {innerText:'Praça'} : sel.includes('Mapa (M)') ? botao('M') : null;
+    h.document.querySelectorAll = sel => sel === '.rmp-at' ? [botao('Mundo')] : sel === '.amf-ir' ? [botao('Ir')] : [];
+    h.document.getElementById = id => id === 'amuTela' ? {
+        getBoundingClientRect: () => ({width: 80, height: 80}),
+        querySelector: s => s.includes('portal34') ? botao('Catacumbas') : null, querySelectorAll: () => [],
+    } : null;
+    carregar(h, 'ARC-Bot-de-Upar.user.js');
+    const motor = h.runtime.motores.chefesXP;
+    const avancar = async () => { h.pendentes.shift()(); await new Promise(resolve => setImmediate(resolve)); };
+    let viagem = motor.aguardar(() => true);
+    assert.deepEqual(cliques, ['M']);
+    motor.interromper(); await avancar(); await viagem;
+    assert.deepEqual(cliques, ['M']);
+    viagem = motor.aguardar(() => true);
+    await avancar(); await avancar(); await avancar();
+    assert.deepEqual(cliques.slice(1), ['M','Mundo','Catacumbas','Ir']);
+    h.runtime.pausar(); await avancar(); await viagem;
+    assert.equal(motor.navegando(), false);
+    assert.equal(h.acoes.ataque, 0);
+});
+
+test('Chefes + Upar mantém o ponto e religa o Automático sem executar Upar', async () => {
+    const h = ambiente('chefesXP'), consulta = h.document.querySelector;
+    let ligado = false, cliques = 0;
+    const auto = { classList: { contains: () => ligado }, dispatchEvent() {}, click() { ligado = !ligado; cliques++; } };
+    h.document.querySelector = s => s === 'button.rcb-auto' ? auto : s === '.rmp-mini' ? {innerText:'40,40 Espinhal Seco'} : consulta(s);
+    const M = {titulo:'Espinhal Seco',spawn:[0,0],mobs:[['a',1040,1040],['b',1050,1040]]};
+    h.document.querySelectorAll = s => s === 'iframe' ? [{contentWindow:{VT_MAPA:M}}] : [];
+    carregar(h, 'ARC-Bot-de-Upar.user.js');
+    const motor = h.runtime.motores.chefesXP;
+    await motor.aguardar(() => true);
+    assert.equal(ligado, true);
+    assert.match(h.mensagens.at(-1), /40,40/);
+    h.advance(5000); await motor.aguardar(() => true);
+    assert.equal(cliques, 1);
+    ligado = false; await motor.aguardar(() => false); assert.equal(cliques, 1);
+    await motor.aguardar(() => true); assert.equal(cliques, 2);
+    assert.equal(h.runtime.canAct('upar'), false);
+    assert.equal(h.acoes.manutencao, 0);
+    h.runtime.pausar(); assert.equal(ligado, false);
 });

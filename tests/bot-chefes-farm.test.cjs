@@ -113,7 +113,7 @@ function bot({ config = {}, sorteio = false, busy = false, hp = 30, mp = 100, re
         isBusy: () => comprando, setBusy: (v) => { comprando = v; }, setSearch: (fn) => { procurarChefe = fn; }, TICK_MS, SKILL_GAP_MS, POCAO_CD_MS };
     })();`), context);
     context.api.setBusy(busy);
-    return { s, api: context.api, document, ids, storage, vida, mana, resistencia, skills, put, mensagem: (texto) => el('mensagem', texto) };
+    return { s, api: context.api, document, el, ids, storage, vida, mana, resistencia, skills, put, mensagem: (texto) => el('mensagem', texto) };
 }
 
 test('as poções continuam na espera, no sorteio e enquanto uma tarefa de fundo está ocupada', () => {
@@ -124,13 +124,13 @@ test('as poções continuam na espera, no sorteio e enquanto uma tarefa de fundo
     }
 });
 
-test('a navegação de chefes globais só atua no modo globais', () => {
-    for (const modo of ['upar', 'dungeon', 'mapa', 'globais']) {
+test('a navegação de chefes globais inclui Chefes + Upar', () => {
+    for (const modo of ['upar', 'dungeon', 'mapa', 'globais', 'chefesXP']) {
         const runtime = criarRuntime({ storage: { getItem: () => JSON.stringify({ modo }), setItem() {} } });
         runtime.prepararModo = () => true;
         const h = bot({ runtime, config: { entrarChefes: true } });
         let buscas = 0; h.api.setSearch(() => buscas++); h.api.tick();
-        assert.equal(buscas, modo === 'globais' ? 1 : 0);
+        assert.equal(buscas, ['globais', 'chefesXP'].includes(modo) ? 1 : 0);
     }
 });
 
@@ -421,4 +421,33 @@ test('Upar reage à queda entre verificações e bloqueia repetições até 100 
     h.s.now += 100;
     verificar();
     assert.equal(h.s.clicks.length, 2);
+});
+
+test('Chefes + Upar interrompe o campo por um favorito e mantém poções sem mudar preferências', () => {
+    const runtime = criarRuntime({ storage: { getItem: () => null, setItem() {} } });
+    runtime.config.modo = 'chefesXP';
+    runtime.prepararModo = () => true;
+    const h = bot({ runtime, config: { entrarChefes: true, usarPocoes: false, farmarPocoes: true,
+        ovos: true, cacada: true, vendaLeilao: true } });
+    const favoritos = h.el('favoritos'), entrar = h.el('entrar', 'Entrar');
+    favoritos.classList.add('on');
+    let disponivel = false;
+    favoritos.querySelectorAll = () => disponivel ? [entrar] : [];
+    const consulta = h.document.querySelector;
+    h.document.querySelector = sel => sel === '.wb-tab-fav' ? favoritos : consulta(sel);
+    runtime.registrar('chefesXP', {
+        aguardar(livre) { assert.equal(livre(), true); h.s.clicks.push('campo'); },
+        interromper() { h.s.clicks.push('interromper'); },
+        navegando: () => false,
+    });
+    assert.equal(runtime.iniciarFarmPocoes(), false);
+    h.api.tick();
+    assert.deepEqual(h.s.clicks, ['vida', 'campo']);
+    assert.equal(h.api.cfg.usarPocoes, false);
+    disponivel = true; h.s.hp = 100; h.s.now += 1000; h.api.tick();
+    assert.deepEqual(h.s.clicks.slice(-2), ['interromper', 'entrar']);
+    disponivel = false; h.s.now += 1000; h.api.tick();
+    assert.equal(h.s.clicks.at(-1), 'entrar');
+    h.s.now += 7000; h.api.tick();
+    assert.equal(h.s.clicks.at(-1), 'campo');
 });

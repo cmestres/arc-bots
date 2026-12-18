@@ -340,10 +340,16 @@
         if (janelaChefeAberta() && pode('fechar', 1500)) clicar(document.querySelector('.wb-abox .wb-x'));
     }
 
+    const modoGlobal = () => !RT || ['globais', 'chefesXP'].includes(RT.atividadeAtual());
+    const campoXP = () => RT?.atividadeAtual() === 'chefesXP' ? RT.motores.chefesXP : null;
+    let entradaXPAte = 0;
     function procurarChefe() {
         if (!pode('busca', BUSCA_MS)) return;
 
+        const xp = campoXP();
+        if (xp && Date.now() < entradaXPAte) return;
         if (!listaAberta()) {
+            if (xp?.navegando()) return;
             // CORRIGIDO (v1.1): existem dois botões "Abrir" com a classe mg-open;
             // o primeiro é o do Mercado de Valtor (Casa de Trocas). Agora pega só o do Chefe.
             const abrir = document.querySelector('#btnWorldBoss, button.mg-open[title*="Chefe"]');
@@ -362,10 +368,19 @@
 
         const entrar = botaoEntrar();
         if (entrar) {
+            if (xp) {
+                xp.interromper();
+                entradaXPAte = Date.now() + 7000;
+            }
             clicar(entrar);
             entradas++;
             status('chefe favorito no campo: entrando');
         } else {
+            if (xp) {
+                xp.aguardar(() => cfg.entrarChefes && !naArena() && !sorteioAberto() && !captchaDesde &&
+                    !(listaAberta() && abaFavoritos()?.classList.contains('on') && botaoEntrar()));
+                return;
+            }
             // sem chefe pra entrar agora: aproveita pra repor poções se alguma estiver abaixo de 50
             const lista = faltando();
             if (cfg.farmarPocoes && lista.length && RT?.iniciarFarmPocoes?.()) return;
@@ -1130,7 +1145,7 @@
     let entradas = 0;
     let ultimoEvento = '';     // v1.6.1: último evento (o painel mostra a lista)
     function garantirCacadaSempreQuePossivel() {
-        const bloqueadaPeloModo = RT && ['dungeon', 'pesca', 'mineracao', 'pocoes'].includes(RT.atividadeAtual());
+        const bloqueadaPeloModo = RT && ['dungeon', 'pesca', 'mineracao', 'pocoes', 'chefesXP'].includes(RT.atividadeAtual());
         if (cfg.ligado && !bloqueadaPeloModo && !cfg.cacada) { cfg.cacada = true; salvar(); }
     }
     function tick() {
@@ -1149,12 +1164,12 @@
             return;
         }
         fecharPopups(); // Sobrevivência só interage com os botões de poções.
-        if (RT && RT.atividadeAtual() === 'globais' && !RT.prepararModo()) return;
+        if (RT && modoGlobal() && !RT.prepararModo()) return;
         if (cfg.cacada && !comprando && (!RT || ['upar', 'globais', 'mapa'].includes(RT.atividadeAtual())) &&
             resultadoCac() && manutencaoPermitida() && !RT?.emEncontro() && pode('retomar-ondas', 12000)) rodarCacada();
         // Também cuida do HP no sorteio, na espera e durante as tarefas assíncronas.
         try { vigiarVida(); } catch (e) { console.error('[ARC bot] poções', e); }
-        if (RT && RT.atividadeAtual() !== 'globais') return;
+        if (!modoGlobal()) return;
         if (comprando) return;
         try {
             // v2.5: com a Caçada ligada, ao entrar no chefe o jogo pergunta "Pausar caçada e enfrentar?". Confirma
@@ -1163,8 +1178,10 @@
               if (visivel(box) && /Pausar caçada e enfrentar|caçada será pausada/i.test(txtV(box))) { clicar(document.getElementById('cfmYes')); status('entrando (pausei a Caçada)'); return; } }
             if (pode('vigia', 5000)) { conferirConexao(); conferirTravamento(); }
             if (pode('mochila', 30000)) conferirMochila();
-            if (sorteioAberto()) { status('sorteio em andamento: aguardando'); return; }
+            if (sorteioAberto()) { campoXP()?.interromper(); status('sorteio em andamento: aguardando'); return; }
             if (naArena()) {
+                campoXP()?.interromper();
+                entradaXPAte = 0;
                 acompanharLuta();
                 fecharJanelaChefe();
                 garantirAutomatico();
@@ -1174,6 +1191,11 @@
             }
             fecharLuta();                      // saiu da arena: guarda o resultado no relatório
             autoLigadoNestaArena = false;      // saiu da arena: na próxima entrada liga de novo
+            if (RT?.atividadeAtual() === 'chefesXP') {
+                if (!cfg.entrarChefes) { status('entrada em chefes desligada · ative em Funções'); return; }
+                procurarChefe();
+                return;
+            }
             if (cfg.ovos && pode('ovos', 300000)) { rodarOvos(); return; }
             if (cfg.cacada && !resultadoCac() && pode('cacada', 60000)) { rodarCacada(); return; }
             if (!cfg.entrarChefes) {
@@ -1189,7 +1211,7 @@
     }
     function vigiarSkillsGlobais() {
         if (!cfg.ligado || !cfg.usarSkills || captchaDesde || comprando) return;
-        if (RT && (RT.atividadeAtual() !== 'globais' || RT.core.buildAtiva() !== RT.buildNecessaria())) return;
+        if (RT && (!modoGlobal() || RT.core.buildAtiva() !== RT.buildNecessaria())) return;
         if (naArena() && !sorteioAberto()) usarHabilidades();
     }
     setInterval(vigiarSkillsGlobais, SKILL_GAP_MS);
@@ -1208,9 +1230,10 @@
         for (const el of alvos) if (el) observarVida.observe(el, { attributeFilter: ['style'] });
     }
     function vigiarVida() {
-        sincronizarBarras(cfg.ligado && cfg.usarPocoes && !captchaDesde &&
-            ['upar', 'sobrevivencia'].includes(RT?.atividadeAtual()));
-        if (!cfg.ligado || !cfg.usarPocoes || captchaDesde) return;
+        const usar = cfg.usarPocoes || RT?.atividadeAtual() === 'chefesXP';
+        sincronizarBarras(cfg.ligado && usar && !captchaDesde &&
+            ['upar', 'sobrevivencia', 'chefesXP'].includes(RT?.atividadeAtual()));
+        if (!cfg.ligado || !usar || captchaDesde) return;
         // A dungeon pode ler a vida diretamente no iframe; os demais usam a barra do HUD.
         if (RT?.atividadeAtual() === 'dungeon' && RT.motores.dungeon?.vida) RT.motores.dungeon.vida();
         else usarPocoes();

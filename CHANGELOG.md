@@ -2,6 +2,11 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## 3.12.0
+
+- Atualize o Bot Completo, recarregue o jogo e selecione **Chefes + Upar**. Marque favoritos no jogo e mantenha a entrada em chefes habilitada. O novo modo usa o Automático em um ponto de caça entre chefes globais e volta ao campo após a luta e o sorteio.
+- A Sobrevivência fica ligada durante esse modo, sem alterar as preferências dos demais. Ajuste os limites das poções, usando zero para desativar cada tipo. Uma única build para campo e arena, por padrão Build 1. Sem compra automática, distribuição de pontos ou restrição nova de tier.
+
 ## 3.11.2
 
 - Atualize o Bot Completo e recarregue a aba. No Follow, após trocar de servidor, o convite exige o nome exato do líder. Convites sem identificação ou com informações divergentes ficam para confirmação manual.
