@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.6.10
+// @version      3.6.11
 // @description  Upar, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -5695,6 +5695,10 @@
         if(!mina && vagas && +vagas[1]<+vagas[2])return;
         if(/mochila cheia|100%\s*cheia/i.test(avisos))return 'Mochila cheia';
     }
+    function nasMinas(m,t,src){
+        if(/Você está nas Minas Profundas/i.test(t) || /Minas Profund/i.test(m))return true;
+        return /Guilda dos Aventureiros/i.test(m) && /[?&]mapa=minas_profundas(?:&|$)/i.test(src);
+    }
     function interfaceJogo(doc) {
         const texto = e => norm(e?.innerText || e?.textContent);
         const vis = e => !!e && e.getClientRects().length && e.ownerDocument.defaultView.getComputedStyle(e).visibility!=='hidden';
@@ -5741,8 +5745,9 @@
                 const el=emRota?null:painel(), t=texto(el);
                 const avisos=[...doc.querySelectorAll('[role="alert"],.toast,.rmp-toast,.mkt-confirm-txt,#cfmBox,[class*="toast"]')].filter(vis).map(texto).join(' ');
                 const bolsa=doc.querySelector('.rtp-mochila')?.title || '';
-                const stop=motivoPausa(avisos,bolsa,/Minas Profund/i.test(m));
-                return {el,t,ocupado:/minerando|extraindo minério/i.test(avisos),mapa:m,info:el?ficha(t):null,pos:xy?[+xy[1],+xy[2]]:null,mina:/Minas Profund/i.test(m),praca:/Praça/i.test(m),stop};
+                const mina=nasMinas(m,t,doc.querySelector('#vtCampo')?.src||'');
+                const stop=motivoPausa(avisos,bolsa,mina);
+                return {el,t,ocupado:/minerando|extraindo minério/i.test(avisos),mapa:m,info:el?ficha(t):null,pos:xy?[+xy[1],+xy[2]]:null,mina,praca:/Praça/i.test(m),stop};
             },
             abrir(){ const e=botao(/^Profissões$/i) || doc.querySelector('.rtp-menu') || botao(/^Menu \(Esc\)$/i); if(e&&vis(e)) e.click(); },
             fechar, campo,
@@ -5919,7 +5924,7 @@
         motor.raras=criarOportunista(runtime,ui,criarRadar(doc));
         runtime.registrar('mineracao',motor);setInterval(motor.tick,450);
     }
-    return {lerImagem,motivoPausa,estimador,criarOportunista,lerRotulos,escolherRara,criar,iniciar,ficha,ganho,escolher,ferro,gemas,interfaceJogo};
+    return {nasMinas,lerImagem,motivoPausa,estimador,criarOportunista,lerRotulos,escolherRara,criar,iniciar,ficha,ganho,escolher,ferro,gemas,interfaceJogo};
 });
 
 (function (factory) {
@@ -6161,7 +6166,7 @@
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.6.10';
+    const VERSAO = '3.6.11';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',

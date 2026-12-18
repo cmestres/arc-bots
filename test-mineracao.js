@@ -123,3 +123,10 @@ modelos.nomes=[retangulo(42,39,116,11,'Ferro')];
 modelos.niveis=[retangulo(87,54,26,9,1)];
 assert.equal(lerImagem(pixels,200,140,{},modelos).length,1);
 console.log('OK: rótulo ampliado de 116 px');
+
+const {nasMinas}=require('./unificado/mineracao');
+assert(nasMinas('Guilda dos Aventureiros','', '?campo=1&mapa=minas_profundas&classe=arqueira'));
+assert(!nasMinas('Guilda dos Aventureiros','Ir para as Minas Profundas','?mapa=guilda'));
+assert(!nasMinas('Praça','Minas Profundas: 5 andares','?mapa=minas_profundas'));
+assert(nasMinas('Guilda dos Aventureiros','Você está nas Minas Profundas',''));
+console.log('OK: mapa confirmado após recarregar na Guilda');
