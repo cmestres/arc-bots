@@ -1,0 +1,267 @@
+CHANGELOG - ARC BOT COMPLETO
+============================
+
+Versão atual:
+- ARC Bot Completo: 3.5.13
+- Branch principal: main
+- Commit da versão: 545424e
+- Backup preservado: main_old_16-12
+
+NOVIDADES DA SÉRIE 3.5
+----------------------
+
+1. FARM DE POÇÕES COMO FUNÇÃO DE FUNDO
+
+- Não aparece mais como um Modo.
+- Ative em Funções -> Farmar poções até 500.
+- Começa automaticamente quando alguma poção fica abaixo de 50.
+- Também pode ser iniciado pelo botão Farmar agora.
+- Interrompe temporariamente a atividade atual e retoma ao concluir.
+- Termina com 500 poções de vida, 500 de mana e 500 de resistência.
+- Usa Automático, skills, buffs e poções durante o combate.
+- Não executa Caçada, ovos ou compras enquanto o farm temporário está ativo.
+
+2. MAPA E SPOT PERSONALIZÁVEIS
+
+Em Ajustes -> Farm de poções:
+- Escolha o mapa no dropdown; ou
+- Vá manualmente até o mapa e a posição desejada.
+- Clique em Salvar spot atual para guardar mapa e coordenadas.
+- O bot retorna ao ponto salvo por navegação de coordenadas.
+- Sem spot salvo, escolhe automaticamente um spot com monstros próximos.
+
+3. NOTIFICAÇÕES NTFY
+
+Configuração atual solicitada:
+- Drops: somente LENDÁRIO.
+- Essências coletadas: ativado.
+- Épicos: não incluídos no filtro atual.
+- Aviso de venda no leilão: desativado.
+- O filtro de raridade agora é um dropdown em Ajustes.
+- Essências têm uma caixa própria em Ajustes e um controle em Funções.
+- O Alerta de Chat permanece independente e continua funcionando com suas palavras-chave e configuração própria.
+
+4. CAÇADA CONTÍNUA E AUTOMÁTICA
+
+- Continua depois de 80.000 presas para farmar drops e ovos.
+- Religa sozinha sempre que o modo permitir.
+- Dungeon, Pescaria e o farm temporário de poções não ligam a Caçada.
+- Dungeon/Pescaria pausam a caça atual sem apagar a preferência.
+- Ao voltar a Chefes, Upar ou Mapa, a Caçada retoma automaticamente.
+
+5. CHEFES DE MAPA
+
+- Seleção somente por mapa; a opção Pelo nível do herói foi removida.
+- O Play aplica mudanças pendentes de mapa, build e demais opções.
+- Entrada no combate com espera reduzida.
+- Usa Automático, skills, buffs e poções.
+- Guarda a posição do chefe, vai ao local da morte e coleta o baú.
+- Sai da tela pós-morte, volta à Praça e inicia outra luta.
+- Vitórias de chefes de mapa não enviam ntfy.
+
+6. DUNGEON E PESCARIA
+
+- O Play aplica a Dungeon selecionada antes de ligar.
+- Corrigida a corrida que desligava um novo Play durante a verificação do OCR.
+- Fornalha de Brasgor validada de ponta a ponta, incluindo chefe, prêmio e repetição.
+- Pescaria confirma 10x antes de cada lançamento.
+- Cada lançamento da Pescaria usa 10 minhocas.
+- Se o multiplicador estiver bloqueado, o bot aguarda em vez de lançar errado.
+
+7. COMANDOS E ALERTA DE CHAT
+
+- Comandos via ntfy integrados da main.
+- Status, relatório, chat, ligar, desligar e F5.
+- Botões de consulta separados dos botões de controle remoto.
+- Alerta de Chat integrado ao painel sem alterar os filtros de drops/essências.
+
+8. ORGANIZAÇÃO DO REPOSITÓRIO
+
+- A versão atual está na main.
+- main_old_16-12 foi preservada.
+- As branches codex-* foram removidas localmente e no GitHub.
+- O README aponta para a main.
+
+9. VALIDAÇÃO ATUAL
+
+- 126 testes JavaScript aprovados.
+- 9 testes Python aprovados neste ambiente.
+- Farm temporário, spot salvo e retomada da atividade cobertos por testes.
+- Navegação real de farm, combate e controles do painel verificados no Chrome.
+- Teste real de Nerûl confirmou combate, morte, coleta do baú e nova luta.
+- Fornalha e Pescaria também tiveram verificações reais nas versões dessa série.
+
+10. COMMITS RECENTES
+
+545424e Transforma farm de poções em função com spot salvo
+7dd71c6 Adiciona farm de poções até 500 por mapa
+55a3362 Religa a Caçada sempre que o modo permitir
+b3b5e04 Mantém Caçada ativa após 80 mil presas
+0e0dd27 Finaliza combate e coleta dos chefes de mapa
+c45a650 Aplica mapa fixo pendente ao ligar Chefes de mapa
+37b6179 Mantém a Pescaria sempre em 10x
+c68bab4 Corrige inicialização da Dungeon selecionada
+
+HISTÓRICO DA VERSÃO 1.1.1
+-------------------------
+
+1. SANITIZAÇÃO E FALLBACK DO OCR
+--------------------------------
+
+Antes, os dois modelos precisavam concordar em exatamente quatro dígitos.
+
+Agora:
+- Remove das respostas tudo que não for 0-9.
+- Considera válida uma leitura com quatro ou mais dígitos.
+- Se apenas um modelo produzir uma candidata válida, utiliza essa candidata.
+- Se ambos produzirem a mesma candidata sanitizada, utiliza normalmente.
+- Se houver duas candidatas válidas diferentes, mantém a abstenção.
+- O retorno conserva a leitura original e inclui o campo "sanitized".
+
+Exemplo:
+- Modelo padrão: 信623 -> 623 -> inválido
+- Modelo beta: 1623 -> 1623 -> válido
+- Candidata enviada: 1623
+
+O motor identificado em /health passou a ser:
+ddddocr-1.6.1-sanitized-pngfix
+
+2. NOVA ENTRADA APÓS TRÊS FALHAS
+--------------------------------
+
+Antes, após três tentativas, o Observador fechava o CAPTCHA e impedia novas entradas no chefe.
+
+Agora:
+1. Fecha o CAPTCHA.
+2. Não adiciona o chefe à lista interna de ignorados.
+3. Zera tentativas, hash da imagem, estado da resposta e renovação.
+4. Religa o Bot.
+5. O Bot clica em Entrar novamente para gerar outro CAPTCHA.
+6. O novo ciclo começa na tentativa 1.
+
+Os bloqueios internos deixados por versões antigas são removidos, sem alterar os favoritos do jogo.
+
+3. USERSCRIPT E PAINEL UNIFICADOS
+---------------------------------
+
+Foi criado o ARC Bot Completo, atualmente em 1.1.1.
+
+- Um único userscript.
+- Um único painel.
+- CAPTCHA incorporado como aba do painel principal.
+- Indicador de saúde do OCR: pronto, offline ou incompatível.
+- Bot e Observador continuam separados como módulos no código-fonte.
+- unificado/build.py gera ARC-Bot-Completo.user.js.
+- unificado/build.py --check detecta builds desatualizados.
+- A versão unificada tem uma única fonte em unificado/integracao.js.
+
+Os scripts separados foram desabilitados no Tampermonkey para evitar duplicação.
+
+4. ABA CAPTCHA SIMPLIFICADA
+---------------------------
+
+A aba passou a ser somente informativa, exibindo:
+- Saúde do OCR.
+- Estado da sessão.
+- Entradas.
+- Tentativas.
+- Entradas liberadas.
+- Reentradas.
+
+Todos os controles foram ocultos:
+- Chave do OCR.
+- Iniciar automático.
+- Iniciar com resposta manual.
+- Pausar/Retomar.
+- Encerrar.
+- Exportar JSON.
+- Exportar imagem.
+- Restaurar configuração anterior.
+
+Ao ligar o Bot principal com o OCR pronto e sem sessão ativa, o modo automático é iniciado pela integração. O botão principal/F8 continua controlando liga, desliga, pausa e retomada.
+
+5. CORREÇÃO AO RELIGAR O BOT
+----------------------------
+
+Foi corrigida uma corrida entre o módulo Bot e o Observador: o Observador podia ler o estado antigo do botão e desligá-lo imediatamente após o usuário religar.
+
+A sincronização agora acontece após o evento completo do clique/F8.
+
+Validação com clique real:
+- Bot ligado: true
+- Estado: rodando
+- Pausado: false
+
+O Observador está em 0.3.1.
+
+6. AUTOSTART E LAUNCHER MULTIPLATAFORMA
+--------------------------------------
+
+O launcher audit/iniciar_ocr.py agora funciona no Windows e no Linux:
+- msvcrt no Windows.
+- fcntl no Linux.
+- Criação correta do processo em segundo plano em cada sistema.
+- Reutilização de uma instância saudável sem abrir outra.
+
+Também foram adicionados:
+- Iniciar-OCR.sh.
+- Autostart por tarefa agendada ARC-OCR no Windows.
+- Autostart por arc-ocr.service no Linux com systemd --user.
+- Comandos de verificação, reinício e remoção.
+
+No Linux atual, o serviço está enabled e active.
+
+7. DOCUMENTAÇÃO E ATUALIZAÇÃO
+-----------------------------
+
+O README principal e audit/README.md documentam:
+- Instalação Windows/Linux.
+- Preparação do ambiente Python.
+- Build modular.
+- Migração para um único userscript.
+- Autostart.
+- Atualização com git pull.
+- Rebuild do userscript.
+- Reinício do OCR após alterações no Python.
+
+Fluxo de atualização:
+
+git fetch origin
+git pull --ff-only
+python3 unificado/build.py
+python3 unificado/build.py --check
+
+Depois, atualizar o userscript no Tampermonkey e reiniciar o OCR se o Python tiver mudado.
+
+8. ORGANIZAÇÃO DO REPOSITÓRIO
+-----------------------------
+
+- A antiga main foi preservada em main_old_16-12, commit 62259a4.
+- A entrega atual foi promovida à main, commit 43e1649.
+- A branch codex/audit-demo-20261216 foi removida.
+- O clone local está em main, acompanhando origin/main.
+
+Branches remotas preservadas:
+- main
+- main_old_16-12
+- codex/painel-unificado-autostart
+- codex/ocr-resposta-sanitizada
+
+9. COMMITS PRINCIPAIS
+---------------------
+
+417b184 OCR sanitiza leituras e aceita candidata válida
+cd7b0cf Exibe versões vigentes nos painéis
+55be77e Reentra no chefe após três falhas de CAPTCHA
+cfc9df7 Unifica painel e adiciona autostart multiplataforma
+81ddd71 Simplifica CAPTCHA e corrige retomada do bot
+43e1649 Remove controles restantes da aba CAPTCHA
+
+10. VALIDAÇÃO
+-------------
+
+- 77 testes JavaScript aprovados.
+- 9 testes Python aprovados.
+- Painel único validado no navegador.
+- Retomada do Bot validada com clique real.
+- OCR local ativo, sem chave e sem limite de imagens.
