@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.9.0
+// @version      3.8.0
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -51,7 +51,7 @@
             anteriores: Math.max(0, Math.min(99, Math.trunc(Number(valor.anteriores) || 0))),
             pararReliquia: valor.pararReliquia !== false,
             limiteMapa: Math.max(0, Math.min(9999, Math.trunc(Number(valor.limiteMapa) || 0))),
-            presetFarm: ['farm','skills','manual','joias','pvp'].includes(valor.presetFarm) ? valor.presetFarm : 'manual',
+            presetFarm: ['farm','skills','manual','dg','pvp'].includes(valor.presetFarm) ? valor.presetFarm : 'manual',
             comprarFerro: valor.comprarFerro === true,
             agendaAtiva: valor.agendaAtiva === true,
             agendaInicio: /^([01]\d|2[0-3]):[0-5]\d$/.test(valor.agendaInicio || '') ? valor.agendaInicio : '12:00',
@@ -193,7 +193,7 @@
     // ficam na página de verdade (unsafeWindow). Sem isso o bot não enxergava a categoria e não vendia nada.
     const JOGO = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
 
-    const VERSAO = '2.9.11';
+    const VERSAO = '2.9.10';
     const RT = globalThis.ARCCompletoRuntime;
     const TITULO_ORIG = document.title;
     // ===================== AJUSTES =====================
@@ -1832,7 +1832,6 @@
         emEncontro: naArena,
         bloqueado: () => !!captchaDesde || comprando,
         buildAtiva() { return buildAtual; },
-        invalidarBuild() { buildAtual = null; },
         garantirBuild(numero) {
             const botoes = [...document.querySelectorAll('.rhb-build')];
             if (!botoes.length || !botoes.some(visivel)) {
@@ -3696,24 +3695,14 @@
         dano.forEach(incluir);
         return lista.slice(0,8);
     }
-    Object.assign(itens,{
-        j_afinidade:['Afinidade Natural','Joalheiro'],j_mao_aldric:['Mão de Aldric','Joalheiro'],
-        p_isca_certeira:['Isca Certeira','Pescador'],p_paciencia:['Paciência','Pescador'],
-        p_linha_forte:['Linha Forte','Pescador'],p_pesca_farta:['Pesca Farta','Pescador'],
-        p_faro_raridade:['Faro de Raridade','Pescador'],p_mestre_aguas:['Mestre das Águas','Pescador']
-    });
-    function criarEspecial(cl,t,b,tipo){
+    function criarEspecial(cl,t,b){
         const pvp=b===3,rota=[],ranks={},gastos={},limite=100*t;
         const arc=[['a_mente_afiada',5,10],['a_fluxo',2,10],['a_poder_arcano',5,25],['a_tempestade',1,40]];
         const dg=[['d_chave_mestra',5,10],['d_saqueador',2,10],['d_pele_pedra',5,25],['d_lenda_masmorra',1,40]];
-        const forja=[['j_maos_ourives',5,10],['j_olho_clinico',5,10],['j_pechincha',5,25],
-            ['j_obra_prima',1,40],['j_mao_aldric',5,40],['j_afinidade',5,25]];
-        const pesca=[['p_paciencia',5,10],['p_isca_certeira',5,10],['p_pesca_farta',5,25],
-            ['p_mestre_aguas',1,40],['p_faro_raridade',5,40],['p_linha_forte',5,25]];
-        const profissao=tipo==='pesca'?pesca:forja;
+        const forja=[['j_maos_ourives',5,10],['j_olho_clinico',2,10],['j_pechincha',5,25],['j_obra_prima',1,40]];
         const arena=[['g_golpe_sujo',5,10],['g_pele_dura',5,10],['g_vigor_campeao',2,25],['g_campeao_coliseu',1,40]];
         const fases=pvp?[[10,arena],[45,arc],[105,[['g_vigor_campeao',5,25],['a_barreira',4,25]]],[205,[['g_passo_arena',4,40],['g_folego_arena',3,25],['a_barreira',5,25]]]]:
-            [[10,profissao],[52,dg],[85,t===1?[['a_mente_afiada',4,10],['a_fluxo',2,10],['a_poder_arcano',2,25]]:arc],[160,[['d_pe_leve',4,25]]],[205,[['d_folego_heroi',4,40],['d_pe_leve',5,25],['a_barreira',4,25]]]];
+            [[10,dg],[45,t===1?arc.slice(0,1):arc],[105,forja],[160,[['d_pe_leve',4,25],['a_barreira',3,25]]],[205,[['d_folego_heroi',4,40],['d_pe_leve',5,25],['j_olho_clinico',4,10],['a_barreira',4,25]]]];
         let saldo=0;
         for(let nv=2;nv<=limite;nv++){
             saldo++;
@@ -3722,15 +3711,13 @@
             const passivas=lista.filter(x=>['crit','vida','base'].includes(x[4])).reverse();
             const alvos=[...new Set([...ativas.slice(0,3),...passivas.filter(x=>x[4]==='crit'),...ativas,...passivas])];
             while(saldo){
-                const formando=!pvp&&profissao.some(([id,r])=>(ranks[id]||0)<r);
-                let id=formando?null:ativas.find(x=>!ranks[x[0]])?.[0];
+                let id=ativas.find(x=>!ranks[x[0]])?.[0];
                 if(!id)for(const [inicio,grupo] of fases){
                     if(nv<inicio)continue;
-                    const alvo=grupo.find(([k,r,lv])=>!(grupo===profissao&&nv<40&&((ranks[k]||0)>=4)&&['j_afinidade','p_linha_forte'].includes(k))&&nv>=lv&&(ranks[k]||0)<r&&
+                    const alvo=grupo.find(([k,r,lv])=>nv>=lv&&(ranks[k]||0)<r&&
                         (gastos[itens[k][1]]||0)>=(lv===40?20:lv===25?8:0));
                     if(alvo){id=alvo[0];break;}
                 }
-                if(formando&&!id)break;
                 if(!id){
                     const candidatas=alvos.filter(x=>{
                         const n=ranks[x[0]]||0;
@@ -3741,7 +3728,7 @@
                 }
                 if(!id)break;
                 const n=ranks[id]||0,aba=itens[id][1],maestria=typeof aba==='string';
-                const final=['a_tempestade','d_lenda_masmorra','g_campeao_coliseu','j_obra_prima','p_mestre_aguas'].includes(id);
+                const final=['a_tempestade','d_lenda_masmorra','g_campeao_coliseu','j_obra_prima'].includes(id);
                 const pts=final?5:maestria?[1,1,2,2,3][n]:2**n;
                 if(pts>saldo)break;
                 const ouro=final?2000:maestria?[150,250,400,600,900][n]:0;
@@ -3792,28 +3779,28 @@
         }
         return {rota,ativos,orcamento,total:melhor.total};
     }
-    function referencia(cl,t,b,tipo){return b===1?planos[cl][t]:criarEspecial(cl,t,b,tipo);}
+    function referencia(cl,t,b){return b===1?planos[cl][t]:criarEspecial(cl,t,b);}
 
     const especiais=new Map();
-    function rotaBuild(cl,t,b,tipo){
+    function rotaBuild(cl,t,b){
         if(!Object.hasOwn(planos,cl)||![1,2,3].includes(t)||![1,2,3].includes(b))return [];
 
-        const chave=[cl,t,b,tipo==='pesca'&&b===2?1:0].join('/');
-        if(!especiais.has(chave))especiais.set(chave,otimizar(cl,t,b,referencia(cl,t,b,tipo)).rota);
+        const chave=[cl,t,b].join('/');
+        if(!especiais.has(chave))especiais.set(chave,otimizar(cl,t,b,referencia(cl,t,b)).rota);
         return especiais.get(chave);
     }
     function resumoBuild(cl,t,nv,tipo){
-        const b=tipo==='pvp'?3:['dg','pesca'].includes(tipo)?2:1,rota=rotaBuild(cl,t,b,tipo);
+        const b=tipo==='pvp'?3:tipo==='dg'?2:1,rota=rotaBuild(cl,t,b);
         const ate=rota.filter(x=>x[0]<=nv),ranks=Object.fromEntries(ate.map(x=>[x[1],x[2]]));
         const resumo={};
         for(const [,id,,pts] of ate){
             const aba=itens[id][1],nome=typeof aba==='string'?aba:'Luta';
             resumo[nome]=(resumo[nome]||0)+pts;
         }
-        return {b,rota,ate,ranks,resumo,barra:barra(cl,t,nv,b===2?'dg':tipo,ranks).map(x=>x[1]),ouro:ate.reduce((s,x)=>s+x[4],0)};
+        return {b,rota,ate,ranks,resumo,barra:barra(cl,t,nv,tipo,ranks).map(x=>x[1]),ouro:ate.reduce((s,x)=>s+x[4],0)};
     }
 
-    const slot=modo=>modo==='joias'?2:modo==='pvp'?3:1;
+    const slot=modo=>modo==='dg'?2:modo==='pvp'?3:1;
     const q=s=>document.querySelector(s), all=s=>Array.from(document.querySelectorAll(s));
     function atributo(int,vel){
         if(!Number.isInteger(int)||int<0||!Number.isFinite(vel)||vel<1||vel>3)return null;
@@ -3824,14 +3811,14 @@
         return plano.find(([lv,id,r])=>lv<=nv && (ranks[id]??0)<r);
     }
     function autorizado(rt,modo,t,abas,build){
-        return ['farm','skills','joias','pvp'].includes(modo)&&rt.config.presetFarm===modo&&rt.canAct('upar')&&
+        return ['farm','skills','dg','pvp'].includes(modo)&&rt.config.presetFarm===modo&&rt.canAct('upar')&&
             rt.buildNecessaria()===slot(modo)&&rt.core.buildAtiva()===slot(modo)&&!rt.core.bloqueado()&&build===String(slot(modo)-1)&&
             [1,2,3].includes(t)&&abas.length===4&&abas.every((a,i)=>a.nome===['I','II','III','IV'][i]&&a.lock===(i>=t));
     }
     let reserva=null;
     async function executar({rt,txt,visivel,espera,log,abrirAba,nivel,tier}){
         const modo=rt.config.presetFarm,b=slot(modo);
-        if(!['farm','skills','joias','pvp'].includes(modo))return false;
+        if(!['farm','skills','dg','pvp'].includes(modo))return false;
         const mapa=()=>q('#vtCampo')?.getAttribute('src')||'';
         const classe=()=>mapa().match(/[?&]classe=([a-z]+)(?:&|$)/)?.[1];
         const cl=classe(),nv=nivel(),pl=planos[cl];
@@ -3857,12 +3844,10 @@
             const ranks={};
             if(pontos()>0){
                 const ids=[...new Set(plano.filter(x=>x[0]<=nv).map(x=>x[1]))];
-                if(b===2&&nv>=10)for(const [id,[,arvore]] of Object.entries(itens))if(arvore==='Pescador')ids.push(id);
                 for(const a of new Set(ids.map(id=>itens[id][1]))){
                     if(!ok()||!await aba(a)||!ok())return false;
                     for(const id of ids.filter(x=>itens[x][1]===a)){
                         ranks[id]=rank(id);
-                        if(itens[id][1]==='Pescador'&&ranks[id]>0){aviso('Pescador já iniciado. Joalheiro suspenso.');return false;}
                         if(ranks[id]===null){aviso('rank não identificado · '+itens[id][0]);return false;}
                     }
                 }
@@ -3922,176 +3907,10 @@
     return {planos,itens,atributo,proxima,autorizado,executar,nomes,rotaBuild,resumoBuild,catalogo,referencia,otimizar};
 });
 
-// Preparação avulsa. Usa somente os botões exibidos pelo jogo.
-(function(factory){
-    const api=factory();
-    if(typeof module==='object'&&module.exports)module.exports=api;
-    else globalThis.ARCPrepararBuild=api;
-})(function(){
-    'use strict';
-    const destinos={farm:1,dg:2,pesca:2,pvp:3,voltar:1};
-    const texto=e=>String(e?.innerText||e?.textContent||'').replace(/\s+/g,' ').trim();
-    const vis=e=>!!e&&e.getBoundingClientRect().width>0&&e.getBoundingClientRect().height>0&&e.ownerDocument.defaultView.getComputedStyle(e).visibility!=='hidden';
-    function zero(doc,slot){
-        const box=doc.querySelector('#rhbBuildPerg');
-        if(!box||texto(box.querySelector('.rbp-tit'))!=='Build vazia')return null;
-        const pergunta=texto(box.querySelector('.rbp-txt'));
-        return pergunta==='A Build '+slot+' está vazia. Começar do zero ou copiar a atual?'?
-            box.querySelector('button.rbp-zero'):null;
-    }
-    function confirma(box,nome,rank,custo,maestria){
-        if(!box)return null;
-        const sim=box.querySelector('#cfmYes'),s=texto(box);
-        const rotulo=texto(sim).replace(/^[✔✓\s]+/,'');
-        const maximo=maestria&&(rank===5||custo===5)&&s.includes('rank máximo de '+nome+'.')&&s.includes('Pedra de Maestria')&&rotulo==='Fechar no máximo';
-        const aviso=s.includes('Evoluir custa ouro a partir de agora')&&s.includes('ouro gasto não volta')&&rotulo==='Entendi, continuar';
-        return maximo||aviso?sim:null;
-    }
-    function custoBotao(titulo){
-        const m=String(titulo).match(/Evoluir\s*[—–-]\s*custa\s+(\d+)\s+pontos?(?:\s*\+\s*([\d.]+)\s+de ouro)?\s*$/i);
-        return m?{pontos:+m[1],ouro:Number((m[2]||'0').replace(/\./g,''))}:null;
-    }
-    function planoPendente(farm,cl,t,nv,tipo,estado){
-        const b=destinos[tipo];
-        if(b===2){
-            const outro=tipo==='dg'?'Pescador':'Joalheiro';
-            if(Object.keys(estado).some(id=>estado[id]>0&&farm.itens[id]?.[1]===outro))
-                throw Error('A Build 2 já tem pontos em '+outro+'. Nenhum ponto gasto. Escolha a mesma profissão.');
-        }
-        return farm.rotaBuild(cl,t,b,tipo).filter(([lv,id,r])=>lv<=nv&&(estado[id]||0)<r);
-    }
-    let emCurso=false;
-    async function aplicar({doc,rt,farm,tipo,notificar,soProfissao=false,cancelado=()=>false,esperar=ms=>new Promise(r=>setTimeout(r,ms)),visivel=vis}){
-        if(emCurso)throw Error('Já existe uma preparação em andamento.');
-        const b=destinos[tipo],q=s=>doc.querySelector(s),all=s=>Array.from(doc.querySelectorAll(s));
-        const identidade=()=>q('#vtCampo')?.getAttribute('src')||'';
-        const inicio=identidade(),cl=inicio.match(/[?&]classe=([a-z]+)(?:&|$)/)?.[1];
-        const nivel=()=>Number(texto(q('.rpv-par')).match(/\bNv\s*(\d+)/)?.[1]||rt.motores.mapa?.nivel?.()||0);
-        const nv=nivel();
-        if(!Object.hasOwn(destinos,tipo)||!Object.hasOwn(farm.nomes,cl)||!Number.isInteger(nv)||nv<1)throw Error('Abra o herói no jogo para detectar classe e nível.');
-        const combate=()=>rt.emEncontro()||q('#upLayout')?.dataset.scene==='hunt';
-        if(combate()||rt.core.bloqueado())throw Error('Saia do combate ou aguarde o jogo ficar livre.');
-        if(visivel(q('#rhbBuildPerg'))||visivel(q('#cfmBox'))||visivel(q('#ricOverlay')))throw Error('Conclua ou feche a janela pendente antes de preparar.');
-        const botao=()=>q('.rhb-build[data-i="'+(b-1)+'"]');
-        const ativo=()=>visivel(botao())&&botao().classList.contains('is-on')&&q('.rhb-build.is-on')===botao();
-        const pontos=()=>{const s=texto(q('.rhb-pts b'));return /^\d+$/.test(s)?+s:null;};
-        const abas=()=>all('.rhb-aba').slice(0,4);
-        function tier(){
-            const arr=abas(),t=arr.filter(a=>!a.classList.contains('is-lock')).length;
-            if(arr.length!==4||t<1||t>3||arr.some((e,i)=>texto(e)!==['I','II','III','IV'][i]||e.classList.contains('is-lock')!==(i>=t)))return 0;
-            return t;
-        }
-        let compras=0,ouro=0,pontosUsados=0,t=0;
-        const valida=(slot=true)=>{
-            if(cancelado()||rt.core.cfg.ligado||rt.core.bloqueado()||combate())throw Error('Preparação interrompida. Confira o histórico.');
-            if(inicio!==identidade()||nv!==nivel())throw Error('Herói, mapa ou nível mudou.');
-            if(slot&&(!ativo()||tier()!==t||!visivel(q('#rhbOverlay'))||visivel(q('#rhbBuildPerg'))))throw Error('Build ou tier divergente. Parei antes da próxima compra.');
-        };
-        const aguardar=async(fn,erro,slot=true,n=32)=>{
-            for(let i=0;i<n;i++){valida(slot);if(fn())return;await esperar(100);}
-            throw Error(erro);
-        };
-        const acionar=e=>{
-            if(!visivel(e)||e.disabled||e.getAttribute('aria-disabled')==='true')throw Error('Controle indisponível. Verifique o jogo.');
-            e.click();
-        };
-        const ir=async a=>{
-            valida();
-            if(visivel(q('#cfmBox')))throw Error('Há uma confirmação pendente.');
-            const aba=()=>all('.rhb-aba').find(e=>typeof a==='number'?texto(e)===['','I','II','III'][a]:texto(e).endsWith(a));
-            if(!aba()||aba().classList.contains('is-lock'))throw Error('Aba bloqueada ou indisponível · '+a);
-            if(!aba().classList.contains('is-on')){
-                acionar(aba());await esperar(160);
-                await aguardar(()=>aba()?.classList.contains('is-on'),'Não consegui abrir a aba '+a);
-            }
-        };
-        const linha=id=>q('#rhbOverlay [data-rhbid="'+id+'"]');
-        function rank(id){
-            const m=texto(linha(id)?.querySelector('.rhb-lv,.rmm-lv')).match(/^(\d+)\s*\/\s*[15]$/);
-            if(!m)throw Error('Não consegui ler '+farm.itens[id][0]);
-            return +m[1];
-        }
-        const resumo=()=>compras+' compra(s) · '+pontosUsados+' pt · '+ouro.toLocaleString('pt-BR')+' ouro';
-        emCurso=true;
-        try{
-            if(rt.core.cfg.ligado)rt.pausar('Pausado para preparar a Build '+b);
-            valida(false);
-            notificar(farm.nomes[cl]+' · Nv '+nv+' · abrindo Build '+b);
-            if(!visivel(q('#rhbOverlay'))){
-                if(!visivel(q('.rtp-hab'))){acionar(q('.rtp-menu'));await esperar(300);valida(false);}
-                acionar(q('.rtp-hab'));
-            }
-            await aguardar(()=>visivel(q('#rhbOverlay'))&&visivel(botao()),'Não encontrei Habilidades ou o slot da build.',false);
-            if(botao().classList.contains('is-vip'))throw Error('Build 3 requer VIP ativo.');
-            if(!ativo()){
-                if(botao().classList.contains('is-espera'))throw Error('Troca em recarga. Aguarde '+(texto(botao().querySelector('.rhb-build-cd'))||'o jogo liberar')+' e tente novamente.');
-                rt.core.invalidarBuild?.();
-                acionar(botao());
-                await aguardar(()=>ativo()||visivel(q('#rhbBuildPerg')),'O jogo não autorizou a troca. Confira combate e recarga.',false);
-                if(visivel(q('#rhbBuildPerg'))){
-                    const z=zero(doc,b);
-                    if(!z||texto(z)!=='Começar do zero')throw Error('Pergunta não reconhecida. Não copiei nenhuma build.');
-                    acionar(z);
-                    await aguardar(()=>ativo()&&!visivel(q('#rhbBuildPerg')),'A build vazia não foi ativada.',false);
-                }
-                await esperar(350);
-            }
-            valida(false);
-            if(!ativo())throw Error('Build não confirmada.');
-            rt.core.invalidarBuild?.();
-            if(tipo==='voltar'){notificar('Build 1 ativa. Nenhum ponto gasto.');return;}
-            t=tier();
-            if(!t||nv>t*100)throw Error('Confira o nível e o tier no jogo.');
-            valida();
-            const limite=b===2&&soProfissao?Math.min(nv,51):nv;
-            const plano=farm.rotaBuild(cl,t,b,tipo).filter(x=>!(b===2&&soProfissao)||x[0]<=51);
-            const ids=[...new Set(plano.filter(x=>x[0]<=nv).map(x=>x[1]))];
-            if(b===2&&nv>=10){
-                for(const [id,[,a]] of Object.entries(farm.itens))if(a===(tipo==='dg'?'Pescador':'Joalheiro'))ids.push(id);
-            }
-            const ranks={};
-            for(const a of new Set(ids.map(id=>farm.itens[id][1]))){
-                await ir(a);valida();
-                for(const id of ids.filter(id=>farm.itens[id][1]===a))ranks[id]=rank(id);
-            }
-            const pendentes=planoPendente(farm,cl,t,limite,tipo,ranks);
-            let motivo='';
-            for(const [,id,r,c,g] of pendentes){
-                valida();
-                const [nome,a]=farm.itens[id];
-                if(pontos()===null)throw Error('Saldo de pontos ilegível.');
-                if(pontos()<c){motivo='Faltam pontos para '+nome+' R'+r;break;}
-                await ir(a);valida();
-                if(rank(id)!==r-1)throw Error('Rank alterado em '+nome);
-                const mais=linha(id).querySelector('.rhb-mais');
-                if(!mais||mais.disabled){motivo=nome+' · '+(mais?.title||'indisponível');break;}
-                const preco=custoBotao(mais.title),antes=pontos();
-                if(!preco||preco.pontos!==c||(typeof a==='string'&&preco.ouro!==g)||antes===null||antes<c)throw Error('Custo ou saldo divergente em '+nome);
-                if(visivel(q('#cfmBox')))throw Error('Confirmação externa pendente.');
-                notificar('B'+b+' · '+nome+' R'+r+' · '+resumo());
-                valida();acionar(mais);
-                await esperar(160);valida();
-                if(visivel(q('#cfmBox'))){
-                    const sim=confirma(q('#cfmBox'),nome,r,c,typeof a==='string');
-                    if(!sim||rank(id)!==r-1||pontos()!==antes)throw Error('Verifique a confirmação no jogo. Não aceitei uma janela inesperada.');
-                    acionar(sim);await esperar(170);
-                }
-                await aguardar(()=>!visivel(q('#cfmBox'))&&pontos()===antes-c&&rank(id)===r,'Não confirmei a compra de '+nome+'. Confira o jogo antes de repetir.');
-                compras++;pontosUsados+=c;ouro+=preco.ouro;
-                rt.log('Build '+b+' · '+nome+' R'+r+' · '+c+' pt · '+preco.ouro+' ouro');
-            }
-            const seguinte=plano.find(x=>x[0]>nv);
-            notificar('Build '+b+' ativa · '+resumo()+' · '+(motivo||('Plano em dia'+(seguinte?' · próxima no Nv '+seguinte[0]:''))));
-        }catch(e){throw Error(e.message+' · '+resumo());}
-        finally{emCurso=false;}
-    }
-    return {aplicar,zero,confirma,custoBotao,planoPendente};
-});
-
 (function () {
     'use strict';
     if (window.top !== window.self) return;     // só roda na página principal, nunca dentro do iframe do mapa
-    const VERSAO = '0.21.6';
+    const VERSAO = '0.21.5';
     const RT = globalThis.ARCCompletoRuntime;
     const MODOS = ['upar', 'mapa', 'pocoes'];
 
@@ -5639,7 +5458,7 @@
         const m = mapaAtual();
         if (m && !/^Arena|Praça/.test(m) && rel.mapas[rel.mapas.length - 1] !== m) { rel.mapas.push(m); salvarRel(); }
         const perfilPontos = RT.config.presetFarm;
-        const slotPontos = perfilPontos === 'joias' ? 2 : perfilPontos === 'pvp' ? 3 : 1;
+        const slotPontos = perfilPontos === 'dg' ? 2 : perfilPontos === 'pvp' ? 3 : 1;
         const podeDistribuir = RT.canAct('upar') && RT.buildNecessaria() === slotPontos && RT.core.buildAtiva() === slotPontos;
         if (podeDistribuir && !naArenaChefe() && pode('hab', 30000) && await distribuirHabilidades()) return;
         if (!RT && pode('equip', 300000)) { await equiparMelhores(); }
@@ -8244,45 +8063,20 @@
         aba.className='aba';aba.dataset.p='builds';aba.textContent='Builds';abas.appendChild(aba);
         const pag=doc.createElement('div');
         pag.className='pag';pag.id='arc-builds';pag.dataset.p='builds';
-        pag.innerHTML=`<div class="sec">Preparar agora · herói ativo</div>
-          <p>Um clique pausa o bot e ativa a build sem copiar. Gasta pontos e ouro, inclusive em ranks máximos que exigem Pedra para reverter. Atributos ficam intactos.</p>
-          <div style="display:grid;gap:5px">
-            <button id="ab-farm">1 · Farm — Mestre do Up + Arcanista</button>
-            <label><input type="checkbox" id="ab-soProf"> B2 · comprar só a profissão e poupar ouro</label>
-            <button id="ab-dg" style="border-color:#dfb066">2 · Joalheiro → DG + Delver</button>
-            <button id="ab-pesca">2 · Pescador → DG + Delver</button>
-            <button id="ab-pvp">3 · PvP — Gladiador + Arcanista (VIP)</button>
-            <button id="ab-voltar">Voltar à Build 1 sem gastar</button>
-            <button id="ab-parar" disabled>Interromper preparação</button>
-          </div>
-          <p id="ab-status" role="status">Na Build 2 escolha uma profissão. São 50 pontos e 13.500 de ouro até o Nv 51. O bot fica pausado ao final.</p>
-          <div class="sec">Consultar plano · sem gastos</div>
+        pag.innerHTML=`<div class="sec">Builds · plano por nível</div>
           <label class="lin">Classe<select id="ab-classe"></select></label>
           <label class="lin">Tier de consulta<select id="ab-tier"><option value="1">I</option><option value="2">II</option><option value="3">III</option></select></label>
           <label class="lin">Nível<input id="ab-nv" type="number" min="1" max="300" style="width:76px"></label>
-          <label class="lin">Plano<select id="ab-tipo"><option value="farm">1 · Farm</option><option value="boss">1 · World Boss</option><option value="dg">2 · Joalheiro e DG</option><option value="pesca">2 · Pescador e DG</option><option value="pvp">3 · PvP (VIP)</option></select></label>
+          <label class="lin">Plano<select id="ab-tipo"><option value="farm">1 · Farm</option><option value="boss">1 · World Boss</option><option value="dg">2 · DG e Forja</option><option value="pvp">3 · PvP (VIP)</option></select></label>
           <p id="ab-impacto"></p><div id="ab-resumo" style="padding:10px;border:1px solid #6696aa55;border-radius:10px;white-space:pre-line;line-height:1.6"></div>
           <div class="sec">Barra sugerida · ajuste no jogo</div><p id="ab-barra"></p>
           <details><summary>Ver compras por nível</summary><div style="max-height:205px;overflow:auto;white-space:pre-line" id="ab-rota"></div></details>
-          <p>A consulta não altera o personagem. Ajuste a barra e faça a Forja manualmente.</p><p id="ab-config"></p>`;
+          <div class="sec">Como aplicar</div><p>Consulta sem gastos. Para investir, escolha Modo → Upar, a build e a distribuição. Use a mesma build na atividade desejada. A barra e a Forja são manuais. Atributos são compartilhados.</p>
+          <p id="ab-config"></p>`;
         corpo.appendChild(pag);
         const api=globalThis.ARCCompletoFarm;
         if(!api)return;
         const el=id=>pag.querySelector('#ab-'+id);
-        const acoes=['farm','dg','pesca','pvp','voltar'];
-        let cancelar=false,ocupado=false;
-        el('parar').onclick=()=>{cancelar=true;};
-        for(const tipo of acoes)el(tipo).onclick=async()=>{
-            if(ocupado)return;
-            ocupado=true;cancelar=false;
-            const bloquear=v=>{for(const k of acoes)el(k).disabled=v;el('parar').disabled=!v;};
-            const notificar=s=>{el('status').textContent=s;};
-            bloquear(true);
-            try{
-                await globalThis.ARCPrepararBuild.aplicar({doc,rt:runtime,farm:api,tipo,soProfissao:el('soProf').checked,notificar,cancelado:()=>cancelar});
-            }catch(e){notificar(e.message);}
-            finally{ocupado=false;bloquear(false);runtime.log('Builds · '+el('status').textContent);}
-        };
         for(const [id,n] of Object.entries(api.nomes)){
             const opt=doc.createElement('option');opt.value=id;opt.textContent=n;el('classe').appendChild(opt);
         }
@@ -8301,8 +8095,7 @@
             el('impacto').textContent={
                 farm:'Mestre do Up e Arcanista. Garanta Ritmo 5 antes dos outros ranks.',
                 boss:'Mesmas compras do farm. Barra por dano teórico por segundo em um alvo, supondo todos os acertos.',
-                dg:'Joalheiro até Nv 51. Depois, técnicas e Delver. Arcanista ofensivo usa 10 pt no T1 e 25 no T2/T3. Com pouco crítico, ranks de ataque podem render mais no T1.',
-                pesca:'Pescador até Nv 51. Mesmo plano de combate de Joalheiro. Escolha uma profissão por build.',
+                dg:'Delver e Arcanista. Equilibre área com ataques rápidos para o chefe. Joalheiro entra a partir do Nv 105 no T2/T3.',
                 pvp:'Gladiador e Arcanista. Priorize controle, defesa e dano concentrado. Requer Build 3 VIP liberada.'
             }[tipo];
             el('resumo').textContent='Build '+b+' · '+(nv-1-saldo)+' / '+(nv-1)+' pontos · '+saldo+' em reserva\n'+
@@ -8395,7 +8188,7 @@
             if(b===1){
                 opcao(sel,'skills','Farm · só habilidades e maestrias');
                 opcao(sel,'farm','Farm · INT → VIT + habilidades');
-            }else if(b===2)opcao(sel,'joias','Joalheiro → DG · habilidades e maestrias');
+            }else if(b===2)opcao(sel,'dg','DG e Forja · habilidades e maestrias');
             else if(b===3)opcao(sel,'pvp','PvP VIP · habilidades e maestrias');
             sel.value=cfg.builds.upar===b?cfg.presetFarm:'manual';
             if(!sel.value)sel.value='manual';
@@ -8527,7 +8320,7 @@
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.9.0';
+    const VERSAO = '3.8.0';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',
