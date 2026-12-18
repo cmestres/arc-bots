@@ -94,3 +94,15 @@ assert.equal(motivoPausa('Mochila cheia','',false),'Mochila cheia');
 assert.equal(motivoPausa('','Mochila 500 de 500 vagas',false),'Mochila cheia');
 assert.equal(motivoPausa('Mochila cheia Picareta quebrada',livre,false),'Picareta quebrada');
 console.log('OK: aviso antigo da Caçada, lotação real, alerta nas Minas e ferramenta quebrada');
+
+let lista=[],acoes=[],ms=0;
+const mapa={mina:true,pos:[47,23],info:f(122,68),el:{}};
+const prova=criar({...rt,canAct:()=>true,prepararColeta:()=>true,pausar:m=>assert.fail(m)},
+{ler:()=>mapa,fechar:()=>{mapa.el=null;return true},campo:(pos,p,r)=>{acoes.push([p,r]);return true}},
+()=>ms,{ler:()=>lista,ocupado:()=>false,limpar(){}});
+prova.tick();ms=1200;prova.tick();ms=2000;prova.tick();ms=3000;prova.tick();
+assert(acoes[0][0]);assert(!acoes[0][1]);
+lista=[{nv:2,x:330,y:300,s:'Jazida de Jade',dist:12},{nv:1,x:640,y:593,s:'Jazida de Ferro',dist:90}];
+ms=4500;prova.tick();assert.equal(acoes[1][1].y,583);assert.equal(acoes[1][1].nv,1);
+assert.match(prova.resumo(),/tentativa 1/);
+console.log('OK: deslocamento não conta, centro da jazida, filtro de nível');
