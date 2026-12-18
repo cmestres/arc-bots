@@ -94,8 +94,9 @@
             valida(false);
             notificar(farm.nomes[cl]+' · Nv '+nv+' · abrindo Build '+b);
             if(!visivel(q('#rhbOverlay'))){
-                if(!visivel(q('.rtp-hab'))){acionar(q('.rtp-menu'));await esperar(300);valida(false);}
-                acionar(q('.rtp-hab'));
+                const hab=()=>all('.rtp-hab').find(visivel);
+                if(!hab()){acionar(q('.rtp-menu'));await esperar(300);valida(false);}
+                acionar(hab());
             }
             await aguardar(()=>visivel(q('#rhbOverlay'))&&visivel(botao()),'Não encontrei Habilidades ou o slot da build.',false);
             if(botao().classList.contains('is-vip'))throw Error('Build 3 requer VIP ativo.');

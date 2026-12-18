@@ -113,7 +113,7 @@ function bot({ config = {}, sorteio = false, busy = false, hp = 30, mp = 100, re
         isBusy: () => comprando, setBusy: (v) => { comprando = v; }, setSearch: (fn) => { procurarChefe = fn; }, TICK_MS, SKILL_GAP_MS, POCAO_CD_MS };
     })();`), context);
     context.api.setBusy(busy);
-    return { s, api: context.api, ids, storage, vida, mana, resistencia, skills, put, mensagem: (texto) => el('mensagem', texto) };
+    return { s, api: context.api, document, ids, storage, vida, mana, resistencia, skills, put, mensagem: (texto) => el('mensagem', texto) };
 }
 
 test('as poções continuam na espera, no sorteio e enquanto uma tarefa de fundo está ocupada', () => {
@@ -132,6 +132,32 @@ test('a navegação de chefes globais só atua no modo globais', () => {
         let buscas = 0; h.api.setSearch(() => buscas++); h.api.tick();
         assert.equal(buscas, modo === 'globais' ? 1 : 0);
     }
+});
+
+test('troca de Build abre Menu e Habilidades uma única vez, sem alternar o Menu a cada tick', () => {
+    const runtime = criarRuntime({ storage: { getItem: () => JSON.stringify({ modo: 'upar' }), setItem() {} } });
+    const h = bot({ runtime });
+    let menuAberto = false, habVisivel = false, buildVisivel = false, menus = 0, habilidades = 0;
+    const caixa = (vis, click, classes = () => false) => ({ dataset: {}, disabled: false, classList: { contains: classes },
+        getBoundingClientRect: () => ({ width: vis() ? 300 : 0, height: vis() ? 400 : 0 }), click, dispatchEvent() {}, querySelector: () => null });
+    const menu = caixa(() => true, () => { menus++; menuAberto = !menuAberto; }, c => c === 'is-on' && menuAberto);
+    const hab = caixa(() => habVisivel, () => { habilidades++; buildVisivel = true; });
+    const habOculto = caixa(() => false, () => { throw new Error('não pode clicar no Habilidades oculto da barra'); });
+    const build = caixa(() => buildVisivel, () => {}, c => c === 'is-on'); build.dataset.i = '0';
+    const baseQuery = h.document.querySelector, baseAll = h.document.querySelectorAll;
+    h.document.querySelector = sel => sel === '.rtp-menu' ? menu : sel === '.rtp-hab' ? habOculto : baseQuery(sel);
+    h.document.querySelectorAll = sel => sel === '.rtp-hab' ? [habOculto, hab] : sel === '.rhb-build' && buildVisivel ? [build] : baseAll(sel);
+    assert.equal(runtime.core.garantirBuild(1), false);
+    assert.equal(menus, 1);
+    for (let i = 0; i < 5; i++) runtime.core.garantirBuild(1);
+    assert.equal(menus, 1, 'Menu aberto não é clicado para fechar');
+    habVisivel = true; h.s.now += 1000;
+    assert.equal(runtime.core.garantirBuild(1), false);
+    assert.equal(habilidades, 1);
+    h.s.now += 1000;
+    assert.equal(runtime.core.garantirBuild(1), true);
+    assert.equal(runtime.core.buildAtiva(), 1);
+    assert.equal(menus, 1); assert.equal(habilidades, 1);
 });
 
 test('cancelar esperas na pausa libera o estado ocupado de compras e ovos', async () => {

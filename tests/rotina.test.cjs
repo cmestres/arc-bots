@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { criarRuntime, diaBrasilia, modoAgenda, normalizarConfig, CHAVE } = require('../unificado/runtime.js');
-const { processarTexto } = require('../unificado/notificacoes.js');
+const { processarTexto, chaveEssencia, iniciar } = require('../unificado/notificacoes.js');
 const { dentroDaZona } = require('../unificado/pesca.js');
 
 test('builds padrão separam farm/chefes de Dungeon/Pescaria e permitem Build 3', () => {
@@ -83,6 +83,34 @@ test('notificações distinguem venda de anúncio e detectam essência', () => {
     assert.equal(processarTexto('Caio recebeu Essência de Dungeon x1.', {}, 'Caio').tipo, 'essencia');
     assert.equal(processarTexto('Você vendeu item no Ferreiro.'), null);
     assert.equal(processarTexto('Você vendeu item no leilão.', { avisarVendaLeilao: false }), null);
+});
+
+test('essência notifica uma única vez nas mensagens de sorteio e de rodada', () => {
+    const direto = '05:45 Você ganhou Essência de Skarthis no sorteio! Já está indo pra sua mochila.';
+    const rodada = '05:45 Rodada 1/6: Caio ganhou Essência de Skarthis.';
+    assert.equal(chaveEssencia(direto), chaveEssencia(rodada));
+    assert.notEqual(chaveEssencia(direto), chaveEssencia('05:46 Rodada 1/6: Caio ganhou Essência de Skarthis.'));
+    const mensagens = [], avisos = [];
+    const doc = {
+        body: { appendChild() {} }, createElement: () => ({}),
+        querySelector: sel => sel === '.rpv-nome' ? { textContent: 'Caio' } : null,
+        querySelectorAll: sel => sel === '.fc-msg.sys' ? mensagens : [],
+    };
+    const intervaloOriginal = global.setInterval;
+    let varrer;
+    global.setInterval = fn => { varrer = fn; return 1; };
+    try {
+        iniciar(doc, { core: { cfg: {}, notificar: (...args) => avisos.push(args) }, log() {} });
+        mensagens.push({ textContent: direto }, { textContent: rodada });
+        varrer();
+        assert.equal(avisos.length, 1);
+        assert.equal(avisos[0][1], direto);
+        mensagens.push({ textContent: '05:45 Rodada 2/6: Caio ganhou Essência de Vórmara.' });
+        varrer();
+        assert.equal(avisos.length, 2, 'outra essência continua gerando aviso');
+    } finally {
+        global.setInterval = intervaloOriginal;
+    }
 });
 
 test('ponteiro só é válido dentro dos limites da faixa verde', () => {

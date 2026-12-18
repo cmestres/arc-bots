@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot de Upar (Arqueira)
 // @namespace    arc-bot-upar
-// @version      0.22.2
+// @version      0.23.0
 // @description  Upa qualquer classe sozinho (perfil de cada classe): caça no mapa certo pro nível, distribui atributos e habilidades, troca de mapa, usa poções e habilidades.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -15,7 +15,7 @@
 (function () {
     'use strict';
     if (window.top !== window.self) return;     // só roda na página principal, nunca dentro do iframe do mapa
-    const VERSAO = '0.22.2';
+    const VERSAO = '0.23.0';
     const RT = globalThis.ARCCompletoRuntime;
     const MODOS = ['upar', 'mapa', 'pocoes'];
 
@@ -313,9 +313,9 @@
         const abriu = !ov || !visivel(ov);
         if (RT && !abriu) return false;
         if (abriu) {
-            const hab = document.querySelector('.rtp-hab');
-            if (RT && hab && !hab.offsetParent) { clicar(document.querySelector('.rtp-menu')); await espera(250); }
-            clicar(document.querySelector('.rtp-hab')); await espera(700);
+            const hab = () => [...document.querySelectorAll('.rtp-hab')].find(visivel);
+            if (RT && !hab()) { clicar(document.querySelector('.rtp-menu')); await espera(250); }
+            clicar(hab()); await espera(700);
         }
         let compras = 0;
         try {
@@ -649,7 +649,7 @@
     }
     escutarJogadores();
     setInterval(() => { if (!RT || RT.canAct(MODOS)) escutarJogadores(); }, 1000);
-    
+
     // VT_MP.outros fornece os demais personagens, inclusive a PT.
     const listaRecente = () => outros.em > 0 && Date.now() - outros.em <= 10000;
     function jogadoresPerto(x, y, raio = 9) {
@@ -660,6 +660,15 @@
     function proximoSpotLivre(de = -1) {
         if (!listaRecente()) return -1;
         return spot.lista.findIndex((s, i) => i !== de && !jogadoresPerto(s.x, s.y).length);
+    }
+    function escolherSpotSemVaga(lista, ocupacao, de = -1) {
+        let melhor = -1, nota = Infinity;
+        lista.forEach((s, i) => {
+            if (i === de && lista.length > 1) return;
+            const valor = ocupacao(s) * 1000 - (s.n || 0);
+            if (valor < nota) { nota = valor; melhor = i; }
+        });
+        return melhor;
     }
     let estranhoDesde = 0;
     const posicao = () => { const m = txt(document.querySelector('.rmp-mini')).match(/(\d+)\s*,\s*(\d+)/); return m ? [+m[1], +m[2]] : null; };
@@ -711,15 +720,18 @@
                 if (Date.now() - estranhoDesde < 5000) return false;
             }
             const livre = proximoSpotLivre(spot.i);
-            if (livre < 0) {
+            const alternativa = livre < 0 && segueGrupo()
+                ? escolherSpotSemVaga(spot.lista, s => jogadoresPerto(s.x, s.y).length, spot.i) : livre;
+            if (alternativa < 0) {
                 if (pode('sem-livre', 30000)) log('Nenhum spot livre. Continuo procurando.');
                 return false;
             }
+            if (livre < 0) log('Follow · nenhum spot livre; usando o menos disputado mesmo assim.');
             if (alvo) {
                 log('Spot disputado por ' + [...new Set(perto)].join(', ') + '. Mudando para o mais cheio livre.');
                 rel.trocasSpot = (rel.trocasSpot || 0) + 1;
             }
-            spot.i = livre;
+            spot.i = alternativa;
             spot.desde = 0;
         }
         estranhoDesde = 0;
@@ -729,8 +741,10 @@
             spot.melhor = Math.max(spot.melhor, porMin);
             if (porMin < spot.melhor * 0.6 || porMin <= 0) {
                 const livre = proximoSpotLivre(spot.i);
-                if (livre < 0) { spot.desde = Date.now(); spot.xp0 = xpTotal(); return false; }
-                spot.i = livre;
+                const alternativa = livre < 0 && segueGrupo()
+                    ? escolherSpotSemVaga(spot.lista, s => jogadoresPerto(s.x, s.y).length, spot.i) : livre;
+                if (alternativa < 0) { spot.desde = Date.now(); spot.xp0 = xpTotal(); return false; }
+                spot.i = alternativa;
                 log(`spot rendendo pouco (${porMin.toFixed(1)}%/min); indo pro próximo`);
                 spot.desde = 0;
             } else {
@@ -1480,11 +1494,15 @@
         const p=G()?.party?.(),l=membros().find(x=>x.leader||x.nick===p?.leader);
         return !semGrupo()&&l&&l.nick!==G()?.you?.()?l:null;
     }
-    function alvoLider(l){
-        const eu=membros().find(x=>x.nick===G()?.you?.());
-        if(!l?.online||l.inHunt||!eu||!eu.serv||!l.serv||eu.serv!==l.serv)return null;
+    function mapaLider(l){
+        if(!l?.online||l.inHunt)return null;
         const r=baseSala(l.room);
         return r?MAPAS.find(m=>m[0]===r):perto().some(u=>u.nick===l.nick)?campoUp():null;
+    }
+    function alvoLider(l){
+        const eu=membros().find(x=>x.nick===G()?.you?.());
+        if(!eu||!eu.serv||!l?.serv||eu.serv!==l.serv)return null;
+        return mapaLider(l);
     }
     const segueGrupo=()=>!!memoriaUp()?.v.follow;
     function follow(acao){
@@ -1502,21 +1520,59 @@
             log('Follow · seguindo o campo de '+l.nick);
         }
         if(!v.follow)return 'Follow desligado. O botão Seguir ativa o acompanhamento do líder.';
-        const alvo=alvoLider(l);
-        const estado=!emUp()?'Aguardando o modo Upar ligado.':!l||!alvo?'Aguardando o líder em um campo do mesmo servidor.':
+        const alvo=alvoLider(l)||mapaLider(l),eu=membros().find(x=>x.nick===G()?.you?.());
+        const outroServ=!!(l&&eu&&l.serv&&eu.serv&&l.serv!==eu.serv);
+        const estado=!emUp()?'Aguardando o modo Upar ligado.':outroServ?'Líder em '+jogoUp().ARC_SERVIDORES?.nome?.(l.serv)+' · preparando troca de servidor.':!l||!alvo?'Aguardando o líder em um campo do mesmo servidor.':
             alvo===campoUp()?'Farmando no mesmo campo.':acesso(alvo)?.ok!==true?'Campo bloqueado ou indisponível.':'Aguardando transferência para '+alvo[1]+'.';
         return 'Follow ligado · '+v.follow.nick+' · '+(alvo?.[1]||'campo indisponível')+'\n'+estado;
+    }
+    function aceitarConviteDoLider(f){
+        const sim=document.getElementById('ptyInvAccept');
+        if(!f.transferencia||!visivel(sim)||servidorAtual()!==f.transferencia.serv)return false;
+        const convite=G()?.state?.()?.invite||{},cartao=document.getElementById('partyInviteCard');
+        const nick=convite.from||convite.leader||'';
+        if(nick?nick!==f.nick:!txt(cartao).includes(f.nick))return false;
+        clicar(sim);log('Follow · convite aceito de '+f.nick+' após a troca de servidor');return true;
+    }
+    async function teleporteDoLider(l,dest,atual){
+        const botao=document.querySelector('.rgp-bt-seguir');
+        if(!visivel(botao))return false;
+        if(!botao.classList.contains('on')){clicar(botao);await espera(1200);}
+        if(!atual())return true;
+        const box=document.getElementById('cfmBox');
+        if(visivel(box)){
+            const sim=document.getElementById('cfmYes')||Array.from(box.querySelectorAll('button')).find(b=>/^(Ir|Sim|Confirmar|Teleportar)$/.test(txt(b)));
+            if(!visivel(sim)||!/Teleportar|seguir|líder/i.test(txt(box)))return false;
+            clicar(sim);
+        }
+        pausaAuto=true;setTimeout(()=>{pausaAuto=false;},12000);
+        await espera(5000);
+        if(botao.classList.contains('on'))clicar(botao);
+        log('Follow · usei Seguir líder para ir a '+dest[1]);return true;
     }
     async function acompanharLider(m,nv){
         const memo=memoriaUp(),f=memo?.v.follow;
         if(!f)return false;
         const l=liderCampo();
         if(!l||l.nick!==f.nick||f.grupo&&G()?.party?.()?.id!==f.grupo){
+            if(f.transferencia&&Date.now()-f.transferencia.em<300000){aceitarConviteDoLider(f);return true;}
+            if(f.transferencia){delete f.transferencia;memo.salvar();}
             if(!f.ausente){f.ausente=Date.now();memo.salvar();}
             if(Date.now()-f.ausente>60000){follow('followOff');return false;}
             return true;
         }
         if(f.ausente){delete f.ausente;memo.salvar();}
+        const eu=membros().find(x=>x.nick===G()?.you?.());
+        if(eu&&l.serv&&eu.serv&&l.serv!==eu.serv){
+            const dest=mapaLider(l),serv=jogoUp().ARC_SERVIDORES?.nome?.(l.serv);
+            if(!dest||!serv||!pode('follow-servidor:'+serv,30000))return true;
+            f.transferencia={serv,nick:l.nick,em:Date.now()};memo.salvar();
+            const valido=()=>emUp()&&memoriaUp()?.v.follow?.nick===l.nick&&mapaLider(liderCampo())===dest&&!jogoUp().ARC_PK?.emLuta?.();
+            log('Follow · líder em '+serv+'; trocando de servidor antes de seguir para '+dest[1]);
+            try{await trocarServidor({serv,lider:l.nick},valido);}catch(e){log('Follow · '+e.message);}
+            return true;
+        }
+        if(f.transferencia){delete f.transferencia;memo.salvar();}
         const dest=alvoLider(l);
         if(!dest||dest[2]>nv||acesso(dest)?.ok!==true){
             if(pode('follow-espera',60000))log('Follow · aguardando campo acessível de '+l.nick+' no mesmo servidor');
@@ -1526,7 +1582,10 @@
         const atual=()=>emUp()&&memoriaUp()?.v.follow?.nick===l.nick&&alvoLider(liderCampo())===dest&&!jogoUp().ARC_PK?.emLuta?.()&&!naArenaChefe()&&!naLutaPainel();
         if(!atual())return true;
         log('Follow · indo para '+dest[1]+' com '+l.nick);
-        try{await irParaMapa(dest,atual);ultimoXpEm=Date.now();}
+        try{
+            if(await teleporteDoLider(l,dest,atual))ultimoXpEm=Date.now();
+            else{await irParaMapa(dest,atual);ultimoXpEm=Date.now();}
+        }
         catch(e){fecharMundo();log('Follow · '+e.message);}
         return true;
     }

@@ -2,6 +2,14 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## 3.11.0
+
+- Atualize o Completo e recarregue a aba. Corrigido o loop que abria e fechava Menu ao preparar a Build: a sequência Menu → Habilidades agora espera a interface, não clica para fechar um Menu já aberto e escolhe o botão Habilidades visível dentro dele.
+- `/follow` prioriza o botão nativo **Seguir líder** para ir ao campo dele, com fallback para a navegação por mapa. No campo, procura spot livre e, se não houver, usa o menos disputado em vez de esperar indefinidamente.
+- Se o líder estiver em outro servidor e a troca estiver permitida em Upar, o bot usa o seletor e a confirmação de servidor. Se a party se desfizer, mantém a transferência pendente por cinco minutos e só aceita convite identificado do mesmo líder.
+- Avisos de essência no ntfy agora reconhecem como um único drop as mensagens **Você ganhou… no sorteio** e **Rodada…: seu personagem ganhou…**. A deduplicação usa minuto, nome e quantidade; outros drops e outros jogadores não são afetados.
+- Upar 0.23.0. Sem alteração de planos de Build, gastos de pontos ou ouro. Passaram 132 testes JavaScript, 9 testes Python e todos os scripts adicionais. A rodada real no Chrome confirmou uma única sequência Menu → Habilidades → Build 1, sem loop. Não havia party/líder na conta: os fluxos de Follow foram validados em simulação.
+
 ## 3.10.2
 
 - Atualize o Completo e recarregue a aba. Com comandos ntfy ativos, envie `/follow` para priorizar o campo do líder no modo Upar. Todas as respostas de Follow trazem **Seguir**, **Status** e **Parar de seguir**.

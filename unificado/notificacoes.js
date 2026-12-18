@@ -21,10 +21,20 @@
         }
         return null;
     }
+    function chaveEssencia(texto) {
+        const t = String(texto || '').replace(/\s+/g, ' ').trim();
+        const minuto = t.match(/\b\d{1,2}:\d{2}\b/)?.[0] || '';
+        const item = t.match(/Ess[eê]ncia\s+(?:d[aeo]s?\s+)?(.+?)(?=\s+(?:no\s+sorteio|na\s+mochila)|\s+x\d+\b|[.!,]|$)/i);
+        if (!item) return null;
+        const nome = item[1].trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+        const quantidade = t.match(/Ess[eê]ncia\b[^\n.!]*?\bx(\d+)\b/i)?.[1] || '1';
+        return minuto + '|' + nome + '|' + quantidade;
+    }
     function iniciar(doc, runtime) {
         if (!runtime?.core || doc.querySelector('#arc-notificacoes-ativas')) return;
         const marca = doc.createElement('span'); marca.id = 'arc-notificacoes-ativas'; marca.hidden = true; doc.body.appendChild(marca);
         const vistas = new WeakSet();
+        const essenciasRecentes = new Map();
         let aquecendo = true;
         function varrer() {
             for (const m of doc.querySelectorAll('.fc-msg.sys')) {
@@ -33,6 +43,11 @@
                 const evento = processarTexto(m.textContent, runtime.core.cfg, doc.querySelector('.rpv-nome')?.textContent || '');
                 if (!evento) continue;
                 if (!aquecendo) {
+                    const agora = Date.now();
+                    for (const [chave, em] of essenciasRecentes) if (agora - em > 120000) essenciasRecentes.delete(chave);
+                    const chave = evento.tipo === 'essencia' ? chaveEssencia(evento.corpo) : null;
+                    if (chave && essenciasRecentes.has(chave)) continue;
+                    if (chave) essenciasRecentes.set(chave, agora);
                     runtime.log(evento.corpo);
                     runtime.core.notificar?.(evento.titulo, evento.corpo, evento.tags, evento.prioridade);
                 }
@@ -41,5 +56,5 @@
         }
         varrer(); setInterval(varrer, 1000);
     }
-    return { processarTexto, iniciar };
+    return { processarTexto, chaveEssencia, iniciar };
 });

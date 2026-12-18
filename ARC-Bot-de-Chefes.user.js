@@ -56,7 +56,7 @@
         cacadaDif: 0,            // v2.2: 0 = sempre a mais alta liberada; 1..6 = Normal..Apocalipse
         ovos: true,              // v1.7: a cada 5 min (fora do chefe) choca os ovos prontos e coloca novos (V → Fox → Chocar)
     };
-    let buildAtual = null;
+    let buildAtual = null, buildUiAte = 0;
     const TICK_MS = 200;          // combate e navegação; vida tem vigia independente
     const VIDA_MS = 50;           // verificação independente da navegação
     const BUSCA_MS = 1000;        // v1.3: confere os Favoritos a cada 1s (entra mais rápido)
@@ -1663,11 +1663,17 @@
         buildAtiva() { return buildAtual; },
         invalidarBuild() { buildAtual = null; },
         garantirBuild(numero) {
+            const agora = Date.now();
+            if (agora < buildUiAte) return false;
             const botoes = [...document.querySelectorAll('.rhb-build')];
             if (!botoes.length || !botoes.some(visivel)) {
-                const hab = document.querySelector('button.rtp-hab');
-                if (hab && !hab.offsetParent) clicar(document.querySelector('.rtp-menu'));
-                else clicar(hab);
+                const hab = [...document.querySelectorAll('.rtp-hab')].find(visivel);
+                if (!hab) {
+                    const menu = document.querySelector('.rtp-menu');
+                    if (!menu?.classList.contains('is-on')) { clicar(menu); buildUiAte = agora + 800; }
+                    return false;
+                }
+                clicar(hab); buildUiAte = agora + 800;
                 return false;
             }
             const alvo = botoes.find(b => +b.dataset.i + 1 === numero);
