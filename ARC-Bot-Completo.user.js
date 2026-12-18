@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.6.1
+// @version      3.6.2
 // @description  Upar, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -191,7 +191,7 @@
     // ficam na página de verdade (unsafeWindow). Sem isso o bot não enxergava a categoria e não vendia nada.
     const JOGO = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
 
-    const VERSAO = '2.9.5';
+    const VERSAO = '2.9.6';
     const RT = globalThis.ARCCompletoRuntime;
     const TITULO_ORIG = document.title;
     // ===================== AJUSTES =====================
@@ -1803,6 +1803,21 @@
         pausar() { if (cfg.ligado) alternar(); },
         retomar() { if (!cfg.ligado) alternar(); },
         prepararPesca() {
+            if (RT.atividadeAtual() === 'mineracao') {
+                const st = lerCac();
+                if (st.chefe) return false;
+                const sinal = /Caçada em andamento/i.test(document.querySelector('.rtp-pesca')?.title || '');
+                if (st.ativa || sinal) {
+                    if (st.parar && visivel(st.parar)) { clicar(st.parar); cac.ativa = false; }
+                    else if (!paineisCac().some(visivel)) {
+                        const btn = document.querySelector('.rtp-it[data-k="cacada"]');
+                        clicar(visivel(btn) ? btn : document.querySelector('.rtp-menu'));
+                    }
+                    return false;
+                }
+                if (paineisCac().some(visivel)) { fecharCac(); return false; }
+                return true;
+            }
             const st = lerCac();
             if (st.chefe) return false;
             if (st.parar && visivel(st.parar)) { clicar(st.parar); cac.ativa = false; }
@@ -5567,13 +5582,13 @@
             return true;
         }
         return {
-            ler(){
+            ler(emRota=false){
                 const m=texto(doc.querySelector('.rmp-mini')), xy=m.match(/(\d+)\s*,\s*(\d+)/);
-                const el=painel(), t=texto(el);
+                const el=emRota?null:painel(), t=texto(el);
                 const avisos=[...doc.querySelectorAll('[role="alert"],.toast,.rmp-toast,.mkt-confirm-txt,#cfmBox,[class*="toast"]')].filter(vis).map(texto).join(' ');
                 const bolsa=doc.querySelector('.rtp-mochila')?.title || '';
                 const stop=/mochila cheia|100% cheia|picareta (?:está )?quebrada|limite (?:de mineração|por hora|horário)|sem durabilidade/i.exec(avisos+' '+bolsa);
-                return {el,t,mapa:m,info:el?ficha(t):null,pos:xy?[+xy[1],+xy[2]]:null,mina:/Minas Profund/i.test(m),praca:/Praça/i.test(m),stop:stop?.[0]};
+                return {el,t,ocupado:/minerando|extraindo minério/i.test(avisos),mapa:m,info:el?ficha(t):null,pos:xy?[+xy[1],+xy[2]]:null,mina:/Minas Profund/i.test(m),praca:/Praça/i.test(m),stop:stop?.[0]};
             },
             abrir(){ const e=botao(/^Profissões$/i) || doc.querySelector('.rtp-menu') || botao(/^Menu \(Esc\)$/i); if(e&&vis(e)) e.click(); },
             fechar, campo,
@@ -5583,10 +5598,11 @@
     }
     function criar(runtime, ui, agora=Date.now) {
         let espera=0, etapa='', desde=0, tentativas=0, anterior=null, alvo=null, total=0, falhas=0, estado='aguardando', compra=false, verificada=false;
+        let lote=0, partida=0, parado=0, posicao='', coletaPronta=false;
         const ate=new Map();
         function dizer(m){if(m!==estado){estado=m;runtime.status('Mineração · '+m);}}
         function pausa(m){dizer(m);runtime.pausar('Mineração · '+m);}
-        function parar(){espera=0;etapa='';anterior=null;alvo=null;verificada=false;falhas=0;estado='pausado';}
+        function parar(){lote=0;coletaPronta=false;ate.clear();espera=0;etapa='';anterior=null;alvo=null;verificada=false;falhas=0;estado='pausado';}
         function passo(nome, ms, acao, max=4){
             const t=agora();
             if(etapa!==nome){etapa=nome;desde=t;tentativas=0;}
@@ -5596,11 +5612,26 @@
         function tick(){
             if(!runtime.canAct('mineracao') || agora()<espera) return;
             try {
-                const s=ui.ler(), t=agora();
+                if(!coletaPronta){
+                    if(!runtime.prepararColeta()) return passo('aguardando o fim da Caçada',1100,()=>{},30);
+                    coletaPronta=true;
+                    runtime.log('Mineração · Caçada inativa, preparando rota');
+                }
+                const s=ui.ler(!!alvo), t=agora();
                 if(s.stop) return pausa(s.stop);
                 if(s.mina && (s.pos?.[0]>65 || s.pos?.[1]>55))return pausa('Volte ao salão inicial das Minas Profundas.');
                 if(s.mina && /(?:andar\s*[2-5]|[2-5]º?\s*andar)/i.test(s.mapa||''))return pausa('Rota disponível apenas no primeiro andar.');
                 if(!s.pos) return passo('aguardando mapa',2000,()=>{},15);
+                if(!s.mina && (alvo || lote))return pausa('Saiu das Minas durante a coleta.');
+                if(alvo){
+                    if(posicao!==s.pos.join(',')){posicao=s.pos.join(',');parado=t;}
+                    // Espera a aproximação e a canalização. Não troca de alvo em movimento.
+                    const perto=Math.hypot(alvo[0]-s.pos[0],alvo[1]-s.pos[1])<=3;
+                    if(t-partida<15000 && (t-parado<(perto?5000:2800) || s.ocupado))return;
+                    if(s.ocupado || t-parado<1000)return pausa('Movimento ou coleta ainda em curso. Confira o mapa.');
+                    ate.set(alvo,t+90000);
+                    alvo=null;lote++;
+                }
                 if(s.el){
                     const d=s.info;
                     if(d.sem) {
@@ -5621,18 +5652,17 @@
                         if(!s.praca && !/Ir para as Minas Profundas/i.test(s.t))return pausa('Volte à Praça.');
                         return passo('viajando para as Minas Profundas',6000,()=>ui.viajar(s.el),2);
                     }
-                    if(anterior && alvo){
+                    if(anterior && lote){
                         const ok=ganho(anterior,d);
                         if(ok){total++;falhas=0;}
-                        else falhas++;
-                        runtime.log('Mineração · '+(ok?'coleta confirmada':'sem ganho de XP')+' em '+alvo.slice(0,2).join(',')+' · XP '+d.xp+' · durabilidade '+d.dur+'/'+d.max);
-                        ate.set(alvo,t+(ok?90000:45000));
-                        alvo=null;
+                        else falhas+=lote;
+                        runtime.log('Mineração · '+lote+' tentativa(s) · '+(ok?'ganho de XP confirmado':'sem ganho de XP')+' · XP '+d.xp+' · durabilidade '+d.dur+'/'+d.max);
+                        lote=0;
                     }
                     anterior=d;
                     if(falhas>=4)return pausa('Quatro tentativas sem XP. Confira as jazidas, a mochila e o limite por hora.');
                     if(!ui.fechar(s.el))return pausa('Feche o painel Profissões para continuar.');
-                    verificada=true;etapa='';espera=t+1200;return;
+                    verificada=true;etapa='';espera=t+350;return;
                 }
                 if(s.praca && etapa==='grumbar'){
                     if(Math.hypot(s.pos[0]-114,s.pos[1]-42)<5)return pausa('Fale com Grumbar para liberar Comprar picareta.');
@@ -5640,26 +5670,26 @@
                     etapa='indo ao Grumbar';espera=t+12000;return;
                 }
                 if(etapa==='indo ao Grumbar' && !s.el)return pausa('Abra Profissões com o Grumbar na Praça (114,42).');
-                if(!s.mina && alvo)return pausa('Saiu das Minas durante uma tentativa. Confira a posição.');
-                if(!s.mina || !verificada || alvo) return passo('Menu → Profissões',1600,ui.abrir);
-                if(!runtime.prepararModo())return passo('preparando build',1200,()=>{},12);
-                const p=escolher(s.pos,ate,t,anterior?.nv);
+                const p=s.mina && verificada ? escolher(s.pos,ate,t,anterior?.nv) : null;
+                if(!s.mina || !verificada || (lote && (!p || lote>=Math.min(4,anterior.dur))))
+                    return passo('Menu → Profissões',550,ui.abrir,7);
+                if(!runtime.prepararModo())return passo('preparando build',800,()=>{},12);
                 if(!p){dizer('aguardando reaparecimento das jazidas');espera=t+5000;return;}
                 if(!ui.campo(s.pos,p)){
                     ate.set(p,t+15000);
                     return passo('sem acesso à jazida pelo mapa',1600,()=>{},8);
                 }
-                alvo=p;etapa='';espera=t+16000;
-                dizer('tentando '+(p[2]||'Ferro')+' em '+p.slice(0,2).join(',')+' · '+total+' coletas');
+                alvo=p;etapa='';partida=parado=t;posicao=s.pos.join(',');espera=t+900;
+                dizer('tentando '+(p[2]||'Ferro')+' em '+p.slice(0,2).join(',')+' · tentativa '+(lote+1));
             } catch(e){pausa('Erro de leitura: '+e.message);}
         }
-        return {tick,parar,resumo:()=>estado+' · '+total+' confirmadas'+(anterior?' · ferramenta '+anterior.dur+'/'+anterior.max:'')};
+        return {tick,parar,resumo:()=>estado+' · '+total+' lotes com XP'+(anterior?' · ferramenta '+anterior.dur+'/'+anterior.max:'')};
     }
     function iniciar(doc,runtime){
         if(!runtime?.core || runtime.motores.mineracao)return;
         const ui=interfaceJogo(doc), motor=criar(runtime,ui);
         motor.raras=criarOportunista(runtime,ui,criarRadar(doc));
-        runtime.registrar('mineracao',motor);setInterval(motor.tick,650);
+        runtime.registrar('mineracao',motor);setInterval(motor.tick,450);
     }
     return {criarOportunista,lerRotulos,escolherRara,criar,iniciar,ficha,ganho,escolher,ferro,gemas,interfaceJogo};
 });
@@ -5903,7 +5933,7 @@
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.6.1';
+    const VERSAO = '3.6.2';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',

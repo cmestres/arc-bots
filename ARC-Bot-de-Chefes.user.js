@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot de Chefes
 // @namespace    arc-bot-chefes
-// @version      2.9.5
+// @version      2.9.6
 // @description  Entra nos chefes favoritos (prioridade total), usa buffs e poções, mantém a Caçada, choca ovos, vende itens no Valtor e no Ferreiro, e pausa e avisa no celular quando aparece captcha.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -22,7 +22,7 @@
     // ficam na página de verdade (unsafeWindow). Sem isso o bot não enxergava a categoria e não vendia nada.
     const JOGO = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
 
-    const VERSAO = '2.9.5';
+    const VERSAO = '2.9.6';
     const RT = globalThis.ARCCompletoRuntime;
     const TITULO_ORIG = document.title;
     // ===================== AJUSTES =====================
@@ -1634,6 +1634,21 @@
         pausar() { if (cfg.ligado) alternar(); },
         retomar() { if (!cfg.ligado) alternar(); },
         prepararPesca() {
+            if (RT.atividadeAtual() === 'mineracao') {
+                const st = lerCac();
+                if (st.chefe) return false;
+                const sinal = /Caçada em andamento/i.test(document.querySelector('.rtp-pesca')?.title || '');
+                if (st.ativa || sinal) {
+                    if (st.parar && visivel(st.parar)) { clicar(st.parar); cac.ativa = false; }
+                    else if (!paineisCac().some(visivel)) {
+                        const btn = document.querySelector('.rtp-it[data-k="cacada"]');
+                        clicar(visivel(btn) ? btn : document.querySelector('.rtp-menu'));
+                    }
+                    return false;
+                }
+                if (paineisCac().some(visivel)) { fecharCac(); return false; }
+                return true;
+            }
             const st = lerCac();
             if (st.chefe) return false;
             if (st.parar && visivel(st.parar)) { clicar(st.parar); cac.ativa = false; }
