@@ -14,6 +14,7 @@
         const xp = t.match(/([\d.]+)\s*\/\s*([\d.]+)\s*XP/i);
         const nv = t.match(/Mineração\s*[·:-]?\s*Nv\.?\s*(\d+)/i);
         return { sem:/sem picareta/i.test(t), dur:d ? +d[1] : null, max:d ? +d[2] : null,
+            meta:xp ? +xp[2].replace(/\./g,'') : null,
             xp:xp ? +xp[1].replace(/\./g,'') : null, nv:nv ? +nv[1] : null };
     }
     function ganho(a,b) {
@@ -180,13 +181,43 @@
             comprar(el){const b=botao(/^Comprar picareta$/i,el);if(!b||b.disabled)return false;b.click();return true;}
         };
     }
+    // As médias incluem tentativas sem minério. Só a ficha real libera outro nível.
+    function estimador(){
+        let taxa=0, media=0, desgaste=1, inicio=null;
+        function iniciar(t){if(inicio===null)inicio=t;}
+        function medir(a,b,n,t){
+            const dt=t-inicio, delta=b.xp-a.xp;
+            desgaste=Math.max(1,(a.dur-b.dur)/n);
+            if(a.nv===b.nv && delta>0 && dt>0){
+                taxa=delta/dt;media=delta/n;
+            } else {taxa=media=0;}
+            inicio=null;
+        }
+        function conferir(d,n,t,ocioso){
+            if(!n)return false;
+            const sobra=d.dur-n*desgaste;
+            if(sobra<=1 || (inicio!==null && t-inicio>=180000))return true;
+            if(!media)return n>=8 || ocioso;
+            return !!d.meta && d.xp+media*n>=d.meta;
+        }
+        function resumo(d,n){
+            const dur=Math.max(0,Math.floor(d.dur-desgaste*n));
+            const xp=Math.round(d.xp+media*n);
+            let msg=' · ferramenta '+(n?'≈':'')+dur+'/'+d.max;
+            if(!taxa || !d.meta)return msg+' · medindo XP';
+            const seg=Math.max(0,Math.ceil((d.meta-xp)/taxa/1000));
+            return msg+' · XP ≈'+xp+'/'+d.meta+' · Nv '+(d.nv+1)+' em ≈'+Math.floor(seg/60)+'min '+seg%60+'s';
+        }
+        return {iniciar,medir,conferir,resumo};
+    }
     function criar(runtime, ui, agora=Date.now) {
+        let ritmo=estimador();
         let espera=0, etapa='', desde=0, tentativas=0, anterior=null, alvo=null, total=0, falhas=0, estado='aguardando', compra=false, verificada=false;
         let lote=0, partida=0, parado=0, posicao='', coletaPronta=false;
         const ate=new Map();
         function dizer(m){if(m!==estado){estado=m;runtime.status('Mineração · '+m);}}
         function pausa(m){dizer(m);runtime.pausar('Mineração · '+m);}
-        function parar(){lote=0;coletaPronta=false;ate.clear();espera=0;etapa='';anterior=null;alvo=null;verificada=false;falhas=0;estado='pausado';}
+        function parar(){ritmo=estimador();lote=0;coletaPronta=false;ate.clear();espera=0;etapa='';anterior=null;alvo=null;verificada=false;falhas=0;estado='pausado';}
         function passo(nome, ms, acao, max=4){
             const t=agora();
             if(etapa!==nome){etapa=nome;desde=t;tentativas=0;}
@@ -237,14 +268,15 @@
                         return passo('viajando para as Minas Profundas',6000,()=>ui.viajar(s.el),2);
                     }
                     if(anterior && lote){
+                        ritmo.medir(anterior,d,lote,t);
                         const ok=ganho(anterior,d);
                         if(ok){total++;falhas=0;}
                         else falhas+=lote;
-                        runtime.log('Mineração · '+lote+' tentativa(s) · '+(ok?'ganho de XP confirmado':'sem ganho de XP')+' · XP '+d.xp+' · durabilidade '+d.dur+'/'+d.max);
+                        runtime.log('Mineração · '+lote+' tentativa(s) · '+(ok?'ganho de XP confirmado':'sem ganho de XP')+' · XP '+d.xp+ritmo.resumo(d,0));
                         lote=0;
                     }
                     anterior=d;
-                    if(falhas>=4)return pausa('Quatro tentativas sem XP. Confira as jazidas, a mochila e o limite por hora.');
+                    if(falhas>=4)return pausa(falhas+' tentativas sem XP. Confira as jazidas, a mochila e o limite por hora.');
                     if(!ui.fechar(s.el))return pausa('Feche o painel Profissões para continuar.');
                     verificada=true;etapa='';espera=t+350;return;
                 }
@@ -255,19 +287,20 @@
                 }
                 if(etapa==='indo ao Grumbar' && !s.el)return pausa('Abra Profissões com o Grumbar na Praça (114,42).');
                 const p=s.mina && verificada ? escolher(s.pos,ate,t,anterior?.nv) : null;
-                if(!s.mina || !verificada || (lote && (!p || lote>=Math.min(4,anterior.dur))))
-                    return passo('Menu → Profissões',550,ui.abrir,7);
+                if(!s.mina || !verificada || ritmo.conferir(anterior,lote,t,!p))
+                    return passo('Menu → Profissões',350,ui.abrir,7);
                 if(!runtime.prepararModo())return passo('preparando build',800,()=>{},12);
                 if(!p){dizer('aguardando reaparecimento das jazidas');espera=t+5000;return;}
                 if(!ui.campo(s.pos,p)){
                     ate.set(p,t+15000);
                     return passo('sem acesso à jazida pelo mapa',1600,()=>{},8);
                 }
+                ritmo.iniciar(t);
                 alvo=p;etapa='';partida=parado=t;posicao=s.pos.join(',');espera=t+900;
                 dizer('tentando '+(p[2]||'Ferro')+' em '+p.slice(0,2).join(',')+' · tentativa '+(lote+1));
             } catch(e){pausa('Erro de leitura: '+e.message);}
         }
-        return {tick,parar,resumo:()=>estado+' · '+total+' lotes com XP'+(anterior?' · ferramenta '+anterior.dur+'/'+anterior.max:'')};
+        return {tick,parar,resumo:()=>estado+' · '+total+' lotes com XP'+(anterior?ritmo.resumo(anterior,lote):'')};
     }
     function iniciar(doc,runtime){
         if(!runtime?.core || runtime.motores.mineracao)return;
@@ -275,5 +308,5 @@
         motor.raras=criarOportunista(runtime,ui,criarRadar(doc));
         runtime.registrar('mineracao',motor);setInterval(motor.tick,450);
     }
-    return {criarOportunista,lerRotulos,escolherRara,criar,iniciar,ficha,ganho,escolher,ferro,gemas,interfaceJogo};
+    return {estimador,criarOportunista,lerRotulos,escolherRara,criar,iniciar,ficha,ganho,escolher,ferro,gemas,interfaceJogo};
 });
