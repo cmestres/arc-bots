@@ -100,7 +100,7 @@ const mapa={mina:true,pos:[47,23],info:f(122,68),el:{}};
 const prova=criar({...rt,canAct:()=>true,prepararColeta:()=>true,pausar:m=>assert.fail(m)},
 {ler:()=>mapa,fechar:()=>{mapa.el=null;return true},campo:(pos,p,r)=>{acoes.push([p,r]);return true}},
 ()=>ms,{ler:()=>lista,ocupado:()=>false,limpar(){}});
-prova.tick();ms=1200;prova.tick();ms=2000;prova.tick();ms=3000;prova.tick();
+prova.tick();ms=1200;prova.tick();ms=2000;prova.tick();ms=3000;prova.tick();ms=3400;prova.tick();
 assert(acoes[0][0]);assert(!acoes[0][1]);
 lista=[{nv:2,x:330,y:300,s:'Jazida de Jade',dist:12},{nv:1,x:640,y:593,s:'Jazida de Ferro',dist:90}];
 ms=4500;prova.tick();assert.equal(acoes[1][1].y,583);assert.equal(acoes[1][1].nv,1);
@@ -130,3 +130,17 @@ assert(!nasMinas('Guilda dos Aventureiros','Ir para as Minas Profundas','?mapa=g
 assert(!nasMinas('Praça','Minas Profundas: 5 andares','?mapa=minas_profundas'));
 assert(nasMinas('Guilda dos Aventureiros','Você está nas Minas Profundas',''));
 console.log('OK: mapa confirmado após recarregar na Guilda');
+
+mapa.ocupado=true;ms=4800;prova.tick();ms=5200;prova.tick();assert.equal(acoes.length,2);
+mapa.ocupado=false;lista[1].dist=150;ms=5500;prova.tick();assert.equal(acoes.length,3);
+ms=5800;mapa.premio={};prova.tick();assert.equal(acoes.length,4);
+console.log('OK: mantém a barra ativa e passa à próxima jazida com fim da barra ou prêmio');
+const trechoCupom=coreSrc.slice(coreSrc.indexOf('function dispensarCupom'),coreSrc.indexOf('function fecharPopups'));
+const dispensar=Function('visivel','POPUPS','proibido','txtC','evento',trechoCupom+';return dispensarCupom')(Boolean,/Cupom Relâmpago/i,b=>b.txt==='Resgatar',b=>b.txt,()=>{});
+let fechou=0;
+const x={txt:'×',getAttribute:()=>null,click(){fechou++}}, resgatar={txt:'Resgatar',click(){assert.fail()}};
+let titulo='Cupom Relâmpago';
+const modal={closest:()=>null,getAttribute:()=>titulo,querySelectorAll:()=>[resgatar,x]};
+const docCupom={querySelectorAll:()=>[modal]};
+assert(dispensar(docCupom));titulo='Outro diálogo';assert(!dispensar(docCupom));assert.equal(fechou,1);
+console.log('OK: fecha somente cupom, sem resgatar');

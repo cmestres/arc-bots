@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot de Chefes
 // @namespace    arc-bot-chefes
-// @version      2.9.7
+// @version      2.9.8
 // @description  Entra nos chefes favoritos (prioridade total), usa buffs e poções, mantém a Caçada, choca ovos, vende itens no Valtor e no Ferreiro, e pausa e avisa no celular quando aparece captcha.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -22,7 +22,7 @@
     // ficam na página de verdade (unsafeWindow). Sem isso o bot não enxergava a categoria e não vendia nada.
     const JOGO = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
 
-    const VERSAO = '2.9.7';
+    const VERSAO = '2.9.8';
     const RT = globalThis.ARCCompletoRuntime;
     const TITULO_ORIG = document.title;
     // ===================== AJUSTES =====================
@@ -590,6 +590,20 @@
         return null;
     }
     const proibido = (el) => !el || PROIBIDO.test((el.textContent || '').trim() + ' ' + (el.title || '') + ' ' + (el.getAttribute && el.getAttribute('aria-label') || ''));
+    function dispensarCupom(doc){
+        for(const janela of doc.querySelectorAll('dialog[open],[role="dialog"],[aria-modal="true"]')){
+            if(!visivel(janela) || janela.closest('#arcbot') || !POPUPS.test(janela.getAttribute('aria-label')||janela.textContent))continue;
+            const botoes=Array.from(janela.querySelectorAll('button,[role="button"]'));
+            if(!botoes.some(b=>/^Resgatar$/i.test(txtC(b))))continue;
+            const x=botoes.find(b=>visivel(b) && !b.disabled && !proibido(b) &&
+                [txtC(b),b.title,b.getAttribute('aria-label')].some(t=>/^(?:fechar(?: cupom)?|×|✕|✖|x)$/i.test((t||'').trim())));
+            if(!x)continue;
+            x.click();
+            evento('Fechei o Cupom Relâmpago');
+            return true;
+        }
+        return false;
+    }
     function fecharPopups() {
         const titulo = acharTituloPopup();
         if (!titulo) { popupTentativas = 0; return; }
@@ -1163,6 +1177,7 @@
         if (!cfg.ligado) return;
         garantirCacadaSempreQuePossivel();
         try { if (conferirCaptcha()) { status('CAPTCHA na tela: aguardando você'); return; } } catch (e) { console.error('[ARC bot] captcha', e); }
+        if (!captchaDesde && pode('fechar-cupom', 750) && dispensarCupom(document)) return;
         if (RT && RT.atividadeAtual() === 'globais' && !RT.prepararModo()) return;
         if (cfg.cacada && !comprando && (!RT || ['upar', 'globais', 'mapa'].includes(RT.atividadeAtual())) &&
             resultadoCac() && manutencaoPermitida() && !RT?.emEncontro() && pode('retomar-ondas', 12000)) rodarCacada();

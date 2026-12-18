@@ -162,7 +162,7 @@
     }
     function criarRadar(doc,visual=false){
         const leitor=visual?criarLeitorVisual(doc):null;
-        let ctx,orig,obs,linhas=[],ultimo=0,minerando=0;
+        let ctx,orig,obs,linhas=[],ultimo=0,minerando=0,ultimaImagem=0;
         function limpar(){
             try{if(ctx && ctx.fillText===obs)ctx.fillText=orig;}catch{}
             ctx=null;linhas=[];minerando=0;
@@ -196,9 +196,11 @@
             }
             const diretos=lerRotulos(linhas,now).map(p=>({...p,dist:Math.hypot(p.x-p.c.clientWidth/2,p.y-p.c.clientHeight/2)}));
             if(diretos.length || !amostrar || !leitor)return diretos;
+            if(now-ultimaImagem<400)return [];
+            ultimaImagem=now;
             return leitor.ler();
         }
-        return {ler,limpar,diag:()=>leitor?.diag(),ocupado:()=>Date.now()-minerando<450};
+        return {ler,limpar,diag:()=>leitor?.diag(),ocupado:()=>Date.now()-minerando<280};
     }
     function criarOportunista(rt,ui,radar,now=Date.now){
         let ate=0,proxima=0,leitura=0,info=null,alvo=null,mapa='',tentativas=0;
@@ -301,11 +303,13 @@
             ler(emRota=false){
                 const m=texto(doc.querySelector('.rmp-mini')), xy=m.match(/(\d+)\s*,\s*(\d+)/);
                 const el=emRota?null:painel(), t=texto(el);
-                const avisos=[...doc.querySelectorAll('[role="alert"],.toast,.rmp-toast,.mkt-confirm-txt,#cfmBox,[class*="toast"]')].filter(vis).map(texto).join(' ');
+                const avisosTela=[...doc.querySelectorAll('[role="alert"],.toast,.rmp-toast,.mkt-confirm-txt,#cfmBox,[class*="toast"]')].filter(vis);
+                const avisos=avisosTela.map(texto).join(' ');
+                const premio=avisosTela.find(e=>/\+\d+\s+Minério .{1,45}\+\d+ de experiência/i.test(texto(e)));
                 const bolsa=doc.querySelector('.rtp-mochila')?.title || '';
                 const mina=nasMinas(m,t,doc.querySelector('#vtCampo')?.src||'');
                 const stop=motivoPausa(avisos,bolsa,mina);
-                return {el,t,ocupado:/minerando|extraindo minério/i.test(avisos),mapa:m,info:el?ficha(t):null,pos:xy?[+xy[1],+xy[2]]:null,mina,praca:/Praça/i.test(m),stop};
+                return {el,t,premio,ocupado:/minerando|extraindo minério/i.test(avisos),mapa:m,info:el?ficha(t):null,pos:xy?[+xy[1],+xy[2]]:null,mina,praca:/Praça/i.test(m),stop};
             },
             abrir(){ const e=botao(/^Profissões$/i) || doc.querySelector('.rtp-menu') || botao(/^Menu \(Esc\)$/i); if(e&&vis(e)) e.click(); },
             fechar, campo,
@@ -343,14 +347,14 @@
         return {iniciar,medir,conferir,resumo};
     }
     function criar(runtime, ui, agora=Date.now, radar=null) {
-        let primeira=true,podeLog=0,deslocamento=null, inicioRadar=null, ultimoAlvo='', ignorarAte=0, passos=0;
+        let viuBarra=false,premioAnterior=null,semAlvoDesde=0,podeLog=0,deslocamento=null, inicioRadar=null, ultimoAlvo='', ignorarAte=0, passos=0;
         let ritmo=estimador();
         let espera=0, etapa='', desde=0, tentativas=0, anterior=null, alvo=null, total=0, falhas=0, estado='aguardando', compra=false, verificada=false;
         let lote=0, partida=0, parado=0, posicao='', coletaPronta=false, estavelDesde=null;
         const ate=new Map();
         function dizer(m){if(m!==estado){estado=m;runtime.status('Mineração · '+m);}}
         function pausa(m){dizer(m);runtime.pausar('Mineração · '+m);}
-        function parar(){primeira=true;radar?.limpar();inicioRadar=null;deslocamento=null;passos=0;ignorarAte=0;ritmo=estimador();lote=0;coletaPronta=false;estavelDesde=null;ate.clear();espera=0;etapa='';anterior=null;alvo=null;verificada=false;falhas=0;estado='pausado';}
+        function parar(){viuBarra=false;premioAnterior=null;semAlvoDesde=0;radar?.limpar();inicioRadar=null;deslocamento=null;passos=0;ignorarAte=0;ritmo=estimador();lote=0;coletaPronta=false;estavelDesde=null;ate.clear();espera=0;etapa='';anterior=null;alvo=null;verificada=false;falhas=0;estado='pausado';}
         function passo(nome, ms, acao, max=4){
             const t=agora();
             if(etapa!==nome){etapa=nome;desde=t;tentativas=0;}
@@ -377,7 +381,7 @@
                 if(s.mina && /(?:andar\s*[2-5]|[2-5]º?\s*andar)/i.test(s.mapa||''))return pausa('Rota disponível apenas no primeiro andar.');
                 if(!s.pos) return passo('aguardando mapa',2000,()=>{},15);
                 if(!s.mina && (alvo || lote))return pausa('Saiu das Minas durante a coleta.');
-                const visiveis=radar && s.mina ? radar.ler(!alvo && !s.el && (!deslocamento || t-parado>=900)) : [];
+                const visiveis=radar && s.mina ? radar.ler(!alvo && !s.el && (!deslocamento || t-parado>=420)) : [];
                 if(visiveis.length && radar && !alvo && !deslocamento && podeLog<t){
                     runtime.log('Mineração · '+(visiveis[0].ocr?'OCR':'Texto')+' · '+visiveis.length+' visíveis · '+visiveis[0].s+' Nv '+visiveis[0].nv);
                     podeLog=t+15000;
@@ -385,18 +389,25 @@
                 if(radar && inicioRadar===null && s.mina)inicioRadar=t;
                 if(deslocamento){
                     if(posicao!==s.pos.join(',')){posicao=s.pos.join(',');parado=t;}
-                    if(t-partida<9000 && t-parado<900)return;
-                    ate.set(deslocamento,t+35000);deslocamento=null;
+                    if(t-partida<9000 && t-parado<420)return;
+                    ate.set(deslocamento,t+13000);deslocamento=null;
                 }
                 if(alvo){
                     if(posicao!==s.pos.join(',')){posicao=s.pos.join(',');parado=t;}
                     // Espera a aproximação e a canalização. Não troca de alvo em movimento.
                     const perto=!!radar || Math.hypot(alvo[0]-s.pos[0],alvo[1]-s.pos[1])<=3;
-                    if(radar?.ocupado() && t-partida<25000)return;
-                    if(t-partida<15000 && (t-parado<(perto?5000:2800) || s.ocupado))return;
-                    if(s.ocupado || t-parado<1000)return pausa('Movimento ou coleta ainda em curso. Confira o mapa.');
+                    const ativo=s.ocupado || radar?.ocupado();
+                    if(ativo){
+                        viuBarra=true;
+                        if(t-partida>25000)return pausa('Coleta ainda em curso. Confira o mapa.');
+                        return;
+                    }
+                    const terminou=viuBarra || (s.premio && s.premio!==premioAnterior);
+                    if(!terminou && t-partida<15000 && t-parado<(perto?5000:2800))return;
+                    if(t-parado<250)return;
                     if(!radar)ate.set(alvo,t+90000);
-                    else {ultimoAlvo=alvo.s;ignorarAte=t+3000;}
+                    else {ultimoAlvo=alvo.s;ignorarAte=t+450;}
+                    viuBarra=false;
                     alvo=null;lote++;
                 }
                 if(s.el){
@@ -420,7 +431,6 @@
                         return passo('viajando para as Minas Profundas',6000,()=>ui.viajar(s.el),2);
                     }
                     if(anterior && lote){
-                        primeira=false;
                         ritmo.medir(anterior,d,lote,t);
                         const ok=ganho(anterior,d);
                         if(ok){total++;falhas=0;}
@@ -440,28 +450,30 @@
                 }
                 if(etapa==='indo ao Grumbar' && !s.el)return pausa('Abra Profissões com o Grumbar na Praça (114,42).');
                 const p=s.mina && verificada ? escolher(s.pos,ate,t,anterior?.nv) : null;
-                if(!s.mina || !verificada || (radar && primeira && lote>=1) || ritmo.conferir(anterior,lote,t,!p))
+                if(!s.mina || !verificada || ritmo.conferir(anterior,lote,t,!p))
                     return passo('Menu → Profissões',350,ui.abrir,7);
                 if(!runtime.prepararModo())return passo('preparando build',800,()=>{},12);
                 if(radar){
                     if(t-inicioRadar<900 || radar.ocupado())return;
                     if(deslocamento===null && posicao && posicao!==s.pos.join(',')){posicao=s.pos.join(',');parado=t;return;}
-                    if(t-parado<600)return;
+                    if(t-parado<250)return;
                     const candidatas=visiveis.filter(r=>r.nv<=anterior.nv && !(r.s===ultimoAlvo && t<ignorarAte && r.dist<110))
                         .sort((a,b)=>a.dist-b.dist);
                     for(const r of candidatas){
                         // O centro da rocha fica cerca de 45 px abaixo da linha do nome.
                         if(!ui.campo(s.pos,null,{...r,y:r.y-10}))continue;
-                        ritmo.iniciar(t);alvo=r;passos=0;etapa='';partida=parado=t;posicao=s.pos.join(',');espera=t+500;
+                        premioAnterior=s.premio;viuBarra=false;semAlvoDesde=0;
+                        ritmo.iniciar(t);alvo=r;passos=0;etapa='';partida=parado=t;posicao=s.pos.join(',');espera=t+210;
                         dizer((r.ocr?'OCR · ':'')+r.s+' Nv '+r.nv+' · alvo visível · tentativa '+(lote+1));return;
                     }
-                    if(t<ignorarAte)return;
-                    if(!p){dizer('aguardando jazida visível · '+(radar.diag?.()||''));espera=t+1500;return;}
+                    if(!semAlvoDesde)semAlvoDesde=t;
+                    if(t<ignorarAte || t-semAlvoDesde<300)return;
+                    if(!p){dizer('aguardando jazida visível · '+(radar.diag?.()||''));espera=t+550;return;}
                     if(passos>=5 && !lote)return pausa('Sem alvo confirmado após 5 deslocamentos · '+(radar.diag?.()||''));
                     // O destino de marcha fica a poucas casas, sem mirar na coordenada da jazida.
                     const dx=p[0]-s.pos[0],dy=p[1]-s.pos[1],f=Math.min(.65,4/Math.hypot(dx,dy));
                     if(!ui.campo(s.pos,[s.pos[0]+dx*f,s.pos[1]+dy*f])){ate.set(p,t+6000);return;}
-                    deslocamento=p;passos++;partida=parado=t;posicao=s.pos.join(',');espera=t+600;
+                    deslocamento=p;passos++;partida=parado=t;posicao=s.pos.join(',');espera=t+360;
                     dizer('procurando jazida · deslocamento '+passos+' · '+visiveis.length+' visível(is) · '+(radar.diag?.()||''));return;
                 }
                 if(!p){dizer('aguardando reaparecimento das jazidas');espera=t+5000;return;}
@@ -480,7 +492,7 @@
         if(!runtime?.core || runtime.motores.mineracao)return;
         const ui=interfaceJogo(doc), motor=criar(runtime,ui,Date.now,criarRadar(typeof unsafeWindow!=='undefined'?unsafeWindow.document:doc,true));
         motor.raras=criarOportunista(runtime,ui,criarRadar(doc));
-        runtime.registrar('mineracao',motor);setInterval(motor.tick,450);
+        runtime.registrar('mineracao',motor);setInterval(motor.tick,210);
     }
     return {nasMinas,lerImagem,motivoPausa,estimador,criarOportunista,lerRotulos,escolherRara,criar,iniciar,ficha,ganho,escolher,ferro,gemas,interfaceJogo};
 });
