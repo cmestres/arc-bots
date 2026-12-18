@@ -96,6 +96,15 @@
           <div id="arc-farm-op">
             <label class="lin">Pontos<select id="arc-farm-plano" style="max-width:70%"></select></label>
             <p id="arc-farm-aviso"></p>
+            <details><summary>Grupo e combate em campo</summary>
+            <label class="lin"><span>Gerenciar grupo no campo</span><input type="checkbox" id="arc-up-grupo"></label>
+            <label class="lin"><span>Convidar jogadores do campo se estiver solo</span><input type="checkbox" id="arc-up-criarGrupo"></label>
+            <label class="lin"><span>Avisar mudanças no chat do grupo</span><input type="checkbox" id="arc-up-chatGrupo"></label>
+            <label class="lin"><span>Comparar servidores e trocar se compensar</span><input type="checkbox" id="arc-up-trocarServidor"></label>
+            <label class="lin"><span>Anunciar como líder (pode aparecer no Geral)</span><input type="checkbox" id="arc-up-anunciarGrupo"></label>
+            <label class="lin"><span>Modo Combate automático no Nv 50+ (risco de PvP)</span><input type="checkbox" id="arc-up-combateCampo"></label>
+            <p>Duas quedas em 5 min suspendem o Combate por 30 min. Desmarcar a automação deixa o controle do PvP com você.</p>
+            </details>
           </div>
           <div id="arc-modo-dungeon">
             <label class="lin">Dungeon <select id="arc-modo-dg"></select></label>
@@ -167,6 +176,13 @@
             $('arc-farm-aviso').textContent='Veja os planos na aba Builds. Manual não gasta pontos. Maestrias usam ouro. '+(b===1?'INT até 3,00× ou 95, depois VIT. Atributos são compartilhados.':'Não muda atributos. Só distribui durante Upar com esta build ativa.');
         }
         $('arc-min-ferro').checked = !!cfg.comprarFerro;
+        $('arc-up-grupo').checked = !!cfg.grupo;
+        $('arc-up-criarGrupo').checked = !!cfg.criarGrupo;
+        $('arc-up-chatGrupo').checked = !!cfg.chatGrupo;
+        $('arc-up-trocarServidor').checked = !!cfg.trocarServidor;
+        $('arc-up-anunciarGrupo').checked = !!cfg.anunciarGrupo;
+        $('arc-up-combateCampo').checked = !!cfg.combateCampo;
+
         const descricoes = {
             mineracao: 'Menu → Profissões → Minas Profundas. 1º andar: Ferro Nv 1, Jade e Granada a partir do Nv 2. Confere XP e durabilidade. Não conserta nem vende itens.',
             globais: 'Entra nos favoritos dos chefes globais, com o fluxo já existente.',
@@ -199,7 +215,14 @@
                 const mapa = fixo ? $('arc-modo-fixo').value : '';
                 const nivel = runtime.motores.mapa?.nivel() || 0;
                 if ($('arc-modo-escolha').value === 'mapa' && mapa && !mapas.some(m => m[0] === mapa && m[2] <= nivel)) throw new Error('Esse mapa exige um nível maior.');
-                runtime.salvar({ presetFarm: $('arc-modo-escolha').value==='upar'?$('arc-farm-plano').value:cfg.presetFarm, comprarFerro: $('arc-min-ferro').checked, modo: $('arc-modo-escolha').value, dungeon: $('arc-modo-dg').value,
+                runtime.salvar({
+                    grupo: $('arc-up-grupo').checked,
+                    criarGrupo: $('arc-up-criarGrupo').checked,
+                    chatGrupo: $('arc-up-chatGrupo').checked,
+                    trocarServidor: $('arc-up-trocarServidor').checked,
+                    anunciarGrupo: $('arc-up-anunciarGrupo').checked,
+                    combateCampo: $('arc-up-combateCampo').checked,
+                    presetFarm: $('arc-modo-escolha').value==='upar'?$('arc-farm-plano').value:cfg.presetFarm, comprarFerro: $('arc-min-ferro').checked, modo: $('arc-modo-escolha').value, dungeon: $('arc-modo-dg').value,
                     mapa, anteriores: $('arc-modo-offset').value, pararReliquia: $('arc-modo-reliquia').checked,
                     limiteMapa: $('arc-modo-limite').value,
                     agendaAtiva: $('arc-agenda-ativa').checked,

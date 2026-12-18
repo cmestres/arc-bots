@@ -2,6 +2,14 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## 3.10.0
+
+- Bot Completo 3.10.0 e módulo Upar 0.22.0. Atualize o Completo e recarregue o jogo. Em Modo → Upar → Grupo e combate em campo, revise os novos padrões antes de ligar. Não ative o Upar avulso junto com o Completo.
+- Gestão de grupo, convites locais, chat de grupo, comparação e troca entre servidores ficam ligados no Upar. Anúncio opcional de líder desligado. O algoritmo considera a presença no campo, bônus de grupo, anúncios e evolução do XP no Sistema.
+- Progressão por chefe registrado e destino liberado, ajuda breve com punição e limite de repetição dos avisos. Sem alteração de gastos de builds ou atributos.
+- Modo Combate automático ligado por padrão no campo a partir do nível 50, sujeito ao mínimo do jogo. Há risco de PvP. Duas quedas em cinco minutos suspendem por 30 minutos quando o jogo permite. Desmarcar o controle deixa o PvP atual sob responsabilidade do jogador.
+- Validação local em interface simulada com `node test-grupo.js`. Sem rodada real no personagem.
+
 ## 3.9.0
 
 - Preparação pela aba Builds para as seis classes nos tiers 1 a 3, com pausa, início sem cópia, registro de compras, interrupção e retorno à Build 1.

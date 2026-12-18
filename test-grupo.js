@@ -1,0 +1,79 @@
+const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
+const src=fs.readFileSync(__dirname+'/ARC-Bot-de-Upar.user.js','utf8');
+const trecho=(a,b)=>src.slice(src.indexOf(a),src.indexOf(b,src.indexOf(a))+b.length);
+const codigo=trecho('const MAPAS = [','\n    ];')+trecho('function mapaAlvo(nv)','\n    }')+
+ trecho('// Grupo e progressão em campo.','// ===================== LAÇO PRINCIPAL')+
+ '\n;Object.assign(globalThis,{MAPAS,ritmoCampo,mensagemGrupo,lerMembros,lerGrupos,revisarGrupo,ajudaCurta,punicao,rotinaCampo,observarQueda,combateCampo,revisao,rendimento})';
+function setup(){
+ let agora=100000000,cache=new Map([['arc_drop_cfg','{"bossGate":true}']]),last={},els={},qs={},ids={},mensagens=[],acoes=[],sistema=[];
+ const el=(text,fn,classes=[])=>({text,click:fn,classList:{contains:x=>classes.includes(x)},isConnected:true});
+ const eu={nick:'Eu',serv:1,level:36,online:true},a={nick:'VIRUS',level:35,room:'portal25',online:true,serv:1};
+ const x={a,eu,els,qs,ids,mensagens,acoes,sistema,el,modo:'upar',chefe:true,nv:36,lista:[eu,a],outros:[{nick:'VIRUS',moving:true}],agora:()=>agora,avanca:n=>agora+=n*1000,
+ Date:{now:()=>agora},cfg:{ligado:true},RT:{config:{grupo:true,chatGrupo:true,trocarServidor:true,combateCampo:true},canAct:m=>m===x.modo,atividadeAtual:()=>x.modo},
+ document:{getElementById:k=>ids[k],querySelector:k=>els[k],querySelectorAll:k=>qs[k]||[]},log(){},nivel:()=>x.nv,mapaAtual:()=>x.m[1],txt:b=>b?.text||'',visivel:Boolean,clicar:b=>b?.click?.(),
+ localStorage:{setItem:(k,v)=>cache.set(k,v),getItem:k=>cache.get(k)},naArenaChefe:()=>false,naLutaPainel:()=>false,
+ pausaAuto:false,espera:async()=>{},pode:(k,t)=>{if(last[k]+t>agora)return false;last[k]=agora;return true;},rel:{grupos:0},salvarRel(){},
+ enfrentarChefe:async m=>acoes.push('chefe '+m[0]),irParaMapa:async m=>acoes.push('ir '+m[0]),fecharMundo(){},ultimoXpEm:0};
+ const p={aberto:true,nivelMin:50,combate:false};
+ const j=x.window={ARC_PARTY:{you:()=>eu.nick,inGroup:()=>x.lista.length>1,members:()=>x.lista,party:()=>({leader:x.lista[1]?.nick}),isLeader:()=>!!x.lider,sendChat:o=>mensagens.push(o.value),bonusPct:n=>n===6?10:n>=4?8:n>=2?3:0,leave:()=>acoes.push('sair')},
+ ARC_PLAZA:{outros:()=>x.outros},arcCampoPen:()=>50,arcUI:{chat:{history:()=>({sistema})}},TELEPORT_MAPS:[{key:'portal25',boss:'b'}],MAP_BOSS_DEFS:{b:{}},ArcChar:{bossCleared:()=>x.chefe},
+ arcTpEstado:k=>!x.chefe&&k==='portal26'?{ok:false,rot:'Chefe: x'}:{ok:true},
+ ARC_PK:{estado:()=>p,emLuta:()=>!!x.luta,alternar(){if(p.combate){p.combate=false;return;}
+ ids.cfmBox={text:'Ligar o Modo Combate?',querySelector:()=>el('Ligar',()=>{p.combate=true;delete ids.cfmBox;})};}}};
+ x.p=p;vm.runInNewContext(codigo,x);x.m=x.MAPAS[4];x.dest=x.MAPAS[5];
+ x.anuncio=(lider,n,serv='S1',nome=x.m[1])=>{
+ const q={'.rgp-ac-l1 b':el('Caçada: '+nome+' (Nv 31–35)'),'.rgp-ac-l2':el(lider+' · Nv 33–35'),'.rgp-ac-n':el(n+'/6'),'.rgp-ac-serv':el(serv),button:el('Pedir',()=>acoes.push('pedir '+lider))};
+ return {...el('',null,serv==='S1'?[]:['outro-serv']),querySelector:k=>q[k]};
+ };
+ els['.rgp-box']={};x.rows=[];
+ j.ARC_RGP_ACHAR={abrir(){ids.rgpAchar={querySelector:()=>({firstChild:{}}),querySelectorAll:()=>x.rows}},fechar(){delete ids.rgpAchar}};
+ let srv=1;
+ j.ARC_SERVIDORES={nome:k=>'S'+k,atual:()=>srv,abrir(){
+ const b=el('S2',()=>{b.classList.contains=k=>k==='sel';});b.dataset={srv:2};b.disabled=x.lotado;qs['.srv-it[data-srv]']=[b];
+ els['.srv-win .srv-entrar']=el('Entrar',()=>{els['#srvConf .srv-h']=el('Trocar de servidor');els['#srvConf .srv-sim']=el('Trocar',()=>{srv=2;x.lista=[eu];acoes.push('trocar');})});
+ }};
+ x.ver=()=>x.revisarGrupo(x.m,x.nv,x.lerMembros(x.m));return x;
+}
+(async()=>{
+ let x=setup();const ms=()=>x.lerMembros(x.m);
+ x.chefe=false;await x.rotinaCampo(36);assert.deepEqual(x.acoes,['chefe portal25']);assert.equal(x.mensagens.length,0);
+ x.chefe=true;x.avanca(22);await x.rotinaCampo(36);assert.match(x.mensagens[0],/Retiro dos Anciãos/);assert.equal(x.acoes.length,1);
+ x.avanca(46);await x.rotinaCampo(36);assert.equal(x.mensagens.length,1);assert.equal(x.acoes.at(-1),'ir portal26');
+ x.m=x.dest;x.a.level=36;x.avanca(100);x.mensagemGrupo(x.m,36,ms());assert.match(x.mensagens[1],/VIRUS/);
+ x.avanca(300);x.mensagemGrupo(x.m,36,ms());assert.equal(x.mensagens.length,2);
+ x=setup();x.nv=35;x.chefe=false;await x.rotinaCampo(35);assert.equal(x.acoes[0],'chefe portal25');
+ x=setup();x.nv=35;await x.rotinaCampo(35);assert(!x.acoes.length);
+ for(const patch of [{serv:2},{room:'portal26'},{online:false},{inHunt:true}]){
+  x=setup();Object.assign(x.a,patch);assert(!ms()[0].aqui);assert(!x.ajudaCurta(x.m,36,ms()));
+ }
+ x=setup();assert.equal(x.punicao(x.m,36),50);x.sistema.push({id:1,text:'+25 XP · PUNIÇÃO -30% (XP e drop) — você passou do nível do mapa'});
+ assert.equal(x.punicao(x.m,36),30);assert.equal(x.punicao(x.m,37),50);
+ assert.equal(x.rendimento(2,50),1.03);assert.equal(x.rendimento(4,50),2.16);assert(Math.abs(x.rendimento(6,50)-3.3)<.001);
+ x=setup();x.punicao(x.m,35);x.avanca(10);
+ for(let i=1;i<=5;i++)x.sistema.push({id:i,text:'+20 XP'});
+ x.punicao(x.m,35);x.avanca(80);x.punicao(x.m,35);assert.equal(x.ritmoCampo(x.agora()).queda,true);
+ for(let i=6;i<=10;i++)x.sistema.push({id:i,text:'+30 XP'});
+ x.punicao(x.m,35);assert.equal(x.ritmoCampo(x.agora()).forte,true);
+ x=setup();x.lista=[x.eu];x.nv=34;x.rows=[x.anuncio('cheio',6),x.anuncio('fora',5,'S1','Outra'),x.anuncio('melhor',4),x.anuncio('pior',2)];
+ await x.ver();assert.deepEqual(x.acoes,['pedir melhor']);
+ for(const solo of [true,false])for(const falha of ['ok','lotado','sumiu','pausa']){
+  x=setup();x.nv=34;if(solo)x.lista=[x.eu];x.rows=[x.anuncio('distante',5,'S2')];
+  await x.ver();assert(!x.acoes.length);x.avanca(16);x.lotado=falha==='lotado';
+  if(falha==='sumiu')x.rows=[];if(falha==='pausa')x.modo='mapa';
+  await x.ver();assert.deepEqual(x.acoes,falha==='ok'?['trocar']:[],falha);
+  if(falha==='ok'){x.rows=[];x.avanca(20);await x.ver();assert.deepEqual(x.acoes,['trocar']);}
+ }
+ x=setup();x.nv=35;x.rows=[x.anuncio('melhor',5)];await x.ver();assert(!x.acoes.length);x.avanca(46);await x.ver();assert.deepEqual(x.acoes,['sair']);
+ x=setup();x.nv=34;x.lider=true;x.rows=[x.anuncio('distante',5,'S2')];
+ await x.ver();x.avanca(20);await x.ver();assert.deepEqual(x.acoes,[]);
+ x=setup();x.nv=34;x.RT.config.trocarServidor=false;x.rows=[x.anuncio('distante',5,'S2')];await x.ver();x.avanca(46);await x.ver();assert.deepEqual(x.acoes,[]);
+ x=setup();x.RT.config.grupo=false;await x.rotinaCampo(36);assert(!x.mensagens.length);assert.deepEqual(x.acoes,['ir portal26']);
+ x=setup();x.window.arcCampoPen=()=>95;await x.rotinaCampo(36);assert.deepEqual(x.acoes,['ir portal26']);
+ x=setup();x.m=x.MAPAS.find(m=>m[2]===48);x.nv=49;await x.combateCampo(x.m,49);assert(!x.p.combate);
+ x.nv=50;await x.combateCampo(x.m,50);assert(x.p.combate);x.avanca(20);
+ x.ids.vtMorte={};x.observarQueda();x.observarQueda();await x.combateCampo(x.m,50);assert(x.p.combate);
+ delete x.ids.vtMorte;x.observarQueda();x.avanca(25);x.ids.vtMorte={};x.observarQueda();x.luta=true;await x.combateCampo(x.m,50);assert(x.p.combate);
+ x.luta=false;await x.combateCampo(x.m,50);assert(!x.p.combate);delete x.ids.vtMorte;x.avanca(100);await x.combateCampo(x.m,50);assert(!x.p.combate);
+ x.avanca(1801);await x.combateCampo(x.m,50);assert(x.p.combate);
+ console.log('OK · grupo, penalidades, boss, chat, anúncios, servidores, proteção PvP e pausa');
+})().catch(e=>{console.error(e);process.exitCode=1});
