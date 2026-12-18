@@ -44,7 +44,9 @@ Ao atualizar para **3.5.10**, se a versão anterior já havia desligado a Caçad
 
 ## Cura, combate e tarefas de fundo
 
-O padrão é **verificar a vida e tentar poção a cada 100 ms**, em um ciclo próprio. Skills/buffs continuam com intervalo mínimo de **200 ms**. A cura segue durante espera, sorteio e tarefas de fundo; em dungeon, lê também o estado do personagem no iframe. Não usa poções em personagem morto, com a função desligada ou durante uma pausa/CAPTCHA. Estoque, recarga visível, recarga do servidor, latência e suspensão de abas ainda limitam a resposta; 100 ms é o intervalo solicitado ao navegador, não garantia de imortalidade.
+No Bot Completo, o ciclo de poções verifica vida, mana e resistência a cada **50 ms**, com intervalo mínimo de **100 ms por tipo**. Upar e Sobrevivência também reagem às mudanças nas barras. Em Upar, o ciclo rápido verifica buffs e habilidades a cada **100 ms**, com pelo menos **100 ms** entre habilidades. Esses tempos são os solicitados ao navegador. Recarga, estoque, dano súbito, latência e suspensão da aba podem impedir a cura a tempo.
+
+**Sobrevivência** fica em Modo → Função. Aplique o modo, ative **Tomar poções** em Funções e use **Ajustes → Poções** para definir cada limite de 0 a 100%. A poção é usada abaixo do limite. Zero desativa aquele tipo. Ligue com F8. O painel mostra os três percentuais. O modo não inicia ataques, troca de build, deslocamento, farm ou resolução automática de CAPTCHA. O automático do próprio jogo permanece como você o deixou. Pausa, CAPTCHA detectado e morte interrompem o uso de poções.
 
 As funções **Ovos**, **Caçada** e reposição de poções são compartilhadas fora das lutas. Ovos tenta até **6 prontos e 6 novos** por visita. Vendas automáticas continuam no modo Chefes globais. Avisos usam o mesmo tópico ntfy; **Ajustes → Avisar raridades → ALL** envia os itens recebidos detectados no chat, inclusive comuns.
 

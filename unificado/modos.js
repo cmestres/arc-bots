@@ -53,7 +53,7 @@
           <button class="bt" id="arc-modo-encerrar">Encerrar sessão e salvar relatório</button>
           <p id="arc-modo-mensagem" role="status"></p>
           <div class="sec">Modo em execução</div><p id="arc-modo-atual"></p>
-          <p>Vida: verificação e tentativa de poção a cada 100 ms. Skills/buffs: 200 ms. Respeita estoque e recargas.</p>`;
+          <p>Verificação de poções a cada 50 ms, com mínimo de 100 ms por tipo. Skills e buffs a cada 100 ms. Respeita estoque e recargas.</p>`;
         corpo.prepend(pagina);
         const $ = id => pagina.querySelector('#' + id);
         function opcao(select, value, text, disabled = false) {
@@ -62,7 +62,7 @@
         for (const [id, nome] of Object.entries(runtime.MODOS)) {
             if (id === 'pocoes') continue;
             opcao($('arc-modo-escolha'), id, nome);
-            if (!['rotina', 'pocoes'].includes(id)) pagina.querySelectorAll('.arc-agenda-modo').forEach(select => opcao(select, id, nome));
+            if (!['rotina', 'pocoes', 'sobrevivencia'].includes(id)) pagina.querySelectorAll('.arc-agenda-modo').forEach(select => opcao(select, id, nome));
         }
         for (const dg of runtime.motores.dungeon?.dungeons || []) opcao($('arc-modo-dg'), dg.id, dg.nome);
         const mapas = runtime.motores.mapa?.mapas || [];
@@ -85,6 +85,7 @@
         const descricoes = {
             mineracao: 'Menu → Profissões → Minas Profundas. 1º andar: Ferro Nv 1, Jade e Granada a partir do Nv 2. Confere XP e durabilidade. Não conserta nem vende itens.',
             globais: 'Entra nos favoritos dos chefes globais, com o fluxo já existente.',
+            sobrevivencia: 'Só usa poções. Ative Tomar poções em Funções e defina os limites em Ajustes → Poções. Zero desativa o recurso. O automático do jogo continua sob seu controle.',
             upar: 'Caça e troca de mapa pelo nível. Usa os atalhos de skills e buffs de Ajustes, para qualquer classe. Mantém a build salva e tenta minerar jazidas visíveis de nível compatível com vida ≥ 85%.',
             dungeon: 'Repete a dungeon mapeada até acabar as chaves ou atingir a condição de parada. Rotas e mecânicas vêm do bot de Dungeons.',
             mapa: 'Repete o chefe do mapa escolhido. Usa o combate e as poções compartilhados.',
@@ -97,7 +98,7 @@
             $('arc-min-op').hidden = modo !== 'mineracao';
             $('arc-modo-dungeon').hidden = modo !== 'dungeon'; $('arc-modo-mapa').hidden = modo !== 'mapa';
             $('arc-modo-build').value = String(cfg.builds[modo] || 1);
-            $('arc-modo-build').disabled = modo === 'rotina';
+            $('arc-modo-build').disabled = modo === 'rotina' || modo === 'sobrevivencia';
             $('arc-rotina-controles').hidden = modo !== 'rotina';
             $('arc-modo-descricao').textContent = descricoes[modo];
             $('arc-modo-fixo-linha').hidden = false;
@@ -131,7 +132,7 @@
             const atividade = runtime.atividadeAtual();
             const motor = runtime.motores[atividade];
             $('arc-modo-atual').textContent = runtime.MODOS[cfg.modo] + (cfg.modo === 'rotina' ? ' → ' + runtime.MODOS[atividade] : '') + (runtime.farmPocoesAtiva?.() && cfg.modo !== 'rotina' ? ' → Farmar poções' : '') + ' · ' + (runtime.core.cfg.ligado ? 'ligado' : 'pausado') + (motor?.resumo ? ' · ' + motor.resumo() : '');
-            $('arc-modo-build-atual').textContent = cfg.modo === 'rotina'
+            $('arc-modo-build-atual').textContent = cfg.modo === 'sobrevivencia' ? 'Sem troca de build.' : cfg.modo === 'rotina'
                 ? `Build por atividade: ${runtime.MODOS[atividade]} = Build ${runtime.buildNecessaria()} · Chefes/farm ${cfg.builds.globais} · Dungeon ${cfg.builds.dungeon} · Pesca ${cfg.builds.pesca} · Mineração ${cfg.builds.mineracao}`
                 : `Build exigida: Build ${runtime.buildNecessaria()} · troca automática em Menu → Habilidades`;
             const alvo = runtime.selecionarMapa(mapas, runtime.motores.mapa?.nivel() || 0);

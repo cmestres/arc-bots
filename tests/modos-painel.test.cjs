@@ -47,7 +47,11 @@ function painel() {
 test('painel abre na escolha de modo e mostra opções específicas sem duplicar a tela', () => {
     const h = painel();
     assert.equal(h.$('arc-modos').className, 'pag on');
-    assert.equal(h.$('arc-modo-escolha').children.length, 7);
+    assert.equal(h.$('arc-modo-escolha').children.length, 8);
+    h.$('arc-modo-escolha').value = 'sobrevivencia';
+    h.$('arc-modos').listeners.change({ target: h.$('arc-modo-escolha') });
+    assert.equal(h.$('arc-modo-build').disabled, true);
+    assert.match(h.$('arc-modo-descricao').textContent, /Só usa poções/);
     assert.equal(h.$('arc-modo-dg').children.length, 1);
     assert.equal(h.$('arc-modo-dungeon').hidden, true);
     assert.equal(h.$('arc-rotina-controles').hidden, true);

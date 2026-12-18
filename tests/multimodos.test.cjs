@@ -49,12 +49,24 @@ function carregar(h, arquivo, instrumentar = s => s) {
 }
 
 test('apenas o modo escolhido recebe autorização de agir; pausa bloqueia todos', () => {
-    for (const modo of ['upar', 'globais', 'dungeon', 'mapa']) {
+    for (const modo of ['upar', 'globais', 'dungeon', 'mapa', 'sobrevivencia']) {
         const h = ambiente(modo);
-        for (const candidato of ['upar', 'globais', 'dungeon', 'mapa']) assert.equal(h.runtime.canAct(candidato), modo === candidato);
+        for (const candidato of ['upar', 'globais', 'dungeon', 'mapa', 'sobrevivencia']) assert.equal(h.runtime.canAct(candidato), modo === candidato);
         h.setBusy(true); assert.equal(h.runtime.canAct(modo), false);
         h.setBusy(false); h.runtime.pausar();
-        for (const candidato of ['upar', 'globais', 'dungeon', 'mapa']) assert.equal(h.runtime.canAct(candidato), false);
+        for (const candidato of ['upar', 'globais', 'dungeon', 'mapa', 'sobrevivencia']) assert.equal(h.runtime.canAct(candidato), false);
+    }
+});
+test('o ciclo de habilidades de Upar roda a cada 100 ms e fica inativo em Sobrevivência', () => {
+    for (const modo of ['upar', 'sobrevivencia']) {
+        const h = ambiente(modo);
+        carregar(h, 'ARC-Bot-de-Upar.user.js');
+        const vigia = h.intervalos.find(i => i.fn.name === 'vigiaRapido');
+        assert.equal(vigia.ms, 100);
+        vigia.fn();
+        h.advance(100);
+        vigia.fn();
+        assert.equal(h.acoes.ataque, modo === 'upar' ? 2 : 0);
     }
 });
 test('pausa e retomada cancelam a continuação de uma tarefa antiga', async () => {

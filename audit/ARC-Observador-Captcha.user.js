@@ -671,6 +671,7 @@
         }
         document.body.appendChild(painel);
         aplicarMinimo();
+        if (atividadeAtual() === 'sobrevivencia') { painel.hidden = true; return; }
         if (run && ESTADOS_ATIVOS.includes(run.estado) && (run.expiraEm !== null || run.limiteEntradas !== null)) {
             const anteriores = { expiraEm: run.expiraEm, limiteEntradas: run.limiteEntradas };
             run.expiraEm = null; run.limiteEntradas = null;

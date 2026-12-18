@@ -773,7 +773,7 @@
     const autoLigado = () => { const b = botaoAuto(); return !!b && b.classList.contains('is-on'); };
     function ligarAuto() { if (!autoLigado() && pode('auto', 2500)) clicar(botaoAuto()); }
     function usarPocoes() {
-        if (RT) return; // vigia compartilhada de 100 ms
+        if (RT) return; // vigia compartilhada de 50 ms
         const tipos = [['.rpv-hp', '.rcb-pot.rcb-hp', cfg.hp, 'v'], ['.rpv-mp', '.rcb-pot.rcb-mp', cfg.mp, 'm'], ['.rpv-st', '.rcb-pot.rcb-stp', cfg.res, 'r']];
         for (const [barra, botao, lim, k] of tipos) {
             if (pctBarra(barra) >= lim) continue;
@@ -1700,7 +1700,7 @@
             }
         } catch (e) {}
     }
-    setInterval(vigiaRapido, RT ? 200 : 500);
+    setInterval(vigiaRapido, RT ? 100 : 500);
     // Os formatadores também são usados pelas tarefas, mesmo sem o painel antigo.
     const fmt = (n) => Number(n || 0).toLocaleString('pt-BR');
     if (RT) {

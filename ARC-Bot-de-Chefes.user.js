@@ -58,9 +58,9 @@
     };
     let buildAtual = null;
     const TICK_MS = 200;          // combate e navegação; vida tem vigia independente
-    const VIDA_MS = 100;          // vida e tentativa de poção a cada 100 ms
+    const VIDA_MS = 50;           // verificação independente da navegação
     const BUSCA_MS = 1000;        // v1.3: confere os Favoritos a cada 1s (entra mais rápido)
-    const SKILL_GAP_MS = 200;     // intervalo mínimo entre duas habilidades
+    const SKILL_GAP_MS = 100;     // intervalo mínimo entre duas habilidades
     const POCAO_MIN = 50;         // abaixo disso compra
     const POCAO_ALVO = 500;       // compra de 50 em 50 até chegar perto disso, sem passar
     const MAX_LOTES = 10;         // trava de segurança: no máximo 10 lotes (500 poções) por tipo, por vez
@@ -144,9 +144,9 @@
     function porcentagem(classeBarra) {
         const barra = document.querySelector('.' + classeBarra);
         const cheio = barra && barra.firstElementChild;
-        if (!cheio) return 100;
+        if (!cheio) return NaN;
         const w = parseFloat(cheio.style.width);
-        return isNaN(w) ? 100 : w;
+        return w >= 0 && w <= 100 ? w : NaN;
     }
 
     // v1.2: o jogo mudou — a arena agora roda no mapa novo; o botão Automático é o "F" da barra de habilidades
@@ -199,23 +199,28 @@
         return todos('button', jan).find((b) => visivel(b) && !b.disabled && /^\W*(?:Entrar|Enter)\W*$/i.test((b.innerText || '').trim()) && !chefeIgnorado(b)) || null;
     }
 
-    function botaoHabilidade(tecla) {
-        return todos('button.rcb-sk').find((b) => {
-            const partes = (b.innerText || '').trim().split(/\s+/);
-            return partes[partes.length - 1].toUpperCase() === tecla.toUpperCase();
-        });
+    function mapearHabilidades() {
+        const barra = new Map();
+        for (const b of todos('button.rcb-sk')) {
+            if (b.disabled || b.classList.contains('rcb-recarga') || b.classList.contains('vazio')) continue;
+            const tecla = (b.innerText || '').trim().split(/\s+/).pop().toUpperCase();
+            if (tecla && !barra.has(tecla)) barra.set(tecla, b);
+        }
+        return barra;
     }
 
     // ===================== AÇÕES =====================
     function usarPocoes() {
-        if (porcentagem('rpv-hp') <= 0) return; // poções não ressuscitam o herói
+        const hp = porcentagem('rpv-hp');
+        if (!(hp > 0)) return; // poções não ressuscitam o herói
         const tipos = [
             { nome: 'vida', barra: 'rpv-hp', botao: '.rcb-pot.rcb-hp', limite: cfg.hp },
             { nome: 'mana', barra: 'rpv-mp', botao: '.rcb-pot.rcb-mp', limite: cfg.mp },
             { nome: 'resistência', barra: 'rpv-st', botao: '.rcb-pot.rcb-stp', limite: cfg.res },
         ];
         for (const t of tipos) {
-            if (porcentagem(t.barra) >= t.limite) continue;
+            const atual = t.nome === 'vida' ? hp : porcentagem(t.barra);
+            if (!(atual < t.limite)) continue;
             const b = document.querySelector(t.botao);
             if (!b || b.disabled || b.classList.contains('zero') || b.classList.contains('rcb-recarga')) continue;
             if (pode('pot-' + t.nome, POCAO_CD_MS)) clicar(b);
@@ -231,10 +236,10 @@
     };
     function usarHabilidades() {
         if (!pode('qualquer-skill', SKILL_GAP_MS)) return;          // uma por vez, pra o jogo não engolir o clique
+        const barra = mapearHabilidades();
         for (const tecla of [...lista(cfg.buffs), ...lista(cfg.skills)]) {
-            const b = botaoHabilidade(tecla);
-            if (!b || b.classList.contains('rcb-recarga')) continue;
-            if (b.disabled || !pode('sk-' + tecla, SKILL_GAP_MS)) continue;
+            const b = barra.get(tecla);
+            if (!b || !pode('sk-' + tecla, SKILL_GAP_MS)) continue;
             clicar(b);
             return;                                                    // próxima no próximo ciclo
         }
@@ -1131,9 +1136,19 @@
     function tick() {
         try { if (pode('ler-chat', 1000)) lerChat(); } catch (e) {}
         if (!cfg.ligado) return;
-        garantirCacadaSempreQuePossivel();
+        const sobrevivencia = RT?.atividadeAtual() === 'sobrevivencia';
+        if (!sobrevivencia) garantirCacadaSempreQuePossivel();
         try { if (conferirCaptcha()) { status('CAPTCHA na tela: aguardando você'); return; } } catch (e) { console.error('[ARC bot] captcha', e); }
-        fecharPopups(); // Todos os modos, antes de qualquer retorno específico de atividade.
+        if (sobrevivencia) {
+            if (pode('status-vida', 500)) {
+                const valores = ['rpv-hp', 'rpv-mp', 'rpv-st'].map(porcentagem);
+                const [hp, mp, st] = valores.map(v => Number.isFinite(v) ? Math.round(v) + '%' : '—');
+                status(!cfg.usarPocoes ? 'Ative Tomar poções em Funções' :
+                    'Vida ' + hp + ' · Mana ' + mp + ' · Resistência ' + st);
+            }
+            return;
+        }
+        fecharPopups(); // Sobrevivência só interage com os botões de poções.
         if (RT && RT.atividadeAtual() === 'globais' && !RT.prepararModo()) return;
         if (cfg.cacada && !comprando && (!RT || ['upar', 'globais', 'mapa'].includes(RT.atividadeAtual())) &&
             resultadoCac() && manutencaoPermitida() && !RT?.emEncontro() && pode('retomar-ondas', 12000)) rodarCacada();
@@ -1153,7 +1168,7 @@
                 acompanharLuta();
                 fecharJanelaChefe();
                 garantirAutomatico();
-                if (cfg.usarSkills) usarHabilidades();
+                // O ciclo de habilidades é independente da navegação.
                 status('lutando');
                 return;
             }
@@ -1172,10 +1187,32 @@
             console.error('[ARC bot]', e);
         }
     }
+    function vigiarSkillsGlobais() {
+        if (!cfg.ligado || !cfg.usarSkills || captchaDesde || comprando) return;
+        if (RT && (RT.atividadeAtual() !== 'globais' || RT.core.buildAtiva() !== RT.buildNecessaria())) return;
+        if (naArena() && !sorteioAberto()) usarHabilidades();
+    }
+    setInterval(vigiarSkillsGlobais, SKILL_GAP_MS);
+
+    // O temporizador também cobre a troca de HUD e o fim da recarga sem mudança nas barras.
+    let alvosVida = [];
+    const observarVida = typeof MutationObserver === 'function' && RT
+        ? new MutationObserver(() => vigiarVida()) : null;
+    function sincronizarBarras(ativo) {
+        if (!observarVida) return;
+        const alvos = ativo ? ['.rpv-hp', '.rpv-mp', '.rpv-st'].map(sel =>
+            document.querySelector(sel)?.firstElementChild) : [];
+        if (alvos.length === alvosVida.length && alvos.every((el, i) => el === alvosVida[i])) return;
+        observarVida.disconnect();
+        alvosVida = alvos;
+        for (const el of alvos) if (el) observarVida.observe(el, { attributeFilter: ['style'] });
+    }
     function vigiarVida() {
+        sincronizarBarras(cfg.ligado && cfg.usarPocoes && !captchaDesde &&
+            ['upar', 'sobrevivencia'].includes(RT?.atividadeAtual()));
         if (!cfg.ligado || !cfg.usarPocoes || captchaDesde) return;
         // A dungeon pode ler a vida diretamente no iframe; os demais usam a barra do HUD.
-        if (RT?.config.modo === 'dungeon' && RT.motores.dungeon?.vida) RT.motores.dungeon.vida();
+        if (RT?.atividadeAtual() === 'dungeon' && RT.motores.dungeon?.vida) RT.motores.dungeon.vida();
         else usarPocoes();
     }
     setInterval(vigiarVida, VIDA_MS);
@@ -1448,7 +1485,7 @@
         const k = inp.dataset.cfg;
         inp.value = cfg[k] == null ? '' : cfg[k];
         inp.addEventListener('change', () => {
-            if (inp.type === 'number') { const v = parseFloat(inp.value); if (!isNaN(v)) cfg[k] = v; inp.value = cfg[k]; }
+            if (inp.type === 'number') { const v = parseFloat(inp.value); if (Number.isFinite(v)) cfg[k] = ['hp', 'mp', 'res'].includes(k) ? Math.max(0, Math.min(100, v)) : v; inp.value = cfg[k]; }
             else cfg[k] = /buffs|skills|avisarRaridades/.test(k) ? inp.value.toUpperCase().replace(/\s/g, '') : inp.value.trim().replace(/^https?:\/\/ntfy\.sh\//i, '');
             salvar();
         });

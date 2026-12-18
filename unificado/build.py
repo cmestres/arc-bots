@@ -44,7 +44,7 @@ def build() -> str:
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
 // @version      {version}
-// @description  Upar, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
+// @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
 // @noframes

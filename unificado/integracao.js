@@ -34,6 +34,7 @@
         api.monitorarAtividade(document);
         const iniciarOCR = () => {
             if (api.aplicarModoPendente(document, globalThis.ARCCompletoRuntime)) return;
+            if (runtime?.config.modo === 'sobrevivencia') return;
             api.verificarOCR(document).then((pronto) => {
                 if (pronto && document.querySelector('#arcbot-liga')?.classList.contains('on')) {
                     api.iniciarAutomaticoSeNecessario(document);
@@ -52,7 +53,7 @@
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.7.1';
+    const VERSAO = '3.7.1.1';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',

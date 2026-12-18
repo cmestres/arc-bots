@@ -10,6 +10,7 @@ const modal={closest:()=>null,querySelectorAll:()=>[discord,fechar],getAttribute
 const doc={querySelector:()=>modal,querySelectorAll:()=>[]};
 const iframe={querySelector:()=>null,querySelectorAll:s=>s==='iframe'?[{contentDocument:doc}]:[]};
 const executar=Function('document','cfg','captchaDesde','evento','setTimeout',`
+ const RT={atividadeAtual:()=>cfg.modo}, porcentagem=()=>100, status=()=>{};
  const visivel=Boolean,txtC=b=>b.textContent,pode=()=>true,lerChat=()=>{},garantirCacadaSempreQuePossivel=()=>{},conferirCaptcha=()=>false;
  ${parte}
  ${tick}
@@ -18,7 +19,7 @@ for(const modo of Object.keys(require('./unificado/runtime').MODOS)){
  for(const ligado of [false,true])for(const alvo of [doc,iframe])for(const captcha of [0,1]){
   const antes=cliques;
   executar(alvo,{ligado,modo},captcha,()=>logs++,fn=>fn());
-  assert.equal(cliques-antes,ligado&&!captcha?1:0);
+  assert.equal(cliques-antes,ligado&&!captcha&&modo!=='sobrevivencia'?1:0);
  }
 }
 assert.equal(logs,cliques);

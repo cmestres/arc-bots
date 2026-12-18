@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.7.1
-// @description  Upar, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
+// @version      3.7.1.1
+// @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
 // @noframes
@@ -24,7 +24,7 @@
     const CHAVE = 'arcCompletoModosV1';
     const DIA_KEY = 'arcCompletoDiarioV1';
     const FARM_KEY = 'arcCompletoFarmPocoesV1';
-    const MODOS = { globais: 'Chefes globais', upar: 'Upar', pocoes: 'Farmar poções', dungeon: 'Dungeon', mapa: 'Chefes de mapa', pesca: 'Pescaria', mineracao: 'Mineração', rotina: 'Rotina completa' };
+    const MODOS = { globais: 'Chefes globais', upar: 'Upar', sobrevivencia: 'Sobrevivência', pocoes: 'Farmar poções', dungeon: 'Dungeon', mapa: 'Chefes de mapa', pesca: 'Pescaria', mineracao: 'Mineração', rotina: 'Rotina completa' };
     function diaBrasilia(data = new Date()) {
         const partes = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(data);
         const valor = Object.fromEntries(partes.filter(p => p.type !== 'literal').map(p => [p.type, p.value]));
@@ -45,7 +45,7 @@
     function normalizarConfig(valor = {}) {
         return {
             modo: valor.modo !== 'pocoes' && Object.hasOwn(MODOS, valor.modo) ? valor.modo : 'globais',
-            rotinaAtividade: Object.hasOwn(MODOS, valor.rotinaAtividade) && !['rotina', 'pocoes'].includes(valor.rotinaAtividade) ? valor.rotinaAtividade : 'globais',
+            rotinaAtividade: Object.hasOwn(MODOS, valor.rotinaAtividade) && !['rotina', 'pocoes', 'sobrevivencia'].includes(valor.rotinaAtividade) ? valor.rotinaAtividade : 'globais',
             dungeon: String(valor.dungeon || 'fornalha'),
             mapa: String(valor.mapa || ''),
             anteriores: Math.max(0, Math.min(99, Math.trunc(Number(valor.anteriores) || 0))),
@@ -56,8 +56,8 @@
             agendaAtiva: valor.agendaAtiva === true,
             agendaInicio: /^([01]\d|2[0-3]):[0-5]\d$/.test(valor.agendaInicio || '') ? valor.agendaInicio : '12:00',
             agendaFim: /^([01]\d|2[0-3]):[0-5]\d$/.test(valor.agendaFim || '') ? valor.agendaFim : '20:00',
-            agendaModo: Object.hasOwn(MODOS, valor.agendaModo) && !['rotina', 'pocoes'].includes(valor.agendaModo) ? valor.agendaModo : 'globais',
-            agendaFora: Object.hasOwn(MODOS, valor.agendaFora) && !['rotina', 'pocoes'].includes(valor.agendaFora) ? valor.agendaFora : 'upar',
+            agendaModo: Object.hasOwn(MODOS, valor.agendaModo) && !['rotina', 'pocoes', 'sobrevivencia'].includes(valor.agendaModo) ? valor.agendaModo : 'globais',
+            agendaFora: Object.hasOwn(MODOS, valor.agendaFora) && !['rotina', 'pocoes', 'sobrevivencia'].includes(valor.agendaFora) ? valor.agendaFora : 'upar',
             builds: Object.fromEntries(Object.keys(MODOS).map(modo => {
                 const padrao = ['dungeon', 'pesca', 'mineracao'].includes(modo) ? 2 : 1;
                 const escolhida = Math.trunc(Number(valor.builds?.[modo]) || padrao);
@@ -86,12 +86,13 @@
         const motores = {};
         let core = null, geracao = 0, ligadoAnterior = false, farmPocoes = false;
         try { farmPocoes = JSON.parse(storage.getItem(FARM_KEY) || 'null')?.ativo === true; } catch (_) {}
+        if (config.modo === 'sobrevivencia') farmPocoes = false;
         const atividade = () => farmPocoes ? 'pocoes' : (config.modo === 'rotina' ? config.rotinaAtividade : config.modo);
         const api = {
             config, MODOS, motores, atividadeAtual: atividade,
             farmPocoesAtiva: () => farmPocoes,
             iniciarFarmPocoes() {
-                if (!core?.cfg.ligado || !core.cfg.farmarPocoes) return false;
+                if (config.modo === 'sobrevivencia' || !core?.cfg.ligado || !core.cfg.farmarPocoes) return false;
                 if (farmPocoes) return true;
                 farmPocoes = true; geracao++;
                 storage.setItem(FARM_KEY, JSON.stringify({ ativo: true }));
@@ -156,7 +157,7 @@
             },
             buildNecessaria(modo = atividade()) { return config.builds[modo] || 1; },
             prepararModo() {
-                if (!core?.garantirBuild) return true;
+                if (atividade() === 'sobrevivencia' || !core?.garantirBuild) return true;
                 if (core.buildAtiva?.() === api.buildNecessaria()) return true;
                 if (api.emEncontro()) {
                     api.pausar(`Troque para Build ${api.buildNecessaria()} antes de continuar.`);
@@ -228,9 +229,9 @@
     };
     let buildAtual = null;
     const TICK_MS = 200;          // combate e navegação; vida tem vigia independente
-    const VIDA_MS = 100;          // vida e tentativa de poção a cada 100 ms
+    const VIDA_MS = 50;           // verificação independente da navegação
     const BUSCA_MS = 1000;        // v1.3: confere os Favoritos a cada 1s (entra mais rápido)
-    const SKILL_GAP_MS = 200;     // intervalo mínimo entre duas habilidades
+    const SKILL_GAP_MS = 100;     // intervalo mínimo entre duas habilidades
     const POCAO_MIN = 50;         // abaixo disso compra
     const POCAO_ALVO = 500;       // compra de 50 em 50 até chegar perto disso, sem passar
     const MAX_LOTES = 10;         // trava de segurança: no máximo 10 lotes (500 poções) por tipo, por vez
@@ -314,9 +315,9 @@
     function porcentagem(classeBarra) {
         const barra = document.querySelector('.' + classeBarra);
         const cheio = barra && barra.firstElementChild;
-        if (!cheio) return 100;
+        if (!cheio) return NaN;
         const w = parseFloat(cheio.style.width);
-        return isNaN(w) ? 100 : w;
+        return w >= 0 && w <= 100 ? w : NaN;
     }
 
     // v1.2: o jogo mudou — a arena agora roda no mapa novo; o botão Automático é o "F" da barra de habilidades
@@ -369,23 +370,28 @@
         return todos('button', jan).find((b) => visivel(b) && !b.disabled && /^\W*(?:Entrar|Enter)\W*$/i.test((b.innerText || '').trim()) && !chefeIgnorado(b)) || null;
     }
 
-    function botaoHabilidade(tecla) {
-        return todos('button.rcb-sk').find((b) => {
-            const partes = (b.innerText || '').trim().split(/\s+/);
-            return partes[partes.length - 1].toUpperCase() === tecla.toUpperCase();
-        });
+    function mapearHabilidades() {
+        const barra = new Map();
+        for (const b of todos('button.rcb-sk')) {
+            if (b.disabled || b.classList.contains('rcb-recarga') || b.classList.contains('vazio')) continue;
+            const tecla = (b.innerText || '').trim().split(/\s+/).pop().toUpperCase();
+            if (tecla && !barra.has(tecla)) barra.set(tecla, b);
+        }
+        return barra;
     }
 
     // ===================== AÇÕES =====================
     function usarPocoes() {
-        if (porcentagem('rpv-hp') <= 0) return; // poções não ressuscitam o herói
+        const hp = porcentagem('rpv-hp');
+        if (!(hp > 0)) return; // poções não ressuscitam o herói
         const tipos = [
             { nome: 'vida', barra: 'rpv-hp', botao: '.rcb-pot.rcb-hp', limite: cfg.hp },
             { nome: 'mana', barra: 'rpv-mp', botao: '.rcb-pot.rcb-mp', limite: cfg.mp },
             { nome: 'resistência', barra: 'rpv-st', botao: '.rcb-pot.rcb-stp', limite: cfg.res },
         ];
         for (const t of tipos) {
-            if (porcentagem(t.barra) >= t.limite) continue;
+            const atual = t.nome === 'vida' ? hp : porcentagem(t.barra);
+            if (!(atual < t.limite)) continue;
             const b = document.querySelector(t.botao);
             if (!b || b.disabled || b.classList.contains('zero') || b.classList.contains('rcb-recarga')) continue;
             if (pode('pot-' + t.nome, POCAO_CD_MS)) clicar(b);
@@ -401,10 +407,10 @@
     };
     function usarHabilidades() {
         if (!pode('qualquer-skill', SKILL_GAP_MS)) return;          // uma por vez, pra o jogo não engolir o clique
+        const barra = mapearHabilidades();
         for (const tecla of [...lista(cfg.buffs), ...lista(cfg.skills)]) {
-            const b = botaoHabilidade(tecla);
-            if (!b || b.classList.contains('rcb-recarga')) continue;
-            if (b.disabled || !pode('sk-' + tecla, SKILL_GAP_MS)) continue;
+            const b = barra.get(tecla);
+            if (!b || !pode('sk-' + tecla, SKILL_GAP_MS)) continue;
             clicar(b);
             return;                                                    // próxima no próximo ciclo
         }
@@ -1301,9 +1307,19 @@
     function tick() {
         try { if (pode('ler-chat', 1000)) lerChat(); } catch (e) {}
         if (!cfg.ligado) return;
-        garantirCacadaSempreQuePossivel();
+        const sobrevivencia = RT?.atividadeAtual() === 'sobrevivencia';
+        if (!sobrevivencia) garantirCacadaSempreQuePossivel();
         try { if (conferirCaptcha()) { status('CAPTCHA na tela: aguardando você'); return; } } catch (e) { console.error('[ARC bot] captcha', e); }
-        fecharPopups(); // Todos os modos, antes de qualquer retorno específico de atividade.
+        if (sobrevivencia) {
+            if (pode('status-vida', 500)) {
+                const valores = ['rpv-hp', 'rpv-mp', 'rpv-st'].map(porcentagem);
+                const [hp, mp, st] = valores.map(v => Number.isFinite(v) ? Math.round(v) + '%' : '—');
+                status(!cfg.usarPocoes ? 'Ative Tomar poções em Funções' :
+                    'Vida ' + hp + ' · Mana ' + mp + ' · Resistência ' + st);
+            }
+            return;
+        }
+        fecharPopups(); // Sobrevivência só interage com os botões de poções.
         if (RT && RT.atividadeAtual() === 'globais' && !RT.prepararModo()) return;
         if (cfg.cacada && !comprando && (!RT || ['upar', 'globais', 'mapa'].includes(RT.atividadeAtual())) &&
             resultadoCac() && manutencaoPermitida() && !RT?.emEncontro() && pode('retomar-ondas', 12000)) rodarCacada();
@@ -1323,7 +1339,7 @@
                 acompanharLuta();
                 fecharJanelaChefe();
                 garantirAutomatico();
-                if (cfg.usarSkills) usarHabilidades();
+                // O ciclo de habilidades é independente da navegação.
                 status('lutando');
                 return;
             }
@@ -1342,10 +1358,32 @@
             console.error('[ARC bot]', e);
         }
     }
+    function vigiarSkillsGlobais() {
+        if (!cfg.ligado || !cfg.usarSkills || captchaDesde || comprando) return;
+        if (RT && (RT.atividadeAtual() !== 'globais' || RT.core.buildAtiva() !== RT.buildNecessaria())) return;
+        if (naArena() && !sorteioAberto()) usarHabilidades();
+    }
+    setInterval(vigiarSkillsGlobais, SKILL_GAP_MS);
+
+    // O temporizador também cobre a troca de HUD e o fim da recarga sem mudança nas barras.
+    let alvosVida = [];
+    const observarVida = typeof MutationObserver === 'function' && RT
+        ? new MutationObserver(() => vigiarVida()) : null;
+    function sincronizarBarras(ativo) {
+        if (!observarVida) return;
+        const alvos = ativo ? ['.rpv-hp', '.rpv-mp', '.rpv-st'].map(sel =>
+            document.querySelector(sel)?.firstElementChild) : [];
+        if (alvos.length === alvosVida.length && alvos.every((el, i) => el === alvosVida[i])) return;
+        observarVida.disconnect();
+        alvosVida = alvos;
+        for (const el of alvos) if (el) observarVida.observe(el, { attributeFilter: ['style'] });
+    }
     function vigiarVida() {
+        sincronizarBarras(cfg.ligado && cfg.usarPocoes && !captchaDesde &&
+            ['upar', 'sobrevivencia'].includes(RT?.atividadeAtual()));
         if (!cfg.ligado || !cfg.usarPocoes || captchaDesde) return;
         // A dungeon pode ler a vida diretamente no iframe; os demais usam a barra do HUD.
-        if (RT?.config.modo === 'dungeon' && RT.motores.dungeon?.vida) RT.motores.dungeon.vida();
+        if (RT?.atividadeAtual() === 'dungeon' && RT.motores.dungeon?.vida) RT.motores.dungeon.vida();
         else usarPocoes();
     }
     setInterval(vigiarVida, VIDA_MS);
@@ -1618,7 +1656,7 @@
         const k = inp.dataset.cfg;
         inp.value = cfg[k] == null ? '' : cfg[k];
         inp.addEventListener('change', () => {
-            if (inp.type === 'number') { const v = parseFloat(inp.value); if (!isNaN(v)) cfg[k] = v; inp.value = cfg[k]; }
+            if (inp.type === 'number') { const v = parseFloat(inp.value); if (Number.isFinite(v)) cfg[k] = ['hp', 'mp', 'res'].includes(k) ? Math.max(0, Math.min(100, v)) : v; inp.value = cfg[k]; }
             else cfg[k] = /buffs|skills|avisarRaridades/.test(k) ? inp.value.toUpperCase().replace(/\s/g, '') : inp.value.trim().replace(/^https?:\/\/ntfy\.sh\//i, '');
             salvar();
         });
@@ -4312,7 +4350,7 @@
     const autoLigado = () => { const b = botaoAuto(); return !!b && b.classList.contains('is-on'); };
     function ligarAuto() { if (!autoLigado() && pode('auto', 2500)) clicar(botaoAuto()); }
     function usarPocoes() {
-        if (RT) return; // vigia compartilhada de 100 ms
+        if (RT) return; // vigia compartilhada de 50 ms
         const tipos = [['.rpv-hp', '.rcb-pot.rcb-hp', cfg.hp, 'v'], ['.rpv-mp', '.rcb-pot.rcb-mp', cfg.mp, 'm'], ['.rpv-st', '.rcb-pot.rcb-stp', cfg.res, 'r']];
         for (const [barra, botao, lim, k] of tipos) {
             if (pctBarra(barra) >= lim) continue;
@@ -5239,7 +5277,7 @@
             }
         } catch (e) {}
     }
-    setInterval(vigiaRapido, RT ? 200 : 500);
+    setInterval(vigiaRapido, RT ? 100 : 500);
     // Os formatadores também são usados pelas tarefas, mesmo sem o painel antigo.
     const fmt = (n) => Number(n || 0).toLocaleString('pt-BR');
     if (RT) {
@@ -6625,6 +6663,7 @@
         }
         document.body.appendChild(painel);
         aplicarMinimo();
+        if (atividadeAtual() === 'sobrevivencia') { painel.hidden = true; return; }
         if (run && ESTADOS_ATIVOS.includes(run.estado) && (run.expiraEm !== null || run.limiteEntradas !== null)) {
             const anteriores = { expiraEm: run.expiraEm, limiteEntradas: run.limiteEntradas };
             run.expiraEm = null; run.limiteEntradas = null;
@@ -7742,7 +7781,7 @@
           <button class="bt" id="arc-modo-encerrar">Encerrar sessão e salvar relatório</button>
           <p id="arc-modo-mensagem" role="status"></p>
           <div class="sec">Modo em execução</div><p id="arc-modo-atual"></p>
-          <p>Vida: verificação e tentativa de poção a cada 100 ms. Skills/buffs: 200 ms. Respeita estoque e recargas.</p>`;
+          <p>Verificação de poções a cada 50 ms, com mínimo de 100 ms por tipo. Skills e buffs a cada 100 ms. Respeita estoque e recargas.</p>`;
         corpo.prepend(pagina);
         const $ = id => pagina.querySelector('#' + id);
         function opcao(select, value, text, disabled = false) {
@@ -7751,7 +7790,7 @@
         for (const [id, nome] of Object.entries(runtime.MODOS)) {
             if (id === 'pocoes') continue;
             opcao($('arc-modo-escolha'), id, nome);
-            if (!['rotina', 'pocoes'].includes(id)) pagina.querySelectorAll('.arc-agenda-modo').forEach(select => opcao(select, id, nome));
+            if (!['rotina', 'pocoes', 'sobrevivencia'].includes(id)) pagina.querySelectorAll('.arc-agenda-modo').forEach(select => opcao(select, id, nome));
         }
         for (const dg of runtime.motores.dungeon?.dungeons || []) opcao($('arc-modo-dg'), dg.id, dg.nome);
         const mapas = runtime.motores.mapa?.mapas || [];
@@ -7774,6 +7813,7 @@
         const descricoes = {
             mineracao: 'Menu → Profissões → Minas Profundas. 1º andar: Ferro Nv 1, Jade e Granada a partir do Nv 2. Confere XP e durabilidade. Não conserta nem vende itens.',
             globais: 'Entra nos favoritos dos chefes globais, com o fluxo já existente.',
+            sobrevivencia: 'Só usa poções. Ative Tomar poções em Funções e defina os limites em Ajustes → Poções. Zero desativa o recurso. O automático do jogo continua sob seu controle.',
             upar: 'Caça e troca de mapa pelo nível. Usa os atalhos de skills e buffs de Ajustes, para qualquer classe. Mantém a build salva e tenta minerar jazidas visíveis de nível compatível com vida ≥ 85%.',
             dungeon: 'Repete a dungeon mapeada até acabar as chaves ou atingir a condição de parada. Rotas e mecânicas vêm do bot de Dungeons.',
             mapa: 'Repete o chefe do mapa escolhido. Usa o combate e as poções compartilhados.',
@@ -7786,7 +7826,7 @@
             $('arc-min-op').hidden = modo !== 'mineracao';
             $('arc-modo-dungeon').hidden = modo !== 'dungeon'; $('arc-modo-mapa').hidden = modo !== 'mapa';
             $('arc-modo-build').value = String(cfg.builds[modo] || 1);
-            $('arc-modo-build').disabled = modo === 'rotina';
+            $('arc-modo-build').disabled = modo === 'rotina' || modo === 'sobrevivencia';
             $('arc-rotina-controles').hidden = modo !== 'rotina';
             $('arc-modo-descricao').textContent = descricoes[modo];
             $('arc-modo-fixo-linha').hidden = false;
@@ -7820,7 +7860,7 @@
             const atividade = runtime.atividadeAtual();
             const motor = runtime.motores[atividade];
             $('arc-modo-atual').textContent = runtime.MODOS[cfg.modo] + (cfg.modo === 'rotina' ? ' → ' + runtime.MODOS[atividade] : '') + (runtime.farmPocoesAtiva?.() && cfg.modo !== 'rotina' ? ' → Farmar poções' : '') + ' · ' + (runtime.core.cfg.ligado ? 'ligado' : 'pausado') + (motor?.resumo ? ' · ' + motor.resumo() : '');
-            $('arc-modo-build-atual').textContent = cfg.modo === 'rotina'
+            $('arc-modo-build-atual').textContent = cfg.modo === 'sobrevivencia' ? 'Sem troca de build.' : cfg.modo === 'rotina'
                 ? `Build por atividade: ${runtime.MODOS[atividade]} = Build ${runtime.buildNecessaria()} · Chefes/farm ${cfg.builds.globais} · Dungeon ${cfg.builds.dungeon} · Pesca ${cfg.builds.pesca} · Mineração ${cfg.builds.mineracao}`
                 : `Build exigida: Build ${runtime.buildNecessaria()} · troca automática em Menu → Habilidades`;
             const alvo = runtime.selecionarMapa(mapas, runtime.motores.mapa?.nivel() || 0);
@@ -7874,6 +7914,7 @@
         api.monitorarAtividade(document);
         const iniciarOCR = () => {
             if (api.aplicarModoPendente(document, globalThis.ARCCompletoRuntime)) return;
+            if (runtime?.config.modo === 'sobrevivencia') return;
             api.verificarOCR(document).then((pronto) => {
                 if (pronto && document.querySelector('#arcbot-liga')?.classList.contains('on')) {
                     api.iniciarAutomaticoSeNecessario(document);
@@ -7892,7 +7933,7 @@
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.7.1';
+    const VERSAO = '3.7.1.1';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',

@@ -5,9 +5,9 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { criarRuntime } = require('../unificado/runtime.js');
 
-function bot({ config = {}, sorteio = false, busy = false, hp = 30, ovos = false, cacada = false,
+function bot({ config = {}, sorteio = false, busy = false, hp = 30, mp = 100, res = 100, ovos = false, cacada = false,
     prontos = 2, vagas = 2, estoque = 20, fecharOvos = false, demoraOvos = 0, individuais = true, todosUm = false, runtime } = {}) {
-    const s = { now: 20000, hp, clicks: [], requests: [], mensagens: [], prontos, vagas, estoque, huntActive: false,
+    const s = { now: 20000, hp, mp, res, clicks: [], requests: [], mensagens: [], prontos, vagas, estoque, huntActive: false,
         ovosAberto: false, abaOvos: false, ovosAte: 0, agenda: [], chefeChamando: false, consultasChat: 0, intervalos: [], presas: 0 };
     const storage = new Map([['arcBotCfg', JSON.stringify({ ligado: true, farmVer: 283,
         ovos: false, cacada: false, entrarChefes: false, vendaLeilao: false, vendaFerreiro: false, ...config })]]);
@@ -74,7 +74,7 @@ function bot({ config = {}, sorteio = false, busy = false, hp = 30, ovos = false
         },
         querySelector(sel) {
             if (sel === '.rpv-hp') return { firstElementChild: { style: { width: s.hp + '%' } } };
-            if (sel === '.rpv-mp' || sel === '.rpv-st') return { firstElementChild: { style: { width: '100%' } } };
+            if (sel === '.rpv-mp' || sel === '.rpv-st') return { firstElementChild: { style: { width: (sel === '.rpv-mp' ? s.mp : s.res) + '%' } } };
             if (sel === '.rcb-pot.rcb-hp') return vida;
             if (sel === '.rcb-pot.rcb-mp') return mana;
             if (sel === '.rcb-pot.rcb-stp') return resistencia;
@@ -90,6 +90,11 @@ function bot({ config = {}, sorteio = false, busy = false, hp = 30, ovos = false
     const window = { ArcChar: { presaHuntToday: () => s.presas } }; window.top = window.self = window;
     class Clock extends Date { static now() { return s.now; } }
     const context = {
+        MutationObserver: class {
+            constructor(fn) { s.mudanca = fn; }
+            observe() { s.observando = true; }
+            disconnect() { s.observando = false; }
+        },
         document, window, Date: Clock, console, ARCCompletoRuntime: runtime,
         XPathResult: { ORDERED_NODE_SNAPSHOT_TYPE: 1 }, getComputedStyle: () => ({ visibility: 'visible' }),
         PointerEvent: class {}, MouseEvent: class {}, KeyboardEvent: class {},
@@ -108,7 +113,7 @@ function bot({ config = {}, sorteio = false, busy = false, hp = 30, ovos = false
         isBusy: () => comprando, setBusy: (v) => { comprando = v; }, setSearch: (fn) => { procurarChefe = fn; }, TICK_MS, SKILL_GAP_MS, POCAO_CD_MS };
     })();`), context);
     context.api.setBusy(busy);
-    return { s, api: context.api, ids, storage, vida, skills, put, mensagem: (texto) => el('mensagem', texto) };
+    return { s, api: context.api, ids, storage, vida, mana, resistencia, skills, put, mensagem: (texto) => el('mensagem', texto) };
 }
 
 test('as poções continuam na espera, no sorteio e enquanto uma tarefa de fundo está ocupada', () => {
@@ -182,12 +187,13 @@ test('Caçada não religa durante Dungeon/Pescaria, mas volta ao trocar para um 
     assert.equal(h.api.cfg.cacada, true);
 });
 
-test('cura tem vigia independente de 100 ms e skills continuam a 200 ms, respeitando a recarga', () => {
+test('cura tem vigia independente de 50 ms e skills a 100 ms, respeitando a recarga', () => {
     const h = bot();
     assert.equal(h.api.TICK_MS, 200);
     assert.equal(h.api.POCAO_CD_MS, 100);
     const vigia = h.s.intervalos.find(i => i.fn.name === 'vigiarVida');
-    assert.equal(vigia.ms, 100);
+    assert.equal(vigia.ms, 50);
+    assert.equal(h.s.intervalos.find(i => i.fn.name === 'vigiarSkillsGlobais').ms, 100);
     h.api.usarPocoes(); h.api.usarHabilidades();
     h.s.now += 99;
     h.api.usarPocoes(); h.api.usarHabilidades();
@@ -196,9 +202,6 @@ test('cura tem vigia independente de 100 ms e skills continuam a 200 ms, respeit
     h.s.now++;
     h.api.setBusy(true); vigia.fn(); h.api.usarHabilidades();
     assert.equal(h.s.clicks.filter((n) => n === 'vida').length, 2);
-    assert.equal(h.s.clicks.filter((n) => n.startsWith('skill')).length, 1);
-    h.s.now += 100;
-    h.api.usarHabilidades();
     assert.equal(h.s.clicks.filter((n) => n.startsWith('skill')).length, 2);
     h.vida.classList.add('rcb-recarga'); h.skills.forEach((b) => b.classList.add('rcb-recarga'));
     h.s.now += 200;
@@ -337,4 +340,59 @@ test('a Caçada seleciona uma dificuldade liberada e aciona Caçar', async () =>
     assert.ok(h.s.clicks.includes('continente'));
     assert.ok(h.s.clicks.includes('dificuldade'));
     assert.ok(h.s.clicks.includes('cacar'));
+});
+
+test('Sobrevivência mantém somente as poções e respeita os três limites, pausa, estoque e morte', () => {
+    const runtime = criarRuntime({ storage: { getItem: () => null, setItem() {} } });
+    runtime.config.modo = 'sobrevivencia';
+    const h = bot({ runtime, hp: 85, mp: 34, res: 24, config: {
+        hp: 85, mp: 35, res: 25, farmarPocoes: true, ovos: true, entrarChefes: true,
+    } });
+    const verificar = h.s.intervalos.find(i => i.fn.name === 'vigiarVida').fn;
+    h.api.tick();
+    assert.equal(runtime.iniciarFarmPocoes(), false);
+    assert.equal(runtime.prepararModo(), true);
+    assert.equal(runtime.enabled(['upar', 'mapa', 'pocoes']), false);
+    assert.equal(h.api.cfg.cacada, false);
+    h.s.intervalos.find(i => i.fn.name === 'vigiarSkillsGlobais').fn();
+    verificar();
+    assert.deepEqual(h.s.clicks, ['mana', 'resistencia']);
+    h.s.hp = 84;
+    h.s.mudanca();
+    assert.deepEqual(h.s.clicks, ['mana', 'resistencia', 'vida']);
+    h.s.now += 100;
+    h.vida.classList.add('zero');
+    h.mana.disabled = true;
+    h.resistencia.classList.add('rcb-recarga');
+    verificar();
+    h.mana.disabled = false;
+    h.s.hp = 0;
+    verificar();
+    h.s.hp = 20;
+    runtime.pausar();
+    verificar();
+    assert.equal(h.s.observando, false);
+    assert.equal(h.s.clicks.length, 3);
+});
+
+test('Upar reage à queda entre verificações e bloqueia repetições até 100 ms', () => {
+    const runtime = criarRuntime({ storage: { getItem: () => null, setItem() {} } });
+    runtime.config.modo = 'upar';
+    const h = bot({ runtime, hp: 100 });
+    const verificar = h.s.intervalos.find(i => i.fn.name === 'vigiarVida').fn;
+    verificar();
+    assert.equal(h.s.observando, true);
+    h.s.now += 10;
+    h.s.hp = 40;
+    h.s.mudanca();
+    h.s.now += 99;
+    verificar();
+    assert.deepEqual(h.s.clicks, ['vida']);
+    h.s.now++;
+    verificar();
+    assert.deepEqual(h.s.clicks, ['vida', 'vida']);
+    h.api.cfg.usarPocoes = false;
+    h.s.now += 100;
+    verificar();
+    assert.equal(h.s.clicks.length, 2);
 });
