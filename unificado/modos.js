@@ -16,6 +16,16 @@
           <label class="lin">Função <select id="arc-modo-escolha"></select></label>
           <p id="arc-modo-descricao"></p>
           <label class="lin" id="arc-min-op"><span>Comprar a primeira picareta de ferro (5.000 de ouro)</span><input type="checkbox" id="arc-min-ferro"></label>
+          <div id="arc-farm-op">
+            <label class="lin">Pontos · Build 1 <select id="arc-farm-plano">
+              <option value="original">Original · T1–2</option>
+              <option value="simular">Simular · T1–3</option>
+              <option value="skills">Só habilidades e maestrias</option>
+              <option value="farm">Farm · INT → VIT + habilidades</option>
+              <option value="manual">Manual</option>
+            </select></label>
+            <p>Farm usa Fluxo 2, Ritmo 5 e INT até conjuração 3,00× ou 95, depois VIT. Atributos afetam todas as builds. Maestrias gastam ouro. Simular só registra a próxima compra.</p>
+          </div>
           <div id="arc-modo-dungeon">
             <label class="lin">Dungeon <select id="arc-modo-dg"></select></label>
             <label><input type="checkbox" id="arc-modo-reliquia"> Parar com os materiais da relíquia</label>
@@ -70,6 +80,7 @@
         $('arc-agenda-fim').value = cfg.agendaFim;
         $('arc-agenda-modo').value = cfg.agendaModo;
         $('arc-agenda-fora').value = cfg.agendaFora;
+        $('arc-farm-plano').value = cfg.presetFarm;
         $('arc-min-ferro').checked = !!cfg.comprarFerro;
         const descricoes = {
             mineracao: 'Menu → Profissões → Minas Profundas. 1º andar: Ferro Nv 1, Jade e Granada a partir do Nv 2. Confere XP e durabilidade. Não conserta nem vende itens.',
@@ -82,6 +93,7 @@
         };
         function atualizarEscolha() {
             const modo = $('arc-modo-escolha').value;
+            $('arc-farm-op').hidden = modo !== 'upar';
             $('arc-min-op').hidden = modo !== 'mineracao';
             $('arc-modo-dungeon').hidden = modo !== 'dungeon'; $('arc-modo-mapa').hidden = modo !== 'mapa';
             $('arc-modo-build').value = String(cfg.builds[modo] || 1);
@@ -99,7 +111,7 @@
                 const mapa = fixo ? $('arc-modo-fixo').value : '';
                 const nivel = runtime.motores.mapa?.nivel() || 0;
                 if ($('arc-modo-escolha').value === 'mapa' && mapa && !mapas.some(m => m[0] === mapa && m[2] <= nivel)) throw new Error('Esse mapa exige um nível maior.');
-                runtime.salvar({ comprarFerro: $('arc-min-ferro').checked, modo: $('arc-modo-escolha').value, dungeon: $('arc-modo-dg').value,
+                runtime.salvar({ presetFarm: $('arc-farm-plano').value, comprarFerro: $('arc-min-ferro').checked, modo: $('arc-modo-escolha').value, dungeon: $('arc-modo-dg').value,
                     mapa, anteriores: $('arc-modo-offset').value, pararReliquia: $('arc-modo-reliquia').checked,
                     limiteMapa: $('arc-modo-limite').value,
                     agendaAtiva: $('arc-agenda-ativa').checked,
