@@ -118,3 +118,8 @@ assert.equal(lerImagem(pixels,200,140,{},modelos)[0].nv,1);
 modelos.niveis[0].nome=2;
 assert.equal(lerImagem(pixels,200,140,{},modelos).length,0);
 console.log('OK: validação cruzada de nome e nível na imagem');
+
+modelos.nomes=[retangulo(42,39,116,11,'Ferro')];
+modelos.niveis=[retangulo(87,54,26,9,1)];
+assert.equal(lerImagem(pixels,200,140,{},modelos).length,1);
+console.log('OK: rótulo ampliado de 116 px');

@@ -65,7 +65,7 @@
                     }
                 }
                 if(inicio>=0 && (x-fim>8 || x===w)){
-                    if(n>=84 && fim-inicio>61 && fim-inicio<120){
+                    if(n>=84 && fim-inicio>61 && fim-inicio<165){
                         const cx=Math.round((inicio+fim)/2);
                         const grupo=grupos.findLast(p=>Math.abs(p.x-cx)<12 && y-p.y<10);
                         if(!grupo)grupos.push({x:cx,y,n});
@@ -84,14 +84,14 @@
                     if(claro[y*w+x]){l=Math.min(l,x);r=Math.max(r,x);u=Math.min(u,y);d=Math.max(d,y);n++;}
                 return {l,r,u,d,n,width:r-l+1,height:d-u+1};
             }
-            const titulo=linha(g.y-10,g.y+2,56);
-            if(titulo.width<68 || titulo.width>111 || titulo.height<6 || titulo.height>14)continue;
-            const nv=linha(titulo.d+2,titulo.d+15,29);
-            if(nv.width<14 || nv.width>31 || nv.height<4 || nv.n<18 || Math.abs((nv.l+nv.r)/2-g.x)>7)continue;
+            const titulo=linha(g.y-12,g.y+2,79);
+            if(titulo.width<68 || titulo.width>158 || titulo.height<6 || titulo.height>16)continue;
+            const nv=linha(titulo.d+2,titulo.d+16,31);
+            if(nv.width<14 || nv.width>38 || nv.height<4 || nv.n<18 || Math.abs((nv.l+nv.r)/2-g.x)>7)continue;
             function comparar(b,tipos){
                 let nota=0,nome='';
                 for(const m of tipos){
-                    if(Math.abs(m.width-b.width)>10)continue;
+                    if(Math.abs(m.width-b.width)>14)continue;
                     let acertos=0,soma=0;
                     for(let y=0;y<b.height;y++)for(let x=0;x<b.width;x++){
                         const p=claro[(b.u+y)*w+b.l+x];
@@ -112,7 +112,7 @@
             if(!req || nome.nota<.44 || nivel.nota<.41)continue;
             // No salão inicial o ferro é Nv 1. O aviso vermelho dos níveis altos é mais longo.
             if(req!==nivel.nome)continue;
-            const x=(nv.l+nv.r)/2,y=nv.d+40;
+            const x=(nv.l+nv.r)/2,y=nv.d+Math.round(39*Math.min(1.3,Math.max(1,nv.width/21)));
             resultado.push({c,x,y,s:'Jazida de '+nome.nome,nv:req,ocr:true,dist:Math.hypot(x-w/2,y-h/2)});
         }
         return resultado;
@@ -137,19 +137,26 @@
             const c=telas[0];
             if(!c || !c.clientWidth || !c.clientHeight)return [];
             if(!modelos.nomes.length){
-                for(const nome of ['Ferro','Granada','Jade'])for(const f of ['Georgia','Arial','serif'])for(const tam of [11,12,13,14])
+                for(const nome of ['Ferro','Granada','Jade'])for(const f of ['Georgia','Arial','serif'])for(const tam of [11,12,13,14,15,16,17])
                     modelo(modelos.nomes,nome,'Jazida de '+nome,'bold '+tam+'px '+f);
-                for(const n of [1,2,3,4,5])for(const f of ['Arial','Georgia','Verdana'])for(const tam of [8,9,10])
+                for(const n of [1,2,3,4,5])for(const f of ['Arial','Georgia','Verdana'])for(const tam of [8,9,10,11,12])
                     modelo(modelos.niveis,n,'NV '+n,'bold '+tam+'px '+f);
             }
             const w=c.clientWidth,h=c.clientHeight;
             if(tela.width!==w || tela.height!==h){tela.width=w;tela.height=h;}
             ctx.clearRect(0,0,w,h);
-            for(const camada of telas)if(camada.clientWidth===w && camada.clientHeight===h)ctx.drawImage(camada,0,0,w,h);
-            const dados=ctx.getImageData(0,0,w,h).data;
-            const achados=lerImagem(dados,w,h,c,modelos);
-            modelos.diag+=' · '+telas.map(e=>e.id||'camada').join('/');
-            return achados;
+            const leituras=[];
+            for(const camada of telas){
+                if(camada.clientWidth!==w || camada.clientHeight!==h)continue;
+                ctx.clearRect(0,0,w,h);
+                ctx.drawImage(camada,0,0,w,h);
+                const dados=ctx.getImageData(0,0,w,h).data;
+                const achados=lerImagem(dados,w,h,c,modelos);
+                leituras.push((camada.id||'HUD')+': '+modelos.diag.replace(w+'x'+h+' · ',''));
+                if(achados.length)return achados;
+            }
+            modelos.diag=leituras.join(' / ');
+            return [];
         }
         return {ler,diag:()=>modelos.diag||"sem imagem"};
     }
@@ -165,7 +172,7 @@
             if(!ctx || now-ultimo>2000){
                 ultimo=now;
                 const f=doc.querySelector('#vtCampo') || [...doc.querySelectorAll('iframe')].find(e=>e.offsetWidth&&/valterra/.test(e.src));
-                const c=[...(f?.contentDocument?.querySelectorAll('canvas')||[])].filter(e=>e.clientWidth>300&&e.clientHeight>200)
+                const c=(visual && f?.contentDocument?.querySelector('canvas#game')) || [...(f?.contentDocument?.querySelectorAll('canvas')||[])].filter(e=>e.clientWidth>300&&e.clientHeight>200)
                   .sort((a,b)=>b.clientWidth*b.clientHeight-a.clientWidth*a.clientHeight)[0];
                 if(c!==ctx?.canvas){
                     limpar();
@@ -176,7 +183,7 @@
                     obs=function(s,x,y){
                         try{
                             if(typeof s==='string' && /^minerando/i.test(s))minerando=Date.now();
-                            if(typeof s==='string' && /^(Jazida |Nv\.?\s*\d)/i.test(s)){
+                            if(typeof s==='string' && /^(Jazida |Nv\.?\s*\d)/i.test(s.trim())){
                                 const m=this.getTransform(), tx=(m.a*x+m.c*y+m.e)*c.clientWidth/c.width, ty=(m.b*x+m.d*y+m.f)*c.clientHeight/c.height;
                                 linhas.unshift({c,s:norm(s),x:tx,y:ty,t:Date.now()});
                                 if(linhas.length>96)linhas.pop();
@@ -331,14 +338,14 @@
         return {iniciar,medir,conferir,resumo};
     }
     function criar(runtime, ui, agora=Date.now, radar=null) {
-        let podeLog=0,deslocamento=null, inicioRadar=null, ultimoAlvo='', ignorarAte=0, passos=0;
+        let primeira=true,podeLog=0,deslocamento=null, inicioRadar=null, ultimoAlvo='', ignorarAte=0, passos=0;
         let ritmo=estimador();
         let espera=0, etapa='', desde=0, tentativas=0, anterior=null, alvo=null, total=0, falhas=0, estado='aguardando', compra=false, verificada=false;
         let lote=0, partida=0, parado=0, posicao='', coletaPronta=false, estavelDesde=null;
         const ate=new Map();
         function dizer(m){if(m!==estado){estado=m;runtime.status('Mineração · '+m);}}
         function pausa(m){dizer(m);runtime.pausar('Mineração · '+m);}
-        function parar(){radar?.limpar();inicioRadar=null;deslocamento=null;passos=0;ignorarAte=0;ritmo=estimador();lote=0;coletaPronta=false;estavelDesde=null;ate.clear();espera=0;etapa='';anterior=null;alvo=null;verificada=false;falhas=0;estado='pausado';}
+        function parar(){primeira=true;radar?.limpar();inicioRadar=null;deslocamento=null;passos=0;ignorarAte=0;ritmo=estimador();lote=0;coletaPronta=false;estavelDesde=null;ate.clear();espera=0;etapa='';anterior=null;alvo=null;verificada=false;falhas=0;estado='pausado';}
         function passo(nome, ms, acao, max=4){
             const t=agora();
             if(etapa!==nome){etapa=nome;desde=t;tentativas=0;}
@@ -408,6 +415,7 @@
                         return passo('viajando para as Minas Profundas',6000,()=>ui.viajar(s.el),2);
                     }
                     if(anterior && lote){
+                        primeira=false;
                         ritmo.medir(anterior,d,lote,t);
                         const ok=ganho(anterior,d);
                         if(ok){total++;falhas=0;}
@@ -427,7 +435,7 @@
                 }
                 if(etapa==='indo ao Grumbar' && !s.el)return pausa('Abra Profissões com o Grumbar na Praça (114,42).');
                 const p=s.mina && verificada ? escolher(s.pos,ate,t,anterior?.nv) : null;
-                if(!s.mina || !verificada || ritmo.conferir(anterior,lote,t,!p))
+                if(!s.mina || !verificada || (radar && primeira && lote>=1) || ritmo.conferir(anterior,lote,t,!p))
                     return passo('Menu → Profissões',350,ui.abrir,7);
                 if(!runtime.prepararModo())return passo('preparando build',800,()=>{},12);
                 if(radar){
