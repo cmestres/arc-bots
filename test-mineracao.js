@@ -106,3 +106,15 @@ lista=[{nv:2,x:330,y:300,s:'Jazida de Jade',dist:12},{nv:1,x:640,y:593,s:'Jazida
 ms=4500;prova.tick();assert.equal(acoes[1][1].y,583);assert.equal(acoes[1][1].nv,1);
 assert.match(prova.resumo(),/tentativa 1/);
 console.log('OK: deslocamento não conta, centro da jazida, filtro de nível');
+
+const {lerImagem}=require('./unificado/mineracao');
+const pixels=new Uint8ClampedArray(200*140*4);
+function retangulo(x,y,width,height,nome){
+    for(let i=y;i<y+height;i++)for(let j=x;j<x+width;j++)pixels.set([255,235,190,255],(i*200+j)*4);
+    return {nome,width,height,bits:Array(width*height).fill(1)};
+}
+const modelos={nomes:[retangulo(55,40,90,8,'Ferro')],niveis:[retangulo(90,52,20,7,1)]};
+assert.equal(lerImagem(pixels,200,140,{},modelos)[0].nv,1);
+modelos.niveis[0].nome=2;
+assert.equal(lerImagem(pixels,200,140,{},modelos).length,0);
+console.log('OK: validação cruzada de nome e nível na imagem');

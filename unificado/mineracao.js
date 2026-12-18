@@ -47,13 +47,102 @@
         if(!info || !info.nv || info.sem || !(info.dur>0))return null;
         return lista.filter(j=>j.nv>0 && j.nv<=info.nv).sort((a,b)=>a.dist-b.dist)[0] || null;
     }
-    function criarRadar(doc){
+    // OCR local por comparação de palavras e dígitos. Somente o canvas do campo.
+    function lerImagem(rgba,w,h,c,modelos){
+        const claro=new Uint8Array(w*h);
+        for(let i=0,k=0;i<claro.length;i++,k+=4)
+            claro[i]=+(rgba[k]>172 && rgba[k+1]>142 && rgba[k+2]>86 && rgba[k+2]<=rgba[k]+16 && rgba[k+3]>160);
+        const grupos=[];
+        for(let y=10;y<h-45;y++){
+            let inicio=-1,fim=-1,n=0;
+            for(let x=0;x<=w;x++){
+                if(x<w && claro[y*w+x]){
+                    if(inicio<0)inicio=x;
+                    fim=x;n++;
+                }else if(inicio>=0 && (x-fim>8 || x===w)){
+                    if(n>=20 && fim-inicio>56 && fim-inicio<145){
+                        const cx=Math.round((inicio+fim)/2);
+                        if(!grupos.some(p=>Math.abs(p.x-cx)<12 && y-p.y<11))grupos.push({x:cx,y});
+                    }
+                    inicio=-1;n=0;
+                }
+            }
+        }
+        const resultado=[];
+        for(const g of grupos.slice(0,40)){
+            // Delimita uma linha e normaliza o bitmap para comparar com fontes locais.
+            function linha(y0,y1,rx){
+                let l=w,r=0,u=h,d=0,n=0;
+                for(let y=y0;y<=y1;y++)for(let x=Math.max(0,g.x-rx);x<Math.min(w,g.x+rx);x++)
+                    if(claro[y*w+x]){l=Math.min(l,x);r=Math.max(r,x);u=Math.min(u,y);d=Math.max(d,y);n++;}
+                return {l,r,u,d,n,width:r-l+1,height:d-u+1};
+            }
+            const nv=linha(g.y+9,g.y+18,19);
+            if(nv.width<14 || nv.width>33 || nv.height<4 || nv.n<21 || Math.abs((nv.l+nv.r)/2-g.x)>6)continue;
+            const titulo=linha(nv.u-15,nv.u-2,57);
+            if(titulo.width<68 || titulo.width>111 || titulo.height<6 || titulo.height>15)continue;
+            function comparar(b,tipos){
+                let nota=0,nome='';
+                for(const m of tipos){
+                    if(Math.abs(m.width-b.width)>10)continue;
+                    let acertos=0,soma=0;
+                    for(let y=0;y<b.height;y++)for(let x=0;x<b.width;x++){
+                        const p=claro[(b.u+y)*w+b.l+x];
+                        const q=m.bits[Math.floor((y+.5)*m.height/b.height)*m.width+Math.floor((x+.5)*m.width/b.width)];
+                        soma+=p+q;acertos+=p*q;
+                    }
+                    const f=2*acertos/(soma||1);
+                    if(f>nota){nota=f;nome=m.nome;}
+                }
+                return {nome,nota};
+            }
+            const nome=comparar(titulo,modelos.nomes),nivel=comparar(nv,modelos.niveis);
+            const req={Ferro:1,Granada:2,Jade:2}[nome.nome];
+            if(!req || req!==nivel.nome || nome.nota<.51 || nivel.nota<.49)continue;
+            const x=(nv.l+nv.r)/2,y=nv.d+40;
+            resultado.push({c,x,y,s:'Jazida de '+nome.nome,nv:req,ocr:true,dist:Math.hypot(x-w/2,y-h/2)});
+        }
+        return resultado;
+    }
+    function criarLeitorVisual(doc){
+        const tela=doc.createElement('canvas'),ctx=tela.getContext('2d',{willReadFrequently:true});
+        const modelos={nomes:[],niveis:[]};
+        function modelo(destino,nome,texto,fonte){
+            ctx.clearRect(0,0,160,28);ctx.font=fonte;ctx.fillStyle='white';ctx.fillText(texto,2,20);
+            const a=ctx.getImageData(0,0,160,28).data;
+            let l=160,r=0,u=28,d=0;
+            for(let i=0;i<4480;i++)if(a[i*4+3]>130){
+                const x=i%160,y=Math.floor(i/160);
+                l=Math.min(l,x);r=Math.max(r,x);u=Math.min(u,y);d=Math.max(d,y);
+            }
+            const bits=[];
+            for(let y=u;y<=d;y++)for(let x=l;x<=r;x++)bits.push(+(a[(y*160+x)*4+3]>130));
+            destino.push({nome,bits,width:r-l+1,height:d-u+1});
+        }
+        function ler(){
+            const c=doc.querySelector('#vtCampo')?.contentDocument?.querySelector('canvas#game');
+            if(!c || !c.clientWidth || !c.clientHeight)return [];
+            if(!modelos.nomes.length){
+                for(const nome of ['Ferro','Granada','Jade'])for(const f of ['Georgia','Arial','serif'])for(const tam of [11,12,13,14])
+                    modelo(modelos.nomes,nome,'Jazida de '+nome,'bold '+tam+'px '+f);
+                for(const n of [1,2,3,4,5])for(const f of ['Arial','Georgia','Verdana'])for(const tam of [8,9,10])
+                    modelo(modelos.niveis,n,'NV '+n,'bold '+tam+'px '+f);
+            }
+            const w=c.clientWidth,h=c.clientHeight;
+            if(tela.width!==w || tela.height!==h){tela.width=w;tela.height=h;}
+            ctx.drawImage(c,0,0,w,h);
+            return lerImagem(ctx.getImageData(0,0,w,h).data,w,h,c,modelos);
+        }
+        return {ler};
+    }
+    function criarRadar(doc,visual=false){
+        const leitor=visual?criarLeitorVisual(doc):null;
         let ctx,orig,obs,linhas=[],ultimo=0,minerando=0;
         function limpar(){
             try{if(ctx && ctx.fillText===obs)ctx.fillText=orig;}catch{}
             ctx=null;linhas=[];minerando=0;
         }
-        function ler(){
+        function ler(amostrar=false){
             const now=Date.now();
             if(!ctx || now-ultimo>2000){
                 ultimo=now;
@@ -80,7 +169,9 @@
                     ctx.fillText=obs;
                 }
             }
-            return lerRotulos(linhas,now).map(p=>({...p,dist:Math.hypot(p.x-p.c.clientWidth/2,p.y-p.c.clientHeight/2)}));
+            const diretos=lerRotulos(linhas,now).map(p=>({...p,dist:Math.hypot(p.x-p.c.clientWidth/2,p.y-p.c.clientHeight/2)}));
+            if(diretos.length || !amostrar || !leitor)return diretos;
+            return leitor.ler();
         }
         return {ler,limpar,ocupado:()=>Date.now()-minerando<450};
     }
@@ -256,7 +347,7 @@
                 if(s.mina && /(?:andar\s*[2-5]|[2-5]º?\s*andar)/i.test(s.mapa||''))return pausa('Rota disponível apenas no primeiro andar.');
                 if(!s.pos) return passo('aguardando mapa',2000,()=>{},15);
                 if(!s.mina && (alvo || lote))return pausa('Saiu das Minas durante a coleta.');
-                const visiveis=radar && s.mina ? radar.ler() : [];
+                const visiveis=radar && s.mina ? radar.ler(!alvo && !s.el && (!deslocamento || t-parado>=900)) : [];
                 if(radar && inicioRadar===null && s.mina)inicioRadar=t;
                 if(deslocamento){
                     if(posicao!==s.pos.join(',')){posicao=s.pos.join(',');parado=t;}
@@ -325,7 +416,7 @@
                         // O centro da rocha fica cerca de 45 px abaixo da linha do nome.
                         if(!ui.campo(s.pos,null,{...r,y:r.y-10}))continue;
                         ritmo.iniciar(t);alvo=r;passos=0;etapa='';partida=parado=t;posicao=s.pos.join(',');espera=t+500;
-                        dizer(r.s+' Nv '+r.nv+' · alvo visível · tentativa '+(lote+1));return;
+                        dizer((r.ocr?'OCR · ':'')+r.s+' Nv '+r.nv+' · alvo visível · tentativa '+(lote+1));return;
                     }
                     if(t<ignorarAte)return;
                     if(!p){dizer('aguardando jazida visível');espera=t+1500;return;}
@@ -348,9 +439,9 @@
     }
     function iniciar(doc,runtime){
         if(!runtime?.core || runtime.motores.mineracao)return;
-        const ui=interfaceJogo(doc), motor=criar(runtime,ui,Date.now,criarRadar(typeof unsafeWindow!=='undefined'?unsafeWindow.document:doc));
+        const ui=interfaceJogo(doc), motor=criar(runtime,ui,Date.now,criarRadar(typeof unsafeWindow!=='undefined'?unsafeWindow.document:doc,true));
         motor.raras=criarOportunista(runtime,ui,criarRadar(doc));
         runtime.registrar('mineracao',motor);setInterval(motor.tick,450);
     }
-    return {motivoPausa,estimador,criarOportunista,lerRotulos,escolherRara,criar,iniciar,ficha,ganho,escolher,ferro,gemas,interfaceJogo};
+    return {lerImagem,motivoPausa,estimador,criarOportunista,lerRotulos,escolherRara,criar,iniciar,ficha,ganho,escolher,ferro,gemas,interfaceJogo};
 });
