@@ -146,6 +146,10 @@ assert(dispensar(docCupom));titulo='Outro diálogo';assert(!dispensar(docCupom))
 console.log('OK: fecha somente cupom, sem resgatar');
 
 const {passoBusca}=require('./unificado/mineracao');
-assert.deepEqual([0,1,2,3].map(n=>passoBusca([0,0],[30,0],n)[0]),[4,6,8,8]);
+assert.deepEqual([0,1,2,3].map(n=>passoBusca([0,0],[40,0],n)[0]),[20,25,30,30]);
 assert(passoBusca([0,0],[3,0],2)[0]<3);
-console.log('OK: busca progressiva em 4, 6 e 8 casas sem ultrapassar o destino');
+console.log('OK: busca progressiva em 20, 25 e 30 casas sem ultrapassar o destino');
+
+const setor=require('./unificado/mineracao').setorBusca;
+assert.deepEqual(setor([35,31],new Map(),0,1,0),[16.5,39]);
+assert.deepEqual(setor([35,31],new Map(),0,1,8),[58.5,29.5]);

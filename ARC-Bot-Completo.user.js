@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.6.13
+// @version      3.6.14
 // @description  Upar, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -5744,7 +5744,9 @@
             const r=c.getBoundingClientRect();
             // O jogo segue o herói no centro. A escala observada no primeiro salão é ~22,6 px/casa.
             if(rotulo && (rotulo.c.clientWidth!==c.clientWidth || rotulo.c.clientHeight!==c.clientHeight))return false;
-            const z=22.6, x=r.left+(rotulo ? rotulo.x : r.width/2+(p[0]-pos[0])*z), y=r.top+(rotulo ? rotulo.y : r.height/2+(p[1]-pos[1])*z);
+            const escala=rotulo?1:Math.min(1,(r.width/2-32)/(22.6*Math.abs(p[0]-pos[0])||1),(r.height/2-32)/(22.6*Math.abs(p[1]-pos[1])||1));
+            if(escala<=0)return false;
+            const z=22.6*escala, x=r.left+(rotulo ? rotulo.x : r.width/2+(p[0]-pos[0])*z), y=r.top+(rotulo ? rotulo.y : r.height/2+(p[1]-pos[1])*z);
             const alvo=w.document.elementFromPoint(x,y);
             if(!alvo || (alvo!==c && alvo.tagName!=='CANVAS') || x<24 || y<24 || x>w.innerWidth-24 || y>w.innerHeight-24) return false;
             const fr=f.getBoundingClientRect();
@@ -5803,12 +5805,20 @@
         }
         return {iniciar,medir,conferir,resumo};
     }
+    function setorBusca(pos,ate,t,nv,passos){
+        const raio=Math.min(30,20+5*passos);
+        const dist=p=>Math.hypot(p[0]-pos[0],p[1]-pos[1]);
+        return (nv>=2?[...ferro,...gemas]:ferro)
+            .filter(p=>!(ate.get(p)>t) && dist(p)>1.6)
+            .sort((a,b)=>Math.abs(dist(a)-raio)-Math.abs(dist(b)-raio))[0];
+    }
     function passoBusca(pos,p,passos){
         const dx=p[0]-pos[0],dy=p[1]-pos[1],dist=Math.hypot(dx,dy);
-        const raio=Math.min(8,4+2*passos), f=Math.min(.8,raio/(dist||1));
+        const raio=Math.min(30,20+5*passos), f=Math.min(Math.max(0,dist-1),raio)/(dist||1);
         return [pos[0]+dx*f,pos[1]+dy*f];
     }
     function criar(runtime, ui, agora=Date.now, radar=null) {
+        let origemBusca="",travado=0;
         let viuBarra=false,premioAnterior=null,semAlvoDesde=0,podeLog=0,deslocamento=null, inicioRadar=null, ultimoAlvo='', ignorarAte=0, passos=0;
         let ritmo=estimador();
         let espera=0, etapa='', desde=0, tentativas=0, anterior=null, alvo=null, total=0, falhas=0, estado='aguardando', compra=false, verificada=false;
@@ -5816,7 +5826,7 @@
         const ate=new Map();
         function dizer(m){if(m!==estado){estado=m;runtime.status('Mineração · '+m);}}
         function pausa(m){dizer(m);runtime.pausar('Mineração · '+m);}
-        function parar(){viuBarra=false;premioAnterior=null;semAlvoDesde=0;radar?.limpar();inicioRadar=null;deslocamento=null;passos=0;ignorarAte=0;ritmo=estimador();lote=0;coletaPronta=false;estavelDesde=null;ate.clear();espera=0;etapa='';anterior=null;alvo=null;verificada=false;falhas=0;estado='pausado';}
+        function parar(){travado=0;viuBarra=false;premioAnterior=null;semAlvoDesde=0;radar?.limpar();inicioRadar=null;deslocamento=null;passos=0;ignorarAte=0;ritmo=estimador();lote=0;coletaPronta=false;estavelDesde=null;ate.clear();espera=0;etapa='';anterior=null;alvo=null;verificada=false;falhas=0;estado='pausado';}
         function passo(nome, ms, acao, max=4){
             const t=agora();
             if(etapa!==nome){etapa=nome;desde=t;tentativas=0;}
@@ -5843,7 +5853,7 @@
                 if(s.mina && /(?:andar\s*[2-5]|[2-5]º?\s*andar)/i.test(s.mapa||''))return pausa('Rota disponível apenas no primeiro andar.');
                 if(!s.pos) return passo('aguardando mapa',2000,()=>{},15);
                 if(!s.mina && (alvo || lote))return pausa('Saiu das Minas durante a coleta.');
-                const visiveis=radar && s.mina ? radar.ler(!alvo && !s.el && (!deslocamento || t-parado>=420)) : [];
+                const visiveis=radar && s.mina ? radar.ler(!alvo && !s.el) : [];
                 if(visiveis.length && radar && !alvo && !deslocamento && podeLog<t){
                     runtime.log('Mineração · '+(visiveis[0].ocr?'OCR':'Texto')+' · '+visiveis.length+' visíveis · '+visiveis[0].s+' Nv '+visiveis[0].nv);
                     podeLog=t+15000;
@@ -5852,8 +5862,10 @@
                 if(deslocamento){
                     if(posicao!==s.pos.join(',')){posicao=s.pos.join(',');parado=t;}
                     const avistou=visiveis.some(r=>r.nv<=anterior.nv && t-r.t<180);
-                    if(!avistou && t-partida<9000 && t-parado<420)return;
+                    if(!avistou && t-partida<18000 && t-parado<(origemBusca===posicao?1050:420))return;
                     if(avistou)parado=t-300;
+                    travado=!avistou && origemBusca===posicao ? travado+1 : 0;
+                    if(travado>=5)return pausa('Personagem imóvel após cinco tentativas. Confira o caminho.');
                     ate.set(deslocamento,t+13000);deslocamento=null;
                 }
                 if(alvo){
@@ -5913,7 +5925,7 @@
                     etapa='indo ao Grumbar';espera=t+12000;return;
                 }
                 if(etapa==='indo ao Grumbar' && !s.el)return pausa('Abra Profissões com o Grumbar na Praça (114,42).');
-                const p=s.mina && verificada ? escolher(s.pos,ate,t,anterior?.nv) : null;
+                const p=s.mina && verificada ? (radar?setorBusca(s.pos,ate,t,anterior?.nv,passos):escolher(s.pos,ate,t,anterior?.nv)) : null;
                 if(!s.mina || !verificada || ritmo.conferir(anterior,lote,t,!p))
                     return passo('Menu → Profissões',350,ui.abrir,7);
                 if(!runtime.prepararModo())return passo('preparando build',800,()=>{},12);
@@ -5933,12 +5945,10 @@
                     if(!semAlvoDesde)semAlvoDesde=t;
                     if(t<ignorarAte || t-semAlvoDesde<300)return;
                     if(!p){dizer('aguardando jazida visível · '+(radar.diag?.()||''));espera=t+550;return;}
-                    if(passos>=5 && !lote)return pausa('Sem alvo confirmado após 5 deslocamentos · '+(radar.diag?.()||''));
-                    // O destino de marcha fica a poucas casas, sem mirar na coordenada da jazida.
                     const destino=passoBusca(s.pos,p,passos);
                     if(!ui.campo(s.pos,destino)){ate.set(p,t+6000);return;}
-                    deslocamento=p;passos++;partida=parado=t;posicao=s.pos.join(',');espera=t+360;
-                    dizer('busca até '+Math.min(8,2+2*passos)+' casas · passo '+passos+' · '+visiveis.length+' visível(is) · '+(radar.diag?.()||''));return;
+                    origemBusca=s.pos.join(',');deslocamento=p;passos++;partida=parado=t;posicao=s.pos.join(',');espera=t+360;
+                    dizer('busca até '+Math.min(30,15+5*passos)+' casas · passo '+passos+' · '+visiveis.length+' visível(is) · '+(radar.diag?.()||''));return;
                 }
                 if(!p){dizer('aguardando reaparecimento das jazidas');espera=t+5000;return;}
                 if(!ui.campo(s.pos,p)){
@@ -5958,7 +5968,7 @@
         motor.raras=criarOportunista(runtime,ui,criarRadar(doc));
         runtime.registrar('mineracao',motor);setInterval(motor.tick,210);
     }
-    return {passoBusca,nasMinas,lerImagem,motivoPausa,estimador,criarOportunista,lerRotulos,escolherRara,criar,iniciar,ficha,ganho,escolher,ferro,gemas,interfaceJogo};
+    return {setorBusca,passoBusca,nasMinas,lerImagem,motivoPausa,estimador,criarOportunista,lerRotulos,escolherRara,criar,iniciar,ficha,ganho,escolher,ferro,gemas,interfaceJogo};
 });
 
 (function (factory) {
@@ -6200,7 +6210,7 @@
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.6.13';
+    const VERSAO = '3.6.14';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',
