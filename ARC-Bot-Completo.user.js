@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.6.7
+// @version      3.6.8
 // @description  Upar, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -5510,6 +5510,7 @@
                 }
             }
         }
+        modelos.diag=grupos.length+" linhas";let melhor=0;
         const resultado=[];
         for(const g of grupos.slice(0,40)){
             // Delimita uma linha e normaliza o bitmap para comparar com fontes locais.
@@ -5539,6 +5540,10 @@
                 return {nome,nota};
             }
             const nome=comparar(titulo,modelos.nomes),nivel=comparar(nv,modelos.niveis);
+            if(nome.nota+nivel.nota>melhor){
+                melhor=nome.nota+nivel.nota;
+                modelos.diag=nome.nome+Math.round(nome.nota*100)+' N'+nivel.nome+' '+Math.round(nivel.nota*100);
+            }
             const req={Ferro:1,Granada:2,Jade:2}[nome.nome];
             if(!req || req!==nivel.nome || nome.nota<.51 || nivel.nota<.49)continue;
             const x=(nv.l+nv.r)/2,y=nv.d+40;
@@ -5562,7 +5567,8 @@
             destino.push({nome,bits,width:r-l+1,height:d-u+1});
         }
         function ler(){
-            const c=doc.querySelector('#vtCampo')?.contentDocument?.querySelector('canvas#game');
+            const telas=[...(doc.querySelector('#vtCampo')?.contentDocument?.querySelectorAll('canvas')||[])].filter(e=>e.clientWidth>300&&e.clientHeight>200).sort((a,b)=>b.clientWidth*b.clientHeight-a.clientWidth*a.clientHeight);
+            const c=telas[0];
             if(!c || !c.clientWidth || !c.clientHeight)return [];
             if(!modelos.nomes.length){
                 for(const nome of ['Ferro','Granada','Jade'])for(const f of ['Georgia','Arial','serif'])for(const tam of [11,12,13,14])
@@ -5572,10 +5578,11 @@
             }
             const w=c.clientWidth,h=c.clientHeight;
             if(tela.width!==w || tela.height!==h){tela.width=w;tela.height=h;}
-            ctx.drawImage(c,0,0,w,h);
+            ctx.clearRect(0,0,w,h);
+            for(const camada of telas)if(camada.clientWidth===w && camada.clientHeight===h)ctx.drawImage(camada,0,0,w,h);
             return lerImagem(ctx.getImageData(0,0,w,h).data,w,h,c,modelos);
         }
-        return {ler};
+        return {ler,diag:()=>modelos.diag||"sem imagem"};
     }
     function criarRadar(doc,visual=false){
         const leitor=visual?criarLeitorVisual(doc):null;
@@ -5594,7 +5601,7 @@
                 if(c!==ctx?.canvas){
                     limpar();
                     const novo=c?.getContext('2d');
-                    if(!novo)return [];
+                    if(!novo)return amostrar && leitor?leitor.ler():[];
                     ctx=novo;orig=ctx.fillText;
                     const desenhar=orig;
                     obs=function(s,x,y){
@@ -5615,7 +5622,7 @@
             if(diretos.length || !amostrar || !leitor)return diretos;
             return leitor.ler();
         }
-        return {ler,limpar,ocupado:()=>Date.now()-minerando<450};
+        return {ler,limpar,diag:()=>leitor?.diag(),ocupado:()=>Date.now()-minerando<450};
     }
     function criarOportunista(rt,ui,radar,now=Date.now){
         let ate=0,proxima=0,leitura=0,info=null,alvo=null,mapa='',tentativas=0;
@@ -5697,7 +5704,7 @@
             if(!c) return false;
             const r=c.getBoundingClientRect();
             // O jogo segue o herói no centro. A escala observada no primeiro salão é ~22,6 px/casa.
-            if(rotulo && rotulo.c!==c)return false;
+            if(rotulo && (rotulo.c.clientWidth!==c.clientWidth || rotulo.c.clientHeight!==c.clientHeight))return false;
             const z=22.6, x=r.left+(rotulo ? rotulo.x : r.width/2+(p[0]-pos[0])*z), y=r.top+(rotulo ? rotulo.y : r.height/2+(p[1]-pos[1])*z);
             const alvo=w.document.elementFromPoint(x,y);
             if(!alvo || (alvo!==c && alvo.tagName!=='CANVAS') || x<24 || y<24 || x>w.innerWidth-24 || y>w.innerHeight-24) return false;
@@ -5852,6 +5859,8 @@
                 if(!runtime.prepararModo())return passo('preparando build',800,()=>{},12);
                 if(radar){
                     if(t-inicioRadar<900 || radar.ocupado())return;
+                    if(deslocamento===null && posicao && posicao!==s.pos.join(',')){posicao=s.pos.join(',');parado=t;return;}
+                    if(t-parado<600)return;
                     const candidatas=visiveis.filter(r=>r.nv<=anterior.nv && !(r.s===ultimoAlvo && t<ignorarAte && r.dist<110))
                         .sort((a,b)=>a.dist-b.dist);
                     for(const r of candidatas){
@@ -5861,11 +5870,13 @@
                         dizer((r.ocr?'OCR · ':'')+r.s+' Nv '+r.nv+' · alvo visível · tentativa '+(lote+1));return;
                     }
                     if(t<ignorarAte)return;
-                    if(!p){dizer('aguardando jazida visível');espera=t+1500;return;}
+                    if(!p){dizer('aguardando jazida visível · '+(radar.diag?.()||''));espera=t+1500;return;}
                     if(passos>=18 && !lote)return pausa('Sem jazidas compatíveis visíveis após 18 deslocamentos.');
-                    if(!ui.campo(s.pos,p)){ate.set(p,t+6000);return;}
+                    // O destino de marcha fica a poucas casas, sem mirar na coordenada da jazida.
+                    const dx=p[0]-s.pos[0],dy=p[1]-s.pos[1],f=Math.min(.65,4/Math.hypot(dx,dy));
+                    if(!ui.campo(s.pos,[s.pos[0]+dx*f,s.pos[1]+dy*f])){ate.set(p,t+6000);return;}
                     deslocamento=p;passos++;partida=parado=t;posicao=s.pos.join(',');espera=t+600;
-                    dizer('procurando jazida · deslocamento '+passos+' · '+visiveis.length+' visível(is)');return;
+                    dizer('procurando jazida · deslocamento '+passos+' · '+visiveis.length+' visível(is) · '+(radar.diag?.()||''));return;
                 }
                 if(!p){dizer('aguardando reaparecimento das jazidas');espera=t+5000;return;}
                 if(!ui.campo(s.pos,p)){
@@ -6127,7 +6138,7 @@
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.6.7';
+    const VERSAO = '3.6.8';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',
