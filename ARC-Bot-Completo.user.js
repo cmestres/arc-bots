@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.6.0
+// @version      3.6.1
 // @description  Upar, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -1827,7 +1827,7 @@
 (function () {
     'use strict';
     if (window.top !== window.self) return;     // só roda na página principal, nunca dentro do iframe do mapa
-    const VERSAO = '0.21.3';
+    const VERSAO = '0.21.4';
     const RT = globalThis.ARCCompletoRuntime;
     const MODOS = ['upar', 'mapa', 'pocoes'];
 
@@ -2064,6 +2064,18 @@
             int: n(/Inteligência\s*(\d+)/),
         };
     }
+    function buildDeUp() {
+        return RT.canAct('upar') && RT.buildNecessaria() === 1 && RT.core.buildAtiva() === 1;
+    }
+    function pontosPermitidos() {
+        if (!RT) return true;
+        const abas = Array.from(document.querySelectorAll('.rhb-aba'));
+        return buildDeUp() && !!classeCache && !!PERFIS[classeCache] &&
+            document.querySelector('.rhb-build.is-on')?.dataset.i === '0' &&
+            abas.length >= 3 && txt(abas[0]) === 'I' && txt(abas[1]) === 'II' &&
+            !abas[0].classList.contains('is-lock') && abas[2].classList.contains('is-lock') &&
+            tier() <= 2;
+    }
     async function distribuirAtributos() {
         const st = document.getElementById('panelStatus');
         if (!st) return false;
@@ -2072,15 +2084,20 @@
         const tr = tier();
         let gastos = 0;
         while (s.pontos > 0 && gastos < 50) {
+            if (!pontosPermitidos() || (RT && tr === 2 && !perfil().magico && !s.fisico)) break;
             let attr = 'forca';
             if (perfil().magico) attr = 'inteligencia';          // v0.20: Mágico e Sacerdotisa: dano vem da Inteligência
             else if (tr >= 2 && s.fisico >= LIMITE_FISICO[tr] && s.int < 95) attr = 'inteligencia';
             clicar(st.querySelector(`.attr-btn[data-attr="${attr}"]`));
-            gastos++;
-            await espera(120);
+            const antes = s.pontos;
+            await espera(150);
             s = lerStatus();
+            if (antes <= s.pontos) break;
+            gastos += antes - s.pontos;
         }
+        if (!gastos) return false;
         await espera(300);
+        if (!pontosPermitidos()) return false;
         clicar(document.querySelector('.ric-ok'));          // confirma os pontos
         await espera(500);
         log(`atributos: +${gastos} ponto(s)`);
@@ -2117,12 +2134,27 @@
         // v0.7.1: com a janela fechada o jogo NÃO mostra os pontos (fica vazio) — antes o bot achava que eram 0
         // e nunca abria a janela. Agora ele abre quando o nível ou o ouro mudam, ou a cada 5 min.
         const chave = `${nivel()}|${Math.floor(ouro() / 200)}`;
-        if (chave === ultimaTentativaHab && !pode('hab-forcado', 300000)) return false;
+        if (!(RT && lerStatus().pontos > 0) && chave === ultimaTentativaHab && !pode('hab-forcado', 300000)) return false;
         const ov = document.getElementById('rhbOverlay');
         const abriu = !ov || !visivel(ov);
-        if (abriu) { clicar(document.querySelector('.rtp-hab')); await espera(700); }
+        if (RT && !abriu) return false;
+        if (abriu) {
+            const hab = document.querySelector('.rtp-hab');
+            if (RT && hab && !hab.offsetParent) { clicar(document.querySelector('.rtp-menu')); await espera(250); }
+            clicar(document.querySelector('.rtp-hab')); await espera(700);
+        }
         let compras = 0;
         try {
+            if (RT) {
+                await abrirAba(/^I$/);
+                classeCache = '';
+                classe();
+                if (!pontosPermitidos()) {
+                    if (pode('log-pontos', 120000)) log('Pontos · aguardando Build 1, classe e Tier I/II confirmados');
+                    return false;
+                }
+                if (lerStatus().pontos > 0 && !visivel(document.querySelector('.ric-ok'))) await distribuirAtributos();
+            }
             if (pontosHab() <= 0) { ultimaTentativaHab = `${nivel()}|${Math.floor(ouro() / 200)}`; return false; }
             const nv = nivel();
             // PRIORIDADE (v0.7, combinado com o jogador):
@@ -2158,6 +2190,7 @@
                         return b && !b.disabled && c <= livre && c <= maxCusto;
                     });
                     if (!item) break;
+                    if (!pontosPermitidos()) break;
                     const antes = pontosHab(), ouroAntes = ouro();
                     clicar(document.querySelector(`.rhb-sk[data-rhbid="${item[0]}"] .rhb-mais`));
                     await confirmarCustoOuro();
@@ -2177,6 +2210,7 @@
                 for (let i = 0; i < 5 && no && rankNo(no) < alvo; i++) {
                     const b = no.querySelector('.rhb-mais');
                     if (!b || b.disabled) break;                       // falta nível, ponto ou ouro
+                    if (!pontosPermitidos()) break;
                     const antes = pontosHab();
                     clicar(b); await confirmarCustoOuro(); await espera(400);
                     if (pontosHab() >= antes) break;
@@ -2206,7 +2240,10 @@
             }
             const reserva = reservaPts;
             if (compras) log(`habilidades/maestrias: ${compras} compra(s)` + (reserva ? ` · guardando ${reserva} ponto(s) e ${reservaOuro} de ouro p/ o Ritmo de Caça` : ''));
-            else ultimaTentativaHab = `${nivel()}|${Math.floor(ouro() / 200)}`;
+            else {
+                if (RT && pontosHab() && pode('log-reserva',120000)) log('Pontos · ' + pontosHab() + ' de habilidade livres, sem compra disponível no plano ou saldo insuficiente');
+                ultimaTentativaHab = chave;
+            }
             return compras > 0;
         } finally {
             try {
@@ -2360,7 +2397,7 @@
         const box = document.getElementById('cfmBox');
         if (visivel(box) && /custa ouro|Evoluir|rank máximo|Fechar no máximo/i.test(txt(box))) {
             const sim = document.getElementById('cfmYes') || Array.from(box.querySelectorAll('button')).find((b) => /Entendi|continuar|Sim/i.test(txt(b)));
-            if (sim) { clicar(sim); await espera(400); }
+            if (sim && pontosPermitidos()) { clicar(sim); await espera(400); }
         }
     }
 
@@ -3333,8 +3370,7 @@
         }
         const m = mapaAtual();
         if (m && !/^Arena|Praça/.test(m) && rel.mapas[rel.mapas.length - 1] !== m) { rel.mapas.push(m); salvarRel(); }
-        if (!RT && lerStatus().pontos > 0) { await distribuirAtributos(); return; }
-        if (!RT && pode('hab', 15000)) { if (await distribuirHabilidades()) return; }
+        if (buildDeUp() && !naArenaChefe() && pode('hab', 30000) && await distribuirHabilidades()) return;
         if (!RT && pode('equip', 300000)) { await equiparMelhores(); }
         if (cfg.ovos && !naArenaChefe() && pode('ovos', 300000)) { await cuidarDosOvos(); }
         if (!RT && !naArenaChefe() && pode('barra', 300000)) { try { if (await arrumarBarra()) return; } catch (e) { log('barra: ' + e.message); } }
@@ -5867,7 +5903,7 @@
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.6.0';
+    const VERSAO = '3.6.1';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',
