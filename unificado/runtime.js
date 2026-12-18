@@ -6,6 +6,7 @@
     'use strict';
     const CHAVE = 'arcCompletoModosV1';
     const DIA_KEY = 'arcCompletoDiarioV1';
+    const FARM_KEY = 'arcCompletoFarmPocoesV1';
     const MODOS = { globais: 'Chefes globais', upar: 'Upar', pocoes: 'Farmar poções', dungeon: 'Dungeon', mapa: 'Chefes de mapa', pesca: 'Pescaria', rotina: 'Rotina completa' };
     function diaBrasilia(data = new Date()) {
         const partes = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(data);
@@ -26,19 +27,18 @@
     }
     function normalizarConfig(valor = {}) {
         return {
-            modo: Object.hasOwn(MODOS, valor.modo) ? valor.modo : 'globais',
-            rotinaAtividade: Object.hasOwn(MODOS, valor.rotinaAtividade) && valor.rotinaAtividade !== 'rotina' ? valor.rotinaAtividade : 'globais',
+            modo: valor.modo !== 'pocoes' && Object.hasOwn(MODOS, valor.modo) ? valor.modo : 'globais',
+            rotinaAtividade: Object.hasOwn(MODOS, valor.rotinaAtividade) && !['rotina', 'pocoes'].includes(valor.rotinaAtividade) ? valor.rotinaAtividade : 'globais',
             dungeon: String(valor.dungeon || 'fornalha'),
             mapa: String(valor.mapa || ''),
-            mapaPocoes: String(valor.mapaPocoes || 'portal4'),
             anteriores: Math.max(0, Math.min(99, Math.trunc(Number(valor.anteriores) || 0))),
             pararReliquia: valor.pararReliquia !== false,
             limiteMapa: Math.max(0, Math.min(9999, Math.trunc(Number(valor.limiteMapa) || 0))),
             agendaAtiva: valor.agendaAtiva === true,
             agendaInicio: /^([01]\d|2[0-3]):[0-5]\d$/.test(valor.agendaInicio || '') ? valor.agendaInicio : '12:00',
             agendaFim: /^([01]\d|2[0-3]):[0-5]\d$/.test(valor.agendaFim || '') ? valor.agendaFim : '20:00',
-            agendaModo: Object.hasOwn(MODOS, valor.agendaModo) && valor.agendaModo !== 'rotina' ? valor.agendaModo : 'globais',
-            agendaFora: Object.hasOwn(MODOS, valor.agendaFora) && valor.agendaFora !== 'rotina' ? valor.agendaFora : 'upar',
+            agendaModo: Object.hasOwn(MODOS, valor.agendaModo) && !['rotina', 'pocoes'].includes(valor.agendaModo) ? valor.agendaModo : 'globais',
+            agendaFora: Object.hasOwn(MODOS, valor.agendaFora) && !['rotina', 'pocoes'].includes(valor.agendaFora) ? valor.agendaFora : 'upar',
             builds: Object.fromEntries(Object.keys(MODOS).map(modo => {
                 const padrao = ['dungeon', 'pesca'].includes(modo) ? 2 : 1;
                 const escolhida = Math.trunc(Number(valor.builds?.[modo]) || padrao);
@@ -65,10 +65,27 @@
         }
         function salvarDia() { storage.setItem(DIA_KEY, JSON.stringify(sincronizarDia())); }
         const motores = {};
-        let core = null, geracao = 0, ligadoAnterior = false;
-        const atividade = () => config.modo === 'rotina' ? config.rotinaAtividade : config.modo;
+        let core = null, geracao = 0, ligadoAnterior = false, farmPocoes = false;
+        try { farmPocoes = JSON.parse(storage.getItem(FARM_KEY) || 'null')?.ativo === true; } catch (_) {}
+        const atividade = () => farmPocoes ? 'pocoes' : (config.modo === 'rotina' ? config.rotinaAtividade : config.modo);
         const api = {
             config, MODOS, motores, atividadeAtual: atividade,
+            farmPocoesAtiva: () => farmPocoes,
+            iniciarFarmPocoes() {
+                if (!core?.cfg.ligado || !core.cfg.farmarPocoes) return false;
+                if (farmPocoes) return true;
+                farmPocoes = true; geracao++;
+                storage.setItem(FARM_KEY, JSON.stringify({ ativo: true }));
+                api.log('Farm de poções iniciado; a atividade anterior será retomada em 500/500/500.');
+                return true;
+            },
+            concluirFarmPocoes(motivo = 'Farm de poções concluído; retomando a atividade anterior.') {
+                if (!farmPocoes) return false;
+                farmPocoes = false; geracao++;
+                storage.removeItem?.(FARM_KEY);
+                api.log(motivo);
+                return true;
+            },
             registrarCore(valor) { core = valor; ligadoAnterior = !!core.cfg.ligado; },
             registrar(modo, motor) { motores[modo] = motor; },
             get core() { return core; },
@@ -105,6 +122,7 @@
                 }
                 if (api.emEncontro()) throw new Error('Saia da luta antes de trocar o modo.');
                 api.pausar();
+                farmPocoes = false; storage.removeItem?.(FARM_KEY);
                 // O recarregamento descarta rotas e tarefas pendentes do modo anterior.
                 storage.setItem(CHAVE, JSON.stringify(proxima));
                 return proxima;
@@ -142,5 +160,5 @@
         };
         return api;
     }
-    return { criarRuntime, normalizarConfig, selecionarMapa, diaBrasilia, minutosBrasilia, modoAgenda, CHAVE, DIA_KEY, MODOS };
+    return { criarRuntime, normalizarConfig, selecionarMapa, diaBrasilia, minutosBrasilia, modoAgenda, CHAVE, DIA_KEY, FARM_KEY, MODOS };
 });

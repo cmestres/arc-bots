@@ -115,8 +115,10 @@ test('tarefas de Upar continuam cuidando da Caçada acima de 80 mil presas', asy
     await h.context.upTeste.tarefas();
     assert.equal(h.context.cacadaRetomada, true);
 });
-test('farm de poções viaja ao mapa escolhido, procura spots e pausa em 500 de cada tipo', async () => {
-    const h = ambiente('pocoes'), quantidades = [10, 20, 30];
+test('farm de poções usa tarefa temporária, spot salvo e retoma a atividade em 500 de cada tipo', async () => {
+    const h = ambiente('upar'), quantidades = [10, 20, 30];
+    h.cfg.farmarPocoes = true; h.cfg.farmPocoesMapa = 'portal4'; h.cfg.farmPocoesSpot = null;
+    h.runtime.iniciarFarmPocoes();
     let mapa = 'Espinhal Seco';
     const baseQuery = h.document.querySelector;
     h.document.querySelector = sel => {
@@ -128,6 +130,7 @@ test('farm de poções viaja ao mapa escolhido, procura spots e pausa em 500 de 
     carregar(h, 'ARC-Bot-de-Upar.user.js', s => s.replace('    if (RT) {\n        const motor = {', `
       globalThis.upTeste = { tarefasPocoes };
       irParaMapa = async m => { globalThis.mapaFarm = m[0]; };
+      irAteCoordenada = async (x, y) => { globalThis.coordFarm = [x, y]; };
       cuidarDoSpot = async () => { globalThis.spotFarm = true; };
       if (RT) { const motor = {`));
     await h.context.upTeste.tarefasPocoes();
@@ -135,9 +138,18 @@ test('farm de poções viaja ao mapa escolhido, procura spots e pausa em 500 de 
     mapa = 'Clareira do Alvorecer';
     await h.context.upTeste.tarefasPocoes();
     assert.equal(h.context.spotFarm, true);
+    h.cfg.farmPocoesSpot = { mapa: 'portal4', x: 120, y: 131 };
+    mapa = '82,175Clareira do Alvorecer';
+    await h.context.upTeste.tarefasPocoes();
+    assert.deepEqual(Array.from(h.context.coordFarm), [120, 131]);
+    mapa = '120,131Clareira do Alvorecer';
+    await h.context.upTeste.tarefasPocoes();
+    assert.ok(h.mensagens.some(m => /spot salvo 120,131/.test(m)));
     quantidades.fill(500);
     await h.context.upTeste.tarefasPocoes();
-    assert.equal(h.cfg.ligado, false);
+    assert.equal(h.cfg.ligado, true);
+    assert.equal(h.runtime.farmPocoesAtiva(), false);
+    assert.equal(h.runtime.atividadeAtual(), 'upar');
     assert.ok(h.mensagens.some(m => /500 de vida, mana e resistência/.test(m)));
 });
 

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.5.12
+// @version      3.5.13
 // @description  Upar, chefes, dungeons, pesca, rotina, alertas de chat e OCR local em um único painel.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -23,6 +23,7 @@
     'use strict';
     const CHAVE = 'arcCompletoModosV1';
     const DIA_KEY = 'arcCompletoDiarioV1';
+    const FARM_KEY = 'arcCompletoFarmPocoesV1';
     const MODOS = { globais: 'Chefes globais', upar: 'Upar', pocoes: 'Farmar poções', dungeon: 'Dungeon', mapa: 'Chefes de mapa', pesca: 'Pescaria', rotina: 'Rotina completa' };
     function diaBrasilia(data = new Date()) {
         const partes = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(data);
@@ -43,19 +44,18 @@
     }
     function normalizarConfig(valor = {}) {
         return {
-            modo: Object.hasOwn(MODOS, valor.modo) ? valor.modo : 'globais',
-            rotinaAtividade: Object.hasOwn(MODOS, valor.rotinaAtividade) && valor.rotinaAtividade !== 'rotina' ? valor.rotinaAtividade : 'globais',
+            modo: valor.modo !== 'pocoes' && Object.hasOwn(MODOS, valor.modo) ? valor.modo : 'globais',
+            rotinaAtividade: Object.hasOwn(MODOS, valor.rotinaAtividade) && !['rotina', 'pocoes'].includes(valor.rotinaAtividade) ? valor.rotinaAtividade : 'globais',
             dungeon: String(valor.dungeon || 'fornalha'),
             mapa: String(valor.mapa || ''),
-            mapaPocoes: String(valor.mapaPocoes || 'portal4'),
             anteriores: Math.max(0, Math.min(99, Math.trunc(Number(valor.anteriores) || 0))),
             pararReliquia: valor.pararReliquia !== false,
             limiteMapa: Math.max(0, Math.min(9999, Math.trunc(Number(valor.limiteMapa) || 0))),
             agendaAtiva: valor.agendaAtiva === true,
             agendaInicio: /^([01]\d|2[0-3]):[0-5]\d$/.test(valor.agendaInicio || '') ? valor.agendaInicio : '12:00',
             agendaFim: /^([01]\d|2[0-3]):[0-5]\d$/.test(valor.agendaFim || '') ? valor.agendaFim : '20:00',
-            agendaModo: Object.hasOwn(MODOS, valor.agendaModo) && valor.agendaModo !== 'rotina' ? valor.agendaModo : 'globais',
-            agendaFora: Object.hasOwn(MODOS, valor.agendaFora) && valor.agendaFora !== 'rotina' ? valor.agendaFora : 'upar',
+            agendaModo: Object.hasOwn(MODOS, valor.agendaModo) && !['rotina', 'pocoes'].includes(valor.agendaModo) ? valor.agendaModo : 'globais',
+            agendaFora: Object.hasOwn(MODOS, valor.agendaFora) && !['rotina', 'pocoes'].includes(valor.agendaFora) ? valor.agendaFora : 'upar',
             builds: Object.fromEntries(Object.keys(MODOS).map(modo => {
                 const padrao = ['dungeon', 'pesca'].includes(modo) ? 2 : 1;
                 const escolhida = Math.trunc(Number(valor.builds?.[modo]) || padrao);
@@ -82,10 +82,27 @@
         }
         function salvarDia() { storage.setItem(DIA_KEY, JSON.stringify(sincronizarDia())); }
         const motores = {};
-        let core = null, geracao = 0, ligadoAnterior = false;
-        const atividade = () => config.modo === 'rotina' ? config.rotinaAtividade : config.modo;
+        let core = null, geracao = 0, ligadoAnterior = false, farmPocoes = false;
+        try { farmPocoes = JSON.parse(storage.getItem(FARM_KEY) || 'null')?.ativo === true; } catch (_) {}
+        const atividade = () => farmPocoes ? 'pocoes' : (config.modo === 'rotina' ? config.rotinaAtividade : config.modo);
         const api = {
             config, MODOS, motores, atividadeAtual: atividade,
+            farmPocoesAtiva: () => farmPocoes,
+            iniciarFarmPocoes() {
+                if (!core?.cfg.ligado || !core.cfg.farmarPocoes) return false;
+                if (farmPocoes) return true;
+                farmPocoes = true; geracao++;
+                storage.setItem(FARM_KEY, JSON.stringify({ ativo: true }));
+                api.log('Farm de poções iniciado; a atividade anterior será retomada em 500/500/500.');
+                return true;
+            },
+            concluirFarmPocoes(motivo = 'Farm de poções concluído; retomando a atividade anterior.') {
+                if (!farmPocoes) return false;
+                farmPocoes = false; geracao++;
+                storage.removeItem?.(FARM_KEY);
+                api.log(motivo);
+                return true;
+            },
             registrarCore(valor) { core = valor; ligadoAnterior = !!core.cfg.ligado; },
             registrar(modo, motor) { motores[modo] = motor; },
             get core() { return core; },
@@ -122,6 +139,7 @@
                 }
                 if (api.emEncontro()) throw new Error('Saia da luta antes de trocar o modo.');
                 api.pausar();
+                farmPocoes = false; storage.removeItem?.(FARM_KEY);
                 // O recarregamento descarta rotas e tarefas pendentes do modo anterior.
                 storage.setItem(CHAVE, JSON.stringify(proxima));
                 return proxima;
@@ -159,7 +177,7 @@
         };
         return api;
     }
-    return { criarRuntime, normalizarConfig, selecionarMapa, diaBrasilia, minutosBrasilia, modoAgenda, CHAVE, DIA_KEY, MODOS };
+    return { criarRuntime, normalizarConfig, selecionarMapa, diaBrasilia, minutosBrasilia, modoAgenda, CHAVE, DIA_KEY, FARM_KEY, MODOS };
 });
 
 (function () {
@@ -192,6 +210,9 @@
         usarSkills: true,
         usarPocoes: true,
         comprarPocoes: true,
+        farmarPocoes: false,
+        farmPocoesMapa: 'portal4',
+        farmPocoesSpot: null,
         avisos: true,
         vendaLeilao: true,       // v2.0: anuncia Raro/Épico/Lendário Cat. A/B no Valtor, por ouro
         vendaFerreiro: true,     // v2.0: vende equipamentos comuns (verdes) no Ferreiro
@@ -510,6 +531,7 @@
         } else {
             // sem chefe pra entrar agora: aproveita pra repor poções se alguma estiver abaixo de 50
             const lista = faltando();
+            if (cfg.farmarPocoes && lista.length && RT?.iniciarFarmPocoes?.()) return;
             if (cfg.comprarPocoes && lista.length && pode('compra', 60000)) { reporPocoes(lista); return; }
             // v2.0: sem chefe agora → rodada de vendas (para sozinha se aparecer chefe)
             if ((cfg.vendaLeilao || cfg.vendaFerreiro) && pode('vendas', Math.max(3, cfg.vendaIntervalo) * 60000)) { rodarVendas(); return; }
@@ -1422,12 +1444,17 @@
   <div class="fld"><span>Vida</span><input type="number" min="0" max="100" data-cfg="hp"></div>
   <div class="fld"><span>Mana</span><input type="number" min="0" max="100" data-cfg="mp"></div>
   <div class="fld"><span>Resistência</span><input type="number" min="0" max="100" data-cfg="res"></div>
+  <div class="sec">Farm de poções (função de fundo)</div>
+  <div class="fld"><span>Mapa</span><select id="arc-farm-pocoes-mapa"></select></div>
+  <div><button class="bt sec" id="arc-farm-pocoes-salvar">Salvar spot atual</button> <button class="bt sec" id="arc-farm-pocoes-agora">Farmar agora</button></div>
+  <p id="arc-farm-pocoes-spot">Vá até o mapa e o ponto desejado antes de salvar.</p>
   <div class="sec">Teclas</div>
   <div class="fld"><span>Buffs</span><input type="text" data-cfg="buffs"></div>
   <div class="fld"><span>Habilidades</span><input type="text" data-cfg="skills"></div>
   <div class="sec">Celular (ntfy)</div>
   <div class="fld"><span>Tópico</span><input type="text" data-cfg="ntfy" placeholder="vazio = sem aviso"></div>
-  <div class="fld"><span>Avisar raridades</span><input type="text" data-cfg="avisarRaridades" placeholder="ALL ou ÉPICO,LENDÁRIO"></div>
+  <div class="fld"><span>Avisar raridades</span><select data-cfg="avisarRaridades"><option value="LENDÁRIO">Somente lendários</option><option value="ÉPICO,LENDÁRIO">Épicos e lendários</option><option value="ALL">Todos os itens</option></select></div>
+  <label class="lin"><input type="checkbox" id="arc-ntfy-essencias"> Avisar essências coletadas</label>
   <div><button class="bt sec" id="arcbot-ntfy-all">ALL · qualquer item recebido</button></div>
   <div class="fld"><span>Mochila acima de (%)</span><input type="number" min="0" max="100" data-cfg="mochilaAviso"></div>
   <div style="margin-top:8px"><button class="bt sec" id="arcbot-teste">Testar aviso no celular</button></div>
@@ -1461,6 +1488,7 @@
         ['usarSkills', 'Usar buffs e habilidades', 'na arena, assim que saem da recarga'],
         ['usarPocoes', 'Tomar poções', 'vida, mana e resistência'],
         ['comprarPocoes', 'Comprar poções no Magnus', 'repõe abaixo de 50, até 500'],
+        ['farmarPocoes', 'Farmar poções até 500', 'função de fundo; usa mapa/spot de Ajustes e retoma a atividade'],
         ['cacada', 'Manter a Caçada ligada', 'religa se cair e sobe a dificuldade'],
         ['ovos', 'Chocar ovos (Fox)', 'até 6 prontos + 6 novos por visita, a cada 5 min'],
         ['vendaLeilao', 'Anunciar no Valtor', 'Raro/Épico/Lendário · Categoria A e B · por ouro'],
@@ -1476,10 +1504,16 @@
     $('arcbot-func').addEventListener('click', (e) => {
         const tg = e.target.closest('.tg'); if (!tg) return;
         const k = tg.dataset.k; cfg[k] = !cfg[k]; salvar(); desenharFuncoes();
+        if (k === 'avisarEssencia') $('arc-ntfy-essencias').checked = cfg[k];
+        if (k === 'farmarPocoes' && !cfg[k]) RT?.concluirFarmPocoes?.('Farm de poções desligado; retomando a atividade anterior.');
         evento(`${FUNCOES.find((f) => f[0] === k)[1]}: ${cfg[k] ? 'ligado' : 'desligado'}`);
     });
 
     // ----- campos de ajuste -----
+    $('arc-ntfy-essencias').checked = cfg.avisarEssencia !== false;
+    $('arc-ntfy-essencias').addEventListener('change', (e) => {
+        cfg.avisarEssencia = e.target.checked; salvar(); desenharFuncoes();
+    });
     $('arcbot-ntfy-all').addEventListener('click', () => {
         cfg.avisarRaridades = 'ALL';
         painel.querySelector('[data-cfg="avisarRaridades"]').value = 'ALL';
@@ -1614,7 +1648,7 @@
     setInterval(atualizarPainel, 2000);
     atualizarPainel();
     if (RT) RT.registrarCore({
-        cfg, status, log: evento, atacar: usarHabilidades, curar: usarPocoes, notificar: avisar,
+        cfg, salvarConfig: salvar, status, log: evento, atacar: usarHabilidades, curar: usarPocoes, notificar: avisar,
         presasHoje,
         captcha: () => !!captchaDesde,
         liberarCaptcha() { captchaDesde = 0; captchaAvisado = 0; bannerCaptcha(false); },
@@ -1651,6 +1685,7 @@
         },
         manutencao() {
             if (!cfg.ligado || comprando || captchaDesde || RT.emEncontro() || sorteioAberto()) return false;
+            if (cfg.farmarPocoes && pode('farm-pocoes', 5000) && faltando().length && RT.iniciarFarmPocoes?.()) return true;
             if (cfg.ovos && pode('ovos', 300000)) { rodarOvos(); return true; }
             if (cfg.cacada && pode('cacada', 60000)) { rodarCacada(); return true; }
             if (cfg.comprarPocoes && pode('compra', 60000)) {
@@ -2853,18 +2888,34 @@
     let pausaAuto = false;          // true enquanto o bot anda/teleporta (aí o Automático fica desligado de propósito)
     let ultimoXp = '', ultimoXpEm = Date.now(), ultimoNivel = 0;
     async function tarefasPocoes() {
+        if (!RT.core.cfg.farmarPocoes) { RT.concluirFarmPocoes('Farm de poções desligado; retomando a atividade anterior.'); return; }
         const quantidades = POCOES.map(([, , sel]) => qtdBarra(sel));
         if (quantidades.every(q => q >= POCAO_ALVO)) {
-            status('500 poções de cada tipo');
-            RT.pausar('Farm de poções concluído: 500 de vida, mana e resistência.');
+            status('500 poções de cada tipo; retomando a atividade');
+            RT.concluirFarmPocoes('Farm de poções concluído: 500 de vida, mana e resistência. Retomando a atividade anterior.');
             return;
         }
-        const alvo = MAPAS.find(m => m[0] === RT.config.mapaPocoes);
-        if (!alvo || nivel() < alvo[2]) { RT.pausar('Escolha um mapa de farm de poções liberado para o seu nível.'); return; }
+        const alvo = MAPAS.find(m => m[0] === RT.core.cfg.farmPocoesMapa);
+        if (!alvo || nivel() < alvo[2]) {
+            RT.concluirFarmPocoes();
+            RT.pausar('Escolha um mapa de farm de poções liberado para o seu nível.');
+            return;
+        }
         const atual = quantidades.map(q => isNaN(q) ? '?' : q).join(' / ');
         status(`farmando poções em ${alvo[1]} · ${atual}/500`);
         if (!mapaAtual().includes(alvo[1])) {
             if (pode('teleporte-pocoes', 10000)) await irParaMapa(alvo);
+            return;
+        }
+        const salvo = RT.core.cfg.farmPocoesSpot;
+        if (salvo?.mapa === alvo[0] && Number.isFinite(salvo.x) && Number.isFinite(salvo.y)) {
+            const pos = posicao();
+            if (!pos || Math.hypot(pos[0] - salvo.x, pos[1] - salvo.y) > 3) {
+                if (pode('spot-pocoes-salvo', 10000)) await irAteCoordenada(salvo.x, salvo.y);
+                return;
+            }
+            ultimoXpEm = Date.now();
+            status(`farmando poções no spot salvo ${salvo.x},${salvo.y} · ${atual}/500`);
             return;
         }
         if (pode('spot-pocoes', 5000)) await cuidarDoSpot();
@@ -4928,10 +4979,6 @@
             <label class="lin" id="arc-modo-fixo-linha">Mapa <select id="arc-modo-fixo" style="max-width:210px"></select></label>
             <p id="arc-modo-alvo-atual"></p>
           </div>
-          <div id="arc-modo-pocoes">
-            <label class="lin">Mapa de farm <select id="arc-modo-pocoes-mapa" style="max-width:210px"></select></label>
-            <p>Caça neste mapa até ter 500 poções de vida, mana e resistência; depois pausa.</p>
-          </div>
           <label class="lin">Build deste modo <select id="arc-modo-build"><option value="1">Build 1</option><option value="2">Build 2</option><option value="3">Build 3 (VIP)</option></select></label>
           <p id="arc-modo-build-atual"></p>
           <div id="arc-rotina-controles">
@@ -4956,22 +5003,19 @@
             const el = doc.createElement('option'); el.value = value; el.textContent = text; el.disabled = disabled; select.appendChild(el);
         }
         for (const [id, nome] of Object.entries(runtime.MODOS)) {
+            if (id === 'pocoes') continue;
             opcao($('arc-modo-escolha'), id, nome);
-            if (id !== 'rotina') pagina.querySelectorAll('.arc-agenda-modo').forEach(select => opcao(select, id, nome));
+            if (!['rotina', 'pocoes'].includes(id)) pagina.querySelectorAll('.arc-agenda-modo').forEach(select => opcao(select, id, nome));
         }
         for (const dg of runtime.motores.dungeon?.dungeons || []) opcao($('arc-modo-dg'), dg.id, dg.nome);
         const mapas = runtime.motores.mapa?.mapas || [];
-        for (const m of mapas) {
-            opcao($('arc-modo-fixo'), m[0], m[1] + ' · Nv ' + m[2]);
-            opcao($('arc-modo-pocoes-mapa'), m[0], m[1] + ' · Nv ' + m[2]);
-        }
+        for (const m of mapas) opcao($('arc-modo-fixo'), m[0], m[1] + ' · Nv ' + m[2]);
         const cfg = runtime.config;
         $('arc-modo-escolha').value = cfg.modo;
         $('arc-modo-dg').value = cfg.dungeon;
         $('arc-modo-reliquia').checked = cfg.pararReliquia;
         $('arc-modo-alvo').value = 'fixo';
         $('arc-modo-fixo').value = cfg.mapa || mapas[0]?.[0] || '';
-        $('arc-modo-pocoes-mapa').value = cfg.mapaPocoes || mapas[0]?.[0] || '';
         $('arc-modo-offset').value = cfg.anteriores;
         $('arc-modo-limite').value = cfg.limiteMapa;
         $('arc-agenda-ativa').checked = cfg.agendaAtiva;
@@ -4982,7 +5026,6 @@
         const descricoes = {
             globais: 'Entra nos favoritos dos chefes globais, com o fluxo já existente.',
             upar: 'Caça e troca de mapa pelo nível. Usa os atalhos de skills e buffs de Ajustes, para qualquer classe. Mantém atributos, habilidades aprendidas, equipamentos e barra atuais.',
-            pocoes: 'Caça no mapa escolhido até ter 500 poções de cada tipo e pausa. Não compra no Magnus.',
             dungeon: 'Repete a dungeon mapeada até acabar as chaves ou atingir a condição de parada. Rotas e mecânicas vêm do bot de Dungeons.',
             mapa: 'Repete o chefe do mapa escolhido. Usa o combate e as poções compartilhados.',
             pesca: 'Para a Caçada, vai à Enseada, lança, fisga e puxa somente na faixa verde. Para sem minhocas ou com mochila cheia.',
@@ -4991,7 +5034,6 @@
         function atualizarEscolha() {
             const modo = $('arc-modo-escolha').value;
             $('arc-modo-dungeon').hidden = modo !== 'dungeon'; $('arc-modo-mapa').hidden = modo !== 'mapa';
-            $('arc-modo-pocoes').hidden = modo !== 'pocoes';
             $('arc-modo-build').value = String(cfg.builds[modo] || 1);
             $('arc-modo-build').disabled = modo === 'rotina';
             $('arc-rotina-controles').hidden = modo !== 'rotina';
@@ -5007,10 +5049,8 @@
                 const mapa = fixo ? $('arc-modo-fixo').value : '';
                 const nivel = runtime.motores.mapa?.nivel() || 0;
                 if ($('arc-modo-escolha').value === 'mapa' && mapa && !mapas.some(m => m[0] === mapa && m[2] <= nivel)) throw new Error('Esse mapa exige um nível maior.');
-                const mapaPocoes = $('arc-modo-pocoes-mapa').value;
-                if ($('arc-modo-escolha').value === 'pocoes' && mapaPocoes && !mapas.some(m => m[0] === mapaPocoes && m[2] <= nivel)) throw new Error('Esse mapa de farm exige um nível maior.');
                 runtime.salvar({ modo: $('arc-modo-escolha').value, dungeon: $('arc-modo-dg').value,
-                    mapa, mapaPocoes, anteriores: $('arc-modo-offset').value, pararReliquia: $('arc-modo-reliquia').checked,
+                    mapa, anteriores: $('arc-modo-offset').value, pararReliquia: $('arc-modo-reliquia').checked,
                     limiteMapa: $('arc-modo-limite').value,
                     agendaAtiva: $('arc-agenda-ativa').checked,
                     agendaInicio: $('arc-agenda-inicio').value, agendaFim: $('arc-agenda-fim').value,
@@ -5028,7 +5068,7 @@
         function atualizarEstado() {
             const atividade = runtime.atividadeAtual();
             const motor = runtime.motores[atividade];
-            $('arc-modo-atual').textContent = runtime.MODOS[cfg.modo] + (cfg.modo === 'rotina' ? ' → ' + runtime.MODOS[atividade] : '') + ' · ' + (runtime.core.cfg.ligado ? 'ligado' : 'pausado') + (motor?.resumo ? ' · ' + motor.resumo() : '');
+            $('arc-modo-atual').textContent = runtime.MODOS[cfg.modo] + (cfg.modo === 'rotina' ? ' → ' + runtime.MODOS[atividade] : '') + (runtime.farmPocoesAtiva?.() && cfg.modo !== 'rotina' ? ' → Farmar poções' : '') + ' · ' + (runtime.core.cfg.ligado ? 'ligado' : 'pausado') + (motor?.resumo ? ' · ' + motor.resumo() : '');
             $('arc-modo-build-atual').textContent = cfg.modo === 'rotina'
                 ? `Build por atividade: ${runtime.MODOS[atividade]} = Build ${runtime.buildNecessaria()} · Chefes/farm ${cfg.builds.globais} · Dungeon ${cfg.builds.dungeon} · Pesca ${cfg.builds.pesca}`
                 : `Build exigida: Build ${runtime.buildNecessaria()} · troca automática em Menu → Habilidades`;
@@ -5076,6 +5116,7 @@
             }
         }
         globalThis.ARCCompletoModos?.montar(document, runtime);
+        api.integrarFarmPocoes(document, runtime);
         integrarChatQuandoPronto();
         api.integrarComandos(document);
         api.iniciarComandos(document);
@@ -5100,7 +5141,7 @@
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.5.12';
+    const VERSAO = '3.5.13';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',
@@ -5178,6 +5219,47 @@
         return true;
     }
 
+    function integrarFarmPocoes(doc, runtime) {
+        const select = doc.querySelector('#arc-farm-pocoes-mapa');
+        const botao = doc.querySelector('#arc-farm-pocoes-salvar');
+        const agora = doc.querySelector('#arc-farm-pocoes-agora');
+        const texto = doc.querySelector('#arc-farm-pocoes-spot');
+        if (!select || !botao || !runtime?.core) return false;
+        if (select.dataset.pronto) return true;
+        const cfg = runtime.core.cfg, mapas = runtime.motores.mapa?.mapas || [];
+        const salvar = () => runtime.core.salvarConfig?.();
+        const desenhar = () => {
+            select.value = cfg.farmPocoesMapa || mapas[0]?.[0] || '';
+            const spot = cfg.farmPocoesSpot;
+            const mapa = spot && mapas.find(m => m[0] === spot.mapa);
+            texto.textContent = spot && mapa ? `Spot salvo: ${mapa[1]} · ${spot.x},${spot.y}` : 'Nenhum spot salvo; o bot escolhe um automaticamente.';
+        };
+        for (const m of mapas) {
+            const opcao = doc.createElement('option'); opcao.value = m[0]; opcao.textContent = `${m[1]} · Nv ${m[2]}`; select.appendChild(opcao);
+        }
+        select.onchange = () => {
+            if (cfg.farmPocoesSpot?.mapa !== select.value) cfg.farmPocoesSpot = null;
+            cfg.farmPocoesMapa = select.value; salvar(); desenhar();
+        };
+        botao.onclick = () => {
+            const atual = doc.querySelector('.rmp-mini')?.textContent || '';
+            const coordenada = atual.match(/(\d+)\s*,\s*(\d+)/);
+            const nome = atual.replace(/^[\d,\s]+/, '').trim();
+            const mapa = mapas.find(m => nome.includes(m[1]));
+            if (!coordenada || !mapa) { texto.textContent = 'Abra o mapa e fique no spot desejado antes de salvar.'; return; }
+            cfg.farmPocoesMapa = mapa[0];
+            cfg.farmPocoesSpot = { mapa: mapa[0], x: +coordenada[1], y: +coordenada[2] };
+            salvar(); desenhar();
+            runtime.log(`Spot de farm salvo: ${mapa[1]} · ${coordenada[1]},${coordenada[2]}`);
+        };
+        select.dataset.pronto = '1'; desenhar();
+        if (agora) agora.onclick = () => {
+            if (!runtime.iniciarFarmPocoes()) texto.textContent = 'Ative Farmar poções em Funções e ligue o bot para iniciar.';
+            else texto.textContent = 'Farm iniciado; a atividade anterior será retomada em 500/500/500.';
+        };
+        return true;
+    }
+
     function aplicarModoPendente(doc, runtime) {
         const selecionado = doc.querySelector('#arc-modo-escolha')?.value;
         const aplicar = doc.querySelector('#arc-modo-aplicar');
@@ -5193,7 +5275,6 @@
         const mapa = alvo === 'fixo' ? doc.querySelector('#arc-modo-fixo')?.value || '' : '';
         const pendente = selecionado !== cfg.modo || mapa !== (cfg.mapa || '')
             || mudou('arc-modo-dg', cfg.dungeon)
-            || mudou('arc-modo-pocoes-mapa', cfg.mapaPocoes)
             || mudou('arc-modo-offset', cfg.anteriores, numero)
             || mudou('arc-modo-limite', cfg.limiteMapa, numero)
             || mudou('arc-modo-reliquia', cfg.pararReliquia, marcado)
@@ -5589,5 +5670,5 @@
         setInterval(() => verificarComandos(doc), INTERVALO_COMANDOS);
     }
 
-    return { VERSAO, integrarPainel, integrarChat, integrarComandos, iniciarComandos, responderComando, entenderComando, botoes, avaliarSaude, monitorarAtividade, montarStatus, montarRelatorio, verificarOCR, atualizarSaude, aplicarModoPendente, iniciarAutomaticoSeNecessario, monitorarOCR };
+    return { VERSAO, integrarPainel, integrarChat, integrarComandos, iniciarComandos, responderComando, entenderComando, botoes, avaliarSaude, monitorarAtividade, montarStatus, montarRelatorio, verificarOCR, atualizarSaude, integrarFarmPocoes, aplicarModoPendente, iniciarAutomaticoSeNecessario, monitorarOCR };
 });

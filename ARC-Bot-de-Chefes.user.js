@@ -42,6 +42,9 @@
         usarSkills: true,
         usarPocoes: true,
         comprarPocoes: true,
+        farmarPocoes: false,
+        farmPocoesMapa: 'portal4',
+        farmPocoesSpot: null,
         avisos: true,
         vendaLeilao: true,       // v2.0: anuncia Raro/Épico/Lendário Cat. A/B no Valtor, por ouro
         vendaFerreiro: true,     // v2.0: vende equipamentos comuns (verdes) no Ferreiro
@@ -360,6 +363,7 @@
         } else {
             // sem chefe pra entrar agora: aproveita pra repor poções se alguma estiver abaixo de 50
             const lista = faltando();
+            if (cfg.farmarPocoes && lista.length && RT?.iniciarFarmPocoes?.()) return;
             if (cfg.comprarPocoes && lista.length && pode('compra', 60000)) { reporPocoes(lista); return; }
             // v2.0: sem chefe agora → rodada de vendas (para sozinha se aparecer chefe)
             if ((cfg.vendaLeilao || cfg.vendaFerreiro) && pode('vendas', Math.max(3, cfg.vendaIntervalo) * 60000)) { rodarVendas(); return; }
@@ -1272,12 +1276,17 @@
   <div class="fld"><span>Vida</span><input type="number" min="0" max="100" data-cfg="hp"></div>
   <div class="fld"><span>Mana</span><input type="number" min="0" max="100" data-cfg="mp"></div>
   <div class="fld"><span>Resistência</span><input type="number" min="0" max="100" data-cfg="res"></div>
+  <div class="sec">Farm de poções (função de fundo)</div>
+  <div class="fld"><span>Mapa</span><select id="arc-farm-pocoes-mapa"></select></div>
+  <div><button class="bt sec" id="arc-farm-pocoes-salvar">Salvar spot atual</button> <button class="bt sec" id="arc-farm-pocoes-agora">Farmar agora</button></div>
+  <p id="arc-farm-pocoes-spot">Vá até o mapa e o ponto desejado antes de salvar.</p>
   <div class="sec">Teclas</div>
   <div class="fld"><span>Buffs</span><input type="text" data-cfg="buffs"></div>
   <div class="fld"><span>Habilidades</span><input type="text" data-cfg="skills"></div>
   <div class="sec">Celular (ntfy)</div>
   <div class="fld"><span>Tópico</span><input type="text" data-cfg="ntfy" placeholder="vazio = sem aviso"></div>
-  <div class="fld"><span>Avisar raridades</span><input type="text" data-cfg="avisarRaridades" placeholder="ALL ou ÉPICO,LENDÁRIO"></div>
+  <div class="fld"><span>Avisar raridades</span><select data-cfg="avisarRaridades"><option value="LENDÁRIO">Somente lendários</option><option value="ÉPICO,LENDÁRIO">Épicos e lendários</option><option value="ALL">Todos os itens</option></select></div>
+  <label class="lin"><input type="checkbox" id="arc-ntfy-essencias"> Avisar essências coletadas</label>
   <div><button class="bt sec" id="arcbot-ntfy-all">ALL · qualquer item recebido</button></div>
   <div class="fld"><span>Mochila acima de (%)</span><input type="number" min="0" max="100" data-cfg="mochilaAviso"></div>
   <div style="margin-top:8px"><button class="bt sec" id="arcbot-teste">Testar aviso no celular</button></div>
@@ -1311,6 +1320,7 @@
         ['usarSkills', 'Usar buffs e habilidades', 'na arena, assim que saem da recarga'],
         ['usarPocoes', 'Tomar poções', 'vida, mana e resistência'],
         ['comprarPocoes', 'Comprar poções no Magnus', 'repõe abaixo de 50, até 500'],
+        ['farmarPocoes', 'Farmar poções até 500', 'função de fundo; usa mapa/spot de Ajustes e retoma a atividade'],
         ['cacada', 'Manter a Caçada ligada', 'religa se cair e sobe a dificuldade'],
         ['ovos', 'Chocar ovos (Fox)', 'até 6 prontos + 6 novos por visita, a cada 5 min'],
         ['vendaLeilao', 'Anunciar no Valtor', 'Raro/Épico/Lendário · Categoria A e B · por ouro'],
@@ -1326,10 +1336,16 @@
     $('arcbot-func').addEventListener('click', (e) => {
         const tg = e.target.closest('.tg'); if (!tg) return;
         const k = tg.dataset.k; cfg[k] = !cfg[k]; salvar(); desenharFuncoes();
+        if (k === 'avisarEssencia') $('arc-ntfy-essencias').checked = cfg[k];
+        if (k === 'farmarPocoes' && !cfg[k]) RT?.concluirFarmPocoes?.('Farm de poções desligado; retomando a atividade anterior.');
         evento(`${FUNCOES.find((f) => f[0] === k)[1]}: ${cfg[k] ? 'ligado' : 'desligado'}`);
     });
 
     // ----- campos de ajuste -----
+    $('arc-ntfy-essencias').checked = cfg.avisarEssencia !== false;
+    $('arc-ntfy-essencias').addEventListener('change', (e) => {
+        cfg.avisarEssencia = e.target.checked; salvar(); desenharFuncoes();
+    });
     $('arcbot-ntfy-all').addEventListener('click', () => {
         cfg.avisarRaridades = 'ALL';
         painel.querySelector('[data-cfg="avisarRaridades"]').value = 'ALL';
@@ -1464,7 +1480,7 @@
     setInterval(atualizarPainel, 2000);
     atualizarPainel();
     if (RT) RT.registrarCore({
-        cfg, status, log: evento, atacar: usarHabilidades, curar: usarPocoes, notificar: avisar,
+        cfg, salvarConfig: salvar, status, log: evento, atacar: usarHabilidades, curar: usarPocoes, notificar: avisar,
         presasHoje,
         captcha: () => !!captchaDesde,
         liberarCaptcha() { captchaDesde = 0; captchaAvisado = 0; bannerCaptcha(false); },
@@ -1501,6 +1517,7 @@
         },
         manutencao() {
             if (!cfg.ligado || comprando || captchaDesde || RT.emEncontro() || sorteioAberto()) return false;
+            if (cfg.farmarPocoes && pode('farm-pocoes', 5000) && faltando().length && RT.iniciarFarmPocoes?.()) return true;
             if (cfg.ovos && pode('ovos', 300000)) { rodarOvos(); return true; }
             if (cfg.cacada && pode('cacada', 60000)) { rodarCacada(); return true; }
             if (cfg.comprarPocoes && pode('compra', 60000)) {

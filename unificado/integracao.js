@@ -27,6 +27,7 @@
             }
         }
         globalThis.ARCCompletoModos?.montar(document, runtime);
+        api.integrarFarmPocoes(document, runtime);
         integrarChatQuandoPronto();
         api.integrarComandos(document);
         api.iniciarComandos(document);
@@ -51,7 +52,7 @@
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.5.12';
+    const VERSAO = '3.5.13';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',
@@ -129,6 +130,47 @@
         return true;
     }
 
+    function integrarFarmPocoes(doc, runtime) {
+        const select = doc.querySelector('#arc-farm-pocoes-mapa');
+        const botao = doc.querySelector('#arc-farm-pocoes-salvar');
+        const agora = doc.querySelector('#arc-farm-pocoes-agora');
+        const texto = doc.querySelector('#arc-farm-pocoes-spot');
+        if (!select || !botao || !runtime?.core) return false;
+        if (select.dataset.pronto) return true;
+        const cfg = runtime.core.cfg, mapas = runtime.motores.mapa?.mapas || [];
+        const salvar = () => runtime.core.salvarConfig?.();
+        const desenhar = () => {
+            select.value = cfg.farmPocoesMapa || mapas[0]?.[0] || '';
+            const spot = cfg.farmPocoesSpot;
+            const mapa = spot && mapas.find(m => m[0] === spot.mapa);
+            texto.textContent = spot && mapa ? `Spot salvo: ${mapa[1]} · ${spot.x},${spot.y}` : 'Nenhum spot salvo; o bot escolhe um automaticamente.';
+        };
+        for (const m of mapas) {
+            const opcao = doc.createElement('option'); opcao.value = m[0]; opcao.textContent = `${m[1]} · Nv ${m[2]}`; select.appendChild(opcao);
+        }
+        select.onchange = () => {
+            if (cfg.farmPocoesSpot?.mapa !== select.value) cfg.farmPocoesSpot = null;
+            cfg.farmPocoesMapa = select.value; salvar(); desenhar();
+        };
+        botao.onclick = () => {
+            const atual = doc.querySelector('.rmp-mini')?.textContent || '';
+            const coordenada = atual.match(/(\d+)\s*,\s*(\d+)/);
+            const nome = atual.replace(/^[\d,\s]+/, '').trim();
+            const mapa = mapas.find(m => nome.includes(m[1]));
+            if (!coordenada || !mapa) { texto.textContent = 'Abra o mapa e fique no spot desejado antes de salvar.'; return; }
+            cfg.farmPocoesMapa = mapa[0];
+            cfg.farmPocoesSpot = { mapa: mapa[0], x: +coordenada[1], y: +coordenada[2] };
+            salvar(); desenhar();
+            runtime.log(`Spot de farm salvo: ${mapa[1]} · ${coordenada[1]},${coordenada[2]}`);
+        };
+        select.dataset.pronto = '1'; desenhar();
+        if (agora) agora.onclick = () => {
+            if (!runtime.iniciarFarmPocoes()) texto.textContent = 'Ative Farmar poções em Funções e ligue o bot para iniciar.';
+            else texto.textContent = 'Farm iniciado; a atividade anterior será retomada em 500/500/500.';
+        };
+        return true;
+    }
+
     function aplicarModoPendente(doc, runtime) {
         const selecionado = doc.querySelector('#arc-modo-escolha')?.value;
         const aplicar = doc.querySelector('#arc-modo-aplicar');
@@ -144,7 +186,6 @@
         const mapa = alvo === 'fixo' ? doc.querySelector('#arc-modo-fixo')?.value || '' : '';
         const pendente = selecionado !== cfg.modo || mapa !== (cfg.mapa || '')
             || mudou('arc-modo-dg', cfg.dungeon)
-            || mudou('arc-modo-pocoes-mapa', cfg.mapaPocoes)
             || mudou('arc-modo-offset', cfg.anteriores, numero)
             || mudou('arc-modo-limite', cfg.limiteMapa, numero)
             || mudou('arc-modo-reliquia', cfg.pararReliquia, marcado)
@@ -540,5 +581,5 @@
         setInterval(() => verificarComandos(doc), INTERVALO_COMANDOS);
     }
 
-    return { VERSAO, integrarPainel, integrarChat, integrarComandos, iniciarComandos, responderComando, entenderComando, botoes, avaliarSaude, monitorarAtividade, montarStatus, montarRelatorio, verificarOCR, atualizarSaude, aplicarModoPendente, iniciarAutomaticoSeNecessario, monitorarOCR };
+    return { VERSAO, integrarPainel, integrarChat, integrarComandos, iniciarComandos, responderComando, entenderComando, botoes, avaliarSaude, monitorarAtividade, montarStatus, montarRelatorio, verificarOCR, atualizarSaude, integrarFarmPocoes, aplicarModoPendente, iniciarAutomaticoSeNecessario, monitorarOCR };
 });

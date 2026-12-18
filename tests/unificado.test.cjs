@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { integrarPainel, integrarChat, aplicarModoPendente, iniciarAutomaticoSeNecessario, VERSAO } = require('../unificado/integracao.js');
+const { integrarPainel, integrarChat, integrarFarmPocoes, aplicarModoPendente, iniciarAutomaticoSeNecessario, VERSAO } = require('../unificado/integracao.js');
 
 class El {
     constructor(tag, doc) {
@@ -94,6 +94,23 @@ test('integração cria uma aba CAPTCHA e remove o segundo painel uma única vez
     for (const label of ['Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual', 'Pausar', 'Retomar', 'Encerrar', 'Exportar JSON', 'Exportar imagem', 'Restaurar configuração anterior']) {
         assert.equal(botoes[label].style.display, 'none', label);
     }
+});
+
+test('Ajustes salvam o mapa e o spot atual para o farm de poções', () => {
+    const { doc } = documento();
+    for (const [id, tag] of [['arc-farm-pocoes-mapa', 'select'], ['arc-farm-pocoes-salvar', 'button'], ['arc-farm-pocoes-spot', 'p']]) {
+        const el = new El(tag, doc); el.id = id; doc.ids.set(id, el);
+    }
+    const baseQuery = doc.querySelector;
+    doc.querySelector = sel => sel === '.rmp-mini' ? { textContent: '120,131Clareira do Alvorecer' } : baseQuery(sel);
+    let salvamentos = 0;
+    const cfg = { farmPocoesMapa: 'portal4', farmPocoesSpot: null };
+    const runtime = { core: { cfg, salvarConfig() { salvamentos++; } }, motores: { mapa: { mapas: [['portal4', 'Clareira do Alvorecer', 1]] } }, log() {} };
+    assert.equal(integrarFarmPocoes(doc, runtime), true);
+    doc.ids.get('arc-farm-pocoes-salvar').onclick();
+    assert.deepEqual(cfg.farmPocoesSpot, { mapa: 'portal4', x: 120, y: 131 });
+    assert.equal(salvamentos, 1);
+    assert.match(doc.ids.get('arc-farm-pocoes-spot').textContent, /120,131/);
 });
 
 test('Play aplica a função pendente em vez de ligar o modo salvo', () => {

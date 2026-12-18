@@ -1203,18 +1203,34 @@
     let pausaAuto = false;          // true enquanto o bot anda/teleporta (aí o Automático fica desligado de propósito)
     let ultimoXp = '', ultimoXpEm = Date.now(), ultimoNivel = 0;
     async function tarefasPocoes() {
+        if (!RT.core.cfg.farmarPocoes) { RT.concluirFarmPocoes('Farm de poções desligado; retomando a atividade anterior.'); return; }
         const quantidades = POCOES.map(([, , sel]) => qtdBarra(sel));
         if (quantidades.every(q => q >= POCAO_ALVO)) {
-            status('500 poções de cada tipo');
-            RT.pausar('Farm de poções concluído: 500 de vida, mana e resistência.');
+            status('500 poções de cada tipo; retomando a atividade');
+            RT.concluirFarmPocoes('Farm de poções concluído: 500 de vida, mana e resistência. Retomando a atividade anterior.');
             return;
         }
-        const alvo = MAPAS.find(m => m[0] === RT.config.mapaPocoes);
-        if (!alvo || nivel() < alvo[2]) { RT.pausar('Escolha um mapa de farm de poções liberado para o seu nível.'); return; }
+        const alvo = MAPAS.find(m => m[0] === RT.core.cfg.farmPocoesMapa);
+        if (!alvo || nivel() < alvo[2]) {
+            RT.concluirFarmPocoes();
+            RT.pausar('Escolha um mapa de farm de poções liberado para o seu nível.');
+            return;
+        }
         const atual = quantidades.map(q => isNaN(q) ? '?' : q).join(' / ');
         status(`farmando poções em ${alvo[1]} · ${atual}/500`);
         if (!mapaAtual().includes(alvo[1])) {
             if (pode('teleporte-pocoes', 10000)) await irParaMapa(alvo);
+            return;
+        }
+        const salvo = RT.core.cfg.farmPocoesSpot;
+        if (salvo?.mapa === alvo[0] && Number.isFinite(salvo.x) && Number.isFinite(salvo.y)) {
+            const pos = posicao();
+            if (!pos || Math.hypot(pos[0] - salvo.x, pos[1] - salvo.y) > 3) {
+                if (pode('spot-pocoes-salvo', 10000)) await irAteCoordenada(salvo.x, salvo.y);
+                return;
+            }
+            ultimoXpEm = Date.now();
+            status(`farmando poções no spot salvo ${salvo.x},${salvo.y} · ${atual}/500`);
             return;
         }
         if (pode('spot-pocoes', 5000)) await cuidarDoSpot();
