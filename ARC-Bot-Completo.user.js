@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.5.14
+// @version      3.5.15
 // @description  Upar, chefes, dungeons, pesca, rotina, alertas de chat e OCR local em um único painel.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -190,7 +190,7 @@
     // ficam na página de verdade (unsafeWindow). Sem isso o bot não enxergava a categoria e não vendia nada.
     const JOGO = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
 
-    const VERSAO = '2.9.4';
+    const VERSAO = '2.9.5';
     const RT = globalThis.ARCCompletoRuntime;
     const TITULO_ORIG = document.title;
     // ===================== AJUSTES =====================
@@ -906,7 +906,12 @@
     const paineisCac = () => ['panelHunt', 'panelMapa'].map((id) => document.getElementById(id)).filter(Boolean);
     const txtC = (e) => (e ? (e.innerText || e.textContent || '').replace(/\s+/g, ' ').trim() : '');
     const cac = { ativa: false, dif: '', onda: 0, semSubir: {}, chefeMarca: '', chefeDesde: 0, falhas: 0, cedo: {}, teto: 6, tetoAte: 0, naoLiberada: {} };
+    const resultadoCac = () => {
+        const b = document.getElementById('btnHuntAgain');
+        return b && visivel(b) ? b : null;
+    };
     function lerCac() {
+        if (resultadoCac()) return { ativa: false, encerrada: true };
         const ps = paineisCac();
         const t = ps.map(txtC).join(' ');
         const bts = ps.flatMap((p) => Array.from(p.querySelectorAll('button')));
@@ -932,6 +937,30 @@
     async function ligarCac() {
         if (!cfg.cacada || !manutencaoPermitida()) return false;
         if (!paineisCac().some(visivel)) { clicar(document.querySelector('.rtp-it[data-k="cacada"]')); await espera(1000); }
+        const novamente = resultadoCac();
+        if (novamente && cfg.cacada && manutencaoPermitida()) {
+            if (novamente.disabled) return false;
+            if (Date.now() >= cac.tetoAte && (!cfg.cacadaDif || !cac.dif || DIFS_CAC[cfg.cacadaDif - 1] === cac.dif)) {
+                evento('Caçada encerrada. Tentando retomar a mesma dificuldade.');
+                clicar(novamente);
+                for (let i = 0; i < 8; i++) {
+                    await espera(500);
+                    if (!cfg.cacada || !manutencaoPermitida()) return false;
+                    const atual = lerCac();
+                    if (atual.ativa) {
+                        Object.assign(cac, { ativa: true, onda: atual.onda, dif: atual.dif || cac.dif });
+                        evento('Caçada retomada' + (atual.dif ? ' em ' + atual.dif : '') + ' · onda ' + (atual.onda || 'inicial'));
+                        fecharCac();
+                        return true;
+                    }
+                }
+                evento('Caçada sem confirmação após 4 s. Vou verificar novamente.');
+                return false;
+            }
+            const voltar = document.getElementById('btnBackMap');
+            if (!voltar || !visivel(voltar)) return false;
+            clicar(voltar); await espera(900);
+        }
         // continente mais alto que tenha dificuldade liberada
         for (let k = 4; k >= 1; k--) {
             if (!cfg.cacada || !manutencaoPermitida()) break;
@@ -950,7 +979,8 @@
             if (!cfg.cacada || !manutencaoPermitida()) break;
             clicar(cacar); await espera(1500);
             const st = lerCac();
-            evento(`Caçada ligada: ${st.dif || DIFS_CAC[+alvo.dataset.nv - 1]}`);
+            if (st.ativa) Object.assign(cac, { ativa: true, dif: st.dif, onda: st.onda });
+            evento(st.ativa ? 'Caçada ligada em ' + (st.dif || DIFS_CAC[+alvo.dataset.nv - 1]) : 'Caçada sem confirmação de início');
             fecharCac();
             return st.ativa;
         }
@@ -1302,6 +1332,8 @@
         garantirCacadaSempreQuePossivel();
         try { if (conferirCaptcha()) { status('CAPTCHA na tela: aguardando você'); return; } } catch (e) { console.error('[ARC bot] captcha', e); }
         if (RT && RT.atividadeAtual() === 'globais' && !RT.prepararModo()) return;
+        if (cfg.cacada && !comprando && (!RT || ['upar', 'globais', 'mapa'].includes(RT.atividadeAtual())) &&
+            resultadoCac() && manutencaoPermitida() && !RT?.emEncontro() && pode('retomar-ondas', 12000)) rodarCacada();
         // Também cuida do HP no sorteio, na espera e durante as tarefas assíncronas.
         try { vigiarVida(); } catch (e) { console.error('[ARC bot] poções', e); }
         if (RT && RT.atividadeAtual() !== 'globais') return;
@@ -1326,7 +1358,7 @@
             fecharLuta();                      // saiu da arena: guarda o resultado no relatório
             autoLigadoNestaArena = false;      // saiu da arena: na próxima entrada liga de novo
             if (cfg.ovos && pode('ovos', 300000)) { rodarOvos(); return; }
-            if (cfg.cacada && pode('cacada', 60000)) { rodarCacada(); return; }
+            if (cfg.cacada && !resultadoCac() && pode('cacada', 60000)) { rodarCacada(); return; }
             if (!cfg.entrarChefes) {
                 status('entrada em chefes desligada');
                 if ((cfg.vendaLeilao || cfg.vendaFerreiro) && pode('vendas', cfg.vendaIntervalo * 60000)) rodarVendas();
@@ -1402,6 +1434,43 @@
 #arcbot table{width:100%;border-collapse:collapse;font-size:11px}#arcbot td{padding:3px 2px;border-bottom:1px solid rgba(255,255,255,.04)}
 #arcbot.min .corpo{display:none}#arcbot.min{width:auto}
 #arcbot ::-webkit-scrollbar{width:6px}#arcbot ::-webkit-scrollbar-thumb{background:#3d3a47;border-radius:3px}`;
+    estilo.textContent += `
+#arcbot:not(.min){width:min(398px,calc(100vw - 16px));max-height:calc(100vh - 16px);display:flex;flex-direction:column}
+#arcbot{background:#0e1623;color:#deebf6;border:1px solid #304358;border-radius:15px;box-shadow:0 16px 54px #02071185;font:12px/1.45 "Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+#arcbot .cab{padding:12px 14px;background:linear-gradient(110deg,#193146,#111b2b);border-bottom:1px solid #304358}
+#arcbot .cab .logo{background:#203e4c;color:#6eead4;border:1px solid #34616c}
+#arcbot .tit{font-size:14px;color:#f1f7ff}#arcbot .ver{color:#a3b9cf;opacity:1}
+#arcbot .mestre.on{color:#07261f;background:#62dfbc;box-shadow:none}#arcbot .mestre.off{color:#ffd2a2;background:#492d22;box-shadow:none}
+#arcbot:not(.min) .corpo{display:flex;flex-direction:column}#arcbot .corpo>*{flex-shrink:0}#arcbot .corpo>.pag{order:1}#arcbot .corpo{padding:10px 12px 12px;overflow:auto;overscroll-behavior:contain}
+#arcbot .st{background:#172537;color:#e2edf9;margin:0;padding:9px 10px;border-radius:9px 9px 0 0}
+#arcbot .arc-context{background:#172537;border-radius:0 0 9px 9px;padding:0 10px 10px;margin-bottom:9px;color:#a7bed6;font-size:11.5px}
+#arcbot .arc-context strong{color:#71dfcc;font-weight:600}
+#arcbot .cards .card{background:#131f30;border:1px solid #24364b;border-radius:8px}
+#arcbot .cards .card b{color:#edf6ff;font-size:16px}#arcbot .cards .card i{color:#afc1d5;opacity:1}
+#arcbot .corpo .abas{display:grid;grid-template-columns:repeat(4,1fr);padding:3px;gap:3px;background:#09111e;border-radius:10px}
+#arcbot .corpo .abas .aba{font:600 11.5px "Segoe UI";padding:7px 1px;color:#adc0d5;opacity:1;border-radius:7px}
+#arcbot .corpo .abas .aba:hover,#arcbot .bt:hover{background:#263a51;color:white}
+#arcbot .corpo .abas .aba.on{background:#1d4549;color:#82f4d9}
+#arcbot .corpo .pag{max-height:min(47vh,430px);overscroll-behavior:contain}
+#arcbot .sec{color:#79e1d1;font-weight:600;opacity:1;margin:12px 0 6px}
+#arcbot .bt{background:#203a53;color:#daedff;padding:6px 10px}
+#arcbot input,#arcbot select{background:#0a1220;color:#e0ebfa;border:1px solid #334a63;padding:5px 6px;color-scheme:dark}
+#arcbot :is(input,select,button):focus-visible{outline:2px solid #70dec9}
+#arcbot .arc-tools{display:flex;gap:6px;margin:6px 0;align-items:center}
+#arcbot .arc-tools input{flex:1;min-width:60px;width:auto;user-select:text}
+#arcbot .arc-tools select{width:98px}
+#arcbot #arc-count{color:#9fb6cc;font-size:11px}
+#arcbot #arcbot-log{user-select:text;max-height:265px;overflow:auto;overscroll-behavior:contain}
+#arcbot #arcbot-log div{display:grid;grid-template-columns:56px 62px 1fr;align-items:start;gap:6px;padding:8px 1px;border-bottom:1px solid #233248;font-size:11.5px;overflow-wrap:anywhere}
+#arcbot #arcbot-log time{font:10.5px/1.65 Consolas,monospace;color:#a3bbd1}
+#arcbot #arcbot-log b{font-size:10px;text-align:center;padding:2px 0;border-radius:5px;background:#21334a;color:#afcfee}
+#arcbot #arcbot-log [data-cat="Alerta"]{color:#ffba9d;background:#462a2a}
+#arcbot #arcbot-log [data-cat="Spot"]{color:#76ebce;background:#173935}
+#arcbot #arcbot-log [data-cat="Caçada"]{color:#c9b7ff;background:#31294b}
+#arcbot #arcbot-log [data-cat="Loot"]{color:#ffd58c;background:#422f1b}
+#arcbot ::-webkit-scrollbar-thumb{background:#39516b}
+@media(max-width:380px){#arcbot .corpo .abas{grid-template-columns:repeat(3,1fr)}#arcbot .corpo{padding:7px}}
+`;
     document.head.appendChild(estilo);
 
     const painel = document.createElement('div');
@@ -1412,7 +1481,8 @@
 <div class="corpo">
  <div class="cap" id="arcbot-cap">CAPTCHA na tela — resolva no jogo. O bot volta sozinho.</div>
  <div class="st"><span class="dot" id="arcbot-dot"></span><b id="arcbot-st">–</b></div>
- <div class="cards"><div class="card"><b id="c-ent">0</b><i>chefes</i></div><div class="card"><b id="c-pre">0</b><i>prêmios</i></div>
+ <div class="arc-context"><strong id="arc-atividade"></strong><div id="arc-spot"></div><div id="arc-ondas"></div></div>
+        <div class="cards"><div class="card"><b id="c-ent">0</b><i>chefes</i></div><div class="card"><b id="c-pre">0</b><i>prêmios</i></div>
   <div class="card"><b id="c-anu">0</b><i>anunciados</i></div><div class="card"><b id="c-fer">0</b><i>no ferreiro</i></div></div>
  <div class="abas"><button class="aba on" data-p="inicio">Início</button><button class="aba" data-p="func">Funções</button><button class="aba" data-p="venda">Vendas</button><button class="aba" data-p="ajus">Ajustes</button><button class="aba" data-p="rel">Relatório</button></div>
  <div class="pag on" data-p="inicio">
@@ -1420,7 +1490,9 @@
   <div class="lin"><span>Poções (vida/mana/resist.)</span><span id="l-pot">–</span></div>
   <div class="lin"><span>Mochila</span><span id="l-moc">–</span></div>
   <div class="lin"><span>Banca no Valtor</span><span id="l-banca">–</span></div>
-  <div class="sec">Últimos eventos</div><div class="log" id="arcbot-log"></div>
+  <div class="arc-tools"><strong>Atividades</strong><span style="flex:1"></span><button class="bt" id="arc-pausa" title="Pausar só a leitura">Congelar</button><button class="bt" id="arc-exportar" title="Salvar os eventos filtrados">Exportar TXT</button></div>
+        <div class="arc-tools"><input id="arc-busca" type="search" aria-label="Buscar atividades" placeholder="Buscar no histórico"><select id="arc-tipo" aria-label="Categoria"><option value="">Todas</option><option>Alerta</option><option>Spot</option><option>Caçada</option><option>Combate</option><option>Loot</option><option>Sistema</option></select></div>
+        <div id="arc-count"></div><div class="log" id="arcbot-log"></div>
  </div>
  <div class="pag" data-p="func" id="arcbot-func"></div>
  <div class="pag" data-p="venda">
@@ -1466,22 +1538,72 @@
     const elLiga = $('arcbot-liga'), elSt = $('arcbot-st'), elRel = $('arcbot-relbox');
 
     function status(msg) {
+        if (cfg.ligado && cfg.cacada && !captchaDesde && resultadoCac() && (!RT || ['upar','mapa','globais'].includes(RT.atividadeAtual()))) msg = 'Caçada encerrada · aguardando reinício';
         if (elSt.textContent !== msg) { statusDesde = Date.now(); elSt.textContent = msg; }
         const d = $('arcbot-dot');
         const classe = 'dot ' + (/lutando|na arena|entrando/.test(msg) ? 'luta' : /vendendo|caçada|ovos|comprando|poções|captcha/.test(msg) ? 'job' : cfg.ligado ? 'ok' : '');
         if (d.className !== classe) d.className = classe;
     }
     const eventos = [];
+    const chaveLog = 'arc.historico.v1';
+    try {
+        const salvo = JSON.parse(sessionStorage.getItem(chaveLog) || '[]');
+        if (Array.isArray(salvo)) eventos.push(...salvo.filter(e => e && typeof e.msg === 'string' && Number.isFinite(e.t)).slice(0,300));
+    } catch {}
+    const categoriaLog = msg => /erro|falh|sem confirmação|sem dados|travou|cheia|indisponível|encerrada|morr|desconect/i.test(msg) ? 'Alerta'
+        : /spot|jogador|monstro/i.test(msg) ? 'Spot' : /caçada|onda/i.test(msg) ? 'Caçada'
+        : /prêmio|drop|item|venda|mochila|ouro|leilão/i.test(msg) ? 'Loot'
+        : /chefe|arena|luta/i.test(msg) ? 'Combate' : 'Sistema';
+    let leituraPausada = false, pendentes = 0;
     function evento(msg) {
-        ultimoEvento = msg;
-        eventos.unshift({ t: Date.now(), msg });
-        if (eventos.length > 30) eventos.pop();
-        desenharLog();
+        ultimoEvento = String(msg);
+        const t = Date.now(), anterior = eventos[0];
+        if (anterior && anterior.msg === ultimoEvento && t - anterior.t < 30000) {
+            anterior.t = t; anterior.n = (anterior.n || 1) + 1;
+        } else eventos.unshift({t, msg: ultimoEvento, n:1});
+        if (eventos.length > 300) eventos.pop();
+        try { sessionStorage.setItem(chaveLog, JSON.stringify(eventos)); } catch {}
+        if (leituraPausada) $('arc-count').textContent = 'Leitura pausada · ' + (++pendentes) + ' novas ocorrências';
+        else desenharLog();
+    }
+    function selecionarEventos() {
+        const cat = $('arc-tipo').value, termo = $('arc-busca').value.trim().toLowerCase();
+        return eventos.filter(e => (!cat || categoriaLog(e.msg) === cat) && e.msg.toLowerCase().includes(termo));
     }
     function desenharLog() {
-        $('arcbot-log').innerHTML = eventos.slice(0, 10).map((e) => `<div><em>${hora(e.t)}</em>${esc(e.msg)}</div>`).join('') || '<div style="opacity:.5">nada ainda</div>';
+        const lista = selecionarEventos(), box = $('arcbot-log');
+        $('arc-count').textContent = lista.length + ' de ' + eventos.length + ' registros · nesta aba';
+        const antes = box.scrollHeight, topo = box.scrollTop;
+        box.innerHTML = lista.map(e => {
+            const cat = categoriaLog(e.msg), data = new Date(e.t);
+            return '<div><time title="' + data.toLocaleDateString('pt-BR') + '">' + data.toTimeString().slice(0,8) +
+                '</time><b data-cat="' + cat + '">' + cat + '</b><span>' + esc(e.msg) +
+                (e.n > 1 ? ' ×' + Number(e.n) : '') + '</span></div>';
+        }).join('') || '<p>' + (eventos.length ? 'Nenhum evento com esse filtro.' : 'Aguardando a primeira atividade.') + '</p>';
+        if (topo > 0) box.scrollTop = topo + box.scrollHeight - antes;
     }
-
+    function retomarLog() {
+        leituraPausada = false; pendentes = 0; $('arc-pausa').textContent = 'Congelar';
+        $('arcbot-log').scrollTop = 0; desenharLog();
+    }
+    for (const id of ['arc-busca','arc-tipo']) {
+        const campo = $(id);
+        campo.addEventListener('input', retomarLog);
+        for (const tipo of ['keydown','keyup','keypress']) campo.addEventListener(tipo, e => e.stopPropagation());
+    }
+    $('arc-pausa').addEventListener('click', () => {
+        if (leituraPausada) return retomarLog();
+        leituraPausada = true; $('arc-pausa').textContent = 'Retomar'; $('arc-count').textContent = 'Leitura pausada · o bot continua';
+    });
+    $('arc-exportar').addEventListener('click', () => {
+        const lista = selecionarEventos();
+        if (!lista.length) return;
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([lista.map(e => new Date(e.t).toLocaleString('pt-BR') +
+            ' [' + categoriaLog(e.msg) + '] ' + e.msg + ' ×' + (e.n || 1)).join('\n')], {type:'text/plain;charset=utf-8'}));
+        a.download = 'ARC-atividades-' + Date.now() + '.txt'; a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+    });
     // ----- funções liga/desliga -----
     const FUNCOES = [
         ['entrarChefes', 'Entrar nos chefes favoritos', 'abre a lista e entra assim que nascer'],
@@ -1624,7 +1746,12 @@
         $('c-pre').textContent = num(rel.premios.length);
         $('c-anu').textContent = num(rel.vendas.leilao);
         $('c-fer').textContent = num(rel.vendas.ferreiro);
-        $('l-cac').textContent = (!cfg.cacada ? 'desligada' : (cac.ativa ? `${cac.dif || 'ligada'} · onda ${cac.onda}` : 'conferindo') + ` · alvo: ${cfg.cacadaDif ? DIFS_CAC[cfg.cacadaDif - 1] : 'mais alta'}`) + ` · ${num(presasHoje())} presas hoje`;
+        const modo = RT?.atividadeAtual(), leitura = lerCac();
+        $('arc-atividade').textContent = (RT?.MODOS[modo] || 'Chefes') + (buildAtual ? ' · Build ' + buildAtual : '') + (modo === 'upar' ? ' · ' + (RT.motores.upar?.resumo?.() || '') : '');
+        $('arc-spot').textContent = modo === 'upar' ? RT.motores.upar?.diagnostico?.() || 'Lendo mapa…' : '';
+        $('arc-ondas').textContent = leitura.encerrada ? 'Caçada encerrada' : leitura.ativa ? 'Caçada · ' + (leitura.dif || 'ativa') + ' · onda ' + (leitura.onda || '—') : 'Caçada sem leitura ativa';
+        $('arc-ondas').style.color = leitura.encerrada ? '#ffbe95' : '';
+        $('l-cac').textContent = leitura.encerrada ? 'encerrada' : leitura.ativa ? (leitura.dif || 'ativa') + ' · ' + leitura.onda : 'sem leitura';
         $('l-pot').textContent = POCOES.map((p) => { const q = qtdNaBarra(p.botao); return isNaN(q) ? '–' : q; }).join(' / ');
         const mb = document.querySelector('.rtp-mochila');
         $('l-moc').textContent = mb ? ((mb.title || '').match(/\d+% cheia[^—]*—\s*\d+ de \d+/) || [txtV(mb)])[0] : '–';
@@ -1687,7 +1814,7 @@
             if (!cfg.ligado || comprando || captchaDesde || RT.emEncontro() || sorteioAberto()) return false;
             if (cfg.farmarPocoes && pode('farm-pocoes', 5000) && faltando().length && RT.iniciarFarmPocoes?.()) return true;
             if (cfg.ovos && pode('ovos', 300000)) { rodarOvos(); return true; }
-            if (cfg.cacada && pode('cacada', 60000)) { rodarCacada(); return true; }
+            if (cfg.cacada && !resultadoCac() && pode('cacada', 60000)) { rodarCacada(); return true; }
             if (cfg.comprarPocoes && pode('compra', 60000)) {
                 const lista = faltando(); if (lista.length) { reporPocoes(lista); return true; }
             }
@@ -1699,7 +1826,7 @@
 (function () {
     'use strict';
     if (window.top !== window.self) return;     // só roda na página principal, nunca dentro do iframe do mapa
-    const VERSAO = '0.21.1';
+    const VERSAO = '0.21.2';
     const RT = globalThis.ARCCompletoRuntime;
     const MODOS = ['upar', 'mapa', 'pocoes'];
 
@@ -3343,6 +3470,13 @@
     if (RT) {
         const motor = {
             mapas: MAPAS, nivel, emEncontro: naArenaChefe,
+            diagnostico() {
+                const a = spot.lista[spot.i];
+                const leitura = listaRecente() ? 'leitura há ' + Math.floor((Date.now()-outros.em)/1000) + ' s' : 'sem dados recentes de jogadores';
+                if (!a || spot.mapa !== mapaAtual()) return 'Procurando spot · ' + leitura;
+                const perto = listaRecente() ? jogadoresPerto(a.x,a.y).length : null;
+                return 'Alvo ' + a.x + ',' + a.y + ' · ' + a.n + ' mobs' + (perto === null ? '' : ' · ' + perto + ' perto') + ' · ' + leitura;
+            },
             resumo: () => RT?.atividadeAtual() === 'pocoes'
                 ? POCOES.map(([, , sel]) => qtdBarra(sel)).map(q => isNaN(q) ? '?' : q).join(' / ') + ' / 500 poções'
                 : 'Nv ' + nivel() + ' · ' + mapaAtual(),
@@ -5451,7 +5585,7 @@
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.5.14';
+    const VERSAO = '3.5.15';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',

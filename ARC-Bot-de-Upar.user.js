@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot de Upar (Arqueira)
 // @namespace    arc-bot-upar
-// @version      0.21.1
+// @version      0.21.2
 // @description  Upa qualquer classe sozinho (perfil de cada classe): caça no mapa certo pro nível, distribui atributos e habilidades, troca de mapa, usa poções e habilidades.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -14,7 +14,7 @@
 (function () {
     'use strict';
     if (window.top !== window.self) return;     // só roda na página principal, nunca dentro do iframe do mapa
-    const VERSAO = '0.21.1';
+    const VERSAO = '0.21.2';
     const RT = globalThis.ARCCompletoRuntime;
     const MODOS = ['upar', 'mapa', 'pocoes'];
 
@@ -1658,6 +1658,13 @@
     if (RT) {
         const motor = {
             mapas: MAPAS, nivel, emEncontro: naArenaChefe,
+            diagnostico() {
+                const a = spot.lista[spot.i];
+                const leitura = listaRecente() ? 'leitura há ' + Math.floor((Date.now()-outros.em)/1000) + ' s' : 'sem dados recentes de jogadores';
+                if (!a || spot.mapa !== mapaAtual()) return 'Procurando spot · ' + leitura;
+                const perto = listaRecente() ? jogadoresPerto(a.x,a.y).length : null;
+                return 'Alvo ' + a.x + ',' + a.y + ' · ' + a.n + ' mobs' + (perto === null ? '' : ' · ' + perto + ' perto') + ' · ' + leitura;
+            },
             resumo: () => RT?.atividadeAtual() === 'pocoes'
                 ? POCOES.map(([, , sel]) => qtdBarra(sel)).map(q => isNaN(q) ? '?' : q).join(' / ') + ' / 500 poções'
                 : 'Nv ' + nivel() + ' · ' + mapaAtual(),
