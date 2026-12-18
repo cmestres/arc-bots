@@ -44,6 +44,12 @@ O botão/F8 aplica uma seleção de função ou opção pendente antes de ligar;
 
 Ao atualizar para **3.5.10**, se a versão anterior já havia desligado a Caçada nas 80 mil presas, reative **Funções → Manter a Caçada ligada**. Essa opção fica salva; depois de reativada, o bot mantém a Caçada sem bloquear pelo contador diário.
 
+## Seguir o líder pelo ntfy
+
+Envie `/follow` no tópico de comandos com o personagem em grupo como membro. A resposta e as consultas de Follow trazem os botões **Seguir**, **Status** e **Parar de seguir**. Correspondem a `/follow`, `/follow status` e `/follow off`. O comando é idempotente. Não liga o bot nem muda o modo selecionado.
+
+Com Upar ligado, prioriza o campo acessível do líder no mesmo servidor, mesmo com punição, e mantém a busca por um spot próprio. Suspende trocas automáticas de grupo, mudanças por nível e mensagens de avanço. Se o líder ficar offline, em outro servidor ou em local inacessível, aguarda no campo atual. A preferência fica no navegador por personagem e sobrevive ao F5. Se perder a party ou o líder mudar por mais de um minuto de Upar, o controle automático retorna. Desligar Follow preserva o farm. Não envia comandos pelo tópico público de avisos.
+
 ## Grupo e combate em campo
 
 Em **Modo → Upar → Grupo e combate em campo**, revise as opções, aplique e recarregue. A partir do Completo 3.10.0 ficam ligados por padrão a gestão de grupo, convites locais, avisos no grupo, troca de servidor e Modo Combate automático. O anúncio de líder fica desligado porque o jogo pode divulgá-lo também no Geral. As opções automáticas do próprio jogo continuam independentes. Mantenha somente o Completo ativo no Tampermonkey.

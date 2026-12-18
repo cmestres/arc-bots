@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.10.1
+// @version      3.10.2
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -4097,7 +4097,7 @@
 (function () {
     'use strict';
     if (window.top !== window.self) return;     // só roda na página principal, nunca dentro do iframe do mapa
-    const VERSAO = '0.22.1';
+    const VERSAO = '0.22.2';
     const RT = globalThis.ARCCompletoRuntime;
     const MODOS = ['upar', 'mapa', 'pocoes'];
 
@@ -4560,7 +4560,7 @@
         await espera(600);
     }
     // devolve: 'ok', 'chefe' (precisa vencer o chefe do mapa anterior) ou lança erro
-    async function irParaMapa(m) {
+    async function irParaMapa(m, valido=()=>true) {
         const [id, nome] = m;
         log('indo para ' + nome);
         pausaAuto = true;
@@ -4574,8 +4574,10 @@
             if (/Chefe/i.test(motivo)) return 'chefe';
             throw new Error(nome + ' bloqueado: ' + motivo);
         }
+        if(!valido()){fecharMundo();return 'cancelado';}
         clicar(ir);
         await espera(4000);
+        if(!valido()){confirmarDialogo(false);return 'cancelado';}
         confirmarDialogo(true);
         await espera(3000);
         return 'ok';
@@ -5237,7 +5239,7 @@
     const campoUp=()=>MAPAS.find(m=>mapaAtual().includes(m[1]));
     const baseSala=r=>r&&(jogoUp().arcSalaBase?.(r)||r);
     const emCampo=m=>!!m&&campoUp()===m&&emUp()&&!naArenaChefe()&&!naLutaPainel()&&!G()?.hunt?.()&&!visivel(document.getElementById('vtMorte'));
-    const podeGrupo=m=>opcaoUp('grupo')&&emCampo(m)&&!visivel(document.getElementById('cfmBox'))&&!jogoUp().ARC_PK?.emLuta?.();
+    const podeGrupo=m=>!segueGrupo()&&opcaoUp('grupo')&&emCampo(m)&&!visivel(document.getElementById('cfmBox'))&&!jogoUp().ARC_PK?.emLuta?.();
     const quadro=()=>document.getElementById('rgpAchar');
     const membros=()=>G()?.members?.()||[];
     const perto=()=>jogoUp().ARC_PLAZA?.outros?.()||[];
@@ -5560,6 +5562,60 @@
         log('Grupo · '+xp+' XP/min no destino · '+(f.antiga?f.antiga.xp+' XP/min no anterior':'testando o anterior por 45 s')+' · '+antigos.length+' colegas em '+velho[1]);
         return 'voltar';
     }
+    function liderCampo(){
+        const p=G()?.party?.(),l=membros().find(x=>x.leader||x.nick===p?.leader);
+        return !semGrupo()&&l&&l.nick!==G()?.you?.()?l:null;
+    }
+    function alvoLider(l){
+        const eu=membros().find(x=>x.nick===G()?.you?.());
+        if(!l?.online||l.inHunt||!eu||!eu.serv||!l.serv||eu.serv!==l.serv)return null;
+        const r=baseSala(l.room);
+        return r?MAPAS.find(m=>m[0]===r):perto().some(u=>u.nick===l.nick)?campoUp():null;
+    }
+    const segueGrupo=()=>!!memoriaUp()?.v.follow;
+    function follow(acao){
+        const memo=memoriaUp();if(!memo)return 'Aguardando identificação do personagem.';
+        const {v}=memo,l=liderCampo();
+        if(acao==='followOff'){
+            delete v.follow;memo.salvar();faixa=null;revisao.id=null;
+            log('Follow desligado · decisão automática restaurada');
+            return 'Follow desligado. O modo Upar volta a escolher o campo automaticamente.';
+        }
+        if(acao==='follow'){
+            if(!l)return 'Entre em uma party como membro. Não há outro líder para seguir.';
+            v.follow={nick:l.nick,grupo:G()?.party?.()?.id||null};
+            memo.salvar();faixa=null;revisao.id=null;
+            log('Follow · seguindo o campo de '+l.nick);
+        }
+        if(!v.follow)return 'Follow desligado. O botão Seguir ativa o acompanhamento do líder.';
+        const alvo=alvoLider(l);
+        const estado=!emUp()?'Aguardando o modo Upar ligado.':!l||!alvo?'Aguardando o líder em um campo do mesmo servidor.':
+            alvo===campoUp()?'Farmando no mesmo campo.':acesso(alvo)?.ok!==true?'Campo bloqueado ou indisponível.':'Aguardando transferência para '+alvo[1]+'.';
+        return 'Follow ligado · '+v.follow.nick+' · '+(alvo?.[1]||'campo indisponível')+'\n'+estado;
+    }
+    async function acompanharLider(m,nv){
+        const memo=memoriaUp(),f=memo?.v.follow;
+        if(!f)return false;
+        const l=liderCampo();
+        if(!l||l.nick!==f.nick||f.grupo&&G()?.party?.()?.id!==f.grupo){
+            if(!f.ausente){f.ausente=Date.now();memo.salvar();}
+            if(Date.now()-f.ausente>60000){follow('followOff');return false;}
+            return true;
+        }
+        if(f.ausente){delete f.ausente;memo.salvar();}
+        const dest=alvoLider(l);
+        if(!dest||dest[2]>nv||acesso(dest)?.ok!==true){
+            if(pode('follow-espera',60000))log('Follow · aguardando campo acessível de '+l.nick+' no mesmo servidor');
+            return true;
+        }
+        if(m===dest||pausaAuto||!pode('follow:'+dest[0],25000)||visivel(document.getElementById('cfmBox')))return true;
+        const atual=()=>emUp()&&memoriaUp()?.v.follow?.nick===l.nick&&alvoLider(liderCampo())===dest&&!jogoUp().ARC_PK?.emLuta?.()&&!naArenaChefe()&&!naLutaPainel();
+        if(!atual())return true;
+        log('Follow · indo para '+dest[1]+' com '+l.nick);
+        try{await irParaMapa(dest,atual);ultimoXpEm=Date.now();}
+        catch(e){fecharMundo();log('Follow · '+e.message);}
+        return true;
+    }
     async function rotinaCampo(nv){
         if(!nv||!emUp()||naArenaChefe()||naLutaPainel()||G()?.hunt?.())return false;
         const m=campoUp(),alvo=mapaAlvo(nv);
@@ -5567,6 +5623,7 @@
         catch(e){if(pode('pk-erro',60000))log('Combate · '+e.message);}
         if(!emUp()||jogoUp().ARC_PK?.emLuta?.()||visivel(document.getElementById('vtMorte')))return true;
         if(!alvo||!MAPAS.length)return false;
+        if(segueGrupo()&&await acompanharLider(m,nv))return false;
         let ajudar=false;
         if(m&&podeGrupo(m)){
             try{
@@ -5841,7 +5898,7 @@
     const fmt = (n) => Number(n || 0).toLocaleString('pt-BR');
     if (RT) {
         const motor = {
-            mapas: MAPAS, nivel, emEncontro: naArenaChefe,
+            mapas: MAPAS, nivel, follow, emEncontro: naArenaChefe,
             diagnostico() {
                 const a = spot.lista[spot.i];
                 const leitura = listaRecente() ? 'leitura há ' + Math.floor((Date.now()-outros.em)/1000) + ' s' : 'sem dados recentes de jogadores';
@@ -8604,7 +8661,7 @@
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.10.1';
+    const VERSAO = '3.10.2';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',
@@ -8993,7 +9050,7 @@
     }
 
     const AJUDA = 'Pode escrever do seu jeito, ex.: "tá trabalhando?", "manda o resumo", "alguém falou de mim?".\n' +
-        'Consultas: /status · /relatorio · /chat\nAções: /desligar · /ligar · /f5 (recarrega a página)\n' +
+        'Grupo no Upar · /follow · /follow status · /follow off\nConsultas: /status · /relatorio · /chat\nAções: /desligar · /ligar · /f5 (recarrega a página)\n' +
         'Ou toque nos botões embaixo de cada resposta.';
     // Ações só valem como ordem (sem "?"): "tá desligado?" é pergunta de status, "desliga" é ordem.
     const ACOES = [
@@ -9009,6 +9066,7 @@
     ];
     function entenderComando(texto) {
         const t = semAcento(texto).replace(/[!.,;:]+/g, ' ').replace(/\s+/g, ' ').trim();
+        if(/^\/follow\b/.test(t))return ({'/follow':'follow','/follow on':'follow','/follow off':'followOff','/follow status':'followStatus'})[t]||null;
         const exato = t.match(/^\/(\w+)/);
         if (exato) {
             const c = exato[1];
@@ -9024,6 +9082,10 @@
     function botaoLiga(doc) { return doc.querySelector('#arcbot-liga'); }
     function responderComando(texto, doc = document, storage = localStorage) {
         const cmd = entenderComando(texto);
+        if(cmd?.startsWith('follow')){
+            const motor=globalThis.ARCCompletoRuntime?.motores?.upar;
+            return {titulo:'ARC · Follow',corpo:motor?.follow?.(cmd)||'Aguardando o módulo Upar.'};
+        }
         if (cmd === 'status') {
             const s = saudeAtual(doc);
             return { titulo: 'ARC · ' + s.rotulo.toLowerCase(), corpo: montarStatus(doc, storage), alerta: s.ok ? false : s.rotulo === 'DESLIGADO' ? 'desligado' : true };
@@ -9044,7 +9106,8 @@
     // Botões na notificação: um toque publica o comando no tópico -cmd (o ntfy faz o POST pelo celular).
     function botoes(cmdTopico, alerta = false, grupo = '') {
         if (grupo === 'consultas') alerta = false;
-        const lista = grupo === 'controle' ? [['Ligar', '/ligar'], ['Desligar', '/desligar'], ['F5', '/f5']]
+        const lista = grupo === 'follow' ? [['Seguir','/follow'],['Status','/follow status'],['Parar de seguir','/follow off']]
+            : grupo === 'controle' ? [['Ligar', '/ligar'], ['Desligar', '/desligar'], ['F5', '/f5']]
             : alerta === 'desligado' ? [['Status', '/status'], ['Ligar', '/ligar'], ['F5', '/f5']]
             : alerta ? [['Status', '/status'], ['F5', '/f5'], ['Desligar', '/desligar']]
             : [['Status', '/status'], ['Relatório', '/relatorio'], ['Chat', '/chat']];
@@ -9083,11 +9146,11 @@
                     // Comando velho (mais de 10 min, ex.: o PC estava dormindo) não executa ação.
                     const velho = m.time && Date.now() / 1000 - m.time > 600;
                     const comando = entenderComando(m.message || '');
-                    const acao = ['desligar', 'ligar', 'f5'].includes(comando);
+                    const acao = ['desligar', 'ligar', 'f5', 'follow', 'followOff'].includes(comando);
                     const resp = velho && acao
                         ? { titulo: 'ARC · ordem ignorada', corpo: 'Ignorei "' + String(m.message).slice(0, 40) + '": chegou há mais de 10 min. Mande de novo.' }
                         : responderComando(m.message || '', doc, storage);
-                    publicar(destino, resp.titulo, resp.corpo, cmdTopico, resp.alerta || false, comando === 'status' ? 'consultas' : '');
+                    publicar(destino, resp.titulo, resp.corpo, cmdTopico, resp.alerta || false, comando?.startsWith('follow') ? 'follow' : comando === 'status' ? 'consultas' : '');
                     if (comando === 'status') {
                         publicar(destino, 'ARC · controle remoto', 'Ligar, desligar ou recarregar a página.', cmdTopico, false, 'controle');
                     }
@@ -9111,7 +9174,7 @@
         const sec = doc.createElement('div');
         sec.id = 'arc-cmd-sec';
         sec.innerHTML = '<div class="sec">Comandos pelo celular</div>' +
-            '<label class="tg" id="arc-cmd-tg"><span>Responder comandos<small>status, resumo, chat, desligar, ligar e F5 — escreva ou use os botões</small></span><i class="sw"></i></label>' +
+            '<label class="tg" id="arc-cmd-tg"><span>Responder comandos<small>/follow, status, resumo, chat, desligar, ligar e F5 — escreva ou use os botões</small></span><i class="sw"></i></label>' +
             '<div class="lin"><span>Mande no tópico</span><span id="arc-cmd-topico" style="user-select:text">–</span></div>';
         ajustes.appendChild(sec);
         const desenhar = () => {

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot de Upar (Arqueira)
 // @namespace    arc-bot-upar
-// @version      0.22.1
+// @version      0.22.2
 // @description  Upa qualquer classe sozinho (perfil de cada classe): caça no mapa certo pro nível, distribui atributos e habilidades, troca de mapa, usa poções e habilidades.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -15,7 +15,7 @@
 (function () {
     'use strict';
     if (window.top !== window.self) return;     // só roda na página principal, nunca dentro do iframe do mapa
-    const VERSAO = '0.22.1';
+    const VERSAO = '0.22.2';
     const RT = globalThis.ARCCompletoRuntime;
     const MODOS = ['upar', 'mapa', 'pocoes'];
 
@@ -474,7 +474,7 @@
         await espera(600);
     }
     // devolve: 'ok', 'chefe' (precisa vencer o chefe do mapa anterior) ou lança erro
-    async function irParaMapa(m) {
+    async function irParaMapa(m, valido=()=>true) {
         const [id, nome] = m;
         log('indo para ' + nome);
         pausaAuto = true;
@@ -488,8 +488,10 @@
             if (/Chefe/i.test(motivo)) return 'chefe';
             throw new Error(nome + ' bloqueado: ' + motivo);
         }
+        if(!valido()){fecharMundo();return 'cancelado';}
         clicar(ir);
         await espera(4000);
+        if(!valido()){confirmarDialogo(false);return 'cancelado';}
         confirmarDialogo(true);
         await espera(3000);
         return 'ok';
@@ -1151,7 +1153,7 @@
     const campoUp=()=>MAPAS.find(m=>mapaAtual().includes(m[1]));
     const baseSala=r=>r&&(jogoUp().arcSalaBase?.(r)||r);
     const emCampo=m=>!!m&&campoUp()===m&&emUp()&&!naArenaChefe()&&!naLutaPainel()&&!G()?.hunt?.()&&!visivel(document.getElementById('vtMorte'));
-    const podeGrupo=m=>opcaoUp('grupo')&&emCampo(m)&&!visivel(document.getElementById('cfmBox'))&&!jogoUp().ARC_PK?.emLuta?.();
+    const podeGrupo=m=>!segueGrupo()&&opcaoUp('grupo')&&emCampo(m)&&!visivel(document.getElementById('cfmBox'))&&!jogoUp().ARC_PK?.emLuta?.();
     const quadro=()=>document.getElementById('rgpAchar');
     const membros=()=>G()?.members?.()||[];
     const perto=()=>jogoUp().ARC_PLAZA?.outros?.()||[];
@@ -1474,6 +1476,60 @@
         log('Grupo · '+xp+' XP/min no destino · '+(f.antiga?f.antiga.xp+' XP/min no anterior':'testando o anterior por 45 s')+' · '+antigos.length+' colegas em '+velho[1]);
         return 'voltar';
     }
+    function liderCampo(){
+        const p=G()?.party?.(),l=membros().find(x=>x.leader||x.nick===p?.leader);
+        return !semGrupo()&&l&&l.nick!==G()?.you?.()?l:null;
+    }
+    function alvoLider(l){
+        const eu=membros().find(x=>x.nick===G()?.you?.());
+        if(!l?.online||l.inHunt||!eu||!eu.serv||!l.serv||eu.serv!==l.serv)return null;
+        const r=baseSala(l.room);
+        return r?MAPAS.find(m=>m[0]===r):perto().some(u=>u.nick===l.nick)?campoUp():null;
+    }
+    const segueGrupo=()=>!!memoriaUp()?.v.follow;
+    function follow(acao){
+        const memo=memoriaUp();if(!memo)return 'Aguardando identificação do personagem.';
+        const {v}=memo,l=liderCampo();
+        if(acao==='followOff'){
+            delete v.follow;memo.salvar();faixa=null;revisao.id=null;
+            log('Follow desligado · decisão automática restaurada');
+            return 'Follow desligado. O modo Upar volta a escolher o campo automaticamente.';
+        }
+        if(acao==='follow'){
+            if(!l)return 'Entre em uma party como membro. Não há outro líder para seguir.';
+            v.follow={nick:l.nick,grupo:G()?.party?.()?.id||null};
+            memo.salvar();faixa=null;revisao.id=null;
+            log('Follow · seguindo o campo de '+l.nick);
+        }
+        if(!v.follow)return 'Follow desligado. O botão Seguir ativa o acompanhamento do líder.';
+        const alvo=alvoLider(l);
+        const estado=!emUp()?'Aguardando o modo Upar ligado.':!l||!alvo?'Aguardando o líder em um campo do mesmo servidor.':
+            alvo===campoUp()?'Farmando no mesmo campo.':acesso(alvo)?.ok!==true?'Campo bloqueado ou indisponível.':'Aguardando transferência para '+alvo[1]+'.';
+        return 'Follow ligado · '+v.follow.nick+' · '+(alvo?.[1]||'campo indisponível')+'\n'+estado;
+    }
+    async function acompanharLider(m,nv){
+        const memo=memoriaUp(),f=memo?.v.follow;
+        if(!f)return false;
+        const l=liderCampo();
+        if(!l||l.nick!==f.nick||f.grupo&&G()?.party?.()?.id!==f.grupo){
+            if(!f.ausente){f.ausente=Date.now();memo.salvar();}
+            if(Date.now()-f.ausente>60000){follow('followOff');return false;}
+            return true;
+        }
+        if(f.ausente){delete f.ausente;memo.salvar();}
+        const dest=alvoLider(l);
+        if(!dest||dest[2]>nv||acesso(dest)?.ok!==true){
+            if(pode('follow-espera',60000))log('Follow · aguardando campo acessível de '+l.nick+' no mesmo servidor');
+            return true;
+        }
+        if(m===dest||pausaAuto||!pode('follow:'+dest[0],25000)||visivel(document.getElementById('cfmBox')))return true;
+        const atual=()=>emUp()&&memoriaUp()?.v.follow?.nick===l.nick&&alvoLider(liderCampo())===dest&&!jogoUp().ARC_PK?.emLuta?.()&&!naArenaChefe()&&!naLutaPainel();
+        if(!atual())return true;
+        log('Follow · indo para '+dest[1]+' com '+l.nick);
+        try{await irParaMapa(dest,atual);ultimoXpEm=Date.now();}
+        catch(e){fecharMundo();log('Follow · '+e.message);}
+        return true;
+    }
     async function rotinaCampo(nv){
         if(!nv||!emUp()||naArenaChefe()||naLutaPainel()||G()?.hunt?.())return false;
         const m=campoUp(),alvo=mapaAlvo(nv);
@@ -1481,6 +1537,7 @@
         catch(e){if(pode('pk-erro',60000))log('Combate · '+e.message);}
         if(!emUp()||jogoUp().ARC_PK?.emLuta?.()||visivel(document.getElementById('vtMorte')))return true;
         if(!alvo||!MAPAS.length)return false;
+        if(segueGrupo()&&await acompanharLider(m,nv))return false;
         let ajudar=false;
         if(m&&podeGrupo(m)){
             try{
@@ -1755,7 +1812,7 @@
     const fmt = (n) => Number(n || 0).toLocaleString('pt-BR');
     if (RT) {
         const motor = {
-            mapas: MAPAS, nivel, emEncontro: naArenaChefe,
+            mapas: MAPAS, nivel, follow, emEncontro: naArenaChefe,
             diagnostico() {
                 const a = spot.lista[spot.i];
                 const leitura = listaRecente() ? 'leitura há ' + Math.floor((Date.now()-outros.em)/1000) + ' s' : 'sem dados recentes de jogadores';

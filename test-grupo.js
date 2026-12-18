@@ -3,7 +3,7 @@ const src=fs.readFileSync(__dirname+'/ARC-Bot-de-Upar.user.js','utf8');
 const trecho=(a,b)=>src.slice(src.indexOf(a),src.indexOf(b,src.indexOf(a))+b.length);
 const codigo=trecho('const MAPAS = [','\n    ];')+trecho('function mapaAlvo(nv)','\n    }')+
  trecho('// Grupo e progressão em campo.','// ===================== LAÇO PRINCIPAL')+
- '\n;Object.assign(globalThis,{MAPAS,ritmoCampo,mensagemGrupo,lerMembros,lerGrupos,revisarGrupo,ajudaCurta,punicao,rotinaCampo,observarQueda,combateCampo,revisao,rendimento})';
+ '\n;Object.assign(globalThis,{MAPAS,follow,ritmoCampo,mensagemGrupo,lerMembros,lerGrupos,revisarGrupo,ajudaCurta,punicao,rotinaCampo,observarQueda,combateCampo,revisao,rendimento})';
 function setup(){
  let agora=100000000,cache=new Map([['arc_drop_cfg','{"bossGate":true}']]),last={},els={},qs={},ids={},mensagens=[],acoes=[],sistema=[];
  const el=(text,fn,classes=[])=>({text,click:fn,classList:{contains:x=>classes.includes(x)},isConnected:true});
@@ -84,6 +84,19 @@ function setup(){
    await x.rotinaCampo(36);assert.equal(x.acoes.at(-1),'ir portal26');
   }
  }
+ x=setup();x.m=x.dest;
+ const api=require('./unificado/integracao');
+ global.ARCCompletoRuntime={motores:{upar:{follow:x.follow}}};
+ const cmd=t=>api.responderComando(t,{},{}).corpo;
+ assert.equal(api.entenderComando('/follow off agora'),null);
+ assert.match(cmd('/follow'),/ligado/);await x.rotinaCampo(36);
+ assert.deepEqual(x.acoes,['ir portal25']);
+ x.m=x.MAPAS[4];x.avanca(300);await x.rotinaCampo(36);assert.equal(x.acoes.length,1);
+ assert.equal(x.mensagens.length,0);assert.match(cmd('/follow status'),/Farmando/);
+ x.a.serv=2;await x.rotinaCampo(36);assert.equal(x.acoes.length,1);
+ assert.match(cmd('/follow off'),/desligado/);await x.rotinaCampo(36);assert.equal(x.acoes.at(-1),'ir portal26');
+ assert.deepEqual(api.botoes('teste-cmd',false,'follow').map(b=>b.body),['/follow','/follow status','/follow off']);
+ delete global.ARCCompletoRuntime;
  x=setup();x.m=x.MAPAS.find(m=>m[2]===48);x.nv=49;await x.combateCampo(x.m,49);assert(!x.p.combate);
  x.nv=50;await x.combateCampo(x.m,50);assert(x.p.combate);x.avanca(20);
  x.ids.vtMorte={};x.observarQueda();x.observarQueda();await x.combateCampo(x.m,50);assert(x.p.combate);

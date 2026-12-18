@@ -2,6 +2,12 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## 3.10.2
+
+- Atualize o Completo e recarregue a aba. Com comandos ntfy ativos, envie `/follow` para priorizar o campo do líder no modo Upar. Todas as respostas de Follow trazem **Seguir**, **Status** e **Parar de seguir**.
+- Adicionados `/follow status` e `/follow off`. Follow inicia desativado, mantém spot independente, respeita servidor e acesso ao campo e suspende as mudanças automáticas de grupo. Sem alteração de builds ou compra de pontos. Motor Upar 0.22.2.
+- Testes locais de comandos e botões sem publicar no ntfy.
+
 ## 3.10.1
 
 - Atualize o Completo e recarregue a aba. O Upar 0.22.1 compara duas amostras de 45 s de XP do Sistema quando a maioria entre os dois campos está no anterior, com pelo menos dois colegas confirmados lá. Pode retornar se a vantagem medida passar de 15% ou testar o anterior se não houver histórico e a projeção indicar pelo menos 25% de vantagem.
