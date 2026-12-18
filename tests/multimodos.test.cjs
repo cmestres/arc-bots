@@ -16,7 +16,7 @@ function ambiente(modo = 'upar') {
     const acoes = { ataque: 0, cura: 0, manutencao: 0, teclas: [] };
     runtime.registrarCore({ cfg, bloqueado: () => bloqueado, captcha: () => false,
         status: m => mensagens.push(m), log: m => mensagens.push(m),
-        pausar() { cfg.ligado = false; }, emEncontro: () => false,
+        pausar() { cfg.ligado = false; }, emEncontro: () => false, buildAtiva: () => 1,
         atacar() { acoes.ataque++; }, curar() { acoes.cura++; },
         manutencao() { acoes.manutencao++; return false; },
     });
@@ -108,6 +108,7 @@ test('tarefas de Upar continuam cuidando da Caçada acima de 80 mil presas', asy
     h.advance(61000);
     carregar(h, 'ARC-Bot-de-Upar.user.js', s => s.replace('    if (RT) {\n        const motor = {', `
       globalThis.upTeste = { tarefas };
+      distribuirHabilidades = async () => false;
       entregarMissoes = async () => false;
       cuidarDaCacada = async () => { globalThis.cacadaRetomada = true; return true; };
       cuidarDoSpot = async () => {};

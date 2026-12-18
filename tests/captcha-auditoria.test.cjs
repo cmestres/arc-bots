@@ -93,7 +93,7 @@ function botOriginal({ textoEntrada = 'Enter', arena = 'Boss · Krumdar', listaA
     const source = fs.readFileSync(path.join(__dirname, '..', 'ARC-Bot-de-Chefes.user.js'), 'utf8');
     const clicks = [];
     const el = (nome) => ({
-        innerText: '', textContent: '', style: {}, title: '', disabled: false,
+        innerText: '', textContent: '', value: '', style: {}, title: '', disabled: false,
         classList: { contains: (c) => c === 'on', add() {}, toggle() {} },
         getBoundingClientRect: () => ({ width: 300, height: 400 }),
         querySelector: () => null, querySelectorAll: () => [],

@@ -47,14 +47,14 @@ function painel() {
 test('painel abre na escolha de modo e mostra opções específicas sem duplicar a tela', () => {
     const h = painel();
     assert.equal(h.$('arc-modos').className, 'pag on');
-    assert.equal(h.$('arc-modo-escolha').children.length, 6);
+    assert.equal(h.$('arc-modo-escolha').children.length, 7);
     assert.equal(h.$('arc-modo-dg').children.length, 1);
     assert.equal(h.$('arc-modo-dungeon').hidden, true);
     assert.equal(h.$('arc-rotina-controles').hidden, true);
-    h.$('arc-modo-escolha').value = 'rotina'; h.$('arc-modos').listeners.change();
+    h.$('arc-modo-escolha').value = 'rotina'; h.$('arc-modos').listeners.change({ target: h.$('arc-modo-escolha') });
     assert.equal(h.$('arc-rotina-controles').hidden, false);
     assert.equal(h.$('arc-modo-build').disabled, true);
-    h.$('arc-modo-escolha').value = 'dungeon'; h.$('arc-modos').listeners.change();
+    h.$('arc-modo-escolha').value = 'dungeon'; h.$('arc-modos').listeners.change({ target: h.$('arc-modo-escolha') });
     assert.equal(h.$('arc-modo-dungeon').hidden, false);
     assert.equal(h.$('arc-modo-mapa').hidden, true);
     montar(h.doc, h.runtime);

@@ -12,7 +12,7 @@ function bot({ config = {}, sorteio = false, busy = false, hp = 30, ovos = false
     const storage = new Map([['arcBotCfg', JSON.stringify({ ligado: true, farmVer: 283,
         ovos: false, cacada: false, entrarChefes: false, vendaLeilao: false, vendaFerreiro: false, ...config })]]);
     const el = (nome, text = '') => ({
-        innerText: text, textContent: text, style: {}, title: '', disabled: false, children: [], childNodes: [], listeners: new Map(),
+        innerText: text, textContent: text, value: '', style: {}, title: '', disabled: false, children: [], childNodes: [], listeners: new Map(),
         classList: { values: new Set(), contains(c) { return this.values.has(c); }, add(c) { this.values.add(c); }, remove(c) { this.values.delete(c); }, toggle() {} },
         getBoundingClientRect: () => ({ width: 300, height: 400 }), getAttribute: () => null,
         querySelector: () => null, querySelectorAll: () => [], closest: () => null, contains: () => false,
@@ -156,7 +156,7 @@ test('Caçada continua antes, durante e após 80 mil presas sem desligar a funç
         assert.equal(JSON.parse(h.storage.get('arcBotCfg')).cacada, true);
         assert.equal(h.s.clicks.includes('parar'), false);
         h.s.intervalos.find(i => i.fn.name === 'atualizarPainel').fn();
-        assert.match(h.ids.get('#l-cac').textContent, new RegExp(presas.toLocaleString('pt-BR').replaceAll('.', '\\.') + ' presas hoje'));
+        assert.match(h.ids.get('#l-cac').textContent, /Apocalipse/);
         assert.doesNotMatch(h.ids.get('#l-cac').textContent, /reinicia|80\.000\/80\.000/);
     }
 });
