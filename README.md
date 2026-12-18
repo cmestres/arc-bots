@@ -1,6 +1,8 @@
 # ARC Bot Completo
 
-A versão **3.5.13** reúne cinco atividades, a categoria **Rotina completa** e o **Alerta de Chat** em **um userscript e um painel**. A versão atual está na branch [`main`](https://github.com/cmestres/arc-bots/tree/main), baseada no multimodos do Lucas e incluindo agenda, rotina diária, notificações, Pescaria, comandos via ntfy e os alertas da main.
+[Como escolher a distribuição de pontos no Upar](#pontos-no-modo-upar) · [Histórico de mudanças](CHANGELOG.md)
+
+O Bot Completo reúne as atividades do jogo, a categoria **Rotina completa** e o **Alerta de Chat** em **um userscript e um painel**. A versão atual está na branch [`main`](https://github.com/cmestres/arc-bots/tree/main), baseada no multimodos do Lucas e incluindo agenda, rotina diária, notificações, Pescaria, comandos via ntfy e os alertas da main.
 
 O Alerta de Chat usa palavras-chave configuráveis, envia pelo ntfy a conversa da pessoa e fica na aba **Chat**. Desabilite o userscript separado para evitar avisos duplicados. Os filtros de itens em Ajustes não alteram os alertas do Chat.
 
@@ -24,7 +26,7 @@ A Pescaria usa os estados expostos pelo próprio jogo: `#pescaHud` para ações 
 ## Instalar e começar
 
 1. Instale ou atualize somente [ARC-Bot-Completo.user.js](ARC-Bot-Completo.user.js) no Tampermonkey. No GitHub, abra **Raw**, copie todo o conteúdo para o script completo existente e salve.
-2. Desative as cópias separadas de Chefes, Upar, Dungeons, Observador e qualquer outro bot nessa mesma aba. Recarregue o jogo e confirme **ARC Bot Completo v3.5.13**.
+2. Desative as cópias separadas de Chefes, Upar, Dungeons, Observador e qualquer outro bot nessa mesma aba. Recarregue o jogo e confirme que a versão do **ARC Bot Completo** corresponde à versão publicada no [histórico](CHANGELOG.md).
 3. Inicie o OCR local com [Iniciar-OCR.bat](Iniciar-OCR.bat), no Windows, ou [Iniciar-OCR.sh](Iniciar-OCR.sh), no Linux. Na primeira instalação, prepare o Python conforme a seção abaixo.
 4. Na aba **Modo**, escolha a função e ajuste as opções. Ao dar Play, o bot aplica qualquer seleção pendente — inclusive outro mapa fixo dentro de Chefes de mapa — e recarrega automaticamente; depois, dê Play novamente para iniciar. **Aplicar modo e recarregar** continua disponível para salvar sem ligar. O bot fica pausado após a troca. Saia de uma luta antes de trocar.
 5. Em **Ajustes**, configure os limites de vida/mana/resistência e os atalhos de **buffs** e **skills**. São compartilhados entre os quatro modos. Coloque na barra do jogo as habilidades aprendidas que deseja usar.
@@ -32,7 +34,7 @@ A Pescaria usa os estados expostos pelo próprio jogo: `#pescaHud` para ações 
 
 | Modo | Comportamento e opções |
 |---|---|
-| **Upar** | Escolhe mapa pela faixa de nível, procura spots, caça, entrega missões e enfrenta o chefe necessário à progressão. Usa os mesmos atalhos de combate de Chefes, em qualquer classe. Atributos, compra de habilidades/maestrias, equipamentos e organização da barra ficam manuais. Não procura grupo nem troca de servidor automaticamente no modo unificado. |
+| **Upar** | Escolhe mapa pela faixa de nível, procura spots, caça, entrega missões e enfrenta o chefe necessário à progressão. Usa os mesmos atalhos de combate de Chefes, em qualquer classe. A [distribuição de pontos](#pontos-no-modo-upar) depende da opção escolhida. Equipamentos e organização da barra ficam manuais. Não procura grupo nem troca de servidor automaticamente no modo unificado. |
 | **Chefes globais** | Mantém o fluxo de favoritos, entrada, combate, sorteio e vendas do Bot de Chefes. Selecione os favoritos no jogo e habilite as funções desejadas no painel. |
 | **Dungeon** | Mostra somente as dungeons mapeadas: atualmente **Fornalha de Brasgor**. Reaproveita as rotas, alavancas, runas, baús e chefe do módulo existente. Repete até acabar as chaves; pode parar ao reunir os materiais da relíquia. Em bloqueio/manutenção ou quatro falhas de entrada, pausa com o motivo no painel. |
 | **Chefes de mapa** | Escolha o mapa diretamente; não há seleção por nível. Exibe o alvo salvo e repete as entradas. Inicia o combate com espera reduzida, usa Automático, skills, buffs e poções. Após a morte, guarda a posição do chefe, vai até esse ponto e coleta o baú antes da próxima entrada. Vitórias não enviam ntfy. O jogo ainda valida nível e desbloqueios; em indisponibilidade, aguarda e tenta novamente. |
@@ -41,6 +43,26 @@ A Pescaria usa os estados expostos pelo próprio jogo: `#pescaHud` para ações 
 O botão/F8 aplica uma seleção de função ou opção pendente antes de ligar; sem alterações pendentes, controla o modo salvo. **Modo → Encerrar sessão e salvar relatório** pausa e pede ao navegador um JSON final compilado. Pausar não baixa relatório. Trocar manualmente de modo encerra a auditoria anterior e começa pausado após o recarregamento; trocas da agenda preservam a sessão.
 
 Ao atualizar para **3.5.10**, se a versão anterior já havia desligado a Caçada nas 80 mil presas, reative **Funções → Manter a Caçada ligada**. Essa opção fica salva; depois de reativada, o bot mantém a Caçada sem bloquear pelo contador diário.
+
+## Pontos no modo Upar
+
+Em **Modo → Upar**, o seletor **Pontos · Build 1** controla apenas a distribuição. O bot continua caçando nas cinco opções. Para distribuir ou simular, selecione a Build 1 e confira se ela está ativa no jogo.
+
+| Opção no painel | O que acontece com os pontos | Quando escolher |
+|---|---|---|
+| **Original · T1–2** | Usa a regra antiga e gasta pontos de atributos, habilidades e maestrias nos Tiers 1 e 2. No Tier 3, guarda tudo. | Para manter o comportamento anterior. É a opção padrão de uma instalação sem configuração salva. |
+| **Simular · T1–3** | Abre os painéis, lê os saldos e registra a próxima compra prevista ou a reserva no histórico. Não confirma a distribuição nem gasta ouro com ela. | Para conferir a decisão do plano Farm antes de permitir compras. |
+| **Só habilidades e maestrias** | Compra técnicas, passivas e maestrias do plano novo nos Tiers 1 a 3. Deixa todos os atributos para você. | Para decidir pessoalmente quanto investir em INT, VIT, FOR e AGI. |
+| **Farm · INT → VIT + habilidades** | Faz as mesmas compras e distribui os atributos. Prioriza INT até a ficha mostrar 3,00× de conjuração ou atingir 95 INT, o que ocorrer primeiro. Depois investe em VIT. | Para automatizar as duas distribuições nos Tiers 1 a 3. |
+| **Manual** | Pula a rotina de pontos. Não abre a ficha para recomendar compras. | Para escolher tudo por conta própria enquanto o bot caça. |
+
+**Simular é opcional.** Para trocar de opção, escolha **Aplicar modo e recarregar** e ligue o bot após o recarregamento. A simulação não impede que outras funções do bot executem ações reais. Os atributos afetam todas as builds. Maestrias custam ouro e mudar de opção não devolve pontos já investidos.
+
+### Exemplo de Lutador no Tier 3
+
+Com quatro pontos de habilidade livres no nível 5 e nenhuma técnica aprendida, **Original** não distribui nada. **Simular** indica Jab Elétrico no rank 1 como primeira compra e mantém os quatro pontos livres. **Farm** e **Só habilidades e maestrias** tentam aprender Jab Elétrico, Punho do Dragão, Jab Rápido e Pisão de Guerra, todos no rank 1.
+
+Dos níveis 6 a 9, o plano novo guarda pontos para Ritmo de Caça. Com saldo suficiente, chega ao rank 3 no nível 10, ao 4 no 11 e ao 5 no 14. São 9 pontos e 2.300 de ouro no total para +10% de XP no Campo de Up. Fluxo Arcano fica no rank 2. As habilidades aprendidas precisam estar na barra e nos atalhos configurados para serem usadas.
 
 ## Cura, combate e tarefas de fundo
 

@@ -1,0 +1,32 @@
+# Histórico de mudanças do ARC Bot Completo
+
+[Guia do modo Upar](README.md#pontos-no-modo-upar)
+
+## Documentação · 18/12/2026
+
+- Explicadas as cinco opções de distribuição de pontos de Upar, incluindo o comportamento de Original e Simular no Tier 3.
+- Corrigida a indicação antiga de que toda distribuição era manual.
+- Criado este histórico com as versões recentes. As próximas mudanças devem atualizar este arquivo no mesmo commit.
+
+## [3.7.1.1](https://github.com/cmestres/arc-bots/commit/0dea53719bc02adfcd1c9b4a304c9a08ca64153f)
+
+- Novo modo **Sobrevivência** para usar apenas poções, sem trocar a build. Ative **Tomar poções** em Funções e configure os limites em Ajustes.
+- Verificação de poções a cada 50 ms e de habilidades e reforços em Upar a cada 100 ms. Recargas e limitações do navegador continuam valendo.
+
+## [3.7.1](https://github.com/cmestres/arc-bots/commit/35c1b4619c836693deca3da58d8de870b1dffa3c)
+
+- O bot ligado tenta fechar o Cupom Relâmpago pelo X em todos os modos, inclusive em quadros internos acessíveis. Não depende do botão Resgatar. Com o bot desligado, a janela fica aberta.
+
+## [3.7.0](https://github.com/cmestres/arc-bots/commit/5ec28b0603ea584b5bfa8b8d08197f53fd80616b)
+
+- Adicionados 18 planos para seis classes nos Tiers 1 a 3, com Ritmo de Caça 5 e Fluxo Arcano 2.
+- Novo seletor **Pontos · Build 1** em Upar. A opção Original continua limitada aos Tiers 1 e 2. Para usar o novo plano, selecione Farm ou Só habilidades e maestrias. Simular permite conferir a próxima compra.
+- Farm distribui INT e depois VIT. Atributos são compartilhados entre builds. Maestrias gastam ouro.
+
+## [3.6.15](https://github.com/cmestres/arc-bots/commit/e2b8b1623c391658d7696a718a71c20d91bdfe44)
+
+- A busca visual de jazidas deixou de pausar apenas por ultrapassar o limite de coordenadas do salão inicial.
+
+## [3.6.14](https://github.com/cmestres/arc-bots/commit/f74a630af70af250f26d06df40fd2b7153c6c74b)
+
+- Mineração com deslocamentos de até 20, 25 e 30 casas e leitura visual em movimento. O bot interrompe a exploração se o personagem ficar imóvel após cinco tentativas.
