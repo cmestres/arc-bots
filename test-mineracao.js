@@ -85,3 +85,12 @@ const checar=Function('lerCac','document','visivel','todos','txtC','clicar','eve
 assert.equal(checar(),false);assert.equal(acionado,certo);
 ativo=false;acionado=null;assert(checar());assert.equal(acionado,null);
 console.log('OK: parada compacta só nas ondas, rechecagem da Caçada após carregamento');
+
+const {motivoPausa}=require('./unificado/mineracao');
+const livre='Mochila 27% cheia — 136 de 500 vagas';
+assert.equal(motivoPausa('Mochila cheia',livre,false),undefined);
+assert.equal(motivoPausa('Mochila cheia',livre,true),'Mochila cheia');
+assert.equal(motivoPausa('Mochila cheia','',false),'Mochila cheia');
+assert.equal(motivoPausa('','Mochila 500 de 500 vagas',false),'Mochila cheia');
+assert.equal(motivoPausa('Mochila cheia Picareta quebrada',livre,false),'Picareta quebrada');
+console.log('OK: aviso antigo da Caçada, lotação real, alerta nas Minas e ferramenta quebrada');

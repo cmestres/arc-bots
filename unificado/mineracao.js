@@ -126,6 +126,16 @@
         }
         return {tentar,parar};
     }
+    function motivoPausa(avisos,bolsa,mina){
+        const risco=/picareta (?:está )?quebrada|limite (?:de mineração|por hora|horário)|sem durabilidade/i.exec(avisos);
+        if(risco)return risco[0];
+        const vagas=bolsa.match(/(\d+)\s+de\s+(\d+)\s+vagas/i);
+        if(vagas && +vagas[2]>0 && +vagas[1]>=+vagas[2])return 'Mochila cheia';
+        if(/100%\s*cheia|mochila cheia/i.test(bolsa))return 'Mochila cheia';
+        // Fora das Minas o resultado da Caçada pode trazer um aviso antigo.
+        if(!mina && vagas && +vagas[1]<+vagas[2])return;
+        if(/mochila cheia|100%\s*cheia/i.test(avisos))return 'Mochila cheia';
+    }
     function interfaceJogo(doc) {
         const texto = e => norm(e?.innerText || e?.textContent);
         const vis = e => !!e && e.getClientRects().length && e.ownerDocument.defaultView.getComputedStyle(e).visibility!=='hidden';
@@ -172,8 +182,8 @@
                 const el=emRota?null:painel(), t=texto(el);
                 const avisos=[...doc.querySelectorAll('[role="alert"],.toast,.rmp-toast,.mkt-confirm-txt,#cfmBox,[class*="toast"]')].filter(vis).map(texto).join(' ');
                 const bolsa=doc.querySelector('.rtp-mochila')?.title || '';
-                const stop=/mochila cheia|100% cheia|picareta (?:está )?quebrada|limite (?:de mineração|por hora|horário)|sem durabilidade/i.exec(avisos+' '+bolsa);
-                return {el,t,ocupado:/minerando|extraindo minério/i.test(avisos),mapa:m,info:el?ficha(t):null,pos:xy?[+xy[1],+xy[2]]:null,mina:/Minas Profund/i.test(m),praca:/Praça/i.test(m),stop:stop?.[0]};
+                const stop=motivoPausa(avisos,bolsa,/Minas Profund/i.test(m));
+                return {el,t,ocupado:/minerando|extraindo minério/i.test(avisos),mapa:m,info:el?ficha(t):null,pos:xy?[+xy[1],+xy[2]]:null,mina:/Minas Profund/i.test(m),praca:/Praça/i.test(m),stop};
             },
             abrir(){ const e=botao(/^Profissões$/i) || doc.querySelector('.rtp-menu') || botao(/^Menu \(Esc\)$/i); if(e&&vis(e)) e.click(); },
             fechar, campo,
@@ -306,7 +316,7 @@
                 dizer('tentando '+(p[2]||'Ferro')+' em '+p.slice(0,2).join(',')+' · tentativa '+(lote+1));
             } catch(e){pausa('Erro de leitura: '+e.message);}
         }
-        return {tick,parar,resumo:()=>estado+' · '+total+' lotes com XP'+(anterior?ritmo.resumo(anterior,lote):'')};
+        return {tick,parar,resumo:()=>estado+' · '+total+(total===1?' lote com XP':' lotes com XP')+(anterior?ritmo.resumo(anterior,lote):'')};
     }
     function iniciar(doc,runtime){
         if(!runtime?.core || runtime.motores.mineracao)return;
@@ -314,5 +324,5 @@
         motor.raras=criarOportunista(runtime,ui,criarRadar(doc));
         runtime.registrar('mineracao',motor);setInterval(motor.tick,450);
     }
-    return {estimador,criarOportunista,lerRotulos,escolherRara,criar,iniciar,ficha,ganho,escolher,ferro,gemas,interfaceJogo};
+    return {motivoPausa,estimador,criarOportunista,lerRotulos,escolherRara,criar,iniciar,ficha,ganho,escolher,ferro,gemas,interfaceJogo};
 });
