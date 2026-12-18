@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.6.8
+// @version      3.6.9
 // @description  Upar, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -5494,36 +5494,42 @@
         const claro=new Uint8Array(w*h);
         for(let i=0,k=0;i<claro.length;i++,k+=4)
             claro[i]=+(rgba[k]>172 && rgba[k+1]>142 && rgba[k+2]>86 && rgba[k+2]<=rgba[k]+16 && rgba[k+3]>160);
-        const grupos=[];
-        for(let y=10;y<h-45;y++){
+        // Junta traços em várias linhas antes de separar as palavras.
+        const grupos=[],col=new Int16Array(w);
+        for(let y=0;y<h-35;y++){
             let inicio=-1,fim=-1,n=0;
             for(let x=0;x<=w;x++){
-                if(x<w && claro[y*w+x]){
-                    if(inicio<0)inicio=x;
-                    fim=x;n++;
-                }else if(inicio>=0 && (x-fim>8 || x===w)){
-                    if(n>=20 && fim-inicio>56 && fim-inicio<145){
+                if(x<w){
+                    col[x]+=claro[y*w+x]-(y>=9?claro[(y-9)*w+x]:0);
+                    if(col[x]>0){
+                        if(inicio<0)inicio=x;
+                        fim=x;n+=col[x];continue;
+                    }
+                }
+                if(inicio>=0 && (x-fim>8 || x===w)){
+                    if(n>=84 && fim-inicio>61 && fim-inicio<120){
                         const cx=Math.round((inicio+fim)/2);
-                        if(!grupos.some(p=>Math.abs(p.x-cx)<12 && y-p.y<11))grupos.push({x:cx,y});
+                        const grupo=grupos.findLast(p=>Math.abs(p.x-cx)<12 && y-p.y<10);
+                        if(!grupo)grupos.push({x:cx,y,n});
+                        else if(grupo.n<n)Object.assign(grupo,{x:cx,y,n});
                     }
                     inicio=-1;n=0;
                 }
             }
         }
-        modelos.diag=grupos.length+" linhas";let melhor=0;
+        modelos.diag=w+'x'+h+' · '+grupos.length+' linhas';let melhor=0;
         const resultado=[];
-        for(const g of grupos.slice(0,40)){
-            // Delimita uma linha e normaliza o bitmap para comparar com fontes locais.
+        for(const g of grupos.slice(0,90)){
             function linha(y0,y1,rx){
                 let l=w,r=0,u=h,d=0,n=0;
-                for(let y=y0;y<=y1;y++)for(let x=Math.max(0,g.x-rx);x<Math.min(w,g.x+rx);x++)
+                for(let y=Math.max(0,y0);y<=y1;y++)for(let x=Math.max(0,g.x-rx);x<Math.min(w,g.x+rx);x++)
                     if(claro[y*w+x]){l=Math.min(l,x);r=Math.max(r,x);u=Math.min(u,y);d=Math.max(d,y);n++;}
                 return {l,r,u,d,n,width:r-l+1,height:d-u+1};
             }
-            const nv=linha(g.y+9,g.y+18,19);
-            if(nv.width<14 || nv.width>33 || nv.height<4 || nv.n<21 || Math.abs((nv.l+nv.r)/2-g.x)>6)continue;
-            const titulo=linha(nv.u-15,nv.u-2,57);
-            if(titulo.width<68 || titulo.width>111 || titulo.height<6 || titulo.height>15)continue;
+            const titulo=linha(g.y-10,g.y+2,56);
+            if(titulo.width<68 || titulo.width>111 || titulo.height<6 || titulo.height>14)continue;
+            const nv=linha(titulo.d+2,titulo.d+15,29);
+            if(nv.width<14 || nv.width>31 || nv.height<4 || nv.n<18 || Math.abs((nv.l+nv.r)/2-g.x)>7)continue;
             function comparar(b,tipos){
                 let nota=0,nome='';
                 for(const m of tipos){
@@ -5545,7 +5551,9 @@
                 modelos.diag=nome.nome+Math.round(nome.nota*100)+' N'+nivel.nome+' '+Math.round(nivel.nota*100);
             }
             const req={Ferro:1,Granada:2,Jade:2}[nome.nome];
-            if(!req || req!==nivel.nome || nome.nota<.51 || nivel.nota<.49)continue;
+            if(!req || nome.nota<.44 || nivel.nota<.41)continue;
+            // No salão inicial o ferro é Nv 1. O aviso vermelho dos níveis altos é mais longo.
+            if(req!==nivel.nome)continue;
             const x=(nv.l+nv.r)/2,y=nv.d+40;
             resultado.push({c,x,y,s:'Jazida de '+nome.nome,nv:req,ocr:true,dist:Math.hypot(x-w/2,y-h/2)});
         }
@@ -5580,7 +5588,10 @@
             if(tela.width!==w || tela.height!==h){tela.width=w;tela.height=h;}
             ctx.clearRect(0,0,w,h);
             for(const camada of telas)if(camada.clientWidth===w && camada.clientHeight===h)ctx.drawImage(camada,0,0,w,h);
-            return lerImagem(ctx.getImageData(0,0,w,h).data,w,h,c,modelos);
+            const dados=ctx.getImageData(0,0,w,h).data;
+            const achados=lerImagem(dados,w,h,c,modelos);
+            modelos.diag+=' · '+telas.map(e=>e.id||'camada').join('/');
+            return achados;
         }
         return {ler,diag:()=>modelos.diag||"sem imagem"};
     }
@@ -5762,7 +5773,7 @@
         return {iniciar,medir,conferir,resumo};
     }
     function criar(runtime, ui, agora=Date.now, radar=null) {
-        let deslocamento=null, inicioRadar=null, ultimoAlvo='', ignorarAte=0, passos=0;
+        let podeLog=0,deslocamento=null, inicioRadar=null, ultimoAlvo='', ignorarAte=0, passos=0;
         let ritmo=estimador();
         let espera=0, etapa='', desde=0, tentativas=0, anterior=null, alvo=null, total=0, falhas=0, estado='aguardando', compra=false, verificada=false;
         let lote=0, partida=0, parado=0, posicao='', coletaPronta=false, estavelDesde=null;
@@ -5797,6 +5808,10 @@
                 if(!s.pos) return passo('aguardando mapa',2000,()=>{},15);
                 if(!s.mina && (alvo || lote))return pausa('Saiu das Minas durante a coleta.');
                 const visiveis=radar && s.mina ? radar.ler(!alvo && !s.el && (!deslocamento || t-parado>=900)) : [];
+                if(visiveis.length && radar && !alvo && !deslocamento && podeLog<t){
+                    runtime.log('Mineração · '+(visiveis[0].ocr?'OCR':'Texto')+' · '+visiveis.length+' visíveis · '+visiveis[0].s+' Nv '+visiveis[0].nv);
+                    podeLog=t+15000;
+                }
                 if(radar && inicioRadar===null && s.mina)inicioRadar=t;
                 if(deslocamento){
                     if(posicao!==s.pos.join(',')){posicao=s.pos.join(',');parado=t;}
@@ -5871,7 +5886,7 @@
                     }
                     if(t<ignorarAte)return;
                     if(!p){dizer('aguardando jazida visível · '+(radar.diag?.()||''));espera=t+1500;return;}
-                    if(passos>=18 && !lote)return pausa('Sem jazidas compatíveis visíveis após 18 deslocamentos.');
+                    if(passos>=5 && !lote)return pausa('Sem alvo confirmado após 5 deslocamentos · '+(radar.diag?.()||''));
                     // O destino de marcha fica a poucas casas, sem mirar na coordenada da jazida.
                     const dx=p[0]-s.pos[0],dy=p[1]-s.pos[1],f=Math.min(.65,4/Math.hypot(dx,dy));
                     if(!ui.campo(s.pos,[s.pos[0]+dx*f,s.pos[1]+dy*f])){ate.set(p,t+6000);return;}
@@ -6138,7 +6153,7 @@
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.6.8';
+    const VERSAO = '3.6.9';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',
