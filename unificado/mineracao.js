@@ -1,0 +1,264 @@
+(function(factory){
+    const api = factory();
+    if (typeof module === 'object' && module.exports) module.exports = api;
+    else setTimeout(() => api.iniciar(document, globalThis.ARCCompletoRuntime), 0);
+})(function(){
+    'use strict';
+    // Rota inicial de ferro no salão de Osric. Coordenadas do minimapa, não da janela.
+    const ferro = [[35,31],[40,26],[45,28.5],[48,19],[58.5,29.5],[31,40],[16.5,39],[23,46],[37.5,47]];
+    // Jade e Granada no mesmo salão, habilitadas só com a profissão no Nv 2.
+    const gemas = [[31,25.5,'Jade'],[28,31,'Jade'],[24.5,27.5,'Granada']];
+    const norm = s => String(s || '').replace(/\s+/g,' ').trim();
+    function ficha(t) {
+        const d = t.match(/Durabilidade\s*:?\s*(\d+)\s*\/\s*(\d+)/i);
+        const xp = t.match(/([\d.]+)\s*\/\s*([\d.]+)\s*XP/i);
+        const nv = t.match(/Mineração\s*[·:-]?\s*Nv\.?\s*(\d+)/i);
+        return { sem:/sem picareta/i.test(t), dur:d ? +d[1] : null, max:d ? +d[2] : null,
+            xp:xp ? +xp[1].replace(/\./g,'') : null, nv:nv ? +nv[1] : null };
+    }
+    function ganho(a,b) {
+        return a.xp!==null && b.xp!==null && (b.nv>a.nv || b.xp>a.xp);
+    }
+    function escolher(pos, ate, agora, nivel=1) {
+        const dist = p => Math.hypot(pos[0]-p[0],pos[1]-p[1]);
+        const pontos = nivel>=2 ? [...ferro,...gemas] : ferro;
+        return pontos.filter(p => !(ate.get(p)>agora) && dist(p)>1.6)
+            .sort((a,b)=>dist(a)-dist(b))[0];
+    }
+    // Só associa o nível desenhado na linha imediatamente abaixo do nome, no mesmo quadro.
+    function lerRotulos(linhas,agora) {
+        const recentes=linhas.filter(l=>agora-l.t<240);
+        const saida=[];
+        for(const n of recentes){
+            if(!/^Jazida (?:de |da |do )?.+/i.test(n.s))continue;
+            const v=recentes.filter(l=>l.c===n.c && Math.abs(l.t-n.t)<25 && Math.abs(l.x-n.x)<5 &&
+                l.y-n.y>=7 && l.y-n.y<=26 && /^N[vV]\.?\s*\d+/i.test(l.s));
+            if(!v.length || v.some(l=>/voc[eê]|requer/i.test(l.s)))continue;
+            const niveis=new Set(v.map(l=>+l.s.match(/\d+/)[0]));
+            if(niveis.size!==1)continue;
+            const nv=[...niveis][0];
+            if(nv>0 && nv<=100 && !saida.some(a=>Math.hypot(a.x-n.x,a.y-n.y)<8))
+                saida.push({...n,nv,y:n.y+55});
+        }
+        return saida;
+    }
+    function escolherRara(lista,info){
+        if(!info || !info.nv || info.sem || !(info.dur>0))return null;
+        return lista.filter(j=>j.nv>0 && j.nv<=info.nv).sort((a,b)=>a.dist-b.dist)[0] || null;
+    }
+    function criarRadar(doc){
+        let ctx,orig,obs,linhas=[],ultimo=0;
+        function limpar(){
+            try{if(ctx && ctx.fillText===obs)ctx.fillText=orig;}catch{}
+            ctx=null;linhas=[];
+        }
+        function ler(){
+            const now=Date.now();
+            if(!ctx || now-ultimo>2000){
+                ultimo=now;
+                const f=doc.querySelector('#vtCampo') || [...doc.querySelectorAll('iframe')].find(e=>e.offsetWidth&&/valterra/.test(e.src));
+                const c=[...(f?.contentDocument?.querySelectorAll('canvas')||[])].filter(e=>e.clientWidth>300&&e.clientHeight>200)
+                  .sort((a,b)=>b.clientWidth*b.clientHeight-a.clientWidth*a.clientHeight)[0];
+                if(c!==ctx?.canvas){
+                    limpar();
+                    const novo=c?.getContext('2d');
+                    if(!novo)return [];
+                    ctx=novo;orig=ctx.fillText;
+                    const desenhar=orig;
+                    obs=function(s,x,y){
+                        try{
+                            if(typeof s==='string' && /^(Jazida |Nv\.?\s*\d)/i.test(s)){
+                                const m=this.getTransform(), tx=(m.a*x+m.c*y+m.e)*c.clientWidth/c.width, ty=(m.b*x+m.d*y+m.f)*c.clientHeight/c.height;
+                                linhas.unshift({c,s:norm(s),x:tx,y:ty,t:Date.now()});
+                                if(linhas.length>96)linhas.pop();
+                            }
+                        }catch{}
+                        return desenhar.apply(this,arguments);
+                    };
+                    ctx.fillText=obs;
+                }
+            }
+            return lerRotulos(linhas,now).map(p=>({...p,dist:Math.hypot(p.x-p.c.clientWidth/2,p.y-p.c.clientHeight/2)}));
+        }
+        return {ler,limpar};
+    }
+    function criarOportunista(rt,ui,radar,now=Date.now){
+        let ate=0,proxima=0,leitura=0,info=null,alvo=null,mapa='',tentativas=0;
+        function parar(){ate=proxima=leitura=tentativas=0;info=alvo=null;mapa='';radar.limpar();}
+        function sair(msg,ms=30000){
+            if(msg)rt.log('Mineração · '+msg);
+            ate=tentativas=0;alvo=null;proxima=now()+ms;
+            return false;
+        }
+        function tentar(local,hp,desligar){
+            const t=now();
+            if(!rt.canAct('upar') || !local || /Praça|Minas Profundas|Arena/i.test(local))return false;
+            if(local!==mapa){parar();mapa=local;}
+            if(hp<85)return alvo?sair('Vida baixa. Voltando ao combate.'):false;
+            if(t<proxima)return false;
+            if(ate && t<ate){rt.status('Minerando · '+alvo.s+' · Nv '+alvo.nv);return true;}
+            const lista=radar.ler();
+            if(!alvo && !tentativas && !lista.length)return false;
+            const s=ui.ler();
+            if(s.stop)return sair(s.stop,180000);
+            if(alvo || !info || t-leitura>60000 || tentativas){
+                if(!s.el){
+                    if(++tentativas>4)return sair('Não consegui conferir a profissão. Retomando o up.',120000);
+                    ui.abrir();proxima=t+1350;return true;
+                }
+                if(!tentativas && !alvo)return false;
+                const antes=info;
+                info=s.info;leitura=t;tentativas=0;
+                if(!ui.fechar(s.el))return sair('Feche a ficha de profissão.');
+                if(alvo)return sair(ganho(antes,info)?'XP confirmado após '+alvo.s+'. Retomando o up.':'Sem XP confirmado. Retomando o up.');
+                if(!info.nv || !info.dur || info.sem || info.xp===null)return sair('Profissão ou picareta indisponível.',120000);
+                proxima=t+600;return true;
+            }
+            if(s.el || s.mina || s.praca || !s.pos || info.xp===null)return false;
+            const p=escolherRara(lista,info);
+            if(!p)return false;
+            if(desligar()){proxima=t+400;return true;}
+            if(!ui.campo(s.pos,null,p))return sair('',5000);
+            alvo=p;ate=t+15000;
+            rt.log('Mineração · '+p.s+' Nv '+p.nv+' no mapa de up · profissão Nv '+info.nv);
+            return true;
+        }
+        return {tentar,parar};
+    }
+    function interfaceJogo(doc) {
+        const texto = e => norm(e?.innerText || e?.textContent);
+        const vis = e => !!e && e.getClientRects().length && e.ownerDocument.defaultView.getComputedStyle(e).visibility!=='hidden';
+        const botoes = (r=doc) => [...r.querySelectorAll('button,[role="button"],.rtp-it')].filter(e=>!e.closest('#arcbot') && vis(e));
+        const botao = (re,r) => botoes(r).find(e=>[texto(e),e.title,e.getAttribute('aria-label')].some(t=>re.test(norm(t))));
+        function painel(){
+            let el = botao(/^(Mineração\s*(Nv|$)|Ir para as Minas Profundas|Guia da Mineração na Wiki|Abrir o guia da Mineração)/i);
+            while(el && el!==doc.body && el!==doc.documentElement) {
+                const t = texto(el);
+                if (/Profissões/i.test(t) && /picareta/i.test(t) && !el.querySelector('#arcbot')) return el;
+                el=el.parentElement;
+            }
+            return null;
+        }
+        function fechar(el) {
+            const x = botao(/^(fechar|[×✕✖x])$/i,el) || [...el.querySelectorAll('[title],span,div')].find(n=>vis(n)&&/^[×✕✖]$/.test(texto(n)));
+            if (!x) return false;
+            x.click(); return true;
+        }
+        function campo(pos,p,rotulo) {
+            const f = doc.querySelector('#vtCampo') || [...doc.querySelectorAll('iframe')].find(e=>vis(e)&&/valterra/.test(e.src));
+            const w=f?.contentWindow;
+            if (!w || !vis(f)) return false;
+            const c=[...w.document.querySelectorAll('canvas')].filter(vis).sort((a,b)=>b.clientWidth*b.clientHeight-a.clientWidth*a.clientHeight)[0];
+            if(!c) return false;
+            const r=c.getBoundingClientRect();
+            // O jogo segue o herói no centro. A escala observada no primeiro salão é ~22,6 px/casa.
+            if(rotulo && rotulo.c!==c)return false;
+            const z=22.6, x=r.left+(rotulo ? rotulo.x : r.width/2+(p[0]-pos[0])*z), y=r.top+(rotulo ? rotulo.y : r.height/2+(p[1]-pos[1])*z);
+            const alvo=w.document.elementFromPoint(x,y);
+            if(!alvo || (alvo!==c && alvo.tagName!=='CANVAS') || x<24 || y<24 || x>w.innerWidth-24 || y>w.innerHeight-24) return false;
+            const fr=f.getBoundingClientRect();
+            if(doc.elementFromPoint(fr.left+x,fr.top+y)!==f) return false;
+            for (const type of ['pointermove','mousemove','pointerdown','mousedown','pointerup','mouseup','click']) {
+                const E = type.startsWith('pointer') ? w.PointerEvent : w.MouseEvent;
+                alvo.dispatchEvent(new E(type,{view:w,bubbles:true,cancelable:true,clientX:x,clientY:y,button:0,
+                    buttons:type.endsWith('down')?1:0,pointerType:'mouse',pointerId:1,isPrimary:true}));
+            }
+            return true;
+        }
+        return {
+            ler(){
+                const m=texto(doc.querySelector('.rmp-mini')), xy=m.match(/(\d+)\s*,\s*(\d+)/);
+                const el=painel(), t=texto(el);
+                const avisos=[...doc.querySelectorAll('[role="alert"],.toast,.rmp-toast,.mkt-confirm-txt,#cfmBox,[class*="toast"]')].filter(vis).map(texto).join(' ');
+                const bolsa=doc.querySelector('.rtp-mochila')?.title || '';
+                const stop=/mochila cheia|100% cheia|picareta (?:está )?quebrada|limite (?:de mineração|por hora|horário)|sem durabilidade/i.exec(avisos+' '+bolsa);
+                return {el,t,mapa:m,info:el?ficha(t):null,pos:xy?[+xy[1],+xy[2]]:null,mina:/Minas Profund/i.test(m),praca:/Praça/i.test(m),stop:stop?.[0]};
+            },
+            abrir(){ const e=botao(/^Profissões$/i) || doc.querySelector('.rtp-menu') || botao(/^Menu \(Esc\)$/i); if(e&&vis(e)) e.click(); },
+            fechar, campo,
+            viajar(el){const b=botao(/^Ir para as Minas Profundas$/i,el);if(!b||b.disabled)return false;b.click();return true;},
+            comprar(el){const b=botao(/^Comprar picareta$/i,el);if(!b||b.disabled)return false;b.click();return true;}
+        };
+    }
+    function criar(runtime, ui, agora=Date.now) {
+        let espera=0, etapa='', desde=0, tentativas=0, anterior=null, alvo=null, total=0, falhas=0, estado='aguardando', compra=false, verificada=false;
+        const ate=new Map();
+        function dizer(m){if(m!==estado){estado=m;runtime.status('Mineração · '+m);}}
+        function pausa(m){dizer(m);runtime.pausar('Mineração · '+m);}
+        function parar(){espera=0;etapa='';anterior=null;alvo=null;verificada=false;falhas=0;estado='pausado';}
+        function passo(nome, ms, acao, max=4){
+            const t=agora();
+            if(etapa!==nome){etapa=nome;desde=t;tentativas=0;}
+            if(++tentativas>max || t-desde>45000) return pausa('Sem resposta em '+nome+'. Confira o jogo.');
+            dizer(nome);espera=t+ms;acao();
+        }
+        function tick(){
+            if(!runtime.canAct('mineracao') || agora()<espera) return;
+            try {
+                const s=ui.ler(), t=agora();
+                if(s.stop) return pausa(s.stop);
+                if(s.mina && (s.pos?.[0]>65 || s.pos?.[1]>55))return pausa('Volte ao salão inicial das Minas Profundas.');
+                if(s.mina && /(?:andar\s*[2-5]|[2-5]º?\s*andar)/i.test(s.mapa||''))return pausa('Rota disponível apenas no primeiro andar.');
+                if(!s.pos) return passo('aguardando mapa',2000,()=>{},15);
+                if(s.el){
+                    const d=s.info;
+                    if(d.sem) {
+                        if(compra) return pausa('Compra não confirmada. Não vou repetir.');
+                        if(!s.praca || !/Picareta de Ferro/i.test(s.t) || !/por\s+5\.?000 de ouro\b/i.test(s.t))
+                            return pausa('Confira a Picareta de Ferro com Grumbar na Praça.');
+                        if(!runtime.config.comprarFerro) return pausa('Sem ferramenta. Autorize a compra inicial nas opções de Mineração.');
+                        if(ui.comprar(s.el)){
+                            compra=true;espera=t+4000;runtime.log('Mineração · solicitei uma Picareta de Ferro por 5.000 de ouro.');return;
+                        }
+                        if(etapa==='indo ao Grumbar')return pausa('Fale com Grumbar em 114,42.');
+                        if(!ui.fechar(s.el))return pausa('Abra Profissões diretamente com Grumbar, na Praça (114,42).');
+                        espera=t+1000;etapa='grumbar';return;
+                    }
+                    if(d.dur===null || d.xp===null) return passo('lendo ferramenta e XP',1000,()=>{});
+                    if(d.dur===0)return pausa('Picareta quebrada. Conserte com Osric.');
+                    if(!s.mina) {
+                        if(!s.praca && !/Ir para as Minas Profundas/i.test(s.t))return pausa('Volte à Praça.');
+                        return passo('viajando para as Minas Profundas',6000,()=>ui.viajar(s.el),2);
+                    }
+                    if(anterior && alvo){
+                        const ok=ganho(anterior,d);
+                        if(ok){total++;falhas=0;}
+                        else falhas++;
+                        runtime.log('Mineração · '+(ok?'coleta confirmada':'sem ganho de XP')+' em '+alvo.slice(0,2).join(',')+' · XP '+d.xp+' · durabilidade '+d.dur+'/'+d.max);
+                        ate.set(alvo,t+(ok?90000:45000));
+                        alvo=null;
+                    }
+                    anterior=d;
+                    if(falhas>=4)return pausa('Quatro tentativas sem XP. Confira as jazidas, a mochila e o limite por hora.');
+                    if(!ui.fechar(s.el))return pausa('Feche o painel Profissões para continuar.');
+                    verificada=true;etapa='';espera=t+1200;return;
+                }
+                if(s.praca && etapa==='grumbar'){
+                    if(Math.hypot(s.pos[0]-114,s.pos[1]-42)<5)return pausa('Fale com Grumbar para liberar Comprar picareta.');
+                    if(!ui.campo(s.pos,[117,41]))return pausa('Aproxime-se de Grumbar na Praça (114,42).');
+                    etapa='indo ao Grumbar';espera=t+12000;return;
+                }
+                if(etapa==='indo ao Grumbar' && !s.el)return pausa('Abra Profissões com o Grumbar na Praça (114,42).');
+                if(!s.mina && alvo)return pausa('Saiu das Minas durante uma tentativa. Confira a posição.');
+                if(!s.mina || !verificada || alvo) return passo('Menu → Profissões',1600,ui.abrir);
+                if(!runtime.prepararModo())return passo('preparando build',1200,()=>{},12);
+                const p=escolher(s.pos,ate,t,anterior?.nv);
+                if(!p){dizer('aguardando reaparecimento das jazidas');espera=t+5000;return;}
+                if(!ui.campo(s.pos,p)){
+                    ate.set(p,t+15000);
+                    return passo('sem acesso à jazida pelo mapa',1600,()=>{},8);
+                }
+                alvo=p;etapa='';espera=t+16000;
+                dizer('tentando '+(p[2]||'Ferro')+' em '+p.slice(0,2).join(',')+' · '+total+' coletas');
+            } catch(e){pausa('Erro de leitura: '+e.message);}
+        }
+        return {tick,parar,resumo:()=>estado+' · '+total+' confirmadas'+(anterior?' · ferramenta '+anterior.dur+'/'+anterior.max:'')};
+    }
+    function iniciar(doc,runtime){
+        if(!runtime?.core || runtime.motores.mineracao)return;
+        const ui=interfaceJogo(doc), motor=criar(runtime,ui);
+        motor.raras=criarOportunista(runtime,ui,criarRadar(doc));
+        runtime.registrar('mineracao',motor);setInterval(motor.tick,650);
+    }
+    return {criarOportunista,lerRotulos,escolherRara,criar,iniciar,ficha,ganho,escolher,ferro,gemas,interfaceJogo};
+});

@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.5.15
-// @description  Upar, chefes, dungeons, pesca, rotina, alertas de chat e OCR local em um único painel.
+// @version      3.6.0
+// @description  Upar, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
 // @noframes
@@ -24,7 +24,7 @@
     const CHAVE = 'arcCompletoModosV1';
     const DIA_KEY = 'arcCompletoDiarioV1';
     const FARM_KEY = 'arcCompletoFarmPocoesV1';
-    const MODOS = { globais: 'Chefes globais', upar: 'Upar', pocoes: 'Farmar poções', dungeon: 'Dungeon', mapa: 'Chefes de mapa', pesca: 'Pescaria', rotina: 'Rotina completa' };
+    const MODOS = { globais: 'Chefes globais', upar: 'Upar', pocoes: 'Farmar poções', dungeon: 'Dungeon', mapa: 'Chefes de mapa', pesca: 'Pescaria', mineracao: 'Mineração', rotina: 'Rotina completa' };
     function diaBrasilia(data = new Date()) {
         const partes = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(data);
         const valor = Object.fromEntries(partes.filter(p => p.type !== 'literal').map(p => [p.type, p.value]));
@@ -51,13 +51,14 @@
             anteriores: Math.max(0, Math.min(99, Math.trunc(Number(valor.anteriores) || 0))),
             pararReliquia: valor.pararReliquia !== false,
             limiteMapa: Math.max(0, Math.min(9999, Math.trunc(Number(valor.limiteMapa) || 0))),
+            comprarFerro: valor.comprarFerro === true,
             agendaAtiva: valor.agendaAtiva === true,
             agendaInicio: /^([01]\d|2[0-3]):[0-5]\d$/.test(valor.agendaInicio || '') ? valor.agendaInicio : '12:00',
             agendaFim: /^([01]\d|2[0-3]):[0-5]\d$/.test(valor.agendaFim || '') ? valor.agendaFim : '20:00',
             agendaModo: Object.hasOwn(MODOS, valor.agendaModo) && !['rotina', 'pocoes'].includes(valor.agendaModo) ? valor.agendaModo : 'globais',
             agendaFora: Object.hasOwn(MODOS, valor.agendaFora) && !['rotina', 'pocoes'].includes(valor.agendaFora) ? valor.agendaFora : 'upar',
             builds: Object.fromEntries(Object.keys(MODOS).map(modo => {
-                const padrao = ['dungeon', 'pesca'].includes(modo) ? 2 : 1;
+                const padrao = ['dungeon', 'pesca', 'mineracao'].includes(modo) ? 2 : 1;
                 const escolhida = Math.trunc(Number(valor.builds?.[modo]) || padrao);
                 return [modo, Math.max(1, Math.min(3, escolhida))];
             })),
@@ -1323,7 +1324,7 @@
     let entradas = 0;
     let ultimoEvento = '';     // v1.6.1: último evento (o painel mostra a lista)
     function garantirCacadaSempreQuePossivel() {
-        const bloqueadaPeloModo = RT && ['dungeon', 'pesca', 'pocoes'].includes(RT.atividadeAtual());
+        const bloqueadaPeloModo = RT && ['dungeon', 'pesca', 'mineracao', 'pocoes'].includes(RT.atividadeAtual());
         if (cfg.ligado && !bloqueadaPeloModo && !cfg.cacada) { cfg.cacada = true; salvar(); }
     }
     function tick() {
@@ -1491,7 +1492,7 @@
   <div class="lin"><span>Mochila</span><span id="l-moc">–</span></div>
   <div class="lin"><span>Banca no Valtor</span><span id="l-banca">–</span></div>
   <div class="arc-tools"><strong>Atividades</strong><span style="flex:1"></span><button class="bt" id="arc-pausa" title="Pausar só a leitura">Congelar</button><button class="bt" id="arc-exportar" title="Salvar os eventos filtrados">Exportar TXT</button></div>
-        <div class="arc-tools"><input id="arc-busca" type="search" aria-label="Buscar atividades" placeholder="Buscar no histórico"><select id="arc-tipo" aria-label="Categoria"><option value="">Todas</option><option>Alerta</option><option>Spot</option><option>Caçada</option><option>Combate</option><option>Loot</option><option>Sistema</option></select></div>
+        <div class="arc-tools"><input id="arc-busca" type="search" aria-label="Buscar atividades" placeholder="Buscar no histórico"><select id="arc-tipo" aria-label="Categoria"><option value="">Todas</option><option>Alerta</option><option>Spot</option><option>Mineração</option><option>Caçada</option><option>Combate</option><option>Loot</option><option>Sistema</option></select></div>
         <div id="arc-count"></div><div class="log" id="arcbot-log"></div>
  </div>
  <div class="pag" data-p="func" id="arcbot-func"></div>
@@ -1551,7 +1552,7 @@
         if (Array.isArray(salvo)) eventos.push(...salvo.filter(e => e && typeof e.msg === 'string' && Number.isFinite(e.t)).slice(0,300));
     } catch {}
     const categoriaLog = msg => /erro|falh|sem confirmação|sem dados|travou|cheia|indisponível|encerrada|morr|desconect/i.test(msg) ? 'Alerta'
-        : /spot|jogador|monstro/i.test(msg) ? 'Spot' : /caçada|onda/i.test(msg) ? 'Caçada'
+        : /mineração|jazida|picareta/i.test(msg) ? 'Mineração' : /spot|jogador|monstro/i.test(msg) ? 'Spot' : /caçada|onda/i.test(msg) ? 'Caçada'
         : /prêmio|drop|item|venda|mochila|ouro|leilão/i.test(msg) ? 'Loot'
         : /chefe|arena|luta/i.test(msg) ? 'Combate' : 'Sistema';
     let leituraPausada = false, pendentes = 0;
@@ -1826,7 +1827,7 @@
 (function () {
     'use strict';
     if (window.top !== window.self) return;     // só roda na página principal, nunca dentro do iframe do mapa
-    const VERSAO = '0.21.2';
+    const VERSAO = '0.21.3';
     const RT = globalThis.ARCCompletoRuntime;
     const MODOS = ['upar', 'mapa', 'pocoes'];
 
@@ -3402,9 +3403,20 @@
         if (!semGrupo() && pode('grupo-melhor', 5 * 60000)) { try { if (await conferirGrupoMelhor()) return; } catch (e) { log('grupo: ' + e.message); } }
         if (pode('spot', 5000)) { try { await cuidarDoSpot(); } catch (e) { log('spot: ' + e.message); } }
     }
+    let coletandoRara=false;
     async function tick() {
         if (!cfg.ligado || ocupado) return;
         if (RT && !RT.prepararModo()) return;
+        if (RT?.atividadeAtual()==='upar' && RT.motores.mineracao?.raras && !pausaAuto && !naArenaChefe() && !naLutaPainel()) {
+            const raras=RT.motores.mineracao.raras;
+            try {
+                coletandoRara=raras.tentar(mapaAtual(),pctBarra('.rpv-hp'),()=>{
+                    if(!autoLigado())return false;
+                    clicar(botaoAuto());return true;
+                });
+                if(coletandoRara){ultimoXpEm=Date.now();return;}
+            } catch(e){coletandoRara=false;raras.parar();if(pode('erro-min',60000))log('Mineração · '+e.message);}
+        } else coletandoRara=false;
         if (RT && RT?.atividadeAtual() !== 'pocoes' && !naArenaChefe() && RT.manutencao()) return;
         try {
             confirmarDialogo(false);                         // cancela "Ir para ...?" que não foi o bot que pediu
@@ -3453,6 +3465,7 @@
     // Toma poção e religa o Automático se ele desligou sozinho (o jogo desliga ao clicar no chão, ao
     // trocar de mapa etc.). Só não religa enquanto o próprio bot está andando/teleportando.
     function vigiaRapido() {
+        if(coletandoRara)return;
         if (!cfg.ligado || (RT?.atividadeAtual() === 'mapa' && !naArenaChefe())) return;
         try {
             usarPocoes();
@@ -3480,7 +3493,7 @@
             resumo: () => RT?.atividadeAtual() === 'pocoes'
                 ? POCOES.map(([, , sel]) => qtdBarra(sel)).map(q => isNaN(q) ? '?' : q).join(' / ') + ' / 500 poções'
                 : 'Nv ' + nivel() + ' · ' + mapaAtual(),
-            parar() { pausaAuto = false; if (autoLigado()) botaoAuto()?.click(); },
+            parar() { coletandoRara=false; RT.motores.mineracao?.raras?.parar(); pausaAuto = false; if (autoLigado()) botaoAuto()?.click(); },
         };
         RT.registrar('upar', motor); RT.registrar('mapa', motor); RT.registrar('pocoes', motor);
         return;
@@ -5350,6 +5363,271 @@
     return { criarPesca, dentroDaZona, iniciar };
 });
 
+(function(factory){
+    const api = factory();
+    if (typeof module === 'object' && module.exports) module.exports = api;
+    else setTimeout(() => api.iniciar(document, globalThis.ARCCompletoRuntime), 0);
+})(function(){
+    'use strict';
+    // Rota inicial de ferro no salão de Osric. Coordenadas do minimapa, não da janela.
+    const ferro = [[35,31],[40,26],[45,28.5],[48,19],[58.5,29.5],[31,40],[16.5,39],[23,46],[37.5,47]];
+    // Jade e Granada no mesmo salão, habilitadas só com a profissão no Nv 2.
+    const gemas = [[31,25.5,'Jade'],[28,31,'Jade'],[24.5,27.5,'Granada']];
+    const norm = s => String(s || '').replace(/\s+/g,' ').trim();
+    function ficha(t) {
+        const d = t.match(/Durabilidade\s*:?\s*(\d+)\s*\/\s*(\d+)/i);
+        const xp = t.match(/([\d.]+)\s*\/\s*([\d.]+)\s*XP/i);
+        const nv = t.match(/Mineração\s*[·:-]?\s*Nv\.?\s*(\d+)/i);
+        return { sem:/sem picareta/i.test(t), dur:d ? +d[1] : null, max:d ? +d[2] : null,
+            xp:xp ? +xp[1].replace(/\./g,'') : null, nv:nv ? +nv[1] : null };
+    }
+    function ganho(a,b) {
+        return a.xp!==null && b.xp!==null && (b.nv>a.nv || b.xp>a.xp);
+    }
+    function escolher(pos, ate, agora, nivel=1) {
+        const dist = p => Math.hypot(pos[0]-p[0],pos[1]-p[1]);
+        const pontos = nivel>=2 ? [...ferro,...gemas] : ferro;
+        return pontos.filter(p => !(ate.get(p)>agora) && dist(p)>1.6)
+            .sort((a,b)=>dist(a)-dist(b))[0];
+    }
+    // Só associa o nível desenhado na linha imediatamente abaixo do nome, no mesmo quadro.
+    function lerRotulos(linhas,agora) {
+        const recentes=linhas.filter(l=>agora-l.t<240);
+        const saida=[];
+        for(const n of recentes){
+            if(!/^Jazida (?:de |da |do )?.+/i.test(n.s))continue;
+            const v=recentes.filter(l=>l.c===n.c && Math.abs(l.t-n.t)<25 && Math.abs(l.x-n.x)<5 &&
+                l.y-n.y>=7 && l.y-n.y<=26 && /^N[vV]\.?\s*\d+/i.test(l.s));
+            if(!v.length || v.some(l=>/voc[eê]|requer/i.test(l.s)))continue;
+            const niveis=new Set(v.map(l=>+l.s.match(/\d+/)[0]));
+            if(niveis.size!==1)continue;
+            const nv=[...niveis][0];
+            if(nv>0 && nv<=100 && !saida.some(a=>Math.hypot(a.x-n.x,a.y-n.y)<8))
+                saida.push({...n,nv,y:n.y+55});
+        }
+        return saida;
+    }
+    function escolherRara(lista,info){
+        if(!info || !info.nv || info.sem || !(info.dur>0))return null;
+        return lista.filter(j=>j.nv>0 && j.nv<=info.nv).sort((a,b)=>a.dist-b.dist)[0] || null;
+    }
+    function criarRadar(doc){
+        let ctx,orig,obs,linhas=[],ultimo=0;
+        function limpar(){
+            try{if(ctx && ctx.fillText===obs)ctx.fillText=orig;}catch{}
+            ctx=null;linhas=[];
+        }
+        function ler(){
+            const now=Date.now();
+            if(!ctx || now-ultimo>2000){
+                ultimo=now;
+                const f=doc.querySelector('#vtCampo') || [...doc.querySelectorAll('iframe')].find(e=>e.offsetWidth&&/valterra/.test(e.src));
+                const c=[...(f?.contentDocument?.querySelectorAll('canvas')||[])].filter(e=>e.clientWidth>300&&e.clientHeight>200)
+                  .sort((a,b)=>b.clientWidth*b.clientHeight-a.clientWidth*a.clientHeight)[0];
+                if(c!==ctx?.canvas){
+                    limpar();
+                    const novo=c?.getContext('2d');
+                    if(!novo)return [];
+                    ctx=novo;orig=ctx.fillText;
+                    const desenhar=orig;
+                    obs=function(s,x,y){
+                        try{
+                            if(typeof s==='string' && /^(Jazida |Nv\.?\s*\d)/i.test(s)){
+                                const m=this.getTransform(), tx=(m.a*x+m.c*y+m.e)*c.clientWidth/c.width, ty=(m.b*x+m.d*y+m.f)*c.clientHeight/c.height;
+                                linhas.unshift({c,s:norm(s),x:tx,y:ty,t:Date.now()});
+                                if(linhas.length>96)linhas.pop();
+                            }
+                        }catch{}
+                        return desenhar.apply(this,arguments);
+                    };
+                    ctx.fillText=obs;
+                }
+            }
+            return lerRotulos(linhas,now).map(p=>({...p,dist:Math.hypot(p.x-p.c.clientWidth/2,p.y-p.c.clientHeight/2)}));
+        }
+        return {ler,limpar};
+    }
+    function criarOportunista(rt,ui,radar,now=Date.now){
+        let ate=0,proxima=0,leitura=0,info=null,alvo=null,mapa='',tentativas=0;
+        function parar(){ate=proxima=leitura=tentativas=0;info=alvo=null;mapa='';radar.limpar();}
+        function sair(msg,ms=30000){
+            if(msg)rt.log('Mineração · '+msg);
+            ate=tentativas=0;alvo=null;proxima=now()+ms;
+            return false;
+        }
+        function tentar(local,hp,desligar){
+            const t=now();
+            if(!rt.canAct('upar') || !local || /Praça|Minas Profundas|Arena/i.test(local))return false;
+            if(local!==mapa){parar();mapa=local;}
+            if(hp<85)return alvo?sair('Vida baixa. Voltando ao combate.'):false;
+            if(t<proxima)return false;
+            if(ate && t<ate){rt.status('Minerando · '+alvo.s+' · Nv '+alvo.nv);return true;}
+            const lista=radar.ler();
+            if(!alvo && !tentativas && !lista.length)return false;
+            const s=ui.ler();
+            if(s.stop)return sair(s.stop,180000);
+            if(alvo || !info || t-leitura>60000 || tentativas){
+                if(!s.el){
+                    if(++tentativas>4)return sair('Não consegui conferir a profissão. Retomando o up.',120000);
+                    ui.abrir();proxima=t+1350;return true;
+                }
+                if(!tentativas && !alvo)return false;
+                const antes=info;
+                info=s.info;leitura=t;tentativas=0;
+                if(!ui.fechar(s.el))return sair('Feche a ficha de profissão.');
+                if(alvo)return sair(ganho(antes,info)?'XP confirmado após '+alvo.s+'. Retomando o up.':'Sem XP confirmado. Retomando o up.');
+                if(!info.nv || !info.dur || info.sem || info.xp===null)return sair('Profissão ou picareta indisponível.',120000);
+                proxima=t+600;return true;
+            }
+            if(s.el || s.mina || s.praca || !s.pos || info.xp===null)return false;
+            const p=escolherRara(lista,info);
+            if(!p)return false;
+            if(desligar()){proxima=t+400;return true;}
+            if(!ui.campo(s.pos,null,p))return sair('',5000);
+            alvo=p;ate=t+15000;
+            rt.log('Mineração · '+p.s+' Nv '+p.nv+' no mapa de up · profissão Nv '+info.nv);
+            return true;
+        }
+        return {tentar,parar};
+    }
+    function interfaceJogo(doc) {
+        const texto = e => norm(e?.innerText || e?.textContent);
+        const vis = e => !!e && e.getClientRects().length && e.ownerDocument.defaultView.getComputedStyle(e).visibility!=='hidden';
+        const botoes = (r=doc) => [...r.querySelectorAll('button,[role="button"],.rtp-it')].filter(e=>!e.closest('#arcbot') && vis(e));
+        const botao = (re,r) => botoes(r).find(e=>[texto(e),e.title,e.getAttribute('aria-label')].some(t=>re.test(norm(t))));
+        function painel(){
+            let el = botao(/^(Mineração\s*(Nv|$)|Ir para as Minas Profundas|Guia da Mineração na Wiki|Abrir o guia da Mineração)/i);
+            while(el && el!==doc.body && el!==doc.documentElement) {
+                const t = texto(el);
+                if (/Profissões/i.test(t) && /picareta/i.test(t) && !el.querySelector('#arcbot')) return el;
+                el=el.parentElement;
+            }
+            return null;
+        }
+        function fechar(el) {
+            const x = botao(/^(fechar|[×✕✖x])$/i,el) || [...el.querySelectorAll('[title],span,div')].find(n=>vis(n)&&/^[×✕✖]$/.test(texto(n)));
+            if (!x) return false;
+            x.click(); return true;
+        }
+        function campo(pos,p,rotulo) {
+            const f = doc.querySelector('#vtCampo') || [...doc.querySelectorAll('iframe')].find(e=>vis(e)&&/valterra/.test(e.src));
+            const w=f?.contentWindow;
+            if (!w || !vis(f)) return false;
+            const c=[...w.document.querySelectorAll('canvas')].filter(vis).sort((a,b)=>b.clientWidth*b.clientHeight-a.clientWidth*a.clientHeight)[0];
+            if(!c) return false;
+            const r=c.getBoundingClientRect();
+            // O jogo segue o herói no centro. A escala observada no primeiro salão é ~22,6 px/casa.
+            if(rotulo && rotulo.c!==c)return false;
+            const z=22.6, x=r.left+(rotulo ? rotulo.x : r.width/2+(p[0]-pos[0])*z), y=r.top+(rotulo ? rotulo.y : r.height/2+(p[1]-pos[1])*z);
+            const alvo=w.document.elementFromPoint(x,y);
+            if(!alvo || (alvo!==c && alvo.tagName!=='CANVAS') || x<24 || y<24 || x>w.innerWidth-24 || y>w.innerHeight-24) return false;
+            const fr=f.getBoundingClientRect();
+            if(doc.elementFromPoint(fr.left+x,fr.top+y)!==f) return false;
+            for (const type of ['pointermove','mousemove','pointerdown','mousedown','pointerup','mouseup','click']) {
+                const E = type.startsWith('pointer') ? w.PointerEvent : w.MouseEvent;
+                alvo.dispatchEvent(new E(type,{view:w,bubbles:true,cancelable:true,clientX:x,clientY:y,button:0,
+                    buttons:type.endsWith('down')?1:0,pointerType:'mouse',pointerId:1,isPrimary:true}));
+            }
+            return true;
+        }
+        return {
+            ler(){
+                const m=texto(doc.querySelector('.rmp-mini')), xy=m.match(/(\d+)\s*,\s*(\d+)/);
+                const el=painel(), t=texto(el);
+                const avisos=[...doc.querySelectorAll('[role="alert"],.toast,.rmp-toast,.mkt-confirm-txt,#cfmBox,[class*="toast"]')].filter(vis).map(texto).join(' ');
+                const bolsa=doc.querySelector('.rtp-mochila')?.title || '';
+                const stop=/mochila cheia|100% cheia|picareta (?:está )?quebrada|limite (?:de mineração|por hora|horário)|sem durabilidade/i.exec(avisos+' '+bolsa);
+                return {el,t,mapa:m,info:el?ficha(t):null,pos:xy?[+xy[1],+xy[2]]:null,mina:/Minas Profund/i.test(m),praca:/Praça/i.test(m),stop:stop?.[0]};
+            },
+            abrir(){ const e=botao(/^Profissões$/i) || doc.querySelector('.rtp-menu') || botao(/^Menu \(Esc\)$/i); if(e&&vis(e)) e.click(); },
+            fechar, campo,
+            viajar(el){const b=botao(/^Ir para as Minas Profundas$/i,el);if(!b||b.disabled)return false;b.click();return true;},
+            comprar(el){const b=botao(/^Comprar picareta$/i,el);if(!b||b.disabled)return false;b.click();return true;}
+        };
+    }
+    function criar(runtime, ui, agora=Date.now) {
+        let espera=0, etapa='', desde=0, tentativas=0, anterior=null, alvo=null, total=0, falhas=0, estado='aguardando', compra=false, verificada=false;
+        const ate=new Map();
+        function dizer(m){if(m!==estado){estado=m;runtime.status('Mineração · '+m);}}
+        function pausa(m){dizer(m);runtime.pausar('Mineração · '+m);}
+        function parar(){espera=0;etapa='';anterior=null;alvo=null;verificada=false;falhas=0;estado='pausado';}
+        function passo(nome, ms, acao, max=4){
+            const t=agora();
+            if(etapa!==nome){etapa=nome;desde=t;tentativas=0;}
+            if(++tentativas>max || t-desde>45000) return pausa('Sem resposta em '+nome+'. Confira o jogo.');
+            dizer(nome);espera=t+ms;acao();
+        }
+        function tick(){
+            if(!runtime.canAct('mineracao') || agora()<espera) return;
+            try {
+                const s=ui.ler(), t=agora();
+                if(s.stop) return pausa(s.stop);
+                if(s.mina && (s.pos?.[0]>65 || s.pos?.[1]>55))return pausa('Volte ao salão inicial das Minas Profundas.');
+                if(s.mina && /(?:andar\s*[2-5]|[2-5]º?\s*andar)/i.test(s.mapa||''))return pausa('Rota disponível apenas no primeiro andar.');
+                if(!s.pos) return passo('aguardando mapa',2000,()=>{},15);
+                if(s.el){
+                    const d=s.info;
+                    if(d.sem) {
+                        if(compra) return pausa('Compra não confirmada. Não vou repetir.');
+                        if(!s.praca || !/Picareta de Ferro/i.test(s.t) || !/por\s+5\.?000 de ouro\b/i.test(s.t))
+                            return pausa('Confira a Picareta de Ferro com Grumbar na Praça.');
+                        if(!runtime.config.comprarFerro) return pausa('Sem ferramenta. Autorize a compra inicial nas opções de Mineração.');
+                        if(ui.comprar(s.el)){
+                            compra=true;espera=t+4000;runtime.log('Mineração · solicitei uma Picareta de Ferro por 5.000 de ouro.');return;
+                        }
+                        if(etapa==='indo ao Grumbar')return pausa('Fale com Grumbar em 114,42.');
+                        if(!ui.fechar(s.el))return pausa('Abra Profissões diretamente com Grumbar, na Praça (114,42).');
+                        espera=t+1000;etapa='grumbar';return;
+                    }
+                    if(d.dur===null || d.xp===null) return passo('lendo ferramenta e XP',1000,()=>{});
+                    if(d.dur===0)return pausa('Picareta quebrada. Conserte com Osric.');
+                    if(!s.mina) {
+                        if(!s.praca && !/Ir para as Minas Profundas/i.test(s.t))return pausa('Volte à Praça.');
+                        return passo('viajando para as Minas Profundas',6000,()=>ui.viajar(s.el),2);
+                    }
+                    if(anterior && alvo){
+                        const ok=ganho(anterior,d);
+                        if(ok){total++;falhas=0;}
+                        else falhas++;
+                        runtime.log('Mineração · '+(ok?'coleta confirmada':'sem ganho de XP')+' em '+alvo.slice(0,2).join(',')+' · XP '+d.xp+' · durabilidade '+d.dur+'/'+d.max);
+                        ate.set(alvo,t+(ok?90000:45000));
+                        alvo=null;
+                    }
+                    anterior=d;
+                    if(falhas>=4)return pausa('Quatro tentativas sem XP. Confira as jazidas, a mochila e o limite por hora.');
+                    if(!ui.fechar(s.el))return pausa('Feche o painel Profissões para continuar.');
+                    verificada=true;etapa='';espera=t+1200;return;
+                }
+                if(s.praca && etapa==='grumbar'){
+                    if(Math.hypot(s.pos[0]-114,s.pos[1]-42)<5)return pausa('Fale com Grumbar para liberar Comprar picareta.');
+                    if(!ui.campo(s.pos,[117,41]))return pausa('Aproxime-se de Grumbar na Praça (114,42).');
+                    etapa='indo ao Grumbar';espera=t+12000;return;
+                }
+                if(etapa==='indo ao Grumbar' && !s.el)return pausa('Abra Profissões com o Grumbar na Praça (114,42).');
+                if(!s.mina && alvo)return pausa('Saiu das Minas durante uma tentativa. Confira a posição.');
+                if(!s.mina || !verificada || alvo) return passo('Menu → Profissões',1600,ui.abrir);
+                if(!runtime.prepararModo())return passo('preparando build',1200,()=>{},12);
+                const p=escolher(s.pos,ate,t,anterior?.nv);
+                if(!p){dizer('aguardando reaparecimento das jazidas');espera=t+5000;return;}
+                if(!ui.campo(s.pos,p)){
+                    ate.set(p,t+15000);
+                    return passo('sem acesso à jazida pelo mapa',1600,()=>{},8);
+                }
+                alvo=p;etapa='';espera=t+16000;
+                dizer('tentando '+(p[2]||'Ferro')+' em '+p.slice(0,2).join(',')+' · '+total+' coletas');
+            } catch(e){pausa('Erro de leitura: '+e.message);}
+        }
+        return {tick,parar,resumo:()=>estado+' · '+total+' confirmadas'+(anterior?' · ferramenta '+anterior.dur+'/'+anterior.max:'')};
+    }
+    function iniciar(doc,runtime){
+        if(!runtime?.core || runtime.motores.mineracao)return;
+        const ui=interfaceJogo(doc), motor=criar(runtime,ui);
+        motor.raras=criarOportunista(runtime,ui,criarRadar(doc));
+        runtime.registrar('mineracao',motor);setInterval(motor.tick,650);
+    }
+    return {criarOportunista,lerRotulos,escolherRara,criar,iniciar,ficha,ganho,escolher,ferro,gemas,interfaceJogo};
+});
+
 (function (factory) {
     const api = factory();
     if (typeof module === 'object' && module.exports) module.exports = api;
@@ -5413,6 +5691,7 @@
         pagina.innerHTML = `<div class="sec">O que o bot vai fazer?</div>
           <label class="lin">Função <select id="arc-modo-escolha"></select></label>
           <p id="arc-modo-descricao"></p>
+          <label class="lin" id="arc-min-op"><span>Comprar a primeira picareta de ferro (5.000 de ouro)</span><input type="checkbox" id="arc-min-ferro"></label>
           <div id="arc-modo-dungeon">
             <label class="lin">Dungeon <select id="arc-modo-dg"></select></label>
             <label><input type="checkbox" id="arc-modo-reliquia"> Parar com os materiais da relíquia</label>
@@ -5467,9 +5746,11 @@
         $('arc-agenda-fim').value = cfg.agendaFim;
         $('arc-agenda-modo').value = cfg.agendaModo;
         $('arc-agenda-fora').value = cfg.agendaFora;
+        $('arc-min-ferro').checked = !!cfg.comprarFerro;
         const descricoes = {
+            mineracao: 'Menu → Profissões → Minas Profundas. 1º andar: Ferro Nv 1, Jade e Granada a partir do Nv 2. Confere XP e durabilidade. Não conserta nem vende itens.',
             globais: 'Entra nos favoritos dos chefes globais, com o fluxo já existente.',
-            upar: 'Caça e troca de mapa pelo nível. Usa os atalhos de skills e buffs de Ajustes, para qualquer classe. Mantém atributos, habilidades aprendidas, equipamentos e barra atuais.',
+            upar: 'Caça e troca de mapa pelo nível. Usa os atalhos de skills e buffs de Ajustes, para qualquer classe. Mantém a build salva e tenta minerar jazidas visíveis de nível compatível com vida ≥ 85%.',
             dungeon: 'Repete a dungeon mapeada até acabar as chaves ou atingir a condição de parada. Rotas e mecânicas vêm do bot de Dungeons.',
             mapa: 'Repete o chefe do mapa escolhido. Usa o combate e as poções compartilhados.',
             pesca: 'Para a Caçada, vai à Enseada, lança, fisga e puxa somente na faixa verde. Para sem minhocas ou com mochila cheia.',
@@ -5477,6 +5758,7 @@
         };
         function atualizarEscolha() {
             const modo = $('arc-modo-escolha').value;
+            $('arc-min-op').hidden = modo !== 'mineracao';
             $('arc-modo-dungeon').hidden = modo !== 'dungeon'; $('arc-modo-mapa').hidden = modo !== 'mapa';
             $('arc-modo-build').value = String(cfg.builds[modo] || 1);
             $('arc-modo-build').disabled = modo === 'rotina';
@@ -5484,7 +5766,7 @@
             $('arc-modo-descricao').textContent = descricoes[modo];
             $('arc-modo-fixo-linha').hidden = false;
         }
-        pagina.addEventListener('change', atualizarEscolha);
+        pagina.addEventListener('change', e => { if (e.target.id === 'arc-modo-escolha') atualizarEscolha(); });
         // Digitar no painel não pode enviar atalhos para o jogo.
         pagina.addEventListener('keydown', e => e.stopPropagation());
         $('arc-modo-aplicar').addEventListener('click', () => {
@@ -5493,7 +5775,7 @@
                 const mapa = fixo ? $('arc-modo-fixo').value : '';
                 const nivel = runtime.motores.mapa?.nivel() || 0;
                 if ($('arc-modo-escolha').value === 'mapa' && mapa && !mapas.some(m => m[0] === mapa && m[2] <= nivel)) throw new Error('Esse mapa exige um nível maior.');
-                runtime.salvar({ modo: $('arc-modo-escolha').value, dungeon: $('arc-modo-dg').value,
+                runtime.salvar({ comprarFerro: $('arc-min-ferro').checked, modo: $('arc-modo-escolha').value, dungeon: $('arc-modo-dg').value,
                     mapa, anteriores: $('arc-modo-offset').value, pararReliquia: $('arc-modo-reliquia').checked,
                     limiteMapa: $('arc-modo-limite').value,
                     agendaAtiva: $('arc-agenda-ativa').checked,
@@ -5514,7 +5796,7 @@
             const motor = runtime.motores[atividade];
             $('arc-modo-atual').textContent = runtime.MODOS[cfg.modo] + (cfg.modo === 'rotina' ? ' → ' + runtime.MODOS[atividade] : '') + (runtime.farmPocoesAtiva?.() && cfg.modo !== 'rotina' ? ' → Farmar poções' : '') + ' · ' + (runtime.core.cfg.ligado ? 'ligado' : 'pausado') + (motor?.resumo ? ' · ' + motor.resumo() : '');
             $('arc-modo-build-atual').textContent = cfg.modo === 'rotina'
-                ? `Build por atividade: ${runtime.MODOS[atividade]} = Build ${runtime.buildNecessaria()} · Chefes/farm ${cfg.builds.globais} · Dungeon ${cfg.builds.dungeon} · Pesca ${cfg.builds.pesca}`
+                ? `Build por atividade: ${runtime.MODOS[atividade]} = Build ${runtime.buildNecessaria()} · Chefes/farm ${cfg.builds.globais} · Dungeon ${cfg.builds.dungeon} · Pesca ${cfg.builds.pesca} · Mineração ${cfg.builds.mineracao}`
                 : `Build exigida: Build ${runtime.buildNecessaria()} · troca automática em Menu → Habilidades`;
             const alvo = runtime.selecionarMapa(mapas, runtime.motores.mapa?.nivel() || 0);
             $('arc-modo-alvo-atual').textContent = 'Alvo salvo: ' + (alvo ? 'Chefe de ' + alvo[1] : 'aguardando nível/mapa válido');
@@ -5585,7 +5867,7 @@
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.5.15';
+    const VERSAO = '3.6.0';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',
@@ -5718,6 +6000,7 @@
         const alvo = doc.querySelector('#arc-modo-alvo')?.value;
         const mapa = alvo === 'fixo' ? doc.querySelector('#arc-modo-fixo')?.value || '' : '';
         const pendente = selecionado !== cfg.modo || mapa !== (cfg.mapa || '')
+            || mudou('arc-min-ferro', !!cfg.comprarFerro, marcado)
             || mudou('arc-modo-dg', cfg.dungeon)
             || mudou('arc-modo-offset', cfg.anteriores, numero)
             || mudou('arc-modo-limite', cfg.limiteMapa, numero)

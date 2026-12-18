@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot de Upar (Arqueira)
 // @namespace    arc-bot-upar
-// @version      0.21.2
+// @version      0.21.3
 // @description  Upa qualquer classe sozinho (perfil de cada classe): caça no mapa certo pro nível, distribui atributos e habilidades, troca de mapa, usa poções e habilidades.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -14,7 +14,7 @@
 (function () {
     'use strict';
     if (window.top !== window.self) return;     // só roda na página principal, nunca dentro do iframe do mapa
-    const VERSAO = '0.21.2';
+    const VERSAO = '0.21.3';
     const RT = globalThis.ARCCompletoRuntime;
     const MODOS = ['upar', 'mapa', 'pocoes'];
 
@@ -1590,9 +1590,20 @@
         if (!semGrupo() && pode('grupo-melhor', 5 * 60000)) { try { if (await conferirGrupoMelhor()) return; } catch (e) { log('grupo: ' + e.message); } }
         if (pode('spot', 5000)) { try { await cuidarDoSpot(); } catch (e) { log('spot: ' + e.message); } }
     }
+    let coletandoRara=false;
     async function tick() {
         if (!cfg.ligado || ocupado) return;
         if (RT && !RT.prepararModo()) return;
+        if (RT?.atividadeAtual()==='upar' && RT.motores.mineracao?.raras && !pausaAuto && !naArenaChefe() && !naLutaPainel()) {
+            const raras=RT.motores.mineracao.raras;
+            try {
+                coletandoRara=raras.tentar(mapaAtual(),pctBarra('.rpv-hp'),()=>{
+                    if(!autoLigado())return false;
+                    clicar(botaoAuto());return true;
+                });
+                if(coletandoRara){ultimoXpEm=Date.now();return;}
+            } catch(e){coletandoRara=false;raras.parar();if(pode('erro-min',60000))log('Mineração · '+e.message);}
+        } else coletandoRara=false;
         if (RT && RT?.atividadeAtual() !== 'pocoes' && !naArenaChefe() && RT.manutencao()) return;
         try {
             confirmarDialogo(false);                         // cancela "Ir para ...?" que não foi o bot que pediu
@@ -1641,6 +1652,7 @@
     // Toma poção e religa o Automático se ele desligou sozinho (o jogo desliga ao clicar no chão, ao
     // trocar de mapa etc.). Só não religa enquanto o próprio bot está andando/teleportando.
     function vigiaRapido() {
+        if(coletandoRara)return;
         if (!cfg.ligado || (RT?.atividadeAtual() === 'mapa' && !naArenaChefe())) return;
         try {
             usarPocoes();
@@ -1668,7 +1680,7 @@
             resumo: () => RT?.atividadeAtual() === 'pocoes'
                 ? POCOES.map(([, , sel]) => qtdBarra(sel)).map(q => isNaN(q) ? '?' : q).join(' / ') + ' / 500 poções'
                 : 'Nv ' + nivel() + ' · ' + mapaAtual(),
-            parar() { pausaAuto = false; if (autoLigado()) botaoAuto()?.click(); },
+            parar() { coletandoRara=false; RT.motores.mineracao?.raras?.parar(); pausaAuto = false; if (autoLigado()) botaoAuto()?.click(); },
         };
         RT.registrar('upar', motor); RT.registrar('mapa', motor); RT.registrar('pocoes', motor);
         return;

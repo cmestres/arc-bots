@@ -1155,7 +1155,7 @@
     let entradas = 0;
     let ultimoEvento = '';     // v1.6.1: último evento (o painel mostra a lista)
     function garantirCacadaSempreQuePossivel() {
-        const bloqueadaPeloModo = RT && ['dungeon', 'pesca', 'pocoes'].includes(RT.atividadeAtual());
+        const bloqueadaPeloModo = RT && ['dungeon', 'pesca', 'mineracao', 'pocoes'].includes(RT.atividadeAtual());
         if (cfg.ligado && !bloqueadaPeloModo && !cfg.cacada) { cfg.cacada = true; salvar(); }
     }
     function tick() {
@@ -1323,7 +1323,7 @@
   <div class="lin"><span>Mochila</span><span id="l-moc">–</span></div>
   <div class="lin"><span>Banca no Valtor</span><span id="l-banca">–</span></div>
   <div class="arc-tools"><strong>Atividades</strong><span style="flex:1"></span><button class="bt" id="arc-pausa" title="Pausar só a leitura">Congelar</button><button class="bt" id="arc-exportar" title="Salvar os eventos filtrados">Exportar TXT</button></div>
-        <div class="arc-tools"><input id="arc-busca" type="search" aria-label="Buscar atividades" placeholder="Buscar no histórico"><select id="arc-tipo" aria-label="Categoria"><option value="">Todas</option><option>Alerta</option><option>Spot</option><option>Caçada</option><option>Combate</option><option>Loot</option><option>Sistema</option></select></div>
+        <div class="arc-tools"><input id="arc-busca" type="search" aria-label="Buscar atividades" placeholder="Buscar no histórico"><select id="arc-tipo" aria-label="Categoria"><option value="">Todas</option><option>Alerta</option><option>Spot</option><option>Mineração</option><option>Caçada</option><option>Combate</option><option>Loot</option><option>Sistema</option></select></div>
         <div id="arc-count"></div><div class="log" id="arcbot-log"></div>
  </div>
  <div class="pag" data-p="func" id="arcbot-func"></div>
@@ -1383,7 +1383,7 @@
         if (Array.isArray(salvo)) eventos.push(...salvo.filter(e => e && typeof e.msg === 'string' && Number.isFinite(e.t)).slice(0,300));
     } catch {}
     const categoriaLog = msg => /erro|falh|sem confirmação|sem dados|travou|cheia|indisponível|encerrada|morr|desconect/i.test(msg) ? 'Alerta'
-        : /spot|jogador|monstro/i.test(msg) ? 'Spot' : /caçada|onda/i.test(msg) ? 'Caçada'
+        : /mineração|jazida|picareta/i.test(msg) ? 'Mineração' : /spot|jogador|monstro/i.test(msg) ? 'Spot' : /caçada|onda/i.test(msg) ? 'Caçada'
         : /prêmio|drop|item|venda|mochila|ouro|leilão/i.test(msg) ? 'Loot'
         : /chefe|arena|luta/i.test(msg) ? 'Combate' : 'Sistema';
     let leituraPausada = false, pendentes = 0;

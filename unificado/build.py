@@ -25,6 +25,7 @@ def build() -> str:
     chat = module_source(ROOT / "ARC-Alerta-de-Chat.user.js")
     integration = (ROOT / "unificado/integracao.js").read_text(encoding="utf-8").strip()
     fishing = (ROOT / "unificado/pesca.js").read_text(encoding="utf-8").strip()
+    mining = (ROOT / "unificado/mineracao.js").read_text(encoding="utf-8").strip()
     notifications = (ROOT / "unificado/notificacoes.js").read_text(encoding="utf-8").strip()
     match = re.search(r"const VERSAO = '([^']+)'", integration)
     if not match:
@@ -34,7 +35,7 @@ def build() -> str:
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
 // @version      {version}
-// @description  Upar, chefes, dungeons, pesca, rotina, alertas de chat e OCR local em um único painel.
+// @description  Upar, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
 // @noframes
@@ -46,7 +47,7 @@ def build() -> str:
 // @connect      127.0.0.1
 // @run-at       document-idle
 // ==/UserScript=="""
-    return metadata + "\n\n" + "\n\n".join([runtime, bot, leveling, dungeon, observer, chat, fishing, notifications, modes, integration]) + "\n"
+    return metadata + "\n\n" + "\n\n".join([runtime, bot, leveling, dungeon, observer, chat, fishing, mining, notifications, modes, integration]) + "\n"
 
 
 def main() -> int:
