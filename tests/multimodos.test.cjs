@@ -265,3 +265,49 @@ test('OCR unificado inicia sem recarregar nem alterar preferências do bot', () 
     assert.equal(h.hooks.getRun().configuracao.ovos, false);
     assert.equal(h.hooks.getRun().configuracao.cacada, false);
 });
+
+function dungeonSimulada() {
+    const h = ambiente('globais');
+    carregar(h, 'ARC-Bot-de-Dungeons.user.js', s => s.replace('  if (RT) {\n    RT.registrar',
+        '  globalThis.dg = { novaDg, passoDg };\n  if (RT) {\n    RT.registrar'));
+    h.runtime.config.modo = 'dungeon';
+    const heroi = { x: 40, y: 40, hp: 100 };
+    const alvo = { x: 248, y: 40, id: 'a', t: 'bau' };
+    const inimigos = [];
+    const botao = { textContent: 'Destravar', cliques: 0, click() { this.cliques++; } };
+    h.document.querySelectorAll = sel => sel === '.vt-chefe-hud button' ? [botao] : [];
+    h.window.length = 1;
+    h.window.frames[0] = {
+        document: { dispatchEvent() {} }, frameElement: { offsetParent: {} },
+        VT_MAPA: { nome: 'Teste', dungeon: true, ks: 1, w: 400, h: 240, blocks: [], armadilhas: [] },
+        VT_MP: { _dbg: () => heroi, _arm: () => [alvo], _inim: () => inimigos, auto(v) { heroi.auto = v; } },
+    };
+    h.context.dg.novaDg();
+    const passo = ms => { h.advance(ms); h.context.dg.passoDg(); };
+    passo(0);
+    return { h, passo, heroi, alvo, botao, inimigos };
+}
+
+test('Dungeon reenvia setas na mesma rota e recalcular não adia Destravar', () => {
+    const { h, passo, botao } = dungeonSimulada();
+    passo(1199);
+    assert.deepEqual(h.acoes.teclas.map(e => e.type), ['keydown']);
+    passo(1);
+    assert.deepEqual(h.acoes.teclas.map(e => e.type), ['keydown', 'keyup', 'keydown']);
+    for (let n = 0; n < 6; n++) passo(1200);
+    assert.equal(botao.cliques, 0);
+    passo(600);
+    assert.equal(botao.cliques, 1);
+    passo(80); passo(10000);
+    assert.equal(botao.cliques, 1);
+});
+
+test('Dungeon zera a espera com movimento, combate e pausa e não destrava perto do baú', () => {
+    const { h, passo, heroi, alvo, botao, inimigos } = dungeonSimulada();
+    passo(8000); heroi.x += 10; passo(2000);
+    inimigos.push({ x: 65, y: 40 }); passo(8000); passo(12000);
+    inimigos.pop(); passo(1300);
+    h.runtime.pausar(); h.advance(15000); h.cfg.ligado = true; h.runtime.sync(); passo(0);
+    passo(8000); heroi.x = alvo.x; passo(1200);
+    assert.equal(botao.cliques, 0);
+});

@@ -44,7 +44,7 @@ for(let t=0;t<=4;t++){
 }
 console.log('OK: 18 planos, saldos, pré-requisitos, fluxo, teto, builds, troca de modo');
 
-async function testarModo(modo){
+async function testarModo(modo, interromper=false){
  let aberto=false, pontos=4, ranks={}, aba=0, gastos=0;
  const build={dataset:{i:'0'}};
  const botoes=['I','II','III','IV'].map((nome,i)=>({nome,classList:{contains:()=>i===3}}));
@@ -65,9 +65,10 @@ async function testarModo(modo){
  return ui[s]||null;
  }};
  const params={rt:{...rt0,config:{presetFarm:modo}},txt:e=>e?.nome||'',visivel:Boolean,espera:async()=>{},log:()=>{},nivel:()=>5,tier:()=>3,abrirAba:async re=>{aba=botoes.findIndex(b=>re.test(b.nome))+1;return true}};
+ if(interromper)params.espera=async()=>{if(gastos===1)params.rt.config.presetFarm='manual'};
  await f.executar(params);
- assert.equal(aberto,false);assert.equal(gastos,modo==='manual'?0:4);
- if(gastos)assert.deepEqual(Object.keys(ranks),['vt3_l_jab','vt2_l_dragao','vt_l_soco','vt_l_pisao']);
+ assert.equal(aberto,false);assert.equal(gastos,interromper?1:modo==='manual'?0:4);
+ if(gastos && !interromper)assert.deepEqual(Object.keys(ranks),['vt3_l_jab','vt2_l_dragao','vt_l_soco','vt_l_pisao']);
 }
-(async()=>{for(const m of ['manual','skills','farm'])await testarModo(m);console.log('VIRUS Nv 5: manual sem gasto e quatro compras corretas em ambiente de teste')})().catch(e=>{console.error(e);process.exitCode=1});
+(async()=>{for(const m of ['manual','skills','farm'])await testarModo(m);await testarModo('farm',true);console.log('VIRUS Nv 5: manual sem gasto e quatro compras corretas em ambiente de teste')})().catch(e=>{console.error(e);process.exitCode=1});
 

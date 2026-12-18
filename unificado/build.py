@@ -16,6 +16,7 @@ def module_source(path: Path) -> str:
 
 
 def build() -> str:
+    aprendizado = (ROOT / "unificado/aprendizado.js").read_text(encoding="utf-8").strip()
     bot = module_source(ROOT / "ARC-Bot-de-Chefes.user.js")
     observer = module_source(ROOT / "audit/ARC-Observador-Captcha.user.js")
     preparo = (ROOT / "unificado/builds.js").read_text(encoding="utf-8").strip()
@@ -57,7 +58,10 @@ def build() -> str:
 // @connect      127.0.0.1
 // @run-at       document-idle
 // ==/UserScript=="""
-    return metadata + "\n\n" + "\n\n".join([runtime, bot, farm, preparo, leveling, dungeon, observer, chat, fishing, mining, notifications, modes, integration]) + "\n"
+    normal = "\n\n".join([runtime, bot, farm, preparo, leveling, dungeon, observer, chat, fishing, mining, notifications, modes, integration])
+    # O gravador é exclusivo. Nenhum temporizador do bot roda durante uma partida manual.
+    return (metadata + "\n\nif (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {\n"
+            + aprendizado + "\n} else {\n" + normal + "\n}\n")
 
 
 def main() -> int:

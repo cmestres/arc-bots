@@ -266,3 +266,17 @@ test('desligar/ligar clicam o botão liga só quando precisa', () => {
     assert.equal(cliques, 2);
     assert.equal(responderComando('/f5', doc, st).recarregar, true);
 });
+
+test('Play detecta quando apenas o plano de pontos mudou no Upar', () => {
+    const { doc } = documento();
+    const cfg = { modo: 'upar', presetFarm: 'original' };
+    const acoes = [];
+    doc.ids.set('arc-modo-escolha', { value: 'upar' });
+    doc.ids.set('arc-farm-plano', { value: 'manual' });
+    doc.ids.set('arc-modo-aplicar', { click: () => acoes.push('aplicar') });
+    const rt = { config: cfg, pausar: () => acoes.push('pausar') };
+    assert.equal(aplicarModoPendente(doc, rt), true);
+    assert.deepEqual(acoes, ['pausar', 'aplicar']);
+    cfg.presetFarm = 'manual';
+    assert.equal(aplicarModoPendente(doc, rt), false);
+});

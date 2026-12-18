@@ -128,7 +128,7 @@
           <label class="lin">Fora da janela <select id="arc-agenda-fora" class="arc-agenda-modo"></select></label>
           <p id="arc-agenda-resumo"></p>
           </div>
-          <p>Trocar o modo pausa o bot e recarrega o jogo. Depois use LIGADO ou F8.</p>
+          <p id="arc-modo-instrucao">Trocar o modo pausa o bot e recarrega o jogo. Depois use LIGADO ou F8.</p>
           <button class="bt" id="arc-modo-aplicar">Aplicar modo e recarregar</button>
           <button class="bt" id="arc-modo-encerrar">Encerrar sessão e salvar relatório</button>
           <p id="arc-modo-mensagem" role="status"></p>
@@ -146,6 +146,7 @@
             opcao($('arc-modo-escolha'), id, nome);
             if (!['rotina', 'pocoes', 'sobrevivencia'].includes(id)) pagina.querySelectorAll('.arc-agenda-modo').forEach(select => opcao(select, id, nome));
         }
+        opcao($('arc-modo-escolha'), 'aprendizado', 'Aprendizado de Dungeon');
         for (const dg of runtime.motores.dungeon?.dungeons || []) opcao($('arc-modo-dg'), dg.id, dg.nome);
         const mapas = runtime.motores.mapa?.mapas || [];
         for (const m of mapas) opcao($('arc-modo-fixo'), m[0], m[1] + ' · Nv ' + m[2]);
@@ -188,6 +189,7 @@
             globais: 'Entra nos favoritos dos chefes globais, com o fluxo já existente.',
             sobrevivencia: 'Só usa poções. Ative Tomar poções em Funções e defina os limites em Ajustes → Poções. Zero desativa o recurso. O automático do jogo continua sob seu controle.',
             upar: 'Caça e troca de mapa pelo nível. Usa os atalhos de skills e buffs de Ajustes, para qualquer classe. Mantém a build salva e tenta minerar jazidas visíveis de nível compatível com vida ≥ 85%.',
+            aprendizado: 'Grava uma partida manual, inclusive a Tumba. Aplique antes de entrar. O bot fica inativo e o gravador começa sozinho ao detectar a Dungeon.',
             dungeon: 'Repete a dungeon mapeada até acabar as chaves ou atingir a condição de parada. Rotas e mecânicas vêm do bot de Dungeons.',
             mapa: 'Repete o chefe do mapa escolhido. Usa o combate e as poções compartilhados.',
             pesca: 'Para a Caçada, vai à Enseada, lança, fisga e puxa somente na faixa verde. Para sem minhocas ou com mochila cheia.',
@@ -200,17 +202,42 @@
             $('arc-modo-dungeon').hidden = modo !== 'dungeon'; $('arc-modo-mapa').hidden = modo !== 'mapa';
             $('arc-modo-build').value = String(cfg.builds[modo] || 1);
             if(modo==='upar')preencherPontos();
-            $('arc-modo-build').disabled = modo === 'rotina' || modo === 'sobrevivencia';
+            const aprender = modo === 'aprendizado';
+            $('arc-modo-build').disabled = aprender || modo === 'rotina' || modo === 'sobrevivencia';
+            $('arc-modo-instrucao').textContent = aprender
+                ? 'Depois da partida, use Finalizar e baixar JSON antes de fechar a aba.'
+                : 'Trocar o modo pausa o bot e recarrega o jogo. Depois use LIGADO ou F8.';
+            $('arc-modo-encerrar').hidden = aprender;
             $('arc-rotina-controles').hidden = modo !== 'rotina';
             $('arc-modo-descricao').textContent = descricoes[modo];
             $('arc-modo-fixo-linha').hidden = false;
         }
         pagina.addEventListener('change', e => { if (e.target.id === 'arc-modo-escolha') atualizarEscolha();
             if(e.target.id==='arc-modo-build'&&$('arc-modo-escolha').value==='upar')preencherPontos(); });
+        $('arc-farm-plano').addEventListener('change', () => {
+            const aviso = $('arc-modo-mensagem');
+            if ($('arc-farm-plano').value !== 'manual') {
+                aviso.textContent = 'Aplique o modo para ativar o plano escolhido.';
+                return;
+            }
+            try {
+                runtime.ativarPontosManuais();
+                aviso.textContent = 'Manual salvo. Distribuição de atributos, habilidades e maestrias desligada.';
+            } catch (e) {
+                aviso.textContent = 'Manual ativo nesta aba. Não foi possível salvar. ' + e.message;
+            }
+        });
         // Digitar no painel não pode enviar atalhos para o jogo.
         pagina.addEventListener('keydown', e => e.stopPropagation());
         $('arc-modo-aplicar').addEventListener('click', () => {
             try {
+                if ($('arc-modo-escolha').value === 'aprendizado') {
+                    runtime.pausar();
+                    runtime.encerrarAuditoria?.();
+                    sessionStorage.setItem('arcAprendizadoAtivo', '1');
+                    location.reload();
+                    return;
+                }
                 const fixo = $('arc-modo-alvo').value === 'fixo';
                 const mapa = fixo ? $('arc-modo-fixo').value : '';
                 const nivel = runtime.motores.mapa?.nivel() || 0;

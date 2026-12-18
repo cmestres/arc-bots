@@ -4,6 +4,23 @@
 
 O Bot Completo reúne as atividades do jogo, a categoria **Rotina completa** e o **Alerta de Chat** em **um userscript e um painel**. A versão atual está na branch [`main`](https://github.com/cmestres/arc-bots/tree/main), baseada no multimodos do Lucas e incluindo agenda, rotina diária, notificações, Pescaria, comandos via ntfy e os alertas da main.
 
+## Aprendizado de Dungeon · 3.11.1
+
+1. Atualize o Bot Completo, desative outros bots na aba e recarregue o jogo. Antes de entrar, escolha **Modo → Função → Aprendizado de Dungeon → Aplicar modo e recarregar**.
+2. O gravador substitui os módulos do Bot Completo. Entre manualmente na Tumba. Espere **Gravando** e confira se a contagem de posições aumenta ao andar. Se aparecer **Pausado** por causa de uma partida anterior, baixe o arquivo antigo e use **Nova gravação**.
+3. Jogue normalmente, inclusive nas lutas. Use **Marcar** se quiser destacar uma interação. O botão **−** recolhe o painel. A coleta observa o mapa a cada 200 ms e registra a rota, mudanças nos objetivos, objetos e passagens, cliques no canvas e botões do painel da Dungeon. Interações muito rápidas ou mecanismos não expostos pelo jogo podem não aparecer.
+4. Ao concluir, use **Finalizar e baixar JSON**. Se já saiu da Dungeon, os dados continuam disponíveis na mesma aba. Envie o arquivo para análise. Use **Voltar ao bot** para recarregar com o painel normal.
+
+O gravador mantém uma cópia temporária em sessionStorage na aba atual e salva a cada 2 s. Baixe o JSON antes de fechar a aba ou iniciar outra gravação. Se faltar espaço, a gravação pausa e o painel pede a exportação. O gravador não envia dados pela rede e não registra teclas ou conversas. Ele não libera a Tumba no modo automático.
+
+## Manual e Dungeon · 3.11.1
+
+Atualize o userscript e recarregue a aba. Desative cópias antigas e o script separado de Upar se estiver usando o Completo.
+
+Em **Modo → Upar → Pontos**, selecionar **Manual** salva a escolha imediatamente e interrompe novas compras de atributos, habilidades e maestrias, inclusive se o bot estiver ligado. Gastos já enviados ao jogo não são desfeitos. Para voltar à distribuição automática, escolha outro plano e aplique o modo. O uso de habilidades em combate continua independente da distribuição de pontos.
+
+Na Dungeon, se o personagem estiver longe do alvo e não avançar, o bot solta e reaperta as setas após 1,2 s. Após 9 s de imobilidade, tenta o botão Destravar do jogo, com intervalo mínimo de 30 s entre cliques.
+
 O Alerta de Chat usa palavras-chave configuráveis, envia pelo ntfy a conversa da pessoa e fica na aba **Chat**. Desabilite o userscript separado para evitar avisos duplicados. Os filtros de itens em Ajustes não alteram os alertas do Chat.
 
 ## Rotina completa 3.0

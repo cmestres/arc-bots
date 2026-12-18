@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot de Dungeons
 // @namespace    arc-bot-dungeons
-// @version      1.2.0
+// @version      1.2.1
 // @description  Faz as dungeons sozinho: pega moedas, baús, alavancas (na ordem certa), runas, câmara secreta e chefe; entra de novo até acabar as chaves e avisa no ntfy.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -156,7 +156,7 @@
 
   // ====================== LÓGICA DA DUNGEON ======================
   let D = null; // estado da dungeon atual
-  function novaDg() { D = { feitos: new Set(), ignora: new Map(), alvo: null, rota: null, ri: 0, ultPos: null, paradoT: agora(), alvoT: 0, lutaAte: 0, entrouT: agora(), destravT: 0, morreuT: 0, fimClicado: 0 }; gradeCache = null; }
+  function novaDg() { D = { feitos: new Set(), ignora: new Map(), alvo: null, rota: null, ri: 0, ultPos: null, paradoT: agora(), alvoT: 0, lutaAte: 0, entrouT: agora(), destravT: -Infinity, morreuT: 0, fimClicado: 0 }; gradeCache = null; }
 
   // v1.1: dungeons novas (ex.: Tumba) guardam seq/alavancas/mímico em outro formato — padroniza
   function normDg(M) {
@@ -241,11 +241,21 @@
   function bausHud() { const m = hudTxt().match(/Baús\s*(\d+)\/(\d+)/); return m ? { n: +m[1], t: +m[2] } : null; }
 
   function andaAte(C, alvoXY, chave) {
-    // (re)calcula rota quando muda de alvo, a cada 4 s, ou quando fica parado
-    const precisa = !D.rota || D.rotaK !== chave || agora() - D.rotaT > 4000 || agora() - D.paradoT > 1200;
+    const t = agora();
+    // Conta apenas deslocamento solicitado. Esperar uma interação no alvo não é travamento.
+    const longe = Math.hypot(alvoXY.x - C.px, alvoXY.y - C.py) >= 26;
+    if (!longe || !D.ultPos || D.rotaK !== chave ||
+        Math.hypot(C.px - D.ultPos.x, C.py - D.ultPos.y) >= 3) {
+      D.ultPos = longe ? { x: C.px, y: C.py } : null;
+      D.paradoT = t;
+    }
+    // A rota pode mudar sem o personagem andar. Só movimento reinicia o relógio.
+    const repetir = t - D.paradoT >= 1200 && t - D.rotaT >= 1200;
+    if (repetir) segura([]); // reenvia keydown mesmo se a direção continuar igual
+    const precisa = !D.rota || D.rotaK !== chave || t - D.rotaT > 4000 || repetir;
     if (precisa) {
       const r = caminho(C.M, gruposAbertos(C), C.px, C.py, alvoXY.x, alvoXY.y, perigos(C, alvoXY.id));
-      D.rota = r; D.ri = 0; D.rotaK = chave; D.rotaT = agora(); if (agora() - D.paradoT > 1200) D.paradoT = agora();
+      D.rota = r; D.ri = 0; D.rotaK = chave; D.rotaT = t;
       if (!r) return false;
     }
     const pts = D.rota.pts;
@@ -298,12 +308,12 @@
     if (bs.length) { bs[0].click(); return true; }
     return false;
   }
-  function clicaDestravar() { const b = [...doc.querySelectorAll('.vt-chefe-hud button')].find(b => /Destravar/i.test(b.textContent)); if (b) { b.click(); return true; } return false; }
+  function clicaDestravar() { const b = [...doc.querySelectorAll('.vt-chefe-hud button')].find(b => /Destravar/i.test(b.textContent)); if (b && !b.disabled) { b.click(); return true; } return false; }
 
   let status = '';
   function passoDg() {
     const C = ctx(); if (!C || !C.M.dungeon) return;
-    if (C.d.morto) { segura([]); if (!D.morreuT) { D.morreuT = agora(); log('morri — esperando voltar'); } status = 'morto'; return; }
+    if (C.d.morto) { D.ultPos = null; segura([]); if (!D.morreuT) { D.morreuT = agora(); log('morri — esperando voltar'); } status = 'morto'; return; }
     D.morreuT = 0;
     const chefe = chefeVivo(C);
     const naLutaChefe = chefe && Math.hypot(chefe.x - C.d.x, chefe.y - C.d.y) < 420;
@@ -320,7 +330,7 @@
     const vs = vivos(C); let perto = null, pd = 1e9;
     for (const m of vs) { const dd = Math.hypot(m.x - C.d.x, m.y - C.d.y); if (dd < pd) { pd = dd; perto = m; } }
     if (perto && pd < 220) {
-      segura([]); if (!C.d.auto) C.V.auto(true); D.lutaAte = agora() + 1200; status = 'lutando: ' + (perto.name || perto.kind); D.paradoT = agora();
+      segura([]); if (!C.d.auto) C.V.auto(true); D.lutaAte = agora() + 1200; status = 'lutando: ' + (perto.name || perto.kind); D.ultPos = null;
       if (RT) RT.atacar();
       if (!RT && naLutaChefe) { // reforço no chefe: skills + buffs
         const sk = cfg.skillsChefe.split(',').map(x => x.trim()).filter(Boolean);
@@ -332,10 +342,6 @@
     }
     if (agora() < D.lutaAte) { status = 'pegando drops'; return; } // deixa o automático pegar o que caiu
     if (C.d.auto) C.V.auto(false);
-
-    // progresso / travado
-    const pos = Math.round(C.px) + ',' + Math.round(C.py);
-    if (pos !== D.ultPos) { D.ultPos = pos; D.paradoT = agora(); }
 
     // chegou em cima do alvo. Baú não muda "ativa": confere pelo contador "Baús N/8" do HUD
     if (D.alvo && Math.hypot(D.alvo.x - C.px, D.alvo.y - C.py) < 26) {
@@ -368,7 +374,7 @@
         if (agora() - D.semAlvoT > 90000) { log('nada mais alcançável há 90 s — saindo da dungeon'); sairDg(); }
         return;
       }
-      D.semAlvoT = 0; D.alvo = best; D.alvoT = agora(); D.rota = null; log('indo: ' + best.t + ' ' + best.id);
+      D.semAlvoT = 0; D.ultPos = null; D.alvo = best; D.alvoT = agora(); D.rota = null; log('indo: ' + best.t + ' ' + best.id);
     }
     if (D.alvo.t === 'chefe') { const ch = chefeVivo(C); if (ch) { D.alvo.x = ch.x * C.k; D.alvo.y = ch.y * C.k; } }
 
@@ -376,7 +382,14 @@
     if (!ok) { log('sem caminho p/ ' + D.alvo.t + ' ' + D.alvo.id); D.ignora.set(D.alvo.k, agora() + 30000); D.alvo = null; segura([]); return; }
 
     // travado de verdade: tenta destravar
-    if (agora() - D.paradoT > 9000 && agora() - D.destravT > 30000) { log('travado — Destravar'); segura([]); clicaDestravar(); D.destravT = agora(); D.rota = null; }
+    if (agora() - D.paradoT >= 9000 && agora() - D.destravT >= 30000 &&
+        agora() - (D.buscaDestravarT ?? -Infinity) >= 1000) {
+      D.buscaDestravarT = agora();
+      if (clicaDestravar()) {
+        segura([]); D.destravT = agora(); D.rota = null; D.ultPos = null;
+        status = 'travado — Destravar'; log(status); return;
+      }
+    }
     status = 'indo: ' + D.alvo.t + ' ' + D.alvo.id;
   }
 
@@ -428,7 +441,7 @@
   async function ciclo() {
     if (RT) {
       est.ligado = RT.canAct('dungeon');
-      if (!est.ligado) { segura([]); return; }
+      if (!est.ligado) { if (D) D.ultPos = null; segura([]); return; }
       if (!naDungeon() && (!RT.prepararColeta() || !RT.prepararModo())) { est.ligado = false; return; }
       if (!est.inicio) { est.inicio = agora(); salvaEst(); }
       if (!naDungeon() && !ocupado && RT.manutencao()) return;
@@ -479,7 +492,7 @@
   function liga(on) {
     if (on && cfg.assist) { cfg.assist = false; salvaCfg(); log('assistência desligada (automático assumiu)'); }
     est.ligado = on; if (on) { est.runs = 0; est.ok = 0; est.falhas = 0; est.inicio = agora(); errosSeguidos = 0; log('LIGADO — ' + ((listaDgs()[cfg.dungeon] || {}).nome || cfg.dungeon)); }
-    else { segura([]); try { const C = ctx(); if (C && C.d.auto) C.V.auto(false); } catch (e) {} log('desligado'); }
+    else { if (D) D.ultPos = null; segura([]); try { const C = ctx(); if (C && C.d.auto) C.V.auto(false); } catch (e) {} log('desligado'); }
     salvaEst(); ui.atualiza();
   }
 
@@ -577,7 +590,7 @@
         if (C && C.M.dungeon) cuidaVida(C, !!chefeVivo(C));
         else RT.core.curar();
       },
-      parar() { segura([]); try { const C = ctx(); if (C?.d.auto) C.V.auto(false); } catch (_) {} },
+      parar() { if (D) D.ultPos = null; segura([]); try { const C = ctx(); if (C?.d.auto) C.V.auto(false); } catch (_) {} },
     });
     if (RT.atividadeAtual() !== 'dungeon') return;
   }

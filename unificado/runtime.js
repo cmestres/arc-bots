@@ -124,6 +124,11 @@
             atacar() { if (core?.cfg.usarSkills && core.cfg.ligado && !core.bloqueado()) core.atacar(); },
             manutencao() { return !!core?.manutencao(); },
             emEncontro() { return atividade() === 'globais' ? !!core?.emEncontro() : !!motores[atividade()]?.emEncontro?.(); },
+            ativarPontosManuais() {
+                // Revoga o gasto inclusive para rotinas que já passaram por um await.
+                config.presetFarm = 'manual';
+                storage.setItem(CHAVE, JSON.stringify(config));
+            },
             salvar(valor) {
                 const proxima = normalizarConfig({ ...config, ...valor });
                 if (proxima.modo === 'dungeon' && !motores.dungeon?.dungeons?.some(d => d.id === proxima.dungeon)) {

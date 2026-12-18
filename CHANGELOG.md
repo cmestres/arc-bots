@@ -2,6 +2,12 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## 3.11.1
+
+- Atualize o Bot Completo e recarregue a página. Para registrar uma partida manual, aplique **Aprendizado de Dungeon** antes de entrar. Os módulos automáticos ficam desligados. Baixe o JSON na mesma aba antes de fechá-la. A Tumba ainda não tem rota automática.
+- Em Upar, selecionar Manual salva a escolha imediatamente e interrompe novos gastos automáticos com atributos, habilidades e maestrias. Play e F8 verificam mudanças no plano. As compras já enviadas ao jogo não são revertidas. Os padrões, builds e tiers da 3.11.0 permanecem disponíveis.
+- Dungeon 1.2.1 reaplica as setas após 1,2 s de imobilidade longe do alvo. Recalcular a rota não reinicia o contador do botão Destravar, acionado após 9 s sem avançar e com pelo menos 30 s entre cliques.
+
 ## 3.11.0
 
 - Atualize o Completo e recarregue a aba. Corrigido o loop que abria e fechava Menu ao preparar a Build: a sequência Menu → Habilidades agora espera a interface, não clica para fechar um Menu já aberto e escolhe o botão Habilidades visível dentro dele.

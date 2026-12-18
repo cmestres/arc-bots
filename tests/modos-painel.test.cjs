@@ -47,7 +47,7 @@ function painel() {
 test('painel abre na escolha de modo e mostra opções específicas sem duplicar a tela', () => {
     const h = painel();
     assert.equal(h.$('arc-modos').className, 'pag on');
-    assert.equal(h.$('arc-modo-escolha').children.length, 8);
+    assert.equal(h.$('arc-modo-escolha').children.length, 9);
     h.$('arc-modo-escolha').value = 'sobrevivencia';
     h.$('arc-modos').listeners.change({ target: h.$('arc-modo-escolha') });
     assert.equal(h.$('arc-modo-build').disabled, true);
@@ -112,3 +112,18 @@ test('Builds, Upar e perfis de compra isolados por slot',()=>{
     }finally{global.location=anterior;delete global.ARCCompletoFarm;}
 });
 
+
+test('Manual revoga o plano em execução e persiste sem pausar nem aplicar outros campos', () => {
+    const h = painel();
+    h.runtime.config.modo = 'upar';
+    h.runtime.config.presetFarm = 'farm';
+    const plano = h.$('arc-farm-plano');
+    plano.value = 'manual';
+    plano.listeners.change();
+    assert.equal(h.runtime.config.presetFarm, 'manual');
+    assert.equal(JSON.parse(h.valores.get(CHAVE)).presetFarm, 'manual');
+    assert.equal(h.cfg.ligado, true);
+    plano.value = 'original';
+    plano.listeners.change();
+    assert.equal(h.runtime.config.presetFarm, 'manual');
+});

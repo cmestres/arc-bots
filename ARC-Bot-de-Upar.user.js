@@ -239,10 +239,11 @@
         };
     }
     function buildDeUp() {
-        return RT.canAct('upar') && RT.buildNecessaria() === 1 && RT.core.buildAtiva() === 1;
+        return RT.config.presetFarm !== 'manual' && RT.canAct('upar') && RT.buildNecessaria() === 1 && RT.core.buildAtiva() === 1;
     }
     function pontosPermitidos() {
         if (!RT) return true;
+        if (RT.config.presetFarm !== 'original') return false;
         const abas = Array.from(document.querySelectorAll('.rhb-aba'));
         return buildDeUp() && !!classeCache && !!PERFIS[classeCache] &&
             document.querySelector('.rhb-build.is-on')?.dataset.i === '0' &&
@@ -1755,7 +1756,7 @@
         if (m && !/^Arena|Praça/.test(m) && rel.mapas[rel.mapas.length - 1] !== m) { rel.mapas.push(m); salvarRel(); }
         const perfilPontos = RT.config.presetFarm;
         const slotPontos = perfilPontos === 'joias' ? 2 : perfilPontos === 'pvp' ? 3 : 1;
-        const podeDistribuir = RT.canAct('upar') && RT.buildNecessaria() === slotPontos && RT.core.buildAtiva() === slotPontos;
+        const podeDistribuir = perfilPontos !== 'manual' && RT.canAct('upar') && RT.buildNecessaria() === slotPontos && RT.core.buildAtiva() === slotPontos;
         if (podeDistribuir && !naArenaChefe() && pode('hab', 30000) && await distribuirHabilidades()) return;
         if (!RT && pode('equip', 300000)) { await equiparMelhores(); }
         if (cfg.ovos && !naArenaChefe() && pode('ovos', 300000)) { await cuidarDosOvos(); }
