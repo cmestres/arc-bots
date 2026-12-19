@@ -64,8 +64,8 @@ function dungeon(dungeon = 'galeria') {
 test('Galeria aparece no seletor, preserva a seleção e mantém dungeons não mapeadas bloqueadas', () => {
     const h = dungeon();
     assert.equal(h.api.cfg.dungeon, 'galeria');
-    assert.equal(h.runtime.motor.dungeons.map(d => d.nome).join('|'), 'Fornalha de Brasgor|Galeria Esquecida');
-    assert.equal(dungeon('tumba').api.cfg.dungeon, 'fornalha');
+    assert.equal(h.runtime.motor.dungeons.map(d => d.nome).join('|'), 'Fornalha de Brasgor|Galeria Esquecida|Tumba do Faraó Esquecido');
+    assert.equal(dungeon('naomapeada').api.cfg.dungeon, 'fornalha');
 });
 
 test('mapa gravado mantém a câmara secreta fechada até A1 e A2, com rotas reais da zona 1', () => {
@@ -122,7 +122,7 @@ test('motor busca os inimigos da onda pendente e deixa de buscá-los após a abe
     const h = dungeon(); h.reproduzir(111863); h.s.x = 3632; h.s.y = 1569;
     h.M.dg.mobs = [[2700, 1615, 'aranha', 'onda'], [1500, 1500, 'outro']];
     h.s.mobs = [
-        { mpId: 'dg0', x: 2700 / h.M.ks, y: 1615 / h.M.ks, stats: { hp: 100, base: { maxHP: 1000 } } },
+        { cacaId: 'dg0', x: 2700 / h.M.ks, y: 1615 / h.M.ks, stats: { hp: 100, base: { maxHP: 1000 } } },
         { mpId: 'dg1', x: 1500 / h.M.ks, y: 1500 / h.M.ks, stats: { hp: 100, base: { maxHP: 1000 } } },
     ];
     const alvos = h.api.listaAlvos(h.api.ctx()).filter(a => a.t === 'onda');

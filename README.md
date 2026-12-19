@@ -2,11 +2,21 @@
 
 [Como escolher a distribuição de pontos no Upar](#pontos-no-modo-upar) · [Histórico de mudanças](CHANGELOG.md)
 
-O Bot Completo reúne as atividades do jogo, a categoria **Rotina completa** e o **Alerta de Chat** em **um userscript e um painel**. A versão atual está na branch [`main`](https://github.com/cmestres/arc-bots/tree/main), baseada no multimodos do Lucas e incluindo agenda, rotina diária, notificações, Pescaria, comandos via ntfy e os alertas da main.
+O Bot Completo reúne as atividades do jogo, a categoria **Rotina completa** e o **Alerta de Chat** em **um userscript e um painel**, incluindo agenda, rotina diária, notificações, Pescaria e comandos via ntfy. A versão estável está na [`main`](https://github.com/cmestres/arc-bots/tree/main). A integração das gravações da Galeria e da Tumba está em teste na branch [`codex/dungeon-tumba`](https://github.com/cmestres/arc-bots/tree/codex/dungeon-tumba).
+
+## Tumba do Faraó Esquecido · 3.12.6
+
+Na branch de teste, atualize **ARC-Bot-Completo.user.js**, recarregue e selecione **Modo → Dungeon → Tumba do Faraó Esquecido**. Aplique a seleção e ligue o bot. A Galeria e a Fornalha continuam disponíveis. A preferência de build é preservada; Dungeon continua usando **Build 2 por padrão**, podendo ser alterada no painel. Não há mudança na distribuição de pontos, tiers ou gastos de ouro.
+
+O motor Dungeon **1.4.0** acrescenta as três estátuas e placas de pressão. O personagem anda para trás de cada estátua e a empurra com as setas, conferindo a posição atual a cada passo. Na segunda placa, usa a faixa lateral que evita a parede. Cada empurrão só termina quando o jogo confirma a placa ativada. Também segue a sequência **A5 → A3 → A7 → A6 → A4**, procura quebráveis vivos e câmaras secretas, evita alavancas falsas e mímicos e só tenta abrir o baú de vitória após derrotar o chefe.
+
+As portas são consideradas abertas conforme a colisão atual do jogo. Se uma estátua sair do trajeto mapeado, não avançar ou a leitura do mapa ficar indisponível, o bot pausa com o motivo no painel. Objetivos sem rota por 90 segundos também pausam a Tumba para conferência. A saída com prêmio exige os **100%** mostrados pelo jogo. Entrada e repetição continuam gastando as chaves pelo fluxo existente; a Caçada em ondas permanece bloqueada em Dungeon.
+
+A segunda gravação enviada contém a conclusão manual em **100%**, com **8 moedas e 10 baús**. Os testes simulam os empurrões no mapa gravado, a sequência, objetivos, portas, saída e pausa. **A rodada automática completa ainda precisa ser validada no jogo**; a gravação manual não comprova o funcionamento automático. O solver Python permanece igual: basta atualizar o userscript completo para testar esta versão.
 
 ## Galeria Esquecida · 3.12.5
 
-Atualize **ARC-Bot-Completo.user.js**, recarregue e selecione **Modo → Dungeon → Galeria Esquecida**. Aplique a seleção e ligue o bot. A Fornalha de Brasgor continua disponível; as demais dungeons ainda exigem mapeamento próprio.
+Atualize **ARC-Bot-Completo.user.js**, recarregue e selecione **Modo → Dungeon → Galeria Esquecida**. Aplique a seleção e ligue o bot. A Fornalha de Brasgor continua disponível; dungeons fora da lista ainda exigem mapeamento próprio.
 
 A Galeria usa a gravação manual concluída em 100% para validar mapa, objetivos e passagens. O motor coleta os objetivos da primeira zona, usa o botão **Entrar pela Entrada B** quando o jogo o libera, enfrenta a onda do ninho e só planeja a passagem pela barreira depois de confirmar a colisão aberta. As alavancas liberam a câmara secreta, o atalho e a sala do chefe. O baú de vitória entra na rota após a confirmação de derrota do chefe; a saída com prêmio continua condicionada aos 100%.
 
@@ -31,7 +41,7 @@ A Sobrevivência fica ativa neste modo mesmo se **Tomar poções** estiver desli
 3. Jogue normalmente, inclusive nas lutas. Use **Marcar** se quiser destacar uma interação. O botão **−** recolhe o painel. A coleta observa o mapa a cada 200 ms e registra a rota, mudanças nos objetivos, objetos e passagens, cliques no canvas e botões do painel da Dungeon. Interações muito rápidas ou mecanismos não expostos pelo jogo podem não aparecer.
 4. Ao concluir, use **Finalizar e baixar JSON**. Se já saiu da Dungeon, os dados continuam disponíveis na mesma aba. Envie o arquivo para análise. Use **Voltar ao bot** para recarregar com o painel normal.
 
-O gravador mantém uma cópia temporária em sessionStorage na aba atual e salva a cada 2 s. Baixe o JSON antes de fechar a aba ou iniciar outra gravação. Se faltar espaço, a gravação pausa e o painel pede a exportação. O gravador não envia dados pela rede e não registra teclas ou conversas. Ele não libera a Tumba no modo automático.
+O gravador mantém uma cópia temporária em sessionStorage na aba atual e salva a cada 2 s. Baixe o JSON antes de fechar a aba ou iniciar outra gravação. Se faltar espaço, a gravação pausa e o painel pede a exportação. O gravador não envia dados pela rede e não registra teclas ou conversas. Gravar ou baixar um JSON não adiciona automaticamente uma dungeon: cada mecânica exige integração no motor. Galeria e Tumba já foram integradas na branch de teste descrita acima.
 
 ## Manual e Dungeon · 3.11.1
 
@@ -74,7 +84,7 @@ A Pescaria usa os estados expostos pelo próprio jogo: `#pescaHud` para ações 
 | **Upar** | Escolhe mapa pela faixa de nível, procura spots, caça, entrega missões e enfrenta o chefe necessário à progressão. Usa os mesmos atalhos de combate de Chefes, em qualquer classe. A [distribuição de pontos](#pontos-no-modo-upar) depende da opção escolhida. Equipamentos e organização da barra ficam manuais. O modo Upar gerencia grupos, compara servidores e pode ativar o Modo Combate. |
 | **Chefes + Upar** | Prioriza os favoritos e mantém o personagem caçando no campo com Automático e poções durante a espera. |
 | **Chefes globais** | Mantém o fluxo de favoritos, entrada, combate, sorteio e vendas do Bot de Chefes. Selecione os favoritos no jogo e habilite as funções desejadas no painel. |
-| **Dungeon** | Oferece **Fornalha de Brasgor** e **Galeria Esquecida**. Usa as rotas e mecânicas de cada mapa, incluindo Entrada B e onda do ninho na Galeria. Repete até acabar as chaves; pode parar ao reunir os materiais da relíquia. Em bloqueio/manutenção ou quatro falhas de entrada, pausa com o motivo no painel. |
+| **Dungeon** | Na branch de teste, oferece **Fornalha de Brasgor**, **Galeria Esquecida** e **Tumba do Faraó Esquecido**. Usa as mecânicas de cada mapa, incluindo Entrada B e onda do ninho na Galeria, estátuas e hieróglifos na Tumba. Repete até acabar as chaves; pode parar ao reunir os materiais da relíquia. Em bloqueio/manutenção, quatro falhas de entrada ou inconsistência nas estátuas da Tumba, pausa com o motivo no painel. |
 | **Chefes de mapa** | Escolha o mapa diretamente; não há seleção por nível. Exibe o alvo salvo e repete as entradas. Inicia o combate com espera reduzida, usa Automático, skills, buffs e poções. Após a morte, guarda a posição do chefe, vai até esse ponto e coleta o baú antes da próxima entrada. Vitórias não enviam ntfy. O jogo ainda valida nível e desbloqueios; em indisponibilidade, aguarda e tenta novamente. |
 | **Pescaria** | Para a Caçada, entra na Enseada, escolhe o pesqueiro, seleciona **10x** e só lança depois de confirmar o multiplicador. Cada lançamento usa 10 minhocas. Fisga e puxa somente na faixa verde. Para por minhoca/mochila/erro e não vende peixes automaticamente. |
 
@@ -310,6 +320,8 @@ python3 -m unittest discover -s tests -p 'test_*.py'
 ```
 
 ## Validação desta entrega
+
+Verificação da **3.12.6**: **169 testes JavaScript passaram**, incluindo os scripts `test-*.js`, a reprodução dos estados das duas gravações e a simulação dos três empurrões no mapa da Tumba. A sintaxe e a reprodução do build também foram conferidas. Nenhuma rodada automática completa da Galeria ou da Tumba foi realizada no jogo nesta entrega.
 
 Verificação da **3.11.0**: **132 testes JavaScript e 9 testes Python passaram**, além de todos os scripts `test-*.js`. No Chrome, com o Completo instalado e a aba recarregada sem cache, o modo Upar abriu Menu uma única vez, escolheu o Habilidades visível dentro dele, confirmou Build 1 e fechou a janela, sem alternância posterior. As duas frases de essência vistas no jogo foram reproduzidas no teste e geraram um único evento; outra essência continuou gerando aviso. Não havia party/líder na conta durante a rodada: teleporte nativo, fallback de mapa, escolha de spot, troca de servidor, reconvite e desligamento do Follow foram validados somente em simulação, não como teste real no jogo. O bot foi pausado ao final.
 

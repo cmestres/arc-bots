@@ -229,10 +229,10 @@ test('vitória de chefe de mapa registra o dia sem enviar ntfy', () => {
     assert.equal(h.context.avisosMapa.length, 0);
 });
 
-test('dungeon expõe Fornalha e Galeria, reaproveita atalhos e tenta curar a cada 100 ms', () => {
+test('dungeon expõe Fornalha, Galeria e Tumba, reaproveita atalhos e tenta curar a cada 100 ms', () => {
     const h = ambiente('globais');
     carregar(h, 'ARC-Bot-de-Dungeons.user.js', s => s.replace('  if (RT) {\n    RT.registrar', '  globalThis.dgTeste = { cuidaVida, cfg };\n  if (RT) {\n    RT.registrar'));
-    assert.equal(h.runtime.motores.dungeon.dungeons.map(d => d.id).join(','), 'fornalha,galeria');
+    assert.equal(h.runtime.motores.dungeon.dungeons.map(d => d.id).join(','), 'fornalha,galeria,tumba');
     assert.equal(h.context.dgTeste.cfg.skillsChefe, 'Q,E');
     h.cfg.skills = '4,5'; assert.equal(h.context.dgTeste.cfg.skillsChefe, '4,5');
     // A API de cura também é usada pelo vigia enquanto a navegação está ocupada.

@@ -2,6 +2,15 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## 3.12.6
+
+- Na branch `codex/dungeon-tumba`, atualize o Bot Completo, recarregue e selecione **Modo → Dungeon → Tumba do Faraó Esquecido**. O motor Dungeon 1.4.0 adiciona a Tumba, preservando Galeria e Fornalha.
+- Empurra as três estátuas pelas rotas mapeadas, usando as setas e a posição atual dos objetos; a segunda usa uma faixa lateral junto à parede. Só conclui cada empurrão quando a placa correspondente é ativada pelo jogo. Faz a sequência A5 → A3 → A7 → A6 → A4, busca quebráveis vivos e câmaras secretas, evita alavancas falsas e mímicos e guarda o baú de vitória para depois do chefe.
+- A Tumba lê os blocos atuais pelo minimapa nativo para planejar portas e passagens. Pausa se essa leitura falhar, se uma estátua sair do trajeto, não avançar ou não houver objetivo alcançável por 90 segundos. Não altera a posição de objetos nem solicita abertura de portas ao motor. A saída continua condicionada aos 100% do HUD.
+- Corrige a identificação de inimigos da onda da Galeria para aceitar `cacaId`, além de `mpId` e `id`.
+- A nova gravação comprova conclusão manual em 100% com 8 moedas e 10 baús. Os 169 testes JavaScript passaram; os testes com o mapa gravado cobrem as três placas, sequência, portas, quebráveis, câmaras, baú de vitória, saída e pausa. A rodada automática completa ainda precisa ser validada no jogo.
+- Solver Python e configuração de OCR permanecem iguais. Sem mudança nos padrões de build (Dungeon mantém Build 2, configurável), tiers, distribuição de pontos ou ouro. Entradas e repetição continuam gastando chaves pelo fluxo existente, com a Caçada em ondas bloqueada nesse modo.
+
 ## 3.12.5
 
 - Atualize o Bot Completo, recarregue e selecione **Modo → Dungeon → Galeria Esquecida**. O motor Dungeon 1.3.0 adiciona a Galeria à lista, preservando a Fornalha e mantendo dungeons não mapeadas bloqueadas.

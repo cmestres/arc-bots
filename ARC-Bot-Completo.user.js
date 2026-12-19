@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.12.5
+// @version      3.12.6
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -6629,11 +6629,17 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
     ntfyCadaRun: false,      // avisa também a cada dungeon concluída
     assist: false,           // v1.1: modo Assistência (você anda; o bot solta skills e bebe poções)
   };
-  // A Galeria foi mapeada com uma gravação manual concluída em 100%.
-  // As outras dungeons continuam bloqueadas até validar suas próprias mecânicas.
+  // Galeria e Tumba foram mapeadas com gravações manuais concluídas em 100%.
+  // Os testes simulam as mecânicas; a rodada automática ainda exige validação no jogo.
   const DUNGEONS = {
     fornalha: { nome: 'Fornalha de Brasgor' },
     galeria: { nome: 'Galeria Esquecida', mapa: 'dungeon_galeria', entrada: 'Entrar pela Entrada B', onda: 'onda' },
+    tumba: { nome: 'Tumba do Faraó Esquecido', mapa: 'dungeon_tumba', objetos: true,
+      pesos: [
+        { id: 'W1', objeto: 'E1', rota: [[1040,2960],[1040,2840],[656,2840],[656,2992]] },
+        { id: 'W2', objeto: 'E2', rota: [[464,1840],[912,1840]], laterais: [28] },
+        { id: 'W3', objeto: 'E3', rota: [[4496,464],[4496,496],[4240,496],[4240,624]] },
+      ] },
   };
   const SUPORTADAS = Object.keys(DUNGEONS);
   let cfg = Object.assign({}, cfgPadrao, lerJSON(CFG_KEY, {}));
@@ -6702,7 +6708,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
   // ====================== NAVEGAÇÃO (A* próprio + setas) ======================
   const S = 16; let gradeCache = null;
   function grade(M, abertos) {
-    const sig = M.nome + '|' + [...abertos].sort().join(',');
+    const sig = M.nome + '|' + [...abertos].sort().join(',') + '|' + (M.chaveNavegacao || '');
     if (gradeCache && gradeCache.sig === sig) return gradeCache;
     const W = Math.ceil(M.w / S), H = Math.ceil(M.h / S), g = new Uint8Array(W * H);
     for (const b of M.blocks) {
@@ -6760,6 +6766,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
     const dg = M.dg || {};
     if (dg.__norm) return dg.__norm;
     const n = Object.assign({}, dg);
+    n.mimicos = [].concat(dg.mimico || []).filter(Boolean);
     if (dg.seq && !Array.isArray(dg.seq)) { n.seq = dg.seq.ids || []; n.seqGrupo = dg.seq.grupo || dg.seqGrupo; }
     if (!n.alavancas && dg.abre) n.alavancas = dg.abre;
     if (Array.isArray(dg.mimico)) n.mimico = dg.mimico.find(m => m && m.x != null) || null;
@@ -6768,19 +6775,34 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
   }
   function ctx() {
     const f = campo(); if (!f) return null;
-    const V = f.VT_MP, M = f.VT_MAPA; const d = V._dbg(); const k = +M.ks || 1.3;
-    return { f, V, M, d, k, px: d.x * k, py: d.y * k, arm: V._arm(), dg: normDg(M) };
+    const V = f.VT_MP, base = f.VT_MAPA; const d = V._dbg(); const k = +base.ks || 1.3;
+    let M = base, mini = null;
+    if (DUNGEONS[cfg.dungeon]?.objetos && base.nome === 'dungeon_tumba') {
+      try {
+        mini = f.VT_MINIMAPA?.();
+        const blocos = mini?.blocos?.();
+        if (Array.isArray(blocos)) M = { ...base, blocks: blocos, chaveNavegacao: mini.chave };
+      } catch (_) { mini = null; }
+    }
+    return { f, V, M, base, mini, d, k, px: d.x * k, py: d.y * k, arm: V._arm(), dg: normDg(base) };
   }
+  const idInimigo = m => m.cacaId ?? m.mpId ?? m.id;
   function vivos(C) { return C.V._inim().filter(m => !m.morto && !(m.stats && (m.stats.dead || m.stats.hp <= 0))); }
 
   function gruposAbertos(C) {
     const { M, arm } = C, dg = C.dg; const at = new Set(arm.filter(a => a.ativa).map(a => a.id));
     const ab = new Set(); const grupos = new Set(M.blocks.filter(b => b.grupo).map(b => b.grupo));
     const fal = falta();
+    if (DUNGEONS[cfg.dungeon]?.objetos && C.mini && M !== C.base) {
+      const fechados = new Set(M.blocks.filter(b => b.grupo).map(b => b.grupo));
+      for (const b of C.base.blocks) if (b.grupo && !fechados.has(b.grupo)) ab.add(b.grupo);
+      return ab;
+    }
     for (const g of grupos) {
       const alav = (dg.alavancas || {})[g];
       if (alav && alav.length && alav.every(a => at.has(a))) ab.add(g);
-      else if (g === dg.seqGrupo && (dg.seq || []).length && ((dg.seq.every(a => at.has(a))) || (fal && !/runa/.test(fal)))) ab.add(g);
+      else if (g === dg.seqGrupo && (dg.seq || []).length && ((dg.seq.every(a => at.has(a))) ||
+        (cfg.dungeon === 'tumba' ? /Sequência ✓/i.test(hudTxt()) : fal && !/runa/.test(fal)))) ab.add(g);
       else if (g === 'eco') { const b = M.armadilhas.find(a => a.t === 'barreira' && a.grupo === 'eco'); if (b && b.aberta) ab.add(g); }
       else if (g === 'fenda' && /secreta ✓/i.test(hudTxt())) ab.add(g);
     }
@@ -6820,11 +6842,15 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
     let prox = null; for (const id of seq) if (!at.has(id)) { prox = id; break; }
     for (const a of arm) {
       if (a.id === alvoId) continue;
-      if (a.t === 'alavanca' && falsas.has(a.id)) ev.push([a.x, a.y, 48, 400]);
-      else if (a.t === 'alavanca' && seq.includes(a.id) && a.id !== prox && !at.has(a.id)) ev.push([a.x, a.y, 40, 400]);
+      if (a.t === 'alavanca' && falsas.has(a.id)) ev.push([a.x, a.y, cfg.dungeon === 'tumba' ? 85 : 48, 400]);
+      else if (a.t === 'alavanca' && seq.includes(a.id) && a.id !== prox && !at.has(a.id)) ev.push([a.x, a.y, cfg.dungeon === 'tumba' ? 80 : 40, 400]);
       else if (a.t === 'placa') ev.push([a.x, a.y, 30, 200]);
     }
     if (dg.mimico) ev.push([dg.mimico.x, dg.mimico.y, 70, 200]);
+    if (cfg.dungeon === 'tumba') for (const a of arm) {
+      if ((dg.mimicos || []).some(m => m.id === a.id)) ev.push([a.x, a.y, 100, 600]);
+      if (a.t === 'empurra' && a.id !== alvoId) ev.push([a.x, a.y, 38, 2000]);
+    }
     for (const a of M.armadilhas) {
       if (a.t === 'geiser') ev.push([a.x, a.y, a.r || 70, 25]);
       else if (a.t === 'fogo') ev.push([a.x + (a.w || 0) / 2, a.y + (a.h || 0) / 2, Math.max(a.w || 0, a.h || 0) / 2 + 10, 25]);
@@ -6837,7 +6863,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
     const falsas = new Set(Object.keys(dg.falsas || {})); const seq = dg.seq || [];
     const at = new Set(arm.filter(a => a.ativa).map(a => a.id));
     let prox = null; for (const id of seq) if (!at.has(id)) { prox = id; break; }
-    const mim = dg.mimico && dg.mimico.id;
+    const mim = new Set([dg.mimico?.id, ...(cfg.dungeon === 'tumba' ? (dg.mimicos || []).map(m => m.id) : [])]);
     const bh = bausHud(); const bausCompletos = bh && bh.n >= bh.t;
     const chefeOk = /chefe ✓/i.test(hudTxt());
     const vitoria = new Set(M.armadilhas.filter(a => a.t === 'bau' && a.grupo === 'vitoria').map(a => a.id));
@@ -6845,7 +6871,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
     for (const a of arm) {
       const k = a.id + '@' + a.x + ',' + a.y; if (a.ativa || ig(k)) continue;
       if (a.t === 'moeda') L.push({ k, id: a.id, t: 'moeda', x: a.x, y: a.y, pri: 1 });
-      else if (a.t === 'bau') { if (a.id === mim || bausCompletos || (vitoria.has(a.id) && !chefeOk)) continue; L.push({ k, id: a.id, t: 'bau', x: a.x, y: a.y, pri: 1 }); }
+      else if (a.t === 'bau') { if (mim.has(a.id) || bausCompletos || (vitoria.has(a.id) && !chefeOk)) continue; L.push({ k, id: a.id, t: 'bau', x: a.x, y: a.y, pri: 1 }); }
       else if (a.t === 'alavanca') {
         if (falsas.has(a.id)) continue;
         if (seq.includes(a.id)) { if (a.id === prox) L.push({ k, id: a.id, t: 'alavanca', x: a.x, y: a.y, pri: 0 }); continue; }
@@ -6858,14 +6884,98 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
     if (perfil?.mapa === M.nome && perfil.onda && !gruposAbertos(C).has(perfil.onda)) {
       const ids = new Set((dg.mobs || []).flatMap((m, i) => m[3] === perfil.onda ? ['dg' + i] : []));
       for (const m of vivos(C)) {
-        const id = ids.has(m.mpId) ? m.mpId : ids.has(m.id) ? m.id : null;
+        const id = ids.has(idInimigo(m)) ? idInimigo(m) : null;
         if (id && Number.isFinite(m.x) && Number.isFinite(m.y)) {
           const k = 'onda:' + id;
           if (!ig(k)) L.push({ k, id, t: 'onda', x: m.x * C.k, y: m.y * C.k, pri: 0 });
         }
       }
     }
+    if (perfil?.objetos && perfil.mapa === M.nome) {
+      const fal = falta();
+      for (const peso of perfil.pesos) {
+        const placa = arm.find(a => a.id === peso.id), objeto = arm.find(a => a.id === peso.objeto);
+        if (placa && !placa.ativa && objeto && !ig('peso:' + peso.id))
+          L.push({ k: 'peso:' + peso.id, id: peso.id, t: 'peso', x: objeto.x, y: objeto.y, peso, pri: 0 });
+      }
+      for (const m of vivos(C)) {
+        const id = String(idInimigo(m) || '').replace(/^q:/, '');
+        if (m.objeto && !mim.has(id) && !ig('quebra:' + id))
+          L.push({ k: 'quebra:' + id, id, t: 'quebra', x: m.x * C.k, y: m.y * C.k, pri: 0 });
+      }
+      if (/c[âa]mara[s]? secreta/i.test(fal)) for (const zona of dg.secretas || []) {
+        const [x,y,r,id] = zona;
+        if (Number.isFinite(x) && Number.isFinite(y) && !ig('secreta:' + id))
+          L.push({ k: 'secreta:' + id, id, t: 'secreta', x, y, raio: r, pri: 1 });
+      }
+    }
     return L;
+  }
+
+  function segmentoPeso(objeto, rota) {
+    let melhor = null;
+    for (let i = 0; i < rota.length - 1; i++) {
+      const a = rota[i], b = rota[i + 1], dx = b[0] - a[0], dy = b[1] - a[1];
+      const t = Math.max(0, Math.min(1, ((objeto.x-a[0])*dx+(objeto.y-a[1])*dy)/(dx*dx+dy*dy)));
+      const distancia = Math.hypot(objeto.x-a[0]-t*dx, objeto.y-a[1]-t*dy);
+      if (!melhor || distancia <= melhor.distancia) melhor = { i, distancia };
+    }
+    return melhor && melhor.distancia <= 80 ? melhor.i : null;
+  }
+  function pulsoPeso(P, teclaDirecao, ms) {
+    const token = {}; P.pulso = token;
+    segura([teclaDirecao]);
+    setTimeout(() => { if (D?.peso === P && P.pulso === token) segura([]); }, ms);
+  }
+  function controlarPeso(C, alvo) {
+    if (C.d.morto || (RT && !RT.canAct('dungeon'))) { segura([]); return true; }
+    const plano = alvo.peso, placa = C.arm.find(a => a.id === plano.id), objeto = C.arm.find(a => a.id === plano.objeto);
+    if (placa?.ativa) { segura([]); D.peso = null; D.alvo = null; D.rota = null; return true; }
+    if (!objeto || !placa) { segura([]); RT?.pausar('Tumba: placa ou estátua indisponível'); return true; }
+    if (C.d.auto) C.V.auto(false);
+    if (!D.peso || D.peso.id !== plano.id) {
+      const i = segmentoPeso(objeto, plano.rota);
+      if (i == null) { segura([]); RT?.pausar('Tumba: estátua ' + plano.objeto + ' fora do trajeto mapeado; confira sua posição'); return true; }
+      D.peso = { id: plano.id, i, fase: 'aproximar', x: objeto.x, y: objeto.y, mudou: agora(), velocidade: .325,
+        hx: C.px, hy: C.py, andou: agora() };
+    }
+    const P = D.peso, mov = Math.hypot(objeto.x-P.x, objeto.y-P.y), dt = agora()-(P.em || agora());
+    if (Math.hypot(C.px-P.hx, C.py-P.hy) > 3) { P.hx = C.px; P.hy = C.py; P.andou = agora(); }
+    if (mov > 2) { P.mudou = agora(); if (dt > 0) P.velocidade = Math.max(.05, Math.min(1, mov/dt)); }
+    P.x = objeto.x; P.y = objeto.y; P.em = agora();
+    if (P.i >= plano.rota.length - 1) {
+      segura([]); status = 'Tumba: aguardando a placa ' + plano.id;
+      if (agora()-P.mudou > 5000) RT?.pausar('Tumba: a placa ' + plano.id + ' ainda não confirmou o peso');
+      return true;
+    }
+    const a = plano.rota[P.i], b = plano.rota[P.i+1], dx = Math.sign(b[0]-a[0]), dy = Math.sign(b[1]-a[1]);
+    const falta = dx ? (b[0]-objeto.x)*dx : (b[1]-objeto.y)*dy;
+    const tolerancia = P.i === plano.rota.length - 2 || Math.hypot(b[0]-a[0], b[1]-a[1]) < 24 ? 3 : 10;
+    if (falta <= tolerancia) { segura([]); P.i++; P.fase = 'aproximar'; P.mudou = agora(); D.rota = null; return true; }
+    const deslocamento = plano.laterais?.[P.i] || 0;
+    const atras = { x: objeto.x-dx*(deslocamento ? 36 : 52)+(dy ? deslocamento : 0), y: objeto.y-dy*38+(dx ? deslocamento : 0) };
+    const lateral = dx ? C.py-objeto.y-deslocamento : C.px-objeto.x-deslocamento;
+    const distanciaAtras = (objeto.x-C.px)*dx+(objeto.y-C.py)*dy;
+    if (P.fase === 'aproximar') {
+      if (agora()-P.andou > 12000) { segura([]); RT?.pausar('Tumba: não consegui posicionar atrás de ' + plano.objeto); return true; }
+      if (Math.hypot(C.px-atras.x, C.py-atras.y) > 22) {
+        const chave = 'peso:' + plano.id + ':' + P.i + ':' + Math.round(objeto.x/16) + ',' + Math.round(objeto.y/16);
+        if (!andaAte(C, atras, chave)) { segura([]); RT?.pausar('Tumba: sem caminho para ficar atrás da estátua ' + plano.objeto); }
+        else { P.mudou = agora(); status = 'Tumba: posicionando atrás de ' + plano.objeto; }
+        return true;
+      }
+      if (Math.abs(lateral) > 6) {
+        pulsoPeso(P, dx ? (lateral > 0 ? 'ArrowUp' : 'ArrowDown') : (lateral > 0 ? 'ArrowLeft' : 'ArrowRight'), 16);
+        return true;
+      }
+      P.fase = 'empurrar'; P.mudou = agora();
+    }
+    if (Math.abs(lateral) > 12 || distanciaAtras < (deslocamento ? 5 : 12) || distanciaAtras > 85) { segura([]); P.fase = 'aproximar'; D.rota = null; return true; }
+    if (agora()-P.mudou > 12000) { segura([]); RT?.pausar('Tumba: estátua ' + plano.objeto + ' não avançou; confira o caminho'); return true; }
+    const duracao = Math.max(8, Math.min(50, falta / (P.velocidade * 2)));
+    pulsoPeso(P, dx ? (dx > 0 ? 'ArrowRight' : 'ArrowLeft') : (dy > 0 ? 'ArrowDown' : 'ArrowUp'), duracao);
+    status = 'Tumba: empurrando ' + plano.objeto + ' para ' + plano.id;
+    return true;
   }
 
   function chefeVivo(C) {
@@ -6949,6 +7059,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
   let status = '';
   function passoDg() {
     const C = ctx(); if (!C || !C.M.dungeon) return;
+    if (DUNGEONS[cfg.dungeon]?.objetos && (!C.mini || C.M === C.base)) { segura([]); RT?.pausar('Tumba: leitura do mapa ao vivo indisponível'); return; }
     if (C.d.morto) { D.ultPos = null; segura([]); if (!D.morreuT) { D.morreuT = agora(); log('morri — esperando voltar'); } status = 'morto'; return; }
     D.morreuT = 0;
     const chefe = chefeVivo(C);
@@ -6964,10 +7075,11 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
     if (entradaDaDungeon(C)) return;
 
     // luta: inimigo perto -> automático do jogo
-    const vs = vivos(C); let perto = null, pd = 1e9;
+    const mimicos = new Set(cfg.dungeon === 'tumba' ? (C.dg.mimicos || []).map(m => 'q:' + m.id) : []);
+    const vs = vivos(C).filter(m => !mimicos.has(String(idInimigo(m)))); let perto = null, pd = 1e9;
     for (const m of vs) { const dd = Math.hypot(m.x - C.d.x, m.y - C.d.y); if (dd < pd) { pd = dd; perto = m; } }
     if (perto && pd < 220) {
-      segura([]); if (!C.d.auto) C.V.auto(true); D.lutaAte = agora() + 1200; status = 'lutando: ' + (perto.name || perto.kind); D.ultPos = null;
+      segura([]); if (D.peso) D.peso.fase = 'aproximar'; if (!C.d.auto) C.V.auto(true); D.lutaAte = agora() + 1200; status = 'lutando: ' + (perto.name || perto.kind); D.ultPos = null;
       if (RT) RT.atacar();
       if (!RT && naLutaChefe) { // reforço no chefe: skills + buffs
         const sk = cfg.skillsChefe.split(',').map(x => x.trim()).filter(Boolean);
@@ -6979,6 +7091,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
     }
     if (agora() < D.lutaAte) { status = 'pegando drops'; return; } // deixa o automático pegar o que caiu
     if (C.d.auto) C.V.auto(false);
+    if (D.alvo?.t === 'peso') return controlarPeso(C, D.alvo);
 
     // chegou em cima do alvo. Baú não muda "ativa": confere pelo contador "Baús N/8" do HUD
     if (D.alvo && Math.hypot(D.alvo.x - C.px, D.alvo.y - C.py) < 26) {
@@ -6988,7 +7101,8 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
           const b = bausHud();
           if (b && b.n > D.alvo.bauAntes) { D.feitos.add(D.alvo.k); log('baú aberto ' + D.alvo.id + ' (' + b.n + '/' + b.t + ')'); }
           else { D.tent = D.tent || {}; D.tent[D.alvo.k] = (D.tent[D.alvo.k] || 0) + 1; if (D.tent[D.alvo.k] >= 2) D.feitos.add(D.alvo.k); else D.ignora.set(D.alvo.k, agora() + 20000); log('baú ' + D.alvo.id + ' não contou (já aberto?)'); }
-        } else { D.ignora.set(D.alvo.k, agora() + (D.alvo.t === 'chefe' ? 8000 : 60000)); log('nada em ' + D.alvo.id); }
+        } else if (D.alvo.t === 'secreta') { D.feitos.add(D.alvo.k); log('câmara visitada ' + D.alvo.id); }
+        else { D.ignora.set(D.alvo.k, agora() + (D.alvo.t === 'chefe' ? 8000 : 60000)); log('nada em ' + D.alvo.id); }
         D.alvo = null; D.rota = null;
       }
     }
@@ -7008,12 +7122,16 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
       if (!best) {
         segura([]); status = 'sem alvo alcançável';
         if (!D.semAlvoT) D.semAlvoT = agora();
-        if (agora() - D.semAlvoT > 90000) { log('nada mais alcançável há 90 s — saindo da dungeon'); sairDg(); }
+        if (agora() - D.semAlvoT > 90000) {
+          if (cfg.dungeon === 'tumba' && RT) RT.pausar('Tumba: objetivos restantes sem rota; confira a partida antes de gastar outra chave');
+          else { log('nada mais alcançável há 90 s — saindo da dungeon'); sairDg(); }
+        }
         return;
       }
       D.semAlvoT = 0; D.ultPos = null; D.alvo = best; D.alvoT = agora(); D.rota = null; log('indo: ' + best.t + ' ' + best.id);
     }
     if (D.alvo.t === 'chefe') { const ch = chefeVivo(C); if (ch) { D.alvo.x = ch.x * C.k; D.alvo.y = ch.y * C.k; } }
+    if (D.alvo.t === 'peso') return controlarPeso(C, D.alvo);
 
     const ok = andaAte(C, D.alvo, D.alvo.k);
     if (!ok) { log('sem caminho p/ ' + D.alvo.t + ' ' + D.alvo.id); D.ignora.set(D.alvo.k, agora() + 30000); D.alvo = null; segura([]); return; }
@@ -7227,7 +7345,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
         if (C && C.M.dungeon) cuidaVida(C, !!chefeVivo(C));
         else RT.core.curar();
       },
-      parar() { if (D) D.ultPos = null; segura([]); try { const C = ctx(); if (C?.d.auto) C.V.auto(false); } catch (_) {} },
+      parar() { if (D) { D.ultPos = null; D.peso = null; } segura([]); try { const C = ctx(); if (C?.d.auto) C.V.auto(false); } catch (_) {} },
     });
     if (RT.atividadeAtual() !== 'dungeon') return;
   }
@@ -9309,7 +9427,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.12.5';
+    const VERSAO = '3.12.6';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',
