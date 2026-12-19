@@ -2,6 +2,13 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## 3.21.1
+
+- O padrão de combate passa a ser **buffs: X** e **habilidades: 4,5,6,7,Q,E,Z**, compartilhado pelos modos do Completo. Inclui Chefes 2.9.14 e Dungeon 1.4.3, com os mesmos padrões nos scripts separados.
+- Atualize o Completo e recarregue. Configurações salvas são preservadas: para aplicar também num perfil já configurado, ajuste as duas listas em **Ajustes**. Novas configurações recebem o padrão automaticamente.
+- Sem alteração na seleção de builds, tiers, distribuição de pontos ou gastos de ouro. O solver Python não precisa ser atualizado.
+- Build reproduzível e sintaxe dos scripts conferidos. Dos 101 testes JavaScript executados, 98 passaram; as mesmas três falhas de comandos `/f5`/`/reload` foram reproduzidas na main anterior. Sem teste ao vivo nesta alteração.
+
 ## 3.21.0
 
 - Atualize o Completo e recarregue. Inclui as correções de servidor do `@vem` da 3.20.1 e as cartas de chefe da 3.20.2. O **spot atual salvo** em Ajustes agora também é usado por **Upar e Chefes + Upar** quando o personagem está no mesmo mapa: o bot vai às coordenadas salvas e permanece farmando ali.

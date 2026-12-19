@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot de Dungeons
 // @namespace    arc-bot-dungeons
-// @version      1.4.2
+// @version      1.4.3
 // @description  Faz as dungeons sozinho: pega moedas, baús, alavancas (na ordem certa), runas, câmara secreta e chefe; entra de novo até acabar as chaves e avisa no ntfy.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -28,8 +28,8 @@
     mpPct: 50,               // bebe poção de mana abaixo disso
     stPct: 40,               // bebe poção de resistência (stamina) abaixo disso
     teclaHp: '1', teclaSt: '2', teclaMp: '3',
-    skillsChefe: '4,5,6,7,q,e', // no chefe, além do automático, solta essas skills
-    buffsChefe: 'z,x',          // e esses buffs (a cada 20 s)
+    skillsChefe: '4,5,6,7,q,e,z', // no chefe, além do automático, solta essas skills
+    buffsChefe: 'x',            // e esse buff (a cada 20 s)
     maxRuns: 0,              // 0 = até acabar as chaves
     pararReliquia: true,     // para quando tiver 6 essências + 1 receita da relíquia na mochila
     ntfyTopico: '',

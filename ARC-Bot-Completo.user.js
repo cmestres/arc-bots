@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.21.0
+// @version      3.21.1
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -462,7 +462,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
     // ficam na página de verdade (unsafeWindow). Sem isso o bot não enxergava a categoria e não vendia nada.
     const JOGO = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
 
-    const VERSAO = '2.9.13';
+    const VERSAO = '2.9.14';
     const RT = globalThis.ARCCompletoRuntime;
     const TITULO_ORIG = document.title;
     // ===================== AJUSTES =====================
@@ -471,8 +471,8 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
         hp: 70,          // toma poção de VIDA abaixo de 70%
         mp: 50,          // toma poção de MANA abaixo de 50%
         res: 40,         // toma poção de RESISTÊNCIA abaixo de 40%
-        buffs: 'Z,X',    // buffs: usados primeiro, sempre que saem da recarga
-        skills: '4,5,6,7,Q,E',   // v1.3: habilidades de ataque, também usadas assim que saem da recarga
+        buffs: 'X',    // buffs: usados primeiro, sempre que saem da recarga
+        skills: '4,5,6,7,Q,E,Z',   // habilidades de ataque, também usadas assim que saem da recarga
         ntfy: '',                // v1.4: tópico do ntfy (ex.: arc-cayetano-8k2p). Vazio = sem avisos no celular
         avisarRaridades: 'LENDÁRIO',   // padrão para novas instalações; configurações salvas são preservadas
         avisarVendaLeilao: true,
@@ -667,7 +667,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
         }
     }
 
-    // v1.3: usa buffs (Z,X) E todas as habilidades de ataque assim que saem da recarga.
+    // Usa os buffs configurados (padrão X) e todas as habilidades de ataque assim que saem da recarga.
     // O Automático do jogo só solta uma a cada ~5s; aqui nenhuma fica parada esperando.
     const lista = (txt) => String(txt || '').split(',').map((s) => s.trim().toUpperCase()).filter(Boolean);
     const avisarRaridade = (rar) => {
@@ -6816,8 +6816,8 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
     mpPct: 50,               // bebe poção de mana abaixo disso
     stPct: 40,               // bebe poção de resistência (stamina) abaixo disso
     teclaHp: '1', teclaSt: '2', teclaMp: '3',
-    skillsChefe: '4,5,6,7,q,e', // no chefe, além do automático, solta essas skills
-    buffsChefe: 'z,x',          // e esses buffs (a cada 20 s)
+    skillsChefe: '4,5,6,7,q,e,z', // no chefe, além do automático, solta essas skills
+    buffsChefe: 'x',            // e esse buff (a cada 20 s)
     maxRuns: 0,              // 0 = até acabar as chaves
     pararReliquia: true,     // para quando tiver 6 essências + 1 receita da relíquia na mochila
     ntfyTopico: '',
@@ -9835,7 +9835,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.21.0';
+    const VERSAO = '3.21.1';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',

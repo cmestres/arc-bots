@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot de Chefes
 // @namespace    arc-bot-chefes
-// @version      2.9.13
+// @version      2.9.14
 // @description  Entra nos chefes favoritos (prioridade total), usa buffs e poções, mantém a Caçada, choca ovos, vende itens no Valtor e no Ferreiro, e pausa e avisa no celular quando aparece captcha.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -22,7 +22,7 @@
     // ficam na página de verdade (unsafeWindow). Sem isso o bot não enxergava a categoria e não vendia nada.
     const JOGO = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
 
-    const VERSAO = '2.9.13';
+    const VERSAO = '2.9.14';
     const RT = globalThis.ARCCompletoRuntime;
     const TITULO_ORIG = document.title;
     // ===================== AJUSTES =====================
@@ -31,8 +31,8 @@
         hp: 70,          // toma poção de VIDA abaixo de 70%
         mp: 50,          // toma poção de MANA abaixo de 50%
         res: 40,         // toma poção de RESISTÊNCIA abaixo de 40%
-        buffs: 'Z,X',    // buffs: usados primeiro, sempre que saem da recarga
-        skills: '4,5,6,7,Q,E',   // v1.3: habilidades de ataque, também usadas assim que saem da recarga
+        buffs: 'X',    // buffs: usados primeiro, sempre que saem da recarga
+        skills: '4,5,6,7,Q,E,Z',   // habilidades de ataque, também usadas assim que saem da recarga
         ntfy: '',                // v1.4: tópico do ntfy (ex.: arc-cayetano-8k2p). Vazio = sem avisos no celular
         avisarRaridades: 'LENDÁRIO',   // padrão para novas instalações; configurações salvas são preservadas
         avisarVendaLeilao: true,
@@ -227,7 +227,7 @@
         }
     }
 
-    // v1.3: usa buffs (Z,X) E todas as habilidades de ataque assim que saem da recarga.
+    // Usa os buffs configurados (padrão X) e todas as habilidades de ataque assim que saem da recarga.
     // O Automático do jogo só solta uma a cada ~5s; aqui nenhuma fica parada esperando.
     const lista = (txt) => String(txt || '').split(',').map((s) => s.trim().toUpperCase()).filter(Boolean);
     const avisarRaridade = (rar) => {

@@ -4,6 +4,12 @@
 
 O Bot Completo reúne as atividades do jogo, a categoria **Rotina completa** e o **Alerta de Chat** em **um userscript e um painel**, incluindo agenda, rotina diária, notificações, Pescaria e comandos via ntfy. A versão atual está na [`main`](https://github.com/cmestres/arc-bots/tree/main), incluindo a integração das gravações da Galeria e da Tumba. As rodadas automáticas completas dessas duas dungeons ainda precisam de validação no jogo.
 
+## Atalhos padrão · 3.21.1
+
+Em novas configurações, **Ajustes → Buffs** usa apenas `X` e **Skills** usa `4,5,6,7,Q,E,Z`. As listas são compartilhadas entre os modos do Completo. Os scripts separados de Chefes e Dungeon usam o mesmo padrão.
+
+Atualize **ARC-Bot-Completo.user.js** e recarregue o jogo. As preferências salvas no navegador são preservadas; se já usava o bot, altere essas duas listas em **Ajustes** para aplicar o novo padrão ao seu perfil. O solver Python não precisa ser atualizado.
+
 ## Mapa de caça e Upar compartilhado · 3.17.0
 
 Atualize **ARC-Bot-Completo.user.js** pela main e recarregue. Em **Modo → Função**, escolha **Upar** ou **Chefes + Upar**. Nos dois aparece **Mapa de caça**, com **Automático · lógica de progressão** e **Mapa fixo**. Ao escolher fixo, selecione o mapa na lista, clique em **Aplicar modo e recarregar** e depois ligue com F8. Play/F8 também aplica uma escolha pendente antes de iniciar. Cada modo guarda sua própria preferência; a escolha de campo não altera o mapa salvo em Chefes de mapa.
