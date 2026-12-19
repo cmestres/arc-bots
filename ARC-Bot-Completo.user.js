@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.14.0
+// @version      3.14.1
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -6825,9 +6825,9 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
     const f = campo(); if (!f) return null;
     const V = f.VT_MP, base = f.VT_MAPA; const d = V._dbg(); const k = +base.ks || 1.3;
     let M = base, mini = null;
+    try { mini = f.VT_MINIMAPA?.(); } catch (_) {}
     if (DUNGEONS[cfg.dungeon]?.objetos && base.nome === 'dungeon_tumba') {
       try {
-        mini = f.VT_MINIMAPA?.();
         const blocos = mini?.blocos?.();
         if (Array.isArray(blocos)) M = { ...base, blocks: blocos, chaveNavegacao: mini.chave };
       } catch (_) { mini = null; }
@@ -6836,6 +6836,45 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
   }
   const idInimigo = m => m.cacaId ?? m.mpId ?? m.id;
   function vivos(C) { return C.V._inim().filter(m => !m.morto && !(m.stats && (m.stats.dead || m.stats.hp <= 0))); }
+  function pontoDoMapa(C, tipo, x, y) {
+    return (C.mini?.pontos || []).find(p => p.tipo === tipo && Math.hypot(p.x-x,p.y-y) <= 3);
+  }
+  function observarQuebras(C) {
+    if (!DUNGEONS[cfg.dungeon]?.objetos) return [];
+    if (!D.quebras) D.quebras = new Map();
+    const mimicos = new Set((C.dg.mimicos || []).map(m => m.id));
+    const registros = new Map(C.arm.filter(a => a.t === 'quebra').map(a => [a.id,{id:a.id,x:a.x,y:a.y}]));
+    for (const q of C.dg.quebras || []) registros.set(q.id,{id:q.id,x:q.x,y:q.y});
+    const inimigos = C.V._inim();
+    for (const m of inimigos) if (m.objeto) {
+      const id = String(idInimigo(m) || '').replace(/^q:/,'');
+      registros.set(id,{id,x:m.x*C.k,y:m.y*C.k});
+    }
+    for (const [id,q] of registros) {
+      if (mimicos.has(id)) continue;
+      const anterior = D.quebras.get(id);
+      D.quebras.set(id,Object.assign(anterior || {},q));
+    }
+    for (const q of D.quebras.values()) {
+      const m = inimigos.find(m => String(idInimigo(m)) === 'q:'+q.id);
+      if (m) { q.hp = m.stats?.hp; q.morto = !!(m.morto || m.stats?.dead || q.hp <= 0); }
+      const parede = C.base.blocks.some(b => b.grupo === q.id);
+      const aberta = parede && C.mini && C.M !== C.base && !C.M.blocks.some(b => b.grupo === q.id);
+      const morreu = q.morto || pontoDoMapa(C,'quebra',q.x,q.y)?.feito;
+      const confirmado = parede ? aberta && (morreu || !m) : !!morreu;
+      if (confirmado && !q.confirmado) {
+        log('quebrável confirmado '+q.id+(parede ? ' — passagem aberta' : ''));
+        for (const a of C.arm) if (a.t === 'bau' || a.t === 'moeda') {
+          const k = a.id+'@'+a.x+','+a.y;
+          D.ignora.delete(k);
+          if (!a.ativa && !pontoDoMapa(C,a.t,a.x,a.y)?.feito) D.feitos.delete(k);
+        }
+        D.semAlvoT = 0; D.rota = null; gradeCache = null;
+      }
+      q.confirmado = !!confirmado;
+    }
+    return [...D.quebras.values()];
+  }
 
   function gruposAbertos(C) {
     const { M, arm } = C, dg = C.dg; const at = new Set(arm.filter(a => a.ativa).map(a => a.id));
@@ -6908,6 +6947,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
 
   function listaAlvos(C) {
     const { M, arm } = C, dg = C.dg; const L = [];
+    const quebras = observarQuebras(C);
     const falsas = new Set(Object.keys(dg.falsas || {})); const seq = dg.seq || [];
     const at = new Set(arm.filter(a => a.ativa).map(a => a.id));
     let prox = null; for (const id of seq) if (!at.has(id)) { prox = id; break; }
@@ -6917,7 +6957,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
     const vitoria = new Set(M.armadilhas.filter(a => a.t === 'bau' && a.grupo === 'vitoria').map(a => a.id));
     const ig = k => D.feitos.has(k) || (D.ignora.get(k) || 0) > agora();
     for (const a of arm) {
-      const k = a.id + '@' + a.x + ',' + a.y; if (a.ativa || ig(k)) continue;
+      const k = a.id + '@' + a.x + ',' + a.y; if (a.ativa || pontoDoMapa(C,a.t,a.x,a.y)?.feito || ig(k)) continue;
       if (a.t === 'moeda') L.push({ k, id: a.id, t: 'moeda', x: a.x, y: a.y, pri: 1 });
       else if (a.t === 'bau') { if (mim.has(a.id) || bausCompletos || (vitoria.has(a.id) && !chefeOk)) continue; L.push({ k, id: a.id, t: 'bau', x: a.x, y: a.y, pri: 1 }); }
       else if (a.t === 'alavanca') {
@@ -6946,11 +6986,8 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
         if (placa && !placa.ativa && objeto && !ig('peso:' + peso.id))
           L.push({ k: 'peso:' + peso.id, id: peso.id, t: 'peso', x: objeto.x, y: objeto.y, peso, pri: 0 });
       }
-      for (const m of vivos(C)) {
-        const id = String(idInimigo(m) || '').replace(/^q:/, '');
-        if (m.objeto && !mim.has(id) && !ig('quebra:' + id))
-          L.push({ k: 'quebra:' + id, id, t: 'quebra', x: m.x * C.k, y: m.y * C.k, pri: 0 });
-      }
+      for (const q of quebras) if (!q.confirmado)
+        L.push({ k: 'quebra:'+q.id, id:q.id, t:'quebra', x:q.x, y:q.y, pri:0 });
       if (/c[âa]mara[s]? secreta/i.test(fal)) for (const zona of dg.secretas || []) {
         const [x,y,r,id] = zona;
         if (Number.isFinite(x) && Number.isFinite(y) && !ig('secreta:' + id))
@@ -6958,6 +6995,84 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
       }
     }
     return L;
+  }
+
+  function rotaQuebra(C, alvo, usados = []) {
+    const ab = gruposAbertos(C), G = grade(C.M,ab), {W,H,g} = G;
+    // Testar muitos pontos do outro lado de uma porta fechada com A* bloqueia
+    // o ciclo de poções. Rotula as áreas conectadas uma vez por mudança do mapa.
+    if (!G.zonas) {
+      const zonas = G.zonas = new Int32Array(g.length), fila = new Int32Array(g.length);
+      let numero = 0;
+      for (let inicio = 0; inicio < g.length; inicio++) if (!g[inicio] && !zonas[inicio]) {
+        let leitura = 0, fim = 1; fila[0] = inicio; zonas[inicio] = ++numero;
+        while (leitura < fim) {
+          const i = fila[leitura++], x = i%W, y = Math.floor(i/W);
+          for (const n of [x ? i-1 : -1,x+1 < W ? i+1 : -1,y ? i-W : -1,y+1 < H ? i+W : -1])
+            if (n >= 0 && !g[n] && !zonas[n]) { zonas[n] = numero; fila[fim++] = n; }
+        }
+      }
+    }
+    const sx = Math.max(0,Math.min(W-1,Math.floor(C.px/S))), sy = Math.max(0,Math.min(H-1,Math.floor(C.py/S)));
+    let zona = G.zonas[sy*W+sx];
+    for (let r = 1; !zona && r < 4; r++) for (let dy = -r; dy <= r && !zona; dy++) for (let dx = -r; dx <= r && !zona; dx++) {
+      const x = sx+dx, y = sy+dy;
+      if (x >= 0 && y >= 0 && x < W && y < H) zona = G.zonas[y*W+x];
+    }
+    if (!zona) return null;
+    for (const raio of [64,96,128]) {
+      const pontos = Array.from({length:8},(_,i) => ({x:alvo.x+Math.cos(i*Math.PI/4)*raio,y:alvo.y+Math.sin(i*Math.PI/4)*raio}));
+      pontos.sort((a,b) => Math.hypot(a.x-C.px,a.y-C.py)-Math.hypot(b.x-C.px,b.y-C.py));
+      for (const {x,y} of pontos) {
+        if (usados.some(p => Math.hypot(p.x-x,p.y-y) < 16)) continue;
+        const livre = [[0,0],[-10,0],[10,0],[0,-6],[0,6]].every(([dx,dy]) => {
+          const xx = Math.floor((x+dx)/S), yy = Math.floor((y+dy)/S);
+          return xx >= 0 && yy >= 0 && xx < W && yy < H && !g[yy*W+xx];
+        });
+        if (!livre || G.zonas[Math.floor(y/S)*W+Math.floor(x/S)] !== zona) continue;
+        const rota = caminho(C.M,ab,C.px,C.py,x,y,perigos(C,alvo.id));
+        if (rota) return {x,y,custo:rota.custo};
+      }
+    }
+    return null;
+  }
+  function controlarQuebra(C, alvo) {
+    const q = observarQuebras(C).find(q => q.id === alvo.id);
+    if (q?.confirmado) { segura([]); if (C.d.auto) C.V.auto(false); D.alvo = null; D.quebra = null; D.rota = null; return true; }
+    if (!q) { segura([]); if (RT) RT.pausar('Quebrável '+alvo.id+' sem confirmação do jogo'); else terminar('Quebrável sem confirmação do jogo'); return true; }
+    if (!D.quebra || D.quebra.id !== q.id) D.quebra = {id:q.id,hp:q.hp,progresso:agora(),tentativa:0,usados:[],hx:C.px,hy:C.py};
+    const P = D.quebra;
+    if (q.hp < P.hp) { P.progresso = agora(); P.tentativa = 0; }
+    P.hp = q.hp;
+    if (q.morto) {
+      segura([]); if (C.d.auto) C.V.auto(false);
+      status = 'confirmando a abertura da parede '+q.id;
+      if (!P.aguardando) P.aguardando = agora();
+      if (agora()-P.aguardando > 10000) { if (RT) RT.pausar('Parede '+q.id+' destruída, mas a passagem ainda não abriu'); else terminar('A passagem da parede '+q.id+' não abriu'); }
+      return true;
+    }
+    if (!P.apoio) P.apoio = rotaQuebra(C,q,P.usados);
+    if (!P.apoio) {
+      segura([]); if (C.d.auto) C.V.auto(false); status = 'buscando acesso ao quebrável '+q.id;
+      if (agora()-P.progresso > 15000) { if (RT) RT.pausar('Sem acesso para destruir '+q.id); else terminar('Sem acesso ao quebrável '+q.id); }
+      return true;
+    }
+    if (Math.hypot(C.px-P.apoio.x,C.py-P.apoio.y) > 26) {
+      if (Math.hypot(C.px-P.hx,C.py-P.hy) > 3) { P.hx = C.px; P.hy = C.py; P.progresso = agora(); }
+      if (C.d.auto) C.V.auto(false);
+      if (!andaAte(C,P.apoio,'quebra:'+q.id+':'+P.tentativa)) P.apoio = null;
+      status = 'aproximando para destruir '+q.id;
+    } else {
+      segura([]); if (!C.d.auto) C.V.auto(true); if (RT) RT.atacar();
+      else if (agora()-(P.skillT || 0) >= 350) { const sk = cfg.skillsChefe.split(',').map(k => k.trim()).filter(Boolean); P.skillI = ((P.skillI || 0)+1)%Math.max(1,sk.length); if (sk.length) tecla(sk[P.skillI]); P.skillT = agora(); }
+      status = 'destruindo '+q.id+' — aguardando confirmação';
+    }
+    if (agora()-P.progresso > 15000) {
+      segura([]); if (C.d.auto) C.V.auto(false); P.tentativa++; if (P.apoio) P.usados.push(P.apoio); P.apoio = null; D.rota = null; D.ultPos = null; P.progresso = agora();
+      if (P.tentativa >= 3) { if (RT) RT.pausar('Quebrável '+q.id+' continua intacto após reposicionar; não foi considerado concluído'); else terminar('Quebrável '+q.id+' não confirmou destruição'); }
+      else log('quebrável '+q.id+' ainda vivo — reposicionando para tentar novamente');
+    }
+    return true;
   }
 
   function segmentoPeso(objeto, rota) {
@@ -7160,7 +7275,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
   function passoDg() {
     const C = ctx(); if (!C || !C.M.dungeon) return;
     if (DUNGEONS[cfg.dungeon]?.objetos && (!C.mini || C.M === C.base)) { segura([]); RT?.pausar('Tumba: leitura do mapa ao vivo indisponível'); return; }
-    if (C.d.morto) { D.ultPos = null; segura([]); if (!D.morreuT) { D.morreuT = agora(); log('morri — esperando voltar'); } status = 'morto'; return; }
+    if (C.d.morto) { D.ultPos = null; D.quebra = null; segura([]); if (!D.morreuT) { D.morreuT = agora(); log('morri — esperando voltar'); } status = 'morto'; return; }
     D.morreuT = 0;
     const chefe = chefeVivo(C);
     const naLutaChefe = chefe && Math.hypot(chefe.x - C.d.x, chefe.y - C.d.y) < 420;
@@ -7173,11 +7288,13 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
       status = '100% — saindo'; return;
     }
     if (entradaDaDungeon(C)) return;
+    observarQuebras(C);
     if (entrarCamaraChefe(C, chefe)) return;
+    if (D.alvo?.t === 'quebra') return controlarQuebra(C,D.alvo);
 
     // luta: inimigo perto -> automático do jogo
     const mimicos = new Set(cfg.dungeon === 'tumba' ? (C.dg.mimicos || []).map(m => 'q:' + m.id) : []);
-    const vs = vivos(C).filter(m => !mimicos.has(String(idInimigo(m)))); let perto = null, pd = 1e9;
+    const vs = vivos(C).filter(m => !mimicos.has(String(idInimigo(m))) && !(DUNGEONS[cfg.dungeon]?.objetos && m.objeto)); let perto = null, pd = 1e9;
     for (const m of vs) { const dd = Math.hypot(m.x - C.d.x, m.y - C.d.y); if (dd < pd) { pd = dd; perto = m; } }
     if (perto && pd < 220) {
       segura([]); if (D.peso) D.peso.fase = 'aproximar'; if (!C.d.auto) C.V.auto(true); D.lutaAte = agora() + 1200; status = 'lutando: ' + (perto.name || perto.kind); D.ultPos = null;
@@ -7200,8 +7317,9 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
       else if (agora() - D.alvo.chegou > (D.alvo.t === 'bau' ? 1500 : 4000)) {
         if (D.alvo.t === 'bau') {
           const b = bausHud();
-          if (b && b.n > D.alvo.bauAntes) { D.feitos.add(D.alvo.k); log('baú aberto ' + D.alvo.id + ' (' + b.n + '/' + b.t + ')'); }
-          else { D.tent = D.tent || {}; D.tent[D.alvo.k] = (D.tent[D.alvo.k] || 0) + 1; if (D.tent[D.alvo.k] >= 2) D.feitos.add(D.alvo.k); else D.ignora.set(D.alvo.k, agora() + 20000); log('baú ' + D.alvo.id + ' não contou (já aberto?)'); }
+          const ponto = pontoDoMapa(C,'bau',D.alvo.x,D.alvo.y);
+          if (ponto ? ponto.feito : b && b.n > D.alvo.bauAntes) { D.feitos.add(D.alvo.k); log('baú confirmado ' + D.alvo.id); }
+          else { D.ignora.set(D.alvo.k, agora() + 20000); log('baú ' + D.alvo.id + ' ainda sem confirmação — continua pendente'); }
         } else if (D.alvo.t === 'secreta') { D.feitos.add(D.alvo.k); log('câmara visitada ' + D.alvo.id); }
         else { D.ignora.set(D.alvo.k, agora() + (D.alvo.t === 'chefe' ? 8000 : 60000)); log('nada em ' + D.alvo.id); }
         D.alvo = null; D.rota = null;
@@ -7214,7 +7332,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
 
     if (!D.alvo) {
       const ab = gruposAbertos(C); let best = null, bc = Infinity;
-      for (const a of L) { const r = caminho(C.M, ab, C.px, C.py, a.x, a.y, perigos(C, a.id)); if (!r) continue; const c = r.custo + a.pri * 300; if (c < bc) { bc = c; best = a; } }
+      for (const a of L) { const r = a.t === 'quebra' ? rotaQuebra(C,a) : caminho(C.M, ab, C.px, C.py, a.x, a.y, perigos(C, a.id)); if (!r) continue; const c = r.custo + a.pri * 300; if (c < bc) { bc = c; best = a; } }
       if (!best && (/chefe/.test(falta()) || chefe)) {
         const cp = C.M.chefePos || [0, 0]; const ch = chefe;
         const x = ch ? ch.x * C.k : cp[0], y = ch ? ch.y * C.k : cp[1];
@@ -7233,6 +7351,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
     }
     if (D.alvo.t === 'chefe') { const ch = chefeVivo(C); if (ch) { D.alvo.x = ch.x * C.k; D.alvo.y = ch.y * C.k; } }
     if (D.alvo.t === 'peso') return controlarPeso(C, D.alvo);
+    if (D.alvo.t === 'quebra') return controlarQuebra(C,D.alvo);
 
     const ok = andaAte(C, D.alvo, D.alvo.k);
     if (!ok) { log('sem caminho p/ ' + D.alvo.t + ' ' + D.alvo.id); D.ignora.set(D.alvo.k, agora() + 30000); D.alvo = null; segura([]); return; }
@@ -7446,7 +7565,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
         if (C && C.M.dungeon) cuidaVida(C, !!chefeVivo(C));
         else RT.core.curar();
       },
-      parar() { if (D) { D.ultPos = null; D.peso = null; } segura([]); try { const C = ctx(); if (C?.d.auto) C.V.auto(false); } catch (_) {} },
+      parar() { if (D) { D.ultPos = null; D.peso = null; D.quebra = null; } segura([]); try { const C = ctx(); if (C?.d.auto) C.V.auto(false); } catch (_) {} },
     });
     if (RT.atividadeAtual() !== 'dungeon') return;
   }
@@ -9534,7 +9653,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.14.0';
+    const VERSAO = '3.14.1';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',

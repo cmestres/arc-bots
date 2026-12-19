@@ -4,6 +4,16 @@
 
 O Bot Completo reúne as atividades do jogo, a categoria **Rotina completa** e o **Alerta de Chat** em **um userscript e um painel**, incluindo agenda, rotina diária, notificações, Pescaria e comandos via ntfy. A versão atual está na [`main`](https://github.com/cmestres/arc-bots/tree/main), incluindo a integração das gravações da Galeria e da Tumba. As rodadas automáticas completas dessas duas dungeons ainda precisam de validação no jogo.
 
+## Paredes quebráveis e coleta pendente · 3.14.1
+
+Atualize **ARC-Bot-Completo.user.js** pela main e recarregue o jogo. O motor Dungeon **1.4.2** mantém o quebrável como alvo até confirmar sua destruição. Nas paredes que bloqueiam passagem, também exige que os blocos da parede tenham desaparecido da colisão do mapa. Um ataque, chegar perto, acabar o prazo normal de um alvo ou o objeto sumir momentaneamente da lista não contam como conclusão.
+
+O bot procura uma posição acessível junto à parede e continua atacando enquanto há dano. Se passar 15 segundos sem progresso, tenta outra posição; após três tentativas sem avanço, pausa com o motivo no painel e mantém o objetivo pendente. Se a parede morreu mas a passagem não abrir em 10 segundos, também pausa para conferência. A retomada após uma pausa reinicia esses prazos.
+
+Quando a abertura é confirmada, moedas e baús antes ignorados voltam à busca. Um baú sem confirmação permanece pendente mesmo depois de duas tentativas: na Tumba, o bot confere o estado individual no minimapa, além do contador geral. Os testes cobrem dano insuficiente no primeiro ataque, abertura atrasada, desaparecimento do ator, novas tentativas de coleta e a geometria da parede inicial. A saída com prêmio continua exigindo 100% no jogo.
+
+Sem configuração nova ou mudança no solver Python, builds, tiers, distribuição de pontos, ouro ou consumo de chaves. A atualização mantém as regras de PT fixa e progressão por nível da 3.14.0. A validação desta correção foi em simulação; falta conferir uma rodada real com esta versão.
+
 ## Câmara do chefe e última estátua · 3.13.1
 
 Atualize **ARC-Bot-Completo.user.js** pela main e recarregue o jogo. O motor Dungeon **1.4.1** exige entrar na câmara antes de ligar o Automático e soltar skills contra o chefe. Usa os limites da sala quando o mapa os informa, com uma margem para atravessar a entrada; nos mapas antigos, aproxima da posição fixa da sala. Se o personagem voltar para a ponte durante a luta, interrompe os ataques e entra novamente. As poções continuam sendo verificadas a cada 100 ms. Se a passagem ficar inacessível ou não houver avanço por 12 segundos, pausa com o motivo no painel.
@@ -330,6 +340,8 @@ python3 -m unittest discover -s tests -p 'test_*.py'
 ```
 
 ## Validação desta entrega
+
+Verificação da **3.14.1**: **189 testes JavaScript passaram**, incluindo primeira tentativa insuficiente contra uma parede, confirmação tardia da passagem, retomada de moeda e baú, baú sem confirmação após duas tentativas, aproximação pela geometria da parede inicial e retomada após pausa. Sintaxe e reprodução do build também conferidas. Os cenários foram simulados; a rodada real desta versão ainda precisa ser validada.
 
 Verificação da **3.14.0**: **168 testes no runner JavaScript e 9 testes Python passaram**, além de todos os scripts `test-*.js`. Os testes cobrem PT fixa desligada por padrão, persistência do checkbox, proteção do Caio somente com a opção ativa, nível mínimo exato do destino, nível desconhecido, integrantes ausentes, terceiros fora da equipe e Follow. No Chrome, a versão 3.14.0 foi confirmada; o checkbox real apareceu desmarcado, ficou visível em Upar → Grupo e combate em campo e ativou Gerenciar grupo ao ser marcado. Ao final, a opção foi desmarcada sem salvar e o bot permaneceu desligado. A build final integrada com a correção 3.13.1 da Tumba foi recarregada novamente. As interações entre os quatro personagens foram simuladas.
 

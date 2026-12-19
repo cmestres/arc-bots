@@ -2,6 +2,14 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## 3.14.1
+
+- Atualize o Bot Completo pela main e recarregue. O motor Dungeon 1.4.2 mantém quebráveis da Tumba pendentes até confirmar a morte do objeto; nas paredes, exige também a abertura real da passagem no mapa. Aproxima pelo lado acessível e não aplica o prazo genérico de 40 segundos nem conclui o alvo apenas por proximidade ou desaparecimento do ator.
+- Sem dano por 15 segundos, tenta outra posição de ataque. Após três tentativas sem avanço, pausa sem registrar conclusão; se a parede morreu e a passagem não abriu em 10 segundos, pausa com esse motivo. Pausar e retomar reinicia o prazo da tentativa. A busca de pontos junto à parede reutiliza áreas conectadas do mapa para evitar repetir caminhos impossíveis.
+- Confirmar a abertura recoloca moedas e baús ignorados na busca. Baús sem confirmação continuam pendentes após duas tentativas; na Tumba, a coleta é conferida pelo estado individual do minimapa, evitando considerar outro aumento do contador como prova de abertura daquele baú.
+- Os 189 testes JavaScript passaram. Regressões simuladas cobrem a parede inicial, o primeiro ataque insuficiente, alvo com mais de 40 segundos, abertura atrasada, ator desaparecido, tentativas por posições diferentes, coleta de moeda/baú e retomada após pausa. A rodada real desta versão ainda precisa ser conferida.
+- Nenhuma configuração nova; solver Python, builds, tiers, pontos, ouro e consumo de chaves permanecem iguais. Preserva PT fixa e progressão por nível da 3.14.0.
+
 ## 3.14.0
 
 - Atualize o Completo e recarregue. Em **Upar → Grupo e combate em campo**, o novo checkbox **PT fixa · Caio, VIRUS, 3nvull e Unm4ker** fica desmarcado por padrão. Sem ele, o modo solo não usa a prioridade nem a proteção da PT do Caio.

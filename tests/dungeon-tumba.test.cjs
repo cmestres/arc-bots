@@ -9,7 +9,7 @@ function tumba(dungeon = 'tumba') {
     const primeiro = gravacao.eventos.find(e => e.objetos), timers = [], teclas = new Set();
     const s = { now: 20000, x: primeiro.x, y: primeiro.y, ligado: true, pausas: [], auto: false, ataques: 0,
         hud: 'Tumba do Faraó Esquecido — 0% Moedas 0/8 · Baús 0/10 · Falta: 5 quebráveis, 3 câmaras secretas',
-        arm: structuredClone(primeiro.objetos), mobs: [], abertos: new Set(), bloqueios: null };
+        arm: structuredClone(primeiro.objetos), mobs: [], pontos: [], abertos: new Set(), bloqueios: null };
     const base = { ...gravacao.mapa, blocks: gravacao.mapa.blocos, dg: structuredClone(gravacao.mapa.regras) };
     const V = { _dbg: () => ({ x:s.x/base.ks, y:s.y/base.ks, hp:100, st:100, mana:100, auto:s.auto }),
         _arm: () => s.arm, _inim: () => s.mobs, auto(on) {s.auto=on;},
@@ -17,7 +17,7 @@ function tumba(dungeon = 'tumba') {
     const doc = { querySelector: sel => sel === '.vt-chefe-hud' ? {offsetParent:{},innerText:s.hud,contains:()=>false} : sel === '.rpv-hp' ? {textContent:'100/100'} : null,
         querySelectorAll: () => [], dispatchEvent(e) { if(e.type==='keydown')teclas.add(e.key); else teclas.delete(e.key); } };
     const f = { VT_MAPA:base, VT_MP:V, document:doc, frameElement:{offsetParent:{},clientWidth:900},
-        VT_MINIMAPA: () => ({chave:[...s.abertos].sort().join(',')+'|'+(s.bloqueios?.length||0),blocos:()=>s.bloqueios || base.blocks.filter(b=>!s.abertos.has(b.grupo))}) };
+        VT_MINIMAPA: () => ({chave:[...s.abertos].sort().join(',')+'|'+(s.bloqueios?.length||0),pontos:s.pontos,blocos:()=>s.bloqueios || base.blocks.filter(b=>!s.abertos.has(b.grupo))}) };
     const root = { document:doc, frames:[f], length:1, console:{log(){}},localStorage:{getItem:()=>null,setItem(){}},
         KeyboardEvent:class {constructor(type,opts){Object.assign(this,{type},opts);}} };
     const runtime = {config:{dungeon},core:{cfg:{hp:70,mp:50,res:40,skills:'Q,E',buffs:'Z'}},
@@ -127,7 +127,8 @@ test('Tumba lê portas reais, evita falsos/mímicos e busca quebráveis vivos pe
     const L=h.api.listaAlvos(h.api.ctx());
     assert.ok(L.some(a=>a.t==='quebra'&&a.id==='Q1'));
     for(const id of ['AF1','AF2','AF3','AF4','BM','SM'])assert.ok(!L.some(a=>a.id===id),id);
-    h.s.mobs[0].stats.hp=0;assert.ok(!h.api.listaAlvos(h.api.ctx()).some(a=>a.id==='Q1'));
+    h.s.mobs[0].stats.hp=0;assert.ok(h.api.listaAlvos(h.api.ctx()).some(a=>a.id==='Q1'),'HP zero ainda aguarda a passagem');
+    h.s.abertos.add('Q1');assert.ok(!h.api.listaAlvos(h.api.ctx()).some(a=>a.id==='Q1'));
 });
 test('registro contém as três placas ativadas, sequência correta e conclusão real em 100%',()=>{
     const h=tumba();h.reproduzir(1188310);
@@ -171,4 +172,106 @@ test('pausa cancela pulso e Tumba interrompe sem mapa nativo, sem gastar nova en
     assert.deepEqual([caixa.x,caixa.y],pos);assert.equal(h.teclas.size,0);
     const semLeitura=tumba();semLeitura.f.VT_MINIMAPA=undefined;semLeitura.api.passoDg();
     assert.equal(semLeitura.s.ligado,false);assert.match(semLeitura.s.pausas[0],/mapa ao vivo/);
+});
+
+function paredeInicial() {
+    const h=tumba();
+    h.base.w=1000;h.base.h=800;
+    h.base.blocks=[{x:480,y:0,w:32,h:800,grupo:'Q1'}];
+    h.base.dg={abre:{Q1:['Q1']},quebras:[{id:'Q1',x:496,y:400}]};
+    h.s.arm=[{id:'Q1',t:'quebra',x:496,y:400,ativa:false},{id:'M1',t:'moeda',x:650,y:400,ativa:false},{id:'B1',t:'bau',x:700,y:400,ativa:false}];
+    h.s.x=400;h.s.y=400;h.s.hud='Tumba — 0% Moedas 0/1 · Baús 0/1 · Falta: 1 quebrável';
+    h.s.pontos=[{tipo:'bau',x:700,y:400,feito:false},{tipo:'moeda',x:650,y:400,feito:false}];
+    h.s.mobs=[{cacaId:'q:Q1',objeto:true,x:496/h.base.ks,y:400/h.base.ks,stats:{hp:100,dead:false}}];
+    return h;
+}
+function chegarNaParede(h) {
+    h.api.passoDg();assert.equal(h.api.getD().alvo?.id,'Q1');
+    const p=h.api.getD().quebra.apoio;assert.ok(p.x<480,'apoio deve ficar do lado acessível da parede');
+    h.s.x=p.x;h.s.y=p.y;h.api.passoDg();assert.ok(h.s.ataques>0);
+}
+test('parede inicial no mapa gravado é alcançada pelo lado livre, sem caminhar para dentro dela',()=>{
+    const h=tumba();h.s.arm=h.s.arm.filter(a=>a.id==='Q1');
+    h.base.dg={abre:{Q1:['Q1']},quebras:[{id:'Q1',x:2640,y:2000}]};
+    h.s.mobs=[{cacaId:'q:Q1',objeto:true,x:2640/h.base.ks,y:2000/h.base.ks,stats:{hp:60,dead:false}}];
+    h.api.passoDg();assert.equal(h.api.getD().alvo.id,'Q1');
+    const p=h.api.getD().quebra.apoio;assert.ok(p);
+    for(const [dx,dy] of [[0,0],[-10,0],[10,0],[0,-6],[0,6]])
+        assert.ok(!h.api.ctx().M.blocks.some(b=>p.x+dx>=b.x&&p.x+dx<b.x+b.w&&p.y+dy>=b.y&&p.y+dy<b.y+b.h));
+});
+test('parede que sobrevive ao primeiro ataque continua sendo alvo mesmo após 40 segundos',()=>{
+    const h=paredeInicial();chegarNaParede(h);
+    h.s.mobs[0].stats.hp=60;h.s.now+=5000;h.api.passoDg();
+    const ataques=h.s.ataques;
+    h.s.mobs[0].stats.hp=59;h.s.now+=42000;h.api.passoDg();
+    assert.equal(h.api.getD().alvo.id,'Q1');assert.ok(h.s.ataques>ataques);
+    assert.equal(h.api.getD().quebras.get('Q1').confirmado,false);
+    assert.equal(h.api.getD().ignora.has('quebra:Q1'),false);assert.equal(h.s.ligado,true);
+});
+test('HP zero e desaparecimento do ator aguardam a abertura real; depois moeda e baú voltam à rota',()=>{
+    const h=paredeInicial();chegarNaParede(h);
+    for(const id of ['M1','B1'])h.api.getD().ignora.set(id+'@'+(id==='M1'?650:700)+',400',h.s.now+60000);
+    h.api.getD().feitos.add('B1@700,400');
+    h.s.mobs[0].stats.hp=0;h.s.mobs[0].stats.dead=true;h.api.passoDg();
+    assert.equal(h.api.getD().alvo.id,'Q1');assert.equal(h.api.getD().quebras.get('Q1').confirmado,false);
+    h.s.mobs=[];h.s.now+=1000;h.api.passoDg();assert.equal(h.api.getD().alvo.id,'Q1');
+    h.s.abertos.add('Q1');h.api.passoDg();
+    assert.equal(h.api.getD().quebras.get('Q1').confirmado,true);
+    assert.equal(h.api.getD().ignora.size,0);assert.equal(h.api.getD().feitos.has('B1@700,400'),false);
+    h.api.passoDg();assert.equal(h.api.getD().alvo.id,'M1');
+    h.s.x=650;h.s.arm.find(a=>a.id==='M1').ativa=true;h.s.pontos.find(p=>p.tipo==='moeda').feito=true;
+    h.api.passoDg();assert.equal(h.api.getD().alvo.id,'B1');
+});
+test('ator que some sem morrer não comprova a destruição da parede',()=>{
+    const h=paredeInicial();chegarNaParede(h);h.s.mobs=[];h.api.passoDg();
+    assert.equal(h.api.getD().quebras.get('Q1').confirmado,false);
+    assert.equal(h.api.getD().alvo.id,'Q1');assert.equal(h.s.ligado,true);
+});
+test('parede sem dano tenta outra posição e pausa sem marcar sucesso se continuar intacta',()=>{
+    const h=paredeInicial();chegarNaParede(h);
+    const primeiro={...h.api.getD().quebra.apoio};
+    h.s.now+=16000;h.api.passoDg();h.api.passoDg();
+    const segundo=h.api.getD().quebra.apoio;
+    assert.ok(Math.hypot(primeiro.x-segundo.x,primeiro.y-segundo.y)>=16);
+    for(let i=0;i<2;i++){h.s.now+=16000;h.api.passoDg();}
+    assert.equal(h.s.ligado,false);assert.match(h.s.pausas[0],/continua intacto/);
+    assert.equal(h.api.getD().quebras.get('Q1').confirmado,false);
+    assert.equal(h.api.getD().feitos.has('quebra:Q1'),false);assert.equal(h.teclas.size,0);
+});
+test('duas tentativas de baú sem confirmação nunca removem o baú dos objetivos pendentes',()=>{
+    const h=paredeInicial();h.s.abertos.add('Q1');h.s.mobs[0].stats.hp=0;
+    h.s.arm.find(a=>a.id==='M1').ativa=true;h.s.x=700;h.s.y=400;
+    for(let i=0;i<2;i++){
+        h.api.passoDg();assert.equal(h.api.getD().alvo.id,'B1');h.s.now+=100;h.api.passoDg();
+        h.s.now+=1600;h.api.passoDg();
+        assert.equal(h.api.getD().feitos.has('B1@700,400'),false);
+        h.s.now+=21000;
+    }
+    assert.ok(h.api.listaAlvos(h.api.ctx()).some(a=>a.id==='B1'));
+    h.s.pontos.find(p=>p.tipo==='bau').feito=true;
+    assert.ok(!h.api.listaAlvos(h.api.ctx()).some(a=>a.id==='B1'));
+});
+test('o contador de outro baú não confirma um baú que o minimapa ainda mostra fechado',()=>{
+    const h=paredeInicial();h.s.abertos.add('Q1');h.s.mobs[0].stats.hp=0;
+    h.s.arm.find(a=>a.id==='M1').ativa=true;h.s.x=700;h.s.y=400;
+    h.api.passoDg();h.s.now+=100;h.api.passoDg();
+    h.s.hud='Tumba — 50% Moedas 1/1 · Baús 1/2';h.s.now+=1600;h.api.passoDg();
+    assert.equal(h.api.getD().feitos.has('B1@700,400'),false);
+});
+test('pausa zera a tentativa de combate à parede e retomar não herda o prazo expirado',()=>{
+    const h=paredeInicial();chegarNaParede(h);h.runtime.pausar('operador');h.s.now+=120000;
+    h.s.ligado=true;h.api.passoDg();
+    assert.equal(h.s.ligado,true);assert.equal(h.api.getD().quebra.tentativa,0);
+    assert.equal(h.api.getD().quebra.progresso,h.s.now);
+});
+test('caminhar até uma parede distante conta como avanço e não consome nova tentativa de ataque',()=>{
+    const h=paredeInicial();h.s.x=100;h.api.passoDg();
+    h.s.x=200;h.s.now+=16000;h.api.passoDg();
+    assert.equal(h.api.getD().quebra.tentativa,0);assert.equal(h.api.getD().quebra.progresso,h.s.now);
+    assert.equal(h.s.ligado,true);
+});
+for(const dungeon of ['galeria','fornalha'])test(dungeon+': minimapa confirma individualmente um baú já aberto',()=>{
+    const h=tumba(dungeon);h.s.arm=[{id:'B1',t:'bau',x:700,y:400,ativa:false}];
+    h.s.pontos=[{tipo:'bau',x:700,y:400,feito:true}];
+    assert.ok(!h.api.listaAlvos(h.api.ctx()).some(a=>a.id==='B1'));
 });
