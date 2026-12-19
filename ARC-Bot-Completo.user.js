@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.12.0
+// @version      3.12.1
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -309,9 +309,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
             presetFarm: ['farm','skills','manual','joias','pvp'].includes(valor.presetFarm) ? valor.presetFarm : 'manual',
             grupo: valor.grupo !== false,
             criarGrupo: valor.criarGrupo !== false,
-            chatGrupo: valor.chatGrupo !== false,
             trocarServidor: valor.trocarServidor !== false,
-            anunciarGrupo: valor.anunciarGrupo === true,
             combateCampo: valor.combateCampo !== false,
             comprarFerro: valor.comprarFerro === true,
             agendaAtiva: valor.agendaAtiva === true,
@@ -4387,7 +4385,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
 (function () {
     'use strict';
     if (window.top !== window.self) return;     // só roda na página principal, nunca dentro do iframe do mapa
-    const VERSAO = '0.23.1';
+    const VERSAO = '0.23.2';
     const RT = globalThis.ARCCompletoRuntime;
     const MODOS = ['upar', 'mapa', 'pocoes'];
 
@@ -4396,7 +4394,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
         ligado: false,
         hp: 70, mp: 50, res: 40,      // % pra tomar poção
         ntfy: '',                     // tópico do ntfy (avisos no celular)
-        chatGrupo: true, combateCampo: true, anunciarGrupo: false,
+        combateCampo: true,
         grupo: true,                  // v0.4: procura grupo do mesmo mapa e aceita convite
         trocarServidor: true,         // v0.5: troca de servidor se lá tiver um grupo bem melhor
         comprarPocoes: false,         // v0.5.3: desligado — no farm cai muita poção no chão
@@ -5599,38 +5597,12 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
             return {nick:x.nick,nv,local,aqui,desde,ativo:Date.now()-ativo<45000,online};
         });
     }
-    function mensagemGrupo(m,nv,ms){
-        if(!opcaoUp('chatGrupo')||semGrupo()||!podeGrupo(m)||!G()?.sendChat)return;
-        const memo=memoriaUp();if(!memo)return;
-        const {v}=memo,agora=Date.now(),alvo=mapaAlvo(nv);
-        if(v.nv>nv){v.avisos={};v.mudou=null;}
-        if(v.nv!==nv){v.nv=nv;memo.salvar();}
-        if(agora-(v.chat||0)<90000)return;
-        const avisos=v.avisos||(v.avisos={});
-        const mandar=(k,msg)=>{
-            if(agora-(avisos[k]||0)<(k.startsWith('mapa:')?600000:3600000)||!podeGrupo(m)||!G().inGroup())return;
-            avisos[k]=v.chat=agora;
-            v.avisos=Object.fromEntries(Object.entries(avisos).filter(([,n])=>agora-n<3600000));
-            memo.salvar();G().sendChat({value:msg});log('Chat do grupo · solicitei envio de “'+msg+'”');
-        };
-        const dest=seguinteDe(m);
-        if(dest===alvo&&nv>m[3]&&acesso(dest)?.ok===true&&!acesso(dest)?.pen&&chefeFeito(m)!==false&&ms.some(x=>x.aqui))
-            return mandar('pronto:'+dest[0],'Já posso ir para '+dest[1]+'. Quem vem?');
-        if(m!==alvo||acesso(m)?.ok!==true)return;
-        const atrasados=ms.filter(x=>x.local===anteriorDe(m)&&x.online&&x.nv>=m[2]&&x.nv<=m[3]&&agora-x.desde>=45000&&
-            /^[\p{L}\p{N}_ .-]{1,32}$/u.test(x.nick)&&agora-(avisos['nick:'+x.nick]||0)>=3600000);
-        if(atrasados.length&&agora-(avisos['mapa:'+m[0]]||0)>=600000){
-            const nomes=atrasados.map(x=>x.nick).join(', ');
-            for(const x of atrasados)avisos['nick:'+x.nick]=agora;
-            mandar('mapa:'+m[0],nomes+', se já liberaram o chefe, venham para '+m[1]+'.');
-        }
-    }
     function ajudaCurta(m,nv,ms){
         const dest=seguinteDe(m),memo=memoriaUp();
         if(!memo||!podeGrupo(m)||semGrupo()||nv!==m[3]+1||dest!==mapaAlvo(nv)||acesso(dest)?.ok!==true)return false;
         const {v}=memo;
-        if(v.mudou?.id!==m[0]){
-            v.mudou={id:m[0],ate:Date.now()+(ms.some(x=>x.aqui&&x.nv===m[3]&&x.ativo)?45000:0)};
+        if(v.mudou?.id!==m[0]||v.mudou.nv!==nv){
+            v.mudou={id:m[0],nv,ate:Date.now()+(ms.some(x=>x.aqui&&x.nv===m[3]&&x.ativo)?45000:0)};
             memo.salvar();
             if(v.mudou.ate>Date.now())log('Grupo · até 45 s de ajuda no último nível de '+m[1]);
         }
@@ -5731,7 +5703,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
             clicar(sim);log('Grupo · convite de jogador do campo');
         }
     }
-    async function publicarOuAceitar(w,m){
+    function aceitarPedidoGrupo(w,m){
         if(!souLider()||membros().length>=6||!podeGrupo(m))return false;
         for(const r of w.querySelectorAll('.rgp-ped')){
             const nv=+(txt(r.querySelector('.rgp-nv')).match(/\d+/)?.[0]||0);
@@ -5740,13 +5712,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
                 clicar(b);log('Grupo · pedido compatível com '+m[1]);return true;
             }
         }
-        if(!opcaoUp('anunciarGrupo'))return false;
-        const sel=w.querySelector('.rgp-post select'),op=Array.from(sel?.options||[]).find(o=>o.text.startsWith('Caçada: '+m[1]+' (Nv '));
-        const b=Array.from(w.querySelectorAll('.rgp-post button')).find(x=>/^(Publicar|Atualizar)$/.test(txt(x)));
-        if(!op||!visivel(b)||b.disabled||txt(b)==='Atualizar'&&sel.value===op.value||w.querySelector('.rgp-post input')?.value)return false;
-        sel.value=op.value;sel.dispatchEvent(new Event('change',{bubbles:true}));
-        if(sel.value!==op.value||!podeGrupo(m))return false;
-        clicar(b);log('Grupo · anúncio solicitado para '+m[1]);return true;
+        return false;
     }
     async function revisarGrupo(m,nv,ms){
         if(!podeGrupo(m)||!G()?.you?.()||!jogoUp().ARC_RGP_ACHAR?.abrir||!document.querySelector('.rgp-box'))return false;
@@ -5777,7 +5743,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
             }
             const w=quadro(),nova=w?.querySelector('.rgp-win-lista')?.firstChild;
             if(!visivel(w)||!nova||nova===antiga||!valido()){revisao.fora=revisao.candidato=null;return false;}
-            if(!solo&&await publicarOuAceitar(w,m))return true;
+            if(!solo&&aceitarPedidoGrupo(w,m))return true;
             const grupos=lerGrupos(w,nv,m);
             const local=grupos.find(g=>!g.outroServ);
             const fora=grupos.find(g=>g.outroServ&&g.n>=3);
@@ -5994,7 +5960,6 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
         if(m&&podeGrupo(m)){
             try{
                 const ms=lerMembros(m),pen=punicao(m,nv);
-                mensagemGrupo(m,nv,ms);
                 const decisao=compararFaixas(m,alvo,nv,ms,pen);
                 if(decisao==='voltar'&&!pausaAuto&&podeGrupo(m)&&nivel()===nv){
                     try{await irParaMapa(anteriorDe(alvo));ultimoXpEm=Date.now();}
@@ -6517,7 +6482,6 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
         cfg.res = n('Poção de RESISTÊNCIA abaixo de quantos %?', cfg.res);
         cfg.grupo = confirm('Procurar grupo sozinho (mesmo mapa)?\nOK = sim · Cancelar = não');
         cfg.ovos = confirm('Chocar ovos sozinho a cada 5 min (V → Fox → Chocar)?\nOK = sim · Cancelar = não');
-        cfg.chatGrupo = cfg.grupo && confirm('Enviar avisos de mudança de mapa no grupo?');
         cfg.combateCampo = confirm('Ativar Modo Combate nos campos a partir do Nv 50? Outros jogadores poderão atacar.');
         cfg.trocarServidor = cfg.grupo && confirm('Pode trocar de SERVIDOR se lá tiver um grupo bem melhor (3+ pessoas)?\nOK = sim · Cancelar = não');
         const t = prompt('Tópico do ntfy (vazio = sem aviso):', cfg.ntfy);
@@ -8959,9 +8923,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
             <details><summary>Grupo e combate em campo</summary>
             <label class="lin"><span>Gerenciar grupo no campo</span><input type="checkbox" id="arc-up-grupo"></label>
             <label class="lin"><span>Convidar jogadores do campo se estiver solo</span><input type="checkbox" id="arc-up-criarGrupo"></label>
-            <label class="lin"><span>Avisar mudanças no chat do grupo</span><input type="checkbox" id="arc-up-chatGrupo"></label>
             <label class="lin"><span>Comparar servidores e trocar se compensar</span><input type="checkbox" id="arc-up-trocarServidor"></label>
-            <label class="lin"><span>Anunciar como líder (pode aparecer no Geral)</span><input type="checkbox" id="arc-up-anunciarGrupo"></label>
             <label class="lin"><span>Modo Combate automático no Nv 50+ (risco de PvP)</span><input type="checkbox" id="arc-up-combateCampo"></label>
             <p>Duas quedas em 5 min suspendem o Combate por 30 min. Desmarcar a automação deixa o controle do PvP com você.</p>
             </details>
@@ -9039,9 +9001,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
         $('arc-min-ferro').checked = !!cfg.comprarFerro;
         $('arc-up-grupo').checked = !!cfg.grupo;
         $('arc-up-criarGrupo').checked = !!cfg.criarGrupo;
-        $('arc-up-chatGrupo').checked = !!cfg.chatGrupo;
         $('arc-up-trocarServidor').checked = !!cfg.trocarServidor;
-        $('arc-up-anunciarGrupo').checked = !!cfg.anunciarGrupo;
         $('arc-up-combateCampo').checked = !!cfg.combateCampo;
 
         const descricoes = {
@@ -9106,9 +9066,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
                 runtime.salvar({
                     grupo: $('arc-up-grupo').checked,
                     criarGrupo: $('arc-up-criarGrupo').checked,
-                    chatGrupo: $('arc-up-chatGrupo').checked,
                     trocarServidor: $('arc-up-trocarServidor').checked,
-                    anunciarGrupo: $('arc-up-anunciarGrupo').checked,
                     combateCampo: $('arc-up-combateCampo').checked,
                     presetFarm: $('arc-modo-escolha').value==='upar'?$('arc-farm-plano').value:cfg.presetFarm, comprarFerro: $('arc-min-ferro').checked, modo: $('arc-modo-escolha').value, dungeon: $('arc-modo-dg').value,
                     mapa, anteriores: $('arc-modo-offset').value, pararReliquia: $('arc-modo-reliquia').checked,
@@ -9203,7 +9161,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.12.0';
+    const VERSAO = '3.12.1';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',

@@ -3,13 +3,13 @@ const src=fs.readFileSync(__dirname+'/ARC-Bot-de-Upar.user.js','utf8');
 const trecho=(a,b)=>src.slice(src.indexOf(a),src.indexOf(b,src.indexOf(a))+b.length);
 const codigo=trecho('const MAPAS = [','\n    ];')+trecho('function mapaAlvo(nv)','\n    }')+
  trecho('// Grupo e progressão em campo.','// ===================== LAÇO PRINCIPAL')+
- '\n;Object.assign(globalThis,{MAPAS,follow,ritmoCampo,mensagemGrupo,lerMembros,lerGrupos,revisarGrupo,ajudaCurta,punicao,rotinaCampo,observarQueda,combateCampo,revisao,rendimento})';
+ '\n;Object.assign(globalThis,{MAPAS,follow,ritmoCampo,aceitarPedidoGrupo,lerMembros,lerGrupos,revisarGrupo,ajudaCurta,punicao,rotinaCampo,observarQueda,combateCampo,revisao,rendimento})';
 function setup(){
  let agora=100000000,cache=new Map([['arc_drop_cfg','{"bossGate":true}']]),last={},els={},qs={},ids={},mensagens=[],acoes=[],sistema=[];
  const el=(text,fn,classes=[])=>({text,click:fn,classList:{contains:x=>classes.includes(x)},isConnected:true});
  const eu={nick:'Eu',serv:1,level:36,online:true},a={nick:'VIRUS',level:35,room:'portal25',online:true,serv:1};
  const x={a,eu,els,qs,ids,mensagens,acoes,sistema,el,modo:'upar',chefe:true,nv:36,lista:[eu,a],outros:[{nick:'VIRUS',moving:true}],agora:()=>agora,avanca:n=>agora+=n*1000,
- Date:{now:()=>agora},cfg:{ligado:true},RT:{config:{grupo:true,chatGrupo:true,trocarServidor:true,combateCampo:true},canAct:m=>m===x.modo,atividadeAtual:()=>x.modo},
+ Date:{now:()=>agora},cfg:{ligado:true},RT:{config:{grupo:true,chatGrupo:true,anunciarGrupo:true,trocarServidor:true,combateCampo:true},canAct:m=>m===x.modo,atividadeAtual:()=>x.modo},
  document:{getElementById:k=>ids[k],querySelector:k=>els[k],querySelectorAll:k=>qs[k]||[]},log(){},nivel:()=>x.nv,mapaAtual:()=>x.m[1],txt:b=>b?.text||'',visivel:Boolean,clicar:b=>b?.click?.(),
  localStorage:{setItem:(k,v)=>cache.set(k,v),getItem:k=>cache.get(k)},naArenaChefe:()=>false,naLutaPainel:()=>false,
  pausaAuto:false,espera:async()=>{},pode:(k,t)=>{if(last[k]+t>agora)return false;last[k]=agora;return true;},rel:{grupos:0},salvarRel(){},
@@ -37,10 +37,14 @@ function setup(){
 (async()=>{
  let x=setup();const ms=()=>x.lerMembros(x.m);
  x.chefe=false;await x.rotinaCampo(36);assert.deepEqual(x.acoes,['chefe portal25']);assert.equal(x.mensagens.length,0);
- x.chefe=true;x.avanca(22);await x.rotinaCampo(36);assert.match(x.mensagens[0],/Retiro dos Anciãos/);assert.equal(x.acoes.length,1);
- x.avanca(46);await x.rotinaCampo(36);assert.equal(x.mensagens.length,1);assert.equal(x.acoes.at(-1),'ir portal26');
- x.m=x.dest;x.a.level=36;x.avanca(100);x.mensagemGrupo(x.m,36,ms());assert.match(x.mensagens[1],/VIRUS/);
- x.avanca(300);x.mensagemGrupo(x.m,36,ms());assert.equal(x.mensagens.length,2);
+ x.chefe=true;x.avanca(22);await x.rotinaCampo(36);assert.deepEqual(x.mensagens,[]);assert.equal(x.acoes.length,1);
+ x.avanca(46);await x.rotinaCampo(36);assert.equal(x.mensagens.length,0);assert.equal(x.acoes.at(-1),'ir portal26');
+ x.m=x.dest;x.a.level=36;x.avanca(100);await x.rotinaCampo(36);
+ x.avanca(300);await x.rotinaCampo(36);assert.deepEqual(x.mensagens,[]);
+ x.lider=true;
+ const janela={querySelectorAll:s=>{assert.equal(s,'.rgp-ped');return [];}};
+ assert.equal(x.aceitarPedidoGrupo(janela,x.m),false);
+ assert.doesNotMatch(src,/sendChat|rgp-post/);
  x=setup();x.nv=35;x.chefe=false;await x.rotinaCampo(35);assert.equal(x.acoes[0],'chefe portal25');
  x=setup();x.nv=35;await x.rotinaCampo(35);assert(!x.acoes.length);
  for(const patch of [{serv:2},{room:'portal26'},{online:false},{inHunt:true}]){
@@ -147,5 +151,5 @@ function setup(){
  delete x.ids.vtMorte;x.observarQueda();x.avanca(25);x.ids.vtMorte={};x.observarQueda();x.luta=true;await x.combateCampo(x.m,50);assert(x.p.combate);
  x.luta=false;await x.combateCampo(x.m,50);assert(!x.p.combate);delete x.ids.vtMorte;x.avanca(100);await x.combateCampo(x.m,50);assert(!x.p.combate);
  x.avanca(1801);await x.combateCampo(x.m,50);assert(x.p.combate);
- console.log('OK · grupo, penalidades, boss, chat, anúncios, servidores, proteção PvP e pausa');
+ console.log('OK · grupo, penalidades, boss, sem chat nem publicação de anúncios, servidores, proteção PvP e pausa');
 })().catch(e=>{console.error(e);process.exitCode=1});

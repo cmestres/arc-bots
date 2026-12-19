@@ -99,9 +99,7 @@
             <details><summary>Grupo e combate em campo</summary>
             <label class="lin"><span>Gerenciar grupo no campo</span><input type="checkbox" id="arc-up-grupo"></label>
             <label class="lin"><span>Convidar jogadores do campo se estiver solo</span><input type="checkbox" id="arc-up-criarGrupo"></label>
-            <label class="lin"><span>Avisar mudanças no chat do grupo</span><input type="checkbox" id="arc-up-chatGrupo"></label>
             <label class="lin"><span>Comparar servidores e trocar se compensar</span><input type="checkbox" id="arc-up-trocarServidor"></label>
-            <label class="lin"><span>Anunciar como líder (pode aparecer no Geral)</span><input type="checkbox" id="arc-up-anunciarGrupo"></label>
             <label class="lin"><span>Modo Combate automático no Nv 50+ (risco de PvP)</span><input type="checkbox" id="arc-up-combateCampo"></label>
             <p>Duas quedas em 5 min suspendem o Combate por 30 min. Desmarcar a automação deixa o controle do PvP com você.</p>
             </details>
@@ -179,9 +177,7 @@
         $('arc-min-ferro').checked = !!cfg.comprarFerro;
         $('arc-up-grupo').checked = !!cfg.grupo;
         $('arc-up-criarGrupo').checked = !!cfg.criarGrupo;
-        $('arc-up-chatGrupo').checked = !!cfg.chatGrupo;
         $('arc-up-trocarServidor').checked = !!cfg.trocarServidor;
-        $('arc-up-anunciarGrupo').checked = !!cfg.anunciarGrupo;
         $('arc-up-combateCampo').checked = !!cfg.combateCampo;
 
         const descricoes = {
@@ -246,9 +242,7 @@
                 runtime.salvar({
                     grupo: $('arc-up-grupo').checked,
                     criarGrupo: $('arc-up-criarGrupo').checked,
-                    chatGrupo: $('arc-up-chatGrupo').checked,
                     trocarServidor: $('arc-up-trocarServidor').checked,
-                    anunciarGrupo: $('arc-up-anunciarGrupo').checked,
                     combateCampo: $('arc-up-combateCampo').checked,
                     presetFarm: $('arc-modo-escolha').value==='upar'?$('arc-farm-plano').value:cfg.presetFarm, comprarFerro: $('arc-min-ferro').checked, modo: $('arc-modo-escolha').value, dungeon: $('arc-modo-dg').value,
                     mapa, anteriores: $('arc-modo-offset').value, pararReliquia: $('arc-modo-reliquia').checked,

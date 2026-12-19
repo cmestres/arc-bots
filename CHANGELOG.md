@@ -2,6 +2,11 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## 3.12.1
+
+- Atualize o Bot Completo e recarregue todas as abas do jogo. O Upar 0.23.2 remove o envio de mensagens no grupo e a publicação de anúncios de líder que podiam aparecer no Geral. As opções antigas deixam de aparecer e são ignoradas mesmo em perfis já salvos.
+- Convites, pedidos de entrada, Follow e leitura do chat do sistema continuam disponíveis. Sem alteração de builds, tiers ou gastos.
+
 ## 3.12.0
 
 - Atualize o Bot Completo, recarregue o jogo e selecione **Chefes + Upar**. Marque favoritos no jogo e mantenha a entrada em chefes habilitada. O novo modo usa o Automático em um ponto de caça entre chefes globais e volta ao campo após a luta e o sorteio.
