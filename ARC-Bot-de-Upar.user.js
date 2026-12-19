@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot de Upar (Arqueira)
 // @namespace    arc-bot-upar
-// @version      0.23.2
+// @version      0.23.3
 // @description  Upa qualquer classe sozinho (perfil de cada classe): caça no mapa certo pro nível, distribui atributos e habilidades, troca de mapa, usa poções e habilidades.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -15,7 +15,7 @@
 (function () {
     'use strict';
     if (window.top !== window.self) return;     // só roda na página principal, nunca dentro do iframe do mapa
-    const VERSAO = '0.23.2';
+    const VERSAO = '0.23.3';
     const RT = globalThis.ARCCompletoRuntime;
     const MODOS = ['upar', 'mapa', 'pocoes'];
 
@@ -506,16 +506,18 @@
 
     // ===================== CHEFE DO MAPA =====================
     // Pra liberar o próximo mapa é preciso vencer o chefe do mapa atual (ex.: Krolgar na Clareira).
-    let tentativasChefe = {};
+    const tentativasChefe = new Map();
     async function enfrentarChefe(m) {
         const [id, nome] = m;
-        tentativasChefe[id] = (tentativasChefe[id] || 0) + 1;
-        if (tentativasChefe[id] > 3 && !(RT?.atividadeAtual() === 'mapa')) {
-            if (tentativasChefe[id] === 4) { log('perdi 3x pro chefe de ' + nome + '; vou upar mais antes'); avisar('ARC ' + perfil().nome + ': chefe difícil', 'Não consegui vencer o chefe de ' + nome + ' em 3 tentativas. Continuo caçando.'); }
-            if (tentativasChefe[id] > 3 + 20) tentativasChefe[id] = 0;    // tenta de novo mais tarde
+        const progressao = RT?.atividadeAtual() !== 'mapa';
+        const agora = Date.now();
+        const recentes = (tentativasChefe.get(id) || []).filter(t => agora - t < 300000);
+        if (progressao && recentes.length >= 3) {
+            const segundos = Math.ceil((recentes[0] + 300000 - agora) / 1000);
+            log('Chefe de ' + nome + ' · 3 entradas em 5 min · nova tentativa em ' + segundos + ' s');
             return false;
         }
-        log('enfrentando o chefe de ' + nome + ' (tentativa ' + tentativasChefe[id] + ')');
+        log('Abrindo chefe de ' + nome);
         pausaAuto = true;
         setTimeout(() => { pausaAuto = false; }, 9000);
         const tela = await abrirMundo();
@@ -524,10 +526,26 @@
         if (aba) { clicar(aba); await espera(500); }
         const enf = document.querySelector('.amf-ir.amf-enf');
         if (!enf || enf.classList.contains('off')) { fecharMundo(); throw new Error('chefe de ' + nome + ' ainda não liberou'); }
+        if (enf.disabled || !visivel(enf) || !cfg.ligado || (progressao && !emUp())) {
+            fecharMundo();
+            return false;
+        }
         clicar(enf);
         await espera(5000);
-        confirmarDialogo(true);
-        return true;
+        if (!cfg.ligado || (progressao && !emUp())) return false;
+        if (!naArenaChefe() && !naLutaPainel()) confirmarDialogo(true);
+        if (!progressao) return true;
+        for (let i = 0; i < 12 && emUp(); i++) {
+            if (naArenaChefe() || naLutaPainel()) {
+                recentes.push(Date.now());
+                tentativasChefe.set(id, recentes);
+                log('Chefe de ' + nome + ' · entrada confirmada');
+                return true;
+            }
+            await espera(250);
+        }
+        log('Chefe de ' + nome + ' · entrada não confirmada, sem contar derrota');
+        return false;
     }
     const naArenaChefe = () => /^Arena/i.test(mapaAtual()) || /(?:Boss|Chefe)\s*[·—]/i.test(mapaAtual());
     let ultimoChefeMapa = null;
@@ -1574,6 +1592,23 @@
         catch(e){fecharMundo();log('Follow · '+e.message);}
         return true;
     }
+    let ofertaChefe=null;
+    function limparOfertaForaDaFaixa(m,alvo,nv){
+        const caixa=document.getElementById('cfmBox');
+        if(!m||m===alvo||nv<=m[3]||!visivel(caixa)||segueGrupo()){ofertaChefe=null;return false;}
+        const nao=caixa.querySelector('#cfmNo'),sim=caixa.querySelector('#cfmYes'),t=txt(caixa);
+        if(!/^Enfrentar o chefe do mapa .+\?/.test(t)||!t.includes('Tentativas hoje:')||txt(nao)!=='Cancelar'||txt(sim)!=='Enfrentar')return false;
+        if(ofertaChefe?.caixa!==caixa||ofertaChefe.t!==t){ofertaChefe={caixa,t,inicio:Date.now()};return true;}
+        if(Date.now()-ofertaChefe.inicio<8000)return true;
+        if(!emUp()||!visivel(nao)||nivel()!==nv||campoUp()!==m)return true;
+        const proximo=seguinteDe(m);
+        if(exigeChefe(acesso(proximo))&&chefeFeito(m)!==true){
+            log('Chefe pendente para liberar '+proximo[1]+' · retomando pela tela de mapas');
+            ultimo['chefe-faixa:'+m[0]]=0;
+        }else log('Fechei oferta de chefe fora da faixa · destino '+alvo[1]);
+        clicar(nao);ofertaChefe=null;
+        return true;
+    }
     async function rotinaCampo(nv){
         if(!nv||!emUp()||naArenaChefe()||naLutaPainel()||G()?.hunt?.())return false;
         const m=campoUp(),alvo=mapaAlvo(nv);
@@ -1582,6 +1617,7 @@
         if(!emUp()||jogoUp().ARC_PK?.emLuta?.()||visivel(document.getElementById('vtMorte')))return true;
         if(!alvo||!MAPAS.length)return false;
         if(segueGrupo()&&await acompanharLider(m,nv))return false;
+        if(limparOfertaForaDaFaixa(m,alvo,nv))return true;
         let ajudar=false;
         if(m&&podeGrupo(m)){
             try{
@@ -1618,6 +1654,13 @@
             return false;
         }
         const e=acesso(alvo),ant=anteriorDe(alvo);
+        if(exigeChefe(e)&&m&&nv>m[3]&&m!==ant&&exigeChefe(acesso(seguinteDe(m)))&&chefeFeito(m)!==true){
+            if(pode('chefe-faixa:'+m[0],60000)){
+                try{await enfrentarChefe(m);}catch(err){fecharMundo();log('Chefe · '+err.message);}
+                return true;
+            }
+            return false;
+        }
         if(e?.ok===false&&!exigeChefe(e))return false;
         if(!pode('teleporte:'+alvo[0],20000))return false;
         try{

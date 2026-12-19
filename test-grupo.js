@@ -3,7 +3,7 @@ const src=fs.readFileSync(__dirname+'/ARC-Bot-de-Upar.user.js','utf8');
 const trecho=(a,b)=>src.slice(src.indexOf(a),src.indexOf(b,src.indexOf(a))+b.length);
 const codigo=trecho('const MAPAS = [','\n    ];')+trecho('function mapaAlvo(nv)','\n    }')+
  trecho('// Grupo e progressão em campo.','// ===================== LAÇO PRINCIPAL')+
- '\n;Object.assign(globalThis,{MAPAS,follow,ritmoCampo,aceitarPedidoGrupo,lerMembros,lerGrupos,revisarGrupo,ajudaCurta,punicao,rotinaCampo,observarQueda,combateCampo,revisao,rendimento})';
+ '\n;Object.assign(globalThis,{MAPAS,limparOfertaForaDaFaixa,follow,ritmoCampo,aceitarPedidoGrupo,lerMembros,lerGrupos,revisarGrupo,ajudaCurta,punicao,rotinaCampo,observarQueda,combateCampo,revisao,rendimento})';
 function setup(){
  let agora=100000000,cache=new Map([['arc_drop_cfg','{"bossGate":true}']]),last={},els={},qs={},ids={},mensagens=[],acoes=[],sistema=[];
  const el=(text,fn,classes=[])=>({text,click:fn,classList:{contains:x=>classes.includes(x)},isConnected:true});
@@ -35,6 +35,14 @@ function setup(){
  x.ver=()=>x.revisarGrupo(x.m,x.nv,x.lerMembros(x.m));return x;
 }
 (async()=>{
+ {
+ const z=setup(),t='Enfrentar o chefe do mapa Ashkar? Tentativas hoje: 0/50';
+ let cancela=0;
+ z.ids.cfmBox={text:t,querySelector:k=>k==='#cfmNo'?z.el('Cancelar',()=>cancela++):z.el('Enfrentar')};
+ const checar=()=>z.limparOfertaForaDaFaixa(z.m,z.dest,36);
+ assert(checar());assert.equal(cancela,0);z.avanca(9);assert(checar());assert.equal(cancela,1);
+ z.ids.cfmBox.text='Trocar de servidor?';assert(!checar());assert.equal(cancela,1);
+ }
  let x=setup();const ms=()=>x.lerMembros(x.m);
  x.chefe=false;await x.rotinaCampo(36);assert.deepEqual(x.acoes,['chefe portal25']);assert.equal(x.mensagens.length,0);
  x.chefe=true;x.avanca(22);await x.rotinaCampo(36);assert.deepEqual(x.mensagens,[]);assert.equal(x.acoes.length,1);

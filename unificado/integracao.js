@@ -53,7 +53,7 @@
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.12.1';
+    const VERSAO = '3.12.2';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',
@@ -521,23 +521,28 @@
     function verificarComandos(doc = document, storage = localStorage) {
         const cmdTopico = topicoComandos(storage), destino = topicoAvisos(storage);
         if (!comandosLigados() || !cmdTopico) return;
-        let desde = +gmLer('cmdDesde', 0) || 0;
-        if (!desde) { desde = Math.floor(Date.now() / 1000); gmGravar('cmdDesde', desde); return; }   // 1ª vez: não responde comando antigo
+        const inicio = gmLer('cmdSessao', 0);
         GM_xmlhttpRequest({
-            method: 'GET', timeout: 15000,
-            url: 'https://ntfy.sh/' + encodeURIComponent(cmdTopico) + '/json?poll=1&since=' + desde,
+            method: 'GET', timeout: 15000, nocache: true,
+            url: 'https://ntfy.sh/' + encodeURIComponent(cmdTopico) + '/json?poll=1&since=10m',
             onload: (r) => {
-                if (r.status !== 200) return;
+                if (r.status !== 200 || !comandosLigados() || inicio !== gmLer('cmdSessao', 0) || cmdTopico !== topicoComandos(storage)) return;
+                const data = String(r.responseHeaders || '').match(/^date:[ \t]*([^\r\n]+)/im);
+                const agora = Date.parse(data?.[1] || '') / 1000;
                 let vistos = [];
                 try { vistos = JSON.parse(gmLer('cmdVistos', '[]')); } catch (e) {}
-                let maior = desde, recarregar = false;
+                if (!Array.isArray(vistos)) vistos = [];
+                // A primeira consulta ao iniciar ou reativar estabelece a base, sem executar o histórico.
+                const base = gmLer('cmdBase', '') !== cmdTopico;
+                const ids = new Set(vistos);
+                let recarregar = false;
                 for (const linha of String(r.responseText || '').split('\n')) {
                     let m; try { m = JSON.parse(linha); } catch (e) { continue; }
-                    if (!m || m.event !== 'message' || !m.id || vistos.includes(m.id)) continue;
-                    vistos.push(m.id);
-                    if (m.time > maior) maior = m.time;
+                    if (!m || m.event !== 'message' || !m.id || ids.has(m.id)) continue;
+                    ids.add(m.id);
+                    if (base) continue;
                     // Comando velho (mais de 10 min, ex.: o PC estava dormindo) não executa ação.
-                    const velho = m.time && Date.now() / 1000 - m.time > 600;
+                    const velho = !Number.isFinite(m.time) || (Number.isFinite(agora) && (agora - m.time > 600 || m.time > agora + 30));
                     const comando = entenderComando(m.message || '');
                     const acao = ['desligar', 'ligar', 'f5', 'follow', 'followOff'].includes(comando);
                     const resp = velho && acao
@@ -550,8 +555,8 @@
                     if (resp.recarregar) recarregar = true;
                 }
                 // grava antes de recarregar, senão o mesmo /f5 seria lido de novo depois do F5
-                gmGravar('cmdVistos', JSON.stringify(vistos.slice(-50)));
-                gmGravar('cmdDesde', maior);
+                gmGravar('cmdVistos', JSON.stringify([...ids].slice(-3000)));
+                gmGravar('cmdBase', cmdTopico);
                 if (recarregar) {
                     gmGravar('cmdRefreshPend', Date.now());
                     setTimeout(() => (doc.defaultView || window).location.reload(), 2500);
@@ -577,7 +582,8 @@
         sec.querySelector('#arc-cmd-tg').addEventListener('click', (e) => {
             e.preventDefault();
             gmGravar('cmdLigado', !comandosLigados());
-            gmGravar('cmdDesde', Math.floor(Date.now() / 1000));
+            gmGravar('cmdSessao', Number(gmLer('cmdSessao', 0)) + 1);
+            gmGravar('cmdBase', '');
             desenhar();
         });
         desenhar();
@@ -590,5 +596,5 @@
         setInterval(() => verificarComandos(doc), INTERVALO_COMANDOS);
     }
 
-    return { VERSAO, integrarPainel, integrarChat, integrarComandos, iniciarComandos, responderComando, entenderComando, botoes, avaliarSaude, monitorarAtividade, montarStatus, montarRelatorio, verificarOCR, atualizarSaude, integrarFarmPocoes, aplicarModoPendente, iniciarAutomaticoSeNecessario, monitorarOCR };
+    return { VERSAO, integrarPainel, integrarChat, integrarComandos, iniciarComandos, responderComando, entenderComando, botoes, avaliarSaude, monitorarAtividade, montarStatus, montarRelatorio, verificarComandos, verificarOCR, atualizarSaude, integrarFarmPocoes, aplicarModoPendente, iniciarAutomaticoSeNecessario, monitorarOCR };
 });

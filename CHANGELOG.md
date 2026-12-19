@@ -2,6 +2,14 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## 3.12.2
+
+- O ntfy filtra os últimos dez minutos pelo servidor. A verificação usa o horário da resposta HTTP e deixa de depender do relógio do computador. A primeira consulta após atualizar ou reativar registra o histórico sem executar ordens anteriores. Aguarde a primeira consulta antes de reenviar o comando.
+- No Upar automático, uma oferta de chefe de mapa fora da faixa que permanecer aberta por oito segundos pode ser cancelada para retomar a progressão. O Follow tem prioridade. Se o caminho estiver bloqueado pelo chefe local, o bot volta a procurá-lo pelo mapa.
+
+- Atualize o Completo e recarregue a aba. O Upar 0.23.3 conta apenas entradas confirmadas na luta do chefe de progressão. Falhas de abertura e botões bloqueados deixam de consumir tentativas.
+- Após três entradas confirmadas em cinco minutos, o log indica o tempo restante até a próxima tentativa. A espera termina pelo relógio. Sem mudanças de builds, gastos ou chat.
+
 ## 3.12.1
 
 - Atualize o Bot Completo e recarregue todas as abas do jogo. O Upar 0.23.2 remove o envio de mensagens no grupo e a publicação de anúncios de líder que podiam aparecer no Geral. As opções antigas deixam de aparecer e são ignoradas mesmo em perfis já salvos.
