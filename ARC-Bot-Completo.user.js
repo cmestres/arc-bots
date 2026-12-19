@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.12.2
+// @version      3.12.3
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -4121,39 +4121,110 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
             rt.buildNecessaria()===slot(modo)&&rt.core.buildAtiva()===slot(modo)&&!rt.core.bloqueado()&&build===String(slot(modo)-1)&&
             [1,2,3].includes(t)&&abas.length===4&&abas.every((a,i)=>a.nome===['I','II','III','IV'][i]&&a.lock===(i>=t));
     }
+    const paginaFarm=()=>typeof unsafeWindow!=='undefined'?unsafeWindow:globalThis;
+    const fichaFarm=()=>paginaFarm().ArcChar;
+    function classeFarm(){
+        const chave=fichaFarm()?.activeKey?.();
+        const campo=q('#vtCampo')?.getAttribute('src')?.match(/[?&]classe=([a-z]+)(?:&|$)/)?.[1];
+        const real=campo==='mago'?'magico':campo;
+        if(chave&&real&&chave!==real)return null;
+        return chave||real;
+    }
+    async function atributosFarm({rt,txt,visivel,espera,log,nivel},base){
+        const sel='.rav-t[data-k="attr"]',btn=q(sel);
+        if(!base()||!visivel(btn)||visivel(q('#rhbOverlay'))||visivel(q('#ricOverlay')))return false;
+        const saldo=()=>{const p=txt(q('.ric-atrib .ric-rod')).match(/Pts\. rest\.:\s*(\d+)/);return p?+p[1]:null;};
+        const ler=()=>{
+            const dados=paginaFarm().arcUI?.charInfo?.();
+            const corpo=q('#ricOverlay .ric-info')?.textContent||txt(q('#ricOverlay .ric-info'));
+            const v=String(dados?.stats?.find(x=>x.id==='vc')?.v||corpo.match(/Vel\. de Conjuração\s*(\d+[.,]\d+[x×])/i)?.[1]||'').match(/(\d+[.,]\d+)[x×]/i);
+            const i=dados?.attrs?.find(x=>x.nome==='Inteligência')?.v??corpo.match(/Inteligência\s*(\d+)/)?.[1];
+            const p=txt(q('.ric-atrib .ric-rod')).match(/Pts\. rest\.:\s*(\d+)/);
+            return {vel:v?Number(v[1].replace(',','.')):null,int:i==null?null:+i,pts:p?+p[1]:null};
+        };
+        const valida=()=>{
+            const indice=fichaFarm()?.buildsOf?.()?.ativo;
+            const hud=txt(q('.rcb-build b'));
+            return base()&&rt.core.buildAtiva()===1&&(indice===0||hud==='1')&&(indice==null||indice===0)&&(!hud||hud==='1');
+        };
+        if(!valida()){log('Farm · sem confirmação da Build 1 para atributos');return false;}
+        btn.click();await espera(450);
+        const row=nome=>all('.ric-atrib .ric-lin').find(e=>txt(e.querySelector('.ric-an'))===nome);
+        const valor=nome=>txt(row(nome)?.querySelector('.ric-av b'));
+        const extra=nome=>txt(row(nome)?.querySelector('.ric-av-mais'));
+        const parar=motivo=>{log('Farm · atributos · '+motivo);return false;};
+        let proprio=false,aplicou=false;
+        try{
+            if(!visivel(q('.ric-atrib'))||!q('.ric-atrib .ric-ok')?.disabled)return parar('janela indisponível ou edição pendente');
+            proprio=true;
+            for(let lote=0;lote<4;lote++){
+                const s=ler(),nome=atributo(s.int,s.vel);
+                if(s.pts===0)break;
+                if(!valida()||!nome||!s.pts||!q('.ric-atrib .ric-ok')?.disabled)return parar('ficha ou saldo não confirmado');
+                const limite=nome==='Inteligência'?Math.min(95-s.int,Math.ceil((3-s.vel)/.02-1e-6)):25;
+                const qtd=Math.min(25,s.pts,limite),inicio=valor(nome);
+                if(!/^\d+$/.test(inicio)||extra(nome)||qtd<1)return parar('valor inicial inválido');
+                for(let k=1;k<=qtd;k++){
+                    const mais=row(nome)?.querySelector('.ric-mais');
+                    if(!valida()||!visivel(mais)||mais.disabled||saldo()!==s.pts-k+1)return parar('saldo mudou ou comando interrompido');
+                    mais.click();await espera(55);
+                    if(saldo()!==s.pts-k||valor(nome)!==inicio||extra(nome)!=='+'+k)return parar('prévia divergente em '+nome);
+                }
+                const ok=q('.ric-atrib .ric-ok');
+                if(!valida()||!visivel(ok)||ok.disabled||txt(ok)!=='Confirmar (+'+qtd+')'||extra(nome)!=='+'+qtd||saldo()!==s.pts-qtd)return parar('total divergente');
+                ok.click();await espera(350);
+                if(!base()||valor(nome)!==String(+inicio+qtd)||extra(nome)||saldo()!==s.pts-qtd)return parar('aguardando atualização da ficha');
+                aplicou=true;log('Farm · Nv '+nivel()+' · +'+qtd+' '+nome+' · restam '+(s.pts-qtd));
+            }
+            return aplicou;
+        }finally{
+            if(proprio&&rt.canAct('upar')&&!visivel(q('#cfmBox'))&&visivel(q('.ric-info .ric-x'))){
+                q('.ric-info .ric-x').click();await espera(250);
+            }
+        }
+    }
     let reserva=null;
-    async function executar({rt,txt,visivel,espera,log,abrirAba,nivel,tier}){
+    async function executar(params){
+        const {rt,txt,visivel,espera,log,abrirAba,nivel,tier}=params;
         const modo=rt.config.presetFarm,b=slot(modo);
         if(!['farm','skills','joias','pvp'].includes(modo))return false;
-        const mapa=()=>q('#vtCampo')?.getAttribute('src')||'';
-        const classe=()=>mapa().match(/[?&]classe=([a-z]+)(?:&|$)/)?.[1];
-        const cl=classe(),nv=nivel(),pl=planos[cl];
-        const base=()=>rt.canAct('upar')&&rt.config.presetFarm===modo&&rt.buildNecessaria()===b&&rt.core.buildAtiva()===b&&
-            !rt.core.bloqueado()&&classe()===cl&&nivel()===nv&&!visivel(q('#cfmBox'));
+        const cl=classeFarm(),nv=nivel(),pl=planos[cl];
+        const permitido=()=>rt.canAct('upar')&&rt.config.presetFarm===modo&&rt.buildNecessaria()===b&&rt.core.buildAtiva()===b&&
+            !rt.core.bloqueado()&&classeFarm()===cl&&nivel()===nv&&(fichaFarm()?.buildsOf?.()?.ativo??b-1)===b-1;
+        const base=()=>permitido()&&!visivel(q('#cfmBox'));
+        if(!Object.hasOwn(planos,cl)||!pl||!nv||!base()||visivel(q('#rhbOverlay'))||visivel(q('#ricOverlay')))return false;
+        const aplicou=modo==='farm'&&await atributosFarm(params,base);
         const attr=q('.rav-t[data-k="attr"]'),skill=q('.rav-t[data-k="skill"]');
-        if(!Object.hasOwn(planos,cl)||!pl||!nv||!base()||(!visivel(skill)&&(modo!=='farm'||!visivel(attr)))||visivel(q('#rhbOverlay'))||visivel(q('#ricOverlay')))return false;
+        if(!base()||!visivel(skill)||visivel(q('#ricOverlay')))return aplicou;
         const chave=[cl,nv,modo,txt(attr),txt(skill)].join('|');
-        if(reserva?.chave===chave&&Date.now()-reserva.em<180000)return false;
+        if(reserva?.chave===chave&&Date.now()-reserva.em<180000)return aplicou;
         const abrir=visivel(skill)?skill:q('.rtp-hab');
         if(!visivel(abrir))return false;
         abrir.click();await espera(650);
-        const t=tier(),plano=rotaBuild(cl,t,b);
-        const ok=()=>base()&&visivel(q('#rhbOverlay'))&&autorizado(rt,modo,t,all('.rhb-aba').slice(0,4).map(a=>({nome:txt(a),lock:a.classList.contains('is-lock')})),q('.rhb-build.is-on')?.dataset.i);
+        const t=fichaFarm()?.heroTier?.()??tier(),plano=rotaBuild(cl,t,b);
+        const ok=()=>base()&&visivel(q('#rhbOverlay'))&&autorizado(rt,modo,t,all('.rhb-aba').slice(0,4).map(a=>({nome:txt(a.querySelector?.('.rhb-los-n')||a),lock:a.classList.contains('is-lock')})),q('.rhb-build.is-on')?.dataset.i);
         const linha=id=>q('[data-rhbid="'+id+'"]');
         const rank=id=>{const m=txt(linha(id)?.querySelector('.rhb-lv,.rmm-lv')).match(/^(\d+)\s*\/\s*[15]$/);return m?+m[1]:null};
         const pontos=()=>{const s=txt(q('.rhb-pts b'));return /^\d+$/.test(s)?+s:null};
         const aba=a=>abrirAba(typeof a==='number'?[null,/^I$/,/^II$/,/^III$/][a]:new RegExp(a));
         const aviso=m=>log(('Build '+b)+' · '+cl+' T'+t+' Nv '+nv+' · '+m);
-        let alterou=false;
+        let alterou=aplicou;
         try{
-            if(!plano||!ok())return false;
+            if(!plano.length||!ok()){aviso('janela, tier ou build não confirmados');return alterou;}
             const ranks={};
             if(pontos()>0){
                 const ids=[...new Set(plano.filter(x=>x[0]<=nv).map(x=>x[1]))];
                 if(b===2&&nv>=10)for(const [id,[,arvore]] of Object.entries(itens))if(arvore==='Pescador')ids.push(id);
-                for(const a of new Set(ids.map(id=>itens[id][1]))){
+                const api=fichaFarm();
+                for(const id of ids){
+                    const l=typeof itens[id][1]==='number'?api?.skillLevelOf?.(id):api?.masteryLevelOf?.(id);
+                    if(Number.isInteger(l)&&l>=0&&l<=5)ranks[id]=l;
+                }
+                if(b===2&&ids.some(id=>itens[id][1]==='Pescador'&&ranks[id]>0)){aviso('Pescador já iniciado. Joalheiro suspenso.');return alterou;}
+                const faltam=ids.filter(id=>ranks[id]===undefined);
+                for(const a of new Set(faltam.map(id=>itens[id][1]))){
                     if(!ok()||!await aba(a)||!ok())return false;
-                    for(const id of ids.filter(x=>itens[x][1]===a)){
+                    for(const id of faltam.filter(x=>itens[x][1]===a)){
                         ranks[id]=rank(id);
                         if(itens[id][1]==='Pescador'&&ranks[id]>0){aviso('Pescador já iniciado. Joalheiro suspenso.');return false;}
                         if(ranks[id]===null){aviso('rank não identificado · '+itens[id][0]);return false;}
@@ -4165,52 +4236,31 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
                     const [,id,r,c,g]=item,[nome,a]=itens[id];
                     const msg=nome+' R'+r+' · '+c+' pt'+(g?' · '+g+' ouro':'');
                     if(pontos()<c){reserva={chave,em:Date.now()};aviso('próxima compra · '+msg);break;}
-                    if(!ok()||!await aba(a)||!ok()||rank(id)!==r-1)return false;
+                    if(!ok()||!await aba(a)||!ok()||rank(id)!==r-1){aviso('aba ou rank divergente · '+msg);return alterou;}
                     const b=linha(id)?.querySelector('.rhb-mais'),antes=pontos();
                     if(!visivel(b)||b.disabled||antes===null||antes<c){aviso('aguardando saldo ou liberação · '+msg);break;}
-                    const custo=b.title.match(/custa\s*(\d+)\s*(?:pt|ponto)/i);
+                    const titulo=b.title,custo=titulo.match(/custa\s*(\d+)\s*(?:pt|ponto)/i);
                     if(custo&&+custo[1]!==c){aviso('custo divergente · '+msg);break;}
                     if(!ok())return false;
                     b.click();await espera(600);
-                    if(visivel(q('#cfmBox'))){aviso('confirmação pendente · '+msg);return true;}
+                    if(visivel(q('#cfmBox'))){
+                        const box=q('#cfmBox'),preparo=globalThis.ARCPrepararBuild;
+                        const preco=preparo?.custoBotao(titulo);
+                        const sim=modo==='farm'&&preco?.pontos===c&&(typeof a==='number'||preco.ouro===g)&&preparo.confirma(box,nome,r,c,typeof a==='string');
+                        if(!sim||!visivel(sim)||!permitido()||pontos()!==antes||rank(id)!==r-1||q('.rhb-build.is-on')?.dataset.i!=='0'){
+                            aviso('confirmação pendente · '+msg);return true;
+                        }
+                        sim.click();await espera(550);
+                    }
                     if(!ok()||pontos()!==antes-c||rank(id)!==r){aviso('compra não confirmada · '+msg);return true;}
                     alterou=true;ranks[id]=r;aviso('comprado · '+msg);
                 }
             }
             if(!ok())return alterou;
         }finally{
-            if(!visivel(q('#cfmBox'))&&visivel(q('#rhbOverlay'))&&rt.canAct('upar')&&classe()===cl){q('.rhb-x')?.click();await espera(350);}
+            if(!visivel(q('#cfmBox'))&&visivel(q('#rhbOverlay'))&&rt.canAct('upar')&&classeFarm()===cl){q('.rhb-x')?.click();await espera(350);}
         }
-        const btn=q('.rav-t[data-k="attr"]');
-        if(modo!=='farm'||!base()||!visivel(btn)||visivel(q('#ricOverlay'))||visivel(q('#rhbOverlay')))return alterou;
-        btn.click();await espera(500);
-        const ficha=()=>txt(q('#ricOverlay .ric-info'));
-        const ler=()=>{
-            const s=ficha(),v=s.match(/Vel\. de Conjuração\s*(\d+[.,]\d+)x/i),i=s.match(/Inteligência\s*(\d+)/);
-            const p=txt(q('.ric-atrib .ric-rod')).match(/Pts\. rest\.:\s*(\d+)/);
-            return {int:i?+i[1]:null,vel:v?Number(v[1].replace(',','.')):null,pts:p?+p[1]:null};
-        };
-        try{
-            const s=ler(),nome=atributo(s.int,s.vel);
-            if(!base()||!nome||!s.pts||!visivel(q('.ric-atrib'))||!q('.ric-ok')?.disabled)return alterou;
-            const qtd=nome==='Inteligência'?Math.min(10,s.pts,95-s.int,Math.ceil((3-s.vel)/.02-1e-6)):Math.min(10,s.pts);
-
-            const row=()=>all('.ric-atrib .ric-lin').find(e=>txt(e.querySelector('.ric-an'))===nome);
-            const valor=()=>txt(row()?.querySelector('.ric-av b'));
-            const inicial=valor();
-            if(!/^\d+$/.test(inicial)||!q('.rcb-build b')||txt(q('.rcb-build b'))!=='1')return alterou;
-            for(let k=1;k<=qtd;k++){
-                const mais=row()?.querySelector('.ric-mais');
-                if(!base()||!visivel(mais)||mais.disabled||ler().pts!==s.pts-k+1)return alterou;
-                mais.click();await espera(170);
-                if(ler().pts!==s.pts-k||valor()!==String(+inicial+k))return alterou;
-            }
-            const confirmar=q('.ric-atrib .ric-ok');
-            if(!base()||!visivel(confirmar)||confirmar.disabled||txt(q('.rcb-build b'))!=='1'||ler().pts!==s.pts-qtd)return alterou;
-            confirmar.click();await espera(500);aviso('confirmação enviada · +'+qtd+' '+nome);return true;
-        }finally{
-            if(base()&&visivel(q('.ric-info .ric-x')))q('.ric-info .ric-x').click();
-        }
+        return alterou;
     }
     return {planos,itens,atributo,proxima,autorizado,executar,nomes,rotaBuild,resumoBuild,catalogo,referencia,otimizar};
 });
@@ -9204,7 +9254,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.12.2';
+    const VERSAO = '3.12.3';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',

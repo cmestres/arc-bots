@@ -103,7 +103,7 @@ Para distribuir pontos, use **Modo → Upar → Build deste modo** e escolha a o
 | 2 | Joalheiro → DG | Profissão até o Nv 51, depois combate. Pescador está disponível apenas na preparação avulsa. |
 | 3 VIP | PvP | Gladiador e Arcanista. Requer a terceira build liberada. |
 
-**Manual** mantém os pontos intactos durante Upar. As opções antigas Original, Simular e DG e Forja passam a Manual. Escolha explicitamente o novo perfil para investir em Joalheiro durante Upar. A compra automática durante Upar pode aguardar confirmação do jogo.
+**Manual** mantém os pontos intactos durante Upar. As opções antigas Original, Simular e DG e Forja passam a Manual. Escolha explicitamente o novo perfil para investir em Joalheiro durante Upar. Na Build 1, **Farm · INT → VIT + habilidades** aplica atributos em lotes de até 25 e investe nas técnicas e maestrias. Esse perfil pode aceitar o aviso de ouro e a confirmação de rank máximo de maestria com nome e custo conferidos. O ouro gasto não é devolvido e ranks máximos podem exigir Pedra para reverter. Os demais perfis podem aguardar a confirmação no jogo.
 
 **Atributos são compartilhados.** Só Farm com atributos na Build 1 distribui INT até 3,00× de conjuração ou 95 INT, depois VIT. É uma escolha de sobrevivência que sacrifica dano mágico nas classes mágicas. Use só habilidades se quiser controlar esse equilíbrio. Maestrias gastam ouro. Os valores do painel partem de um reset e supõem saldo disponível.
 

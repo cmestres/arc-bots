@@ -2,6 +2,12 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## 3.12.3
+
+- Atualize o Completo e recarregue. Em Upar, Build 1, o perfil Farm com INT e VIT verifica a prévia separada dos atributos e o saldo após confirmar cada lote de até 25 pontos. A distribuição funciona mesmo com habilidades em reserva.
+- A identificação usa a classe, os ranks e o tier do herói ativo quando disponíveis. Mantém os presets de T1 a T3 e a ordem das compras. Com Farm completo selecionado, avisos reconhecidos de ouro e rank máximo de maestria podem ser confirmados automaticamente. Esses gastos podem exigir Pedra para reverter. Manual não gasta pontos.
+- Testes simulados em `test-farm-atributos.js` com 87 pontos, as seis classes, pausa, Manual e troca de build.
+
 ## 3.12.2
 
 - O ntfy filtra os últimos dez minutos pelo servidor. A verificação usa o horário da resposta HTTP e deixa de depender do relógio do computador. A primeira consulta após atualizar ou reativar registra o histórico sem executar ordens anteriores. Aguarde a primeira consulta antes de reenviar o comando.
