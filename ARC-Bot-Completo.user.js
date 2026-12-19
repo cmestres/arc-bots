@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.20.1
+// @version      3.20.2
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -462,7 +462,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
     // ficam na página de verdade (unsafeWindow). Sem isso o bot não enxergava a categoria e não vendia nada.
     const JOGO = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
 
-    const VERSAO = '2.9.12';
+    const VERSAO = '2.9.13';
     const RT = globalThis.ARCCompletoRuntime;
     const TITULO_ORIG = document.title;
     // ===================== AJUSTES =====================
@@ -674,8 +674,44 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
         const filtro = lista(cfg.avisarRaridades);
         return filtro.includes('ALL') || (!!rar && filtro.includes(rar.toUpperCase()));
     };
+    // O HUD só cria data-inv-est enquanto a carta está ativa ou recarregando.
+    const vagasInvocacao = ['x1', 'x2', 'x3'];
+    let proximaVaga = 0, aguardarInvocacao = 0;
+    function usarCartaPronta() {
+        const agora = Date.now();
+        if (agora < aguardarInvocacao || !cfg.ligado || !cfg.usarSkills || captchaDesde || comprando) return false;
+        if (RT && !['upar', 'chefesXP', 'globais', 'mapa'].includes(RT.atividadeAtual())) return false;
+        const inv = JOGO.ARC_INVOCA;
+        if (!inv?.estado || !inv.ativo || !JOGO.arcCartasLib?.() || inv.ativo()) return false;
+        const sala = JOGO.ARC_PLAZA?.room?.() || '';
+        if (/^(pvp|arena_|duelo_|castelo_cla)/.test(sala)) return false;
+        const campo = JOGO.ARC_CAMPO_VT && /^portal\d+$/.test(sala);
+        if (!campo && !/^chefe_/.test(sala) && sala !== 'evento_veu' && !JOGO.ARC_VTCACA?.chefeMapa?.()) return false;
+        if (!(porcentagem('rpv-hp') > 0)) return false;
+        const botoes = todos('#hudVitals button.rcb-inv[data-inv][data-slot]');
+        if (!botoes.length || botoes.some(b => b.dataset.invEst === 'on')) return false;
+        const equipadas = JOGO.ArcChar?.grimInv?.();
+        if (!equipadas) return false;
+        for (let n = 0; n < vagasInvocacao.length; n++) {
+            const i = (proximaVaga + n) % vagasInvocacao.length;
+            const b = botoes.find(el => el.dataset.slot === vagasInvocacao[i] && visivel(el));
+            const carta = b?.dataset.inv;
+            if (!carta || equipadas[i] !== carta || b.disabled || b.classList.contains('vazio') ||
+                b.dataset.invEst || b.querySelector('.rcb-inv-cd') || inv.estado(carta)) continue;
+            // Uma tentativa por vez, inclusive durante a resposta do servidor.
+            aguardarInvocacao = agora + 3000;
+            proximaVaga = (i + 1) % vagasInvocacao.length;
+            return clicar(b);
+        }
+        return false;
+    }
     function usarHabilidades() {
         if (!pode('qualquer-skill', SKILL_GAP_MS)) return;          // uma por vez, pra o jogo não engolir o clique
+        try {
+            if (usarCartaPronta()) return;
+        } catch (e) {
+            if (pode('erro-invocacao', 60000)) evento('Cartas · ' + e.message);
+        }
         const barra = mapearHabilidades();
         for (const tecla of [...lista(cfg.buffs), ...lista(cfg.skills)]) {
             const b = barra.get(tecla);
@@ -1923,7 +1959,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
     // ----- funções liga/desliga -----
     const FUNCOES = [
         ['entrarChefes', 'Entrar nos chefes favoritos', 'abre a lista e entra assim que nascer'],
-        ['usarSkills', 'Usar buffs e habilidades', 'na arena, assim que saem da recarga'],
+        ['usarSkills', 'Usar buffs e habilidades', 'inclui cartas do Grimório prontas em combate'],
         ['usarPocoes', 'Tomar poções', 'vida, mana e resistência'],
         ['comprarPocoes', 'Comprar poções no Magnus', 'repõe abaixo de 50, até 500'],
         ['farmarPocoes', 'Farmar poções até 500', 'função de fundo; usa mapa/spot de Ajustes e retoma a atividade'],
@@ -9775,7 +9811,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.20.1';
+    const VERSAO = '3.20.2';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',

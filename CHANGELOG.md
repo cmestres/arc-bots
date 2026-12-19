@@ -2,6 +2,12 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## 3.20.2
+
+- Atualize o Completo e recarregue. Inclui o motor de Chefes 2.9.13. Em **Usar buffs e habilidades**, o bot também usa as cartas de chefe equipadas no Grimório, nas vagas de teclas padrão `0`, `-` e `=`.
+- Em Upar, Chefes + Upar, chefes de mapa e globais, verifica as cartas na rotina de combate. Alterna as vagas prontas quando termina a invocação anterior. Ignora vagas vazias, desativadas ou em recarga, com intervalo mínimo de três segundos entre tentativas. Não equipa cartas nem muda as teclas.
+- Testes simulados cobrem as três vagas, bloqueios, rotação e continuidade das habilidades. Na verificação ao vivo as vagas estavam vazias.
+
 ## 3.20.1
 
 - Atualize o Completo em cada cliente, principalmente nos que ficaram em outro servidor, recarregue e envie uma nova ordem. O módulo Upar 0.30.1 está incluído.
