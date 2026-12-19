@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.19.0
+// @version      3.20.0
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -4482,7 +4482,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
 (function () {
     'use strict';
     if (window.top !== window.self) return;     // só roda na página principal, nunca dentro do iframe do mapa
-    const VERSAO = '0.29.1';
+    const VERSAO = '0.30.0';
     const RT = globalThis.ARCCompletoRuntime;
     const MODOS = ['upar', 'chefesXP', 'mapa', 'pocoes'];
     let campoMisto = null, geracaoCampo = 0, tarefaCampo = null;
@@ -5746,6 +5746,24 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
         }catch(e){log('PT fixa · anúncio não concluído · '+e.message);return false;}
         finally{if(jogoUp().ARC_RGP_ACHAR?.fechar)jogoUp().ARC_RGP_ACHAR.fechar();anuncioFixoEmCurso=false;}
     }
+    let convocarFixoChave='',convocarFixoDesde=0;
+    function convocarPtFixa(m,nv){
+        const limpar=()=>{convocarFixoChave='';convocarFixoDesde=0;};
+        if(!emUp()||!ptFixaAtiva()||!souLider()||!protegerGrupoFixo()||!m||m!==mapaAlvoPtFixa(nv)){limpar();return false;}
+        const p=G()?.party?.(),eu=membros().find(x=>x.nick===chaveUp());
+        const ausentes=membrosPtFixa().filter(x=>{
+            if(x.online!==true||x.inHunt||eu?.serv&&x.serv&&x.serv!==eu.serv)return false;
+            const sala=baseSala(x.room);
+            return !!sala&&sala!==m[0]&&MAPAS.some(a=>a[0]===sala);
+        });
+        if(!ausentes.length){limpar();return false;}
+        const chave=[p?.id,m[0],...ausentes.map(x=>x.nick+':'+baseSala(x.room))].join('|'),agora=Date.now();
+        if(chave!==convocarFixoChave){convocarFixoChave=chave;convocarFixoDesde=agora;return false;}
+        if(agora-convocarFixoDesde<15000)return false;
+        const botao=document.querySelector('.rgp-bt-convocar');
+        if(!visivel(botao)||botao.disabled||!pode('convocar-pt-fixa',60000))return false;
+        clicar(botao);limpar();log('PT fixa · convocação solicitada · '+ausentes.map(x=>x.nick).join(', '));return true;
+    }
     function nivelBasePtFixa(nv){
         const presentes=membrosPtFixa();
         if(!presentes.length)return nv;
@@ -6231,6 +6249,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
         let ajudar=false;
         if(m&&podeGrupo(m)){
             try{
+                if(convocarPtFixa(m,nv))return true;
                 if(await limparTerceirosOffline())return true;
                 if(await anunciarPtFixa(nv))return true;
                 const ms=lerMembros(m),pen=punicao(m,nv);
@@ -9462,7 +9481,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
             <label class="lin"><span>Convidar jogadores do campo se estiver solo</span><input type="checkbox" id="arc-up-criarGrupo"></label>
             <label class="lin"><span>Comparar servidores e trocar se compensar</span><input type="checkbox" id="arc-up-trocarServidor"></label>
             <label class="lin"><span>Modo Combate automático no Nv 50+ (risco de PvP)</span><input type="checkbox" id="arc-up-combateCampo"></label>
-            <p>PT fixa é exclusiva para Caio, VIRUS, 3nvull e Unm4ker: não entra em grupos comuns. No automático, usa o melhor mapa liberado pelo menor nível presente; no fixo, aguarda o nível necessário dos integrantes. O líder remove terceiros após 30 s offline contínuo e renova o anúncio nativo a cada 10 min enquanto houver vaga; integrantes fixos nunca são removidos. Em outros personagens, a opção não altera o comportamento.</p>
+            <p>PT fixa é exclusiva para Caio, VIRUS, 3nvull e Unm4ker: não entra em grupos comuns. No automático, usa o melhor mapa liberado pelo menor nível presente; no fixo, aguarda o nível necessário dos integrantes. O líder remove terceiros após 30 s offline, convoca após 15 s de divergência de mapa e renova o anúncio nativo a cada 10 min enquanto houver vaga. Integrantes fixos nunca são removidos. Em outros personagens, a opção não altera o comportamento.</p>
             <p>Duas quedas em 5 min suspendem o Combate por 30 min. Desmarcar a automação deixa o controle do PvP com você.</p>
             </details>
           </div>
@@ -9731,7 +9750,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.19.0';
+    const VERSAO = '3.20.0';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot de Upar (Arqueira)
 // @namespace    arc-bot-upar
-// @version      0.29.1
+// @version      0.30.0
 // @description  Upa qualquer classe sozinho (perfil de cada classe): caça no mapa certo pro nível, distribui atributos e habilidades, troca de mapa, usa poções e habilidades.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -15,7 +15,7 @@
 (function () {
     'use strict';
     if (window.top !== window.self) return;     // só roda na página principal, nunca dentro do iframe do mapa
-    const VERSAO = '0.29.1';
+    const VERSAO = '0.30.0';
     const RT = globalThis.ARCCompletoRuntime;
     const MODOS = ['upar', 'chefesXP', 'mapa', 'pocoes'];
     let campoMisto = null, geracaoCampo = 0, tarefaCampo = null;
@@ -1275,6 +1275,24 @@
         }catch(e){log('PT fixa · anúncio não concluído · '+e.message);return false;}
         finally{if(jogoUp().ARC_RGP_ACHAR?.fechar)jogoUp().ARC_RGP_ACHAR.fechar();anuncioFixoEmCurso=false;}
     }
+    let convocarFixoChave='',convocarFixoDesde=0;
+    function convocarPtFixa(m,nv){
+        const limpar=()=>{convocarFixoChave='';convocarFixoDesde=0;};
+        if(!emUp()||!ptFixaAtiva()||!souLider()||!protegerGrupoFixo()||!m||m!==mapaAlvoPtFixa(nv)){limpar();return false;}
+        const p=G()?.party?.(),eu=membros().find(x=>x.nick===chaveUp());
+        const ausentes=membrosPtFixa().filter(x=>{
+            if(x.online!==true||x.inHunt||eu?.serv&&x.serv&&x.serv!==eu.serv)return false;
+            const sala=baseSala(x.room);
+            return !!sala&&sala!==m[0]&&MAPAS.some(a=>a[0]===sala);
+        });
+        if(!ausentes.length){limpar();return false;}
+        const chave=[p?.id,m[0],...ausentes.map(x=>x.nick+':'+baseSala(x.room))].join('|'),agora=Date.now();
+        if(chave!==convocarFixoChave){convocarFixoChave=chave;convocarFixoDesde=agora;return false;}
+        if(agora-convocarFixoDesde<15000)return false;
+        const botao=document.querySelector('.rgp-bt-convocar');
+        if(!visivel(botao)||botao.disabled||!pode('convocar-pt-fixa',60000))return false;
+        clicar(botao);limpar();log('PT fixa · convocação solicitada · '+ausentes.map(x=>x.nick).join(', '));return true;
+    }
     function nivelBasePtFixa(nv){
         const presentes=membrosPtFixa();
         if(!presentes.length)return nv;
@@ -1760,6 +1778,7 @@
         let ajudar=false;
         if(m&&podeGrupo(m)){
             try{
+                if(convocarPtFixa(m,nv))return true;
                 if(await limparTerceirosOffline())return true;
                 if(await anunciarPtFixa(nv))return true;
                 const ms=lerMembros(m),pen=punicao(m,nv);

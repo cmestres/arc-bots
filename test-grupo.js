@@ -3,7 +3,7 @@ const src=fs.readFileSync(__dirname+'/ARC-Bot-de-Upar.user.js','utf8');
 const trecho=(a,b)=>src.slice(src.indexOf(a),src.indexOf(b,src.indexOf(a))+b.length);
 const codigo=trecho('const MAPAS = [','\n    ];')+trecho('function mapaAlvo(nv)','\n    }')+
  trecho('// Grupo e progressão em campo.','// ===================== LAÇO PRINCIPAL')+
- '\n;Object.assign(globalThis,{MAPAS,limparOfertaForaDaFaixa,follow,ritmoCampo,aceitarConvite,aceitarPedidoGrupo,protegerGrupoFixo,limparTerceirosOffline,anunciarPtFixa,membrosPtFixa,nivelBasePtFixa,mapaAlvoPtFixa,pendentesPtFixa,podeMudarMapaPtFixa,lerMembros,lerGrupos,revisarGrupo,ajudaCurta,punicao,rotinaCampo,observarQueda,combateCampo,revisao,rendimento})';
+ '\n;Object.assign(globalThis,{MAPAS,limparOfertaForaDaFaixa,follow,ritmoCampo,aceitarConvite,aceitarPedidoGrupo,protegerGrupoFixo,limparTerceirosOffline,anunciarPtFixa,convocarPtFixa,membrosPtFixa,nivelBasePtFixa,mapaAlvoPtFixa,pendentesPtFixa,podeMudarMapaPtFixa,lerMembros,lerGrupos,revisarGrupo,ajudaCurta,punicao,rotinaCampo,observarQueda,combateCampo,revisao,rendimento})';
 function setup(){
  let agora=100000000,cache=new Map([['arc_drop_cfg','{"bossGate":true}']]),last={},els={},qs={},ids={},mensagens=[],acoes=[],sistema=[];
  const el=(text,fn,classes=[])=>({text,click:fn,classList:{contains:x=>classes.includes(x)},isConnected:true});
@@ -48,6 +48,10 @@ function prepararAnuncio(x){
  x.window.MAP_LEVELS=[{id:'bamboo',name:x.MAPAS[4][1],min:31}];
  x.window.ARC_RGP_ACHAR={abrir(){x.ids.rgpAchar={querySelector:s=>s==='.rgp-post'?post:null};},fechar(){delete x.ids.rgpAchar;}};
  return {select,input,botao,post};
+}
+function prepararConvocacao(x){
+ x.lider=true;x.a.nick='VIRUS';x.a.online=true;x.a.inHunt=false;x.a.serv=1;x.eu.serv=1;x.a.level=35;x.a.room=x.dest[0];
+ const botao=x.el('',()=>x.acoes.push('convocar'));x.els['.rgp-bt-convocar']=botao;return botao;
 }
 (async()=>{
  {
@@ -134,6 +138,19 @@ function prepararAnuncio(x){
  x=fixa(setup());prepararAnuncio(x);x.cfg.ligado=false;await x.anunciarPtFixa(36);assert.deepEqual(x.acoes,[],'bot pausado não anuncia');
  x=fixa(setup());anuncio=prepararAnuncio(x);anuncio.botao.disabled=true;await x.anunciarPtFixa(36);assert.deepEqual(x.acoes,[],'recarga nativa é respeitada');
  x=fixa(setup());prepararAnuncio(x);x.ids.rgpAchar={};await x.anunciarPtFixa(36);assert.deepEqual(x.acoes,[],'não interfere no quadro aberto manualmente');
+ // O líder convoca após 15 s de divergência estável, inclusive se o nick estiver visível por perto.
+ x=fixa(setup());prepararConvocacao(x);assert.equal(x.convocarPtFixa(x.m,36),false);x.avanca(14);x.convocarPtFixa(x.m,36);assert.deepEqual(x.acoes,[]);
+ x.avanca(1);assert.equal(x.convocarPtFixa(x.m,36),true);assert.deepEqual(x.acoes,['convocar']);
+ x.convocarPtFixa(x.m,36);x.avanca(15);x.convocarPtFixa(x.m,36);assert.equal(x.acoes.length,1,'cooldown evita convocação em rajada');
+ x=fixa(setup());prepararConvocacao(x);x.convocarPtFixa(x.m,36);x.a.room=x.m[0];x.avanca(20);x.convocarPtFixa(x.m,36);assert.deepEqual(x.acoes,[],'estado corrigido antes do prazo não convoca');
+ x=fixa(setup());prepararConvocacao(x);x.lider=false;x.avanca(20);x.convocarPtFixa(x.m,36);assert.deepEqual(x.acoes,[],'não líder não convoca');
+ for(const patch of [{online:false},{inHunt:true},{serv:2},{room:'chefe_taurgon'}]){
+  x=fixa(setup());prepararConvocacao(x);Object.assign(x.a,patch);x.convocarPtFixa(x.m,36);x.avanca(20);x.convocarPtFixa(x.m,36);
+  assert.deepEqual(x.acoes,[],JSON.stringify(patch));
+ }
+ x=fixa(setup());prepararConvocacao(x);x.a.nick='Hitmaker';x.avanca(20);x.convocarPtFixa(x.m,36);assert.deepEqual(x.acoes,[],'terceiro em outro mapa não dispara');
+ x=fixa(setup());prepararConvocacao(x);x.m=x.dest;x.avanca(20);x.convocarPtFixa(x.m,36);assert.deepEqual(x.acoes,[],'líder fora do destino comum não convoca');
+ x=setup();x.RT.config.ptFixa=true;prepararConvocacao(x);x.avanca(20);x.convocarPtFixa(x.m,36);assert.deepEqual(x.acoes,[],'Hitmaker não convoca pela regra');
  // Convites de qualquer integrante fixo são aceitos; terceiros, divergências e diferença maior que 20 não.
  for(const c of [{from:'Caio',lv:55,card:'Caio',ok:true},{from:'VIRUS',lv:55,card:'VIRUS',ok:true},{from:'Unm4ker',lv:56,card:'Unm4ker',ok:false},{from:'Hitmaker',lv:55,card:'Hitmaker',ok:false},{from:'Caio2',lv:55,card:'Caio2',ok:false},{from:'Caio',lv:55,card:'VIRUS',ok:false}]){
   x=fixa(setup());x.lista=[x.eu];x.nv=35;x.eu.level=35;

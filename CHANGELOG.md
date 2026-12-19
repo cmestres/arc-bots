@@ -2,6 +2,12 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## 3.20.0
+
+- Atualize o Completo somente após validar e recarregue. Inclui `@vem`, `@f5`, `/reload` e o Farm sem ouro da 3.19.0. Na PT fixa, **somente o líder** convoca o grupo automaticamente quando um ou mais integrantes fixos online permanecem **15 segundos** marcados em outro campo de Up, inclusive quando esse estado estiver incorreto e o jogador estiver visível por perto.
+- A convocação só ocorre com o líder no mapa comum/fixo e usa o botão nativo **Convocar o grupo**. Se o estado corrigir antes do prazo, nenhuma ação é feita. Offline, Caçada, outro servidor, arena, terceiros fora dos quatro nicks e Hitmaker não disparam a regra.
+- Há no máximo uma tentativa automática por minuto, além do cooldown nativo do jogo. O objetivo é ressincronizar a PT sem convocação em rajada. Testes cobrem divergência estável, correção antes do prazo, liderança, arena, Caçada, servidor, terceiros e cooldown; nenhuma convocação real é enviada pela suíte. No jogo, todos no mesmo mapa geraram zero chamadas em 20 segundos. A main 3.19.0 já apresentava três falhas antigas de teste sobre `/f5`/`/reload`; não foram alteradas nesta entrega.
+
 ## 3.19.0
 
 - Atualize o Bot Completo em cada navegador e recarregue o jogo. O módulo Upar 0.29.1 já está incluído.
