@@ -53,7 +53,7 @@
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.14.1';
+    const VERSAO = '3.15.0';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',
@@ -187,6 +187,11 @@
         const mapa = alvo === 'fixo' ? doc.querySelector('#arc-modo-fixo')?.value || '' : '';
         const pendente = selecionado !== cfg.modo || mapa !== (cfg.mapa || '')
             || (selecionado === 'upar' && mudou('arc-farm-plano', cfg.presetFarm))
+            || (selecionado === 'upar' && (mudou('arc-up-grupo', !!cfg.grupo, marcado)
+                || mudou('arc-up-ptFixa', !!cfg.ptFixa, marcado)
+                || mudou('arc-up-criarGrupo', !!cfg.criarGrupo, marcado)
+                || mudou('arc-up-trocarServidor', !!cfg.trocarServidor, marcado)
+                || mudou('arc-up-combateCampo', !!cfg.combateCampo, marcado)))
             || mudou('arc-min-ferro', !!cfg.comprarFerro, marcado)
             || mudou('arc-modo-dg', cfg.dungeon)
             || mudou('arc-modo-offset', cfg.anteriores, numero)

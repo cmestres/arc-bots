@@ -280,3 +280,18 @@ test('Play detecta quando apenas o plano de pontos mudou no Upar', () => {
     cfg.presetFarm = 'manual';
     assert.equal(aplicarModoPendente(doc, rt), false);
 });
+
+test('Play aplica PT fixa e cada opção de grupo alterada isoladamente', () => {
+    for (const [id, chave] of [['arc-up-grupo','grupo'],['arc-up-ptFixa','ptFixa'],['arc-up-criarGrupo','criarGrupo'],['arc-up-trocarServidor','trocarServidor'],['arc-up-combateCampo','combateCampo']]) {
+        const { doc } = documento(), acoes = [];
+        const cfg = { modo: 'upar', [chave]: false };
+        doc.ids.set('arc-modo-escolha', { value: 'upar' });
+        doc.ids.set(id, { checked: true });
+        doc.ids.set('arc-modo-aplicar', { click: () => acoes.push('aplicar') });
+        const rt = { config: cfg, pausar: () => acoes.push('pausar') };
+        assert.equal(aplicarModoPendente(doc, rt), true, id);
+        assert.deepEqual(acoes, ['pausar', 'aplicar'], id);
+        cfg[chave] = true;
+        assert.equal(aplicarModoPendente(doc, rt), false, id);
+    }
+});

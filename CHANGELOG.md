@@ -2,6 +2,14 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## 3.15.0
+
+- Atualize o Completo e recarregue. PT fixa agora funciona por **integrantes, não por liderança**: Caio pode ser membro ou líder, e qualquer party contendo outro integrante fixo é preservada. O próprio Caio também fica protegido quando está com VIRUS, 3nvull ou Unm4ker.
+- A regra só atua quando o personagem atual é Caio, VIRUS, 3nvull ou Unm4ker. Hitmaker e outros terceiros ignoram PT fixa mesmo com o checkbox salvo. Com a opção ativa, os quatro não aceitam convites nem anúncios de grupos comuns; convites de qualquer integrante fixo são aceitos dentro do limite de 20 níveis.
+- O mapa do Upar passa a ser o melhor liberado pelo **menor nível válido entre os integrantes fixos presentes**. Os mais altos podem voltar de mapa e ficam com a punição de XP do campo inferior, ajudando os menores a alcançar o grupo e evitando que a diferença ultrapasse 20. Nível desconhecido segura a navegação; integrante ausente e terceiros não bloqueiam.
+- Follow não pode desfazer uma PT fixa ao trocar de servidor nem levá-la a um mapa diferente do destino comum. Trocar de uma party comum para uma fixa exige duas leituras do anúncio. Play/F8 agora detecta PT fixa e todas as opções de grupo pendentes.
+- A matriz de testes percorre os quatro personagens como usuário e como outro integrante/líder, Hitmaker com a opção ligada, diferença de 20/21 nos convites, mapa comum subindo de 35 para 36/40, retorno do mais alto e Follow. Sem mudança de builds, tiers, pontos ou ouro.
+
 ## 3.14.1
 
 - Atualize o Bot Completo pela main e recarregue. O motor Dungeon 1.4.2 mantém quebráveis da Tumba pendentes até confirmar a morte do objeto; nas paredes, exige também a abertura real da passagem no mapa. Aproxima pelo lado acessível e não aplica o prazo genérico de 40 segundos nem conclui o alvo apenas por proximidade ou desaparecimento do ator.
