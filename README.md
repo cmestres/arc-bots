@@ -4,6 +4,14 @@
 
 O Bot Completo reúne as atividades do jogo, a categoria **Rotina completa** e o **Alerta de Chat** em **um userscript e um painel**. A versão atual está na branch [`main`](https://github.com/cmestres/arc-bots/tree/main), baseada no multimodos do Lucas e incluindo agenda, rotina diária, notificações, Pescaria, comandos via ntfy e os alertas da main.
 
+## Galeria Esquecida · 3.12.5
+
+Atualize **ARC-Bot-Completo.user.js**, recarregue e selecione **Modo → Dungeon → Galeria Esquecida**. Aplique a seleção e ligue o bot. A Fornalha de Brasgor continua disponível; as demais dungeons ainda exigem mapeamento próprio.
+
+A Galeria usa a gravação manual concluída em 100% para validar mapa, objetivos e passagens. O motor coleta os objetivos da primeira zona, usa o botão **Entrar pela Entrada B** quando o jogo o libera, enfrenta a onda do ninho e só planeja a passagem pela barreira depois de confirmar a colisão aberta. As alavancas liberam a câmara secreta, o atalho e a sala do chefe. O baú de vitória entra na rota após a confirmação de derrota do chefe; a saída com prêmio continua condicionada aos 100%.
+
+A validação automatizada usa o mapa e as transições do JSON enviado, com simulação dos estados do motor. A gravação comprova a conclusão manual; uma rodada automática desta versão ainda precisa ser conferida no jogo. Builds, tiers, pontos e ouro mantêm as configurações existentes; as entradas usam as chaves da Dungeon pelo fluxo normal.
+
 ## Dungeon e Caçada · 3.12.4
 
 Em Dungeon, inclusive pela Rotina completa, **Funções → Manter a Caçada ligada** fica desligada e bloqueada. Antes de entrar, o bot solicita a parada das ondas ativas e verifica se terminaram. A manutenção entre entradas não reinicia a Caçada. A preferência dos demais modos é preservada.
@@ -19,7 +27,7 @@ A Sobrevivência fica ativa neste modo mesmo se **Tomar poções** estiver desli
 ## Aprendizado de Dungeon · 3.11.1
 
 1. Atualize o Bot Completo, desative outros bots na aba e recarregue o jogo. Antes de entrar, escolha **Modo → Função → Aprendizado de Dungeon → Aplicar modo e recarregar**.
-2. O gravador substitui os módulos do Bot Completo. Entre manualmente na Tumba. Espere **Gravando** e confira se a contagem de posições aumenta ao andar. Se aparecer **Pausado** por causa de uma partida anterior, baixe o arquivo antigo e use **Nova gravação**.
+2. O gravador substitui os módulos do Bot Completo. Entre manualmente na dungeon que deseja mapear, como a Tumba. Espere **Gravando** e confira se a contagem de posições aumenta ao andar. Se aparecer **Pausado** por causa de uma partida anterior, baixe o arquivo antigo e use **Nova gravação**.
 3. Jogue normalmente, inclusive nas lutas. Use **Marcar** se quiser destacar uma interação. O botão **−** recolhe o painel. A coleta observa o mapa a cada 200 ms e registra a rota, mudanças nos objetivos, objetos e passagens, cliques no canvas e botões do painel da Dungeon. Interações muito rápidas ou mecanismos não expostos pelo jogo podem não aparecer.
 4. Ao concluir, use **Finalizar e baixar JSON**. Se já saiu da Dungeon, os dados continuam disponíveis na mesma aba. Envie o arquivo para análise. Use **Voltar ao bot** para recarregar com o painel normal.
 
@@ -66,7 +74,7 @@ A Pescaria usa os estados expostos pelo próprio jogo: `#pescaHud` para ações 
 | **Upar** | Escolhe mapa pela faixa de nível, procura spots, caça, entrega missões e enfrenta o chefe necessário à progressão. Usa os mesmos atalhos de combate de Chefes, em qualquer classe. A [distribuição de pontos](#pontos-no-modo-upar) depende da opção escolhida. Equipamentos e organização da barra ficam manuais. O modo Upar gerencia grupos, compara servidores e pode ativar o Modo Combate. |
 | **Chefes + Upar** | Prioriza os favoritos e mantém o personagem caçando no campo com Automático e poções durante a espera. |
 | **Chefes globais** | Mantém o fluxo de favoritos, entrada, combate, sorteio e vendas do Bot de Chefes. Selecione os favoritos no jogo e habilite as funções desejadas no painel. |
-| **Dungeon** | Mostra somente as dungeons mapeadas: atualmente **Fornalha de Brasgor**. Reaproveita as rotas, alavancas, runas, baús e chefe do módulo existente. Repete até acabar as chaves; pode parar ao reunir os materiais da relíquia. Em bloqueio/manutenção ou quatro falhas de entrada, pausa com o motivo no painel. |
+| **Dungeon** | Oferece **Fornalha de Brasgor** e **Galeria Esquecida**. Usa as rotas e mecânicas de cada mapa, incluindo Entrada B e onda do ninho na Galeria. Repete até acabar as chaves; pode parar ao reunir os materiais da relíquia. Em bloqueio/manutenção ou quatro falhas de entrada, pausa com o motivo no painel. |
 | **Chefes de mapa** | Escolha o mapa diretamente; não há seleção por nível. Exibe o alvo salvo e repete as entradas. Inicia o combate com espera reduzida, usa Automático, skills, buffs e poções. Após a morte, guarda a posição do chefe, vai até esse ponto e coleta o baú antes da próxima entrada. Vitórias não enviam ntfy. O jogo ainda valida nível e desbloqueios; em indisponibilidade, aguarda e tenta novamente. |
 | **Pescaria** | Para a Caçada, entra na Enseada, escolhe o pesqueiro, seleciona **10x** e só lança depois de confirmar o multiplicador. Cada lançamento usa 10 minhocas. Fisga e puxa somente na faixa verde. Para por minhoca/mochila/erro e não vende peixes automaticamente. |
 

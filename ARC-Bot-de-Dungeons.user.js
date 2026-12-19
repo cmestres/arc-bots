@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot de Dungeons
 // @namespace    arc-bot-dungeons
-// @version      1.2.1
+// @version      1.3.0
 // @description  Faz as dungeons sozinho: pega moedas, baús, alavancas (na ordem certa), runas, câmara secreta e chefe; entra de novo até acabar as chaves e avisa no ntfy.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -36,9 +36,13 @@
     ntfyCadaRun: false,      // avisa também a cada dungeon concluída
     assist: false,           // v1.1: modo Assistência (você anda; o bot solta skills e bebe poções)
   };
-  // Dungeons já mapeadas: o automático só mostra e só entra nestas. Cada dungeon nova entra aqui depois de
-  // uma run feita na mão com o Claude observando (Tumba, etc. têm estátuas, selos e câmaras próprias).
-  const SUPORTADAS = ['fornalha'];
+  // A Galeria foi mapeada com uma gravação manual concluída em 100%.
+  // As outras dungeons continuam bloqueadas até validar suas próprias mecânicas.
+  const DUNGEONS = {
+    fornalha: { nome: 'Fornalha de Brasgor' },
+    galeria: { nome: 'Galeria Esquecida', mapa: 'dungeon_galeria', entrada: 'Entrar pela Entrada B', onda: 'onda' },
+  };
+  const SUPORTADAS = Object.keys(DUNGEONS);
   let cfg = Object.assign({}, cfgPadrao, lerJSON(CFG_KEY, {}));
   if (!SUPORTADAS.includes(cfg.dungeon)) cfg.dungeon = SUPORTADAS[0];
   if (!RT && !cfg.ntfyTopico) { cfg.ntfyTopico = 'arc-dg-' + Math.random().toString(36).slice(2, 10); salvaCfg(); }
@@ -187,7 +191,33 @@
       else if (g === 'eco') { const b = M.armadilhas.find(a => a.t === 'barreira' && a.grupo === 'eco'); if (b && b.aberta) ab.add(g); }
       else if (g === 'fenda' && /secreta ✓/i.test(hudTxt())) ab.add(g);
     }
+    // A barreira da Galeria depende de combate, não das alavancas. Consulta
+    // somente a colisão real do motor; nunca solicita a abertura de uma porta.
+    const perfil = DUNGEONS[cfg.dungeon];
+    if (perfil?.mapa === M.nome && grupos.has(perfil.onda) && !ab.has(perfil.onda)) {
+      try {
+        const leitura = C.V?._rota?.(C.d.x, C.d.y, C.d.x, C.d.y);
+        const portas = M.blocks.filter(b => b.grupo === perfil.onda);
+        if (typeof leitura?.livre === 'function' && portas.length && portas.every(b =>
+          leitura.livre((b.x + b.w / 2) / C.k, (b.y + b.h / 2) / C.k))) ab.add(perfil.onda);
+      } catch (_) { /* Sem leitura válida, a passagem continua fechada no planejador. */ }
+    }
     return ab;
+  }
+
+  function entradaDaDungeon(C) {
+    const perfil = DUNGEONS[cfg.dungeon];
+    if (perfil?.mapa !== C.M.nome || !perfil.entrada || C.d.morto || (RT && !RT.canAct('dungeon'))) return false;
+    const b = [...doc.querySelectorAll('.vt-chefe-hud button')].find(b =>
+      b.offsetParent !== null && !b.disabled && (b.textContent || '').replace(/\s+/g, ' ').trim().endsWith(perfil.entrada));
+    if (!b) return false;
+    segura([]); if (C.d.auto) C.V.auto(false);
+    D.alvo = null; D.rota = null; D.ultPos = null; D.semAlvoT = 0;
+    if (agora() - (D.entradaT ?? -Infinity) >= 3000) {
+      D.entradaT = agora(); b.click(); log('Galeria: entrando pela Entrada B liberada pelo jogo');
+    }
+    status = 'Galeria: aguardando a Entrada B';
+    return true;
   }
 
   function perigos(C, alvoId) {
@@ -227,6 +257,19 @@
         if (falsas.has(a.id)) continue;
         if (seq.includes(a.id)) { if (a.id === prox) L.push({ k, id: a.id, t: 'alavanca', x: a.x, y: a.y, pri: 0 }); continue; }
         L.push({ k, id: a.id, t: 'alavanca', x: a.x, y: a.y, pri: 0 });
+      }
+    }
+    // Se a rota passar longe do ninho, buscar apenas moedas/baús deixaria a
+    // onda viva e a ala norte inacessível. Os IDs vêm dos mobs dessa partida.
+    const perfil = DUNGEONS[cfg.dungeon];
+    if (perfil?.mapa === M.nome && perfil.onda && !gruposAbertos(C).has(perfil.onda)) {
+      const ids = new Set((dg.mobs || []).flatMap((m, i) => m[3] === perfil.onda ? ['dg' + i] : []));
+      for (const m of vivos(C)) {
+        const id = ids.has(m.mpId) ? m.mpId : ids.has(m.id) ? m.id : null;
+        if (id && Number.isFinite(m.x) && Number.isFinite(m.y)) {
+          const k = 'onda:' + id;
+          if (!ig(k)) L.push({ k, id, t: 'onda', x: m.x * C.k, y: m.y * C.k, pri: 0 });
+        }
       }
     }
     return L;
@@ -325,6 +368,7 @@
       if (agora() - D.fimClicado > 3000) { if (clicaFim()) { D.fimClicado = agora(); log('dungeon 100% — saindo com o prêmio'); } }
       status = '100% — saindo'; return;
     }
+    if (entradaDaDungeon(C)) return;
 
     // luta: inimigo perto -> automático do jogo
     const vs = vivos(C); let perto = null, pd = 1e9;
@@ -582,7 +626,7 @@
   }
   if (RT) {
     RT.registrar('dungeon', {
-      dungeons: SUPORTADAS.map(id => ({ id, nome: id === 'fornalha' ? 'Fornalha de Brasgor' : id })),
+      dungeons: SUPORTADAS.map(id => ({ id, nome: DUNGEONS[id].nome })),
       emEncontro: naDungeon,
       resumo: () => est.ok + ' concluídas · ' + est.falhas + ' incompletas · ' + pct() + '%',
       vida() {

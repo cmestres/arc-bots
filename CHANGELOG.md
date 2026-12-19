@@ -2,6 +2,13 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## 3.12.5
+
+- Atualize o Bot Completo, recarregue e selecione **Modo → Dungeon → Galeria Esquecida**. O motor Dungeon 1.3.0 adiciona a Galeria à lista, preservando a Fornalha e mantendo dungeons não mapeadas bloqueadas.
+- A gravação manual enviada confirma 100%: 5 moedas, 8 baús, 4 alavancas, câmara secreta e Terrogar. A automação usa objetivos e estado atual do jogo; entra pela Entrada B somente quando o botão é liberado, busca os inimigos da onda e consulta a colisão real antes de considerar a barreira aberta. Não solicita abertura de portas ao motor.
+- Testes com o mapa e as transições gravados cobrem câmara secreta, Entrada B, barreira, alavancas, baú de vitória, saída em 100% e pausa. A rodada automática completa ainda precisa ser validada no jogo.
+- Sem mudança nos padrões de build, tiers ou distribuição de pontos/ouro. A entrada e a repetição continuam consumindo as chaves da Dungeon pelo fluxo existente, com a Caçada em ondas bloqueada durante esse modo.
+
 ## 3.12.4
 
 - Atualize o Bot Completo e recarregue a aba. A Dungeon bloqueia a opção Manter a Caçada ligada, inclusive na Rotina completa. O bot confirma a parada das ondas antes da entrada e impede que a manutenção religue a Caçada entre partidas.
