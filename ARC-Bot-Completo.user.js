@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.17.0
+// @version      3.18.0
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -4459,7 +4459,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
 (function () {
     'use strict';
     if (window.top !== window.self) return;     // só roda na página principal, nunca dentro do iframe do mapa
-    const VERSAO = '0.28.0';
+    const VERSAO = '0.29.0';
     const RT = globalThis.ARCCompletoRuntime;
     const MODOS = ['upar', 'chefesXP', 'mapa', 'pocoes'];
     let campoMisto = null, geracaoCampo = 0, tarefaCampo = null;
@@ -5692,6 +5692,37 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
         }
         return false;
     }
+    let anuncioFixoEmCurso=false,proximoAnuncioFixo=0;
+    async function anunciarPtFixa(nv){
+        if(anuncioFixoEmCurso)return true;
+        if(!emUp()||!ptFixaAtiva()||!souLider()||!protegerGrupoFixo()||!jogoUp().ARC_RGP_ACHAR?.abrir)return false;
+        const p=G()?.party?.(),max=+p?.max||6;
+        if(!p||membros().length>=max||Date.now()<proximoAnuncioFixo||visivel(quadro()))return false;
+        const id=p.id;
+        const atual=()=>emUp()&&ptFixaAtiva()&&souLider()&&protegerGrupoFixo()&&G()?.party?.()?.id===id&&membros().length<max;
+        anuncioFixoEmCurso=true;proximoAnuncioFixo=Date.now()+60000;
+        try{
+            jogoUp().ARC_RGP_ACHAR.abrir();
+            let post=null;
+            for(let i=0;i<20;i++){
+                await espera(200);post=quadro()?.querySelector('.rgp-post');
+                if(visivel(post)&&post.querySelector('select')&&post.querySelectorAll('button').length)break;
+            }
+            if(!visivel(post)||!atual())return false;
+            const select=post.querySelector('select'),input=post.querySelector('input');
+            const botao=[...post.querySelectorAll('button')].find(b=>/^(Publicar|Atualizar)/.test(txt(b)));
+            if(!select||!botao||botao.disabled||!atual())return false;
+            const alvo=mapaAlvoPtFixa(nv);if(!alvo)return false;
+            const nativo=(jogoUp().MAP_LEVELS||[]).find(x=>x.name===alvo[1]&&+x.min===alvo[2]);
+            select.value=nativo?'map:'+nativo.id:'campo';
+            if(typeof Event==='function')select.dispatchEvent?.(new Event('change',{bubbles:true}));
+            if(input){input.value='PT fixa';if(typeof Event==='function')input.dispatchEvent?.(new Event('input',{bubbles:true}));}
+            if(!atual())return false;
+            clicar(botao);proximoAnuncioFixo=Date.now()+600000;
+            log('PT fixa · anúncio solicitado para '+alvo[1]+' · '+membros().length+'/'+max);return true;
+        }catch(e){log('PT fixa · anúncio não concluído · '+e.message);return false;}
+        finally{if(jogoUp().ARC_RGP_ACHAR?.fechar)jogoUp().ARC_RGP_ACHAR.fechar();anuncioFixoEmCurso=false;}
+    }
     function nivelBasePtFixa(nv){
         const presentes=membrosPtFixa();
         if(!presentes.length)return nv;
@@ -6173,6 +6204,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
         if(m&&podeGrupo(m)){
             try{
                 if(await limparTerceirosOffline())return true;
+                if(await anunciarPtFixa(nv))return true;
                 const ms=lerMembros(m),pen=punicao(m,nv);
                 const decisao=fixo||protegerGrupoFixo()?null:compararFaixas(m,alvo,nv,ms,pen);
                 if(decisao==='voltar'&&!pausaAuto&&podeGrupo(m)&&nivel()===nv){
@@ -9402,7 +9434,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
             <label class="lin"><span>Convidar jogadores do campo se estiver solo</span><input type="checkbox" id="arc-up-criarGrupo"></label>
             <label class="lin"><span>Comparar servidores e trocar se compensar</span><input type="checkbox" id="arc-up-trocarServidor"></label>
             <label class="lin"><span>Modo Combate automático no Nv 50+ (risco de PvP)</span><input type="checkbox" id="arc-up-combateCampo"></label>
-            <p>PT fixa é exclusiva para Caio, VIRUS, 3nvull e Unm4ker: não entra em grupos comuns. No automático, usa o melhor mapa liberado pelo menor nível presente; no fixo, aguarda o nível necessário dos integrantes. O líder remove terceiros após 30 s offline contínuo; integrantes fixos nunca são removidos. Em outros personagens, a opção não altera o comportamento.</p>
+            <p>PT fixa é exclusiva para Caio, VIRUS, 3nvull e Unm4ker: não entra em grupos comuns. No automático, usa o melhor mapa liberado pelo menor nível presente; no fixo, aguarda o nível necessário dos integrantes. O líder remove terceiros após 30 s offline contínuo e renova o anúncio nativo a cada 10 min enquanto houver vaga; integrantes fixos nunca são removidos. Em outros personagens, a opção não altera o comportamento.</p>
             <p>Duas quedas em 5 min suspendem o Combate por 30 min. Desmarcar a automação deixa o controle do PvP com você.</p>
             </details>
           </div>
@@ -9670,7 +9702,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.17.0';
+    const VERSAO = '3.18.0';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',

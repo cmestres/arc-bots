@@ -2,6 +2,13 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## 3.18.0
+
+- Atualize o Completo e recarregue. Na PT fixa formada, **somente o líder** publica/atualiza o anúncio nativo enquanto houver vaga. O objetivo acompanha o mapa comum ou o mapa fixo configurado e o recado é **PT fixa**. Vale no Upar e no Chefes + Upar com o motor compartilhado da 3.17.0.
+- A renovação respeita o limite nativo de **uma publicação/atualização a cada 10 minutos**. PT 6/6, perda da liderança, bot pausado, outro modo, Hitmaker ou party sem outro integrante fixo não anunciam. Se o quadro já estiver aberto manualmente ou o botão estiver em recarga, o bot aguarda.
+- O bot usa o controle Publicar/Atualizar do jogo, sem `sendChat` e sem chamada direta ao endpoint. O próprio servidor pode divulgar o anúncio no chat Geral conforme a regra nativa.
+- Testes simulam publicação, renovação após dez minutos, prevenção de duplicidade, PT cheia, liderança, pausa, Hitmaker e recarga. Na instalação real antes da integração da 3.17.0, com Caio líder e vaga, o anúncio ficou com recado **PT fixa**, objetivo Picos Gelados e recarga de 9 minutos; não houve repetição em rajada.
+
 ## 3.17.0
 
 - Atualize o Bot Completo pela main, recarregue e escolha **Modo → Upar ou Chefes + Upar → Mapa de caça**. Cada modo guarda **Automático** ou **Mapa fixo** e seu próprio destino. Automático mantém a progressão atual e é o padrão na migração; mapa fixo não muda por nível, Follow ou comparação de XP e é retomado após voltar à cidade/chefes. O seletor de Chefes de mapa permanece independente. Aplicar e Play/F8 reconhecem as novas escolhas.

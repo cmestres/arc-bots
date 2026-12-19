@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot de Upar (Arqueira)
 // @namespace    arc-bot-upar
-// @version      0.28.0
+// @version      0.29.0
 // @description  Upa qualquer classe sozinho (perfil de cada classe): caça no mapa certo pro nível, distribui atributos e habilidades, troca de mapa, usa poções e habilidades.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -15,7 +15,7 @@
 (function () {
     'use strict';
     if (window.top !== window.self) return;     // só roda na página principal, nunca dentro do iframe do mapa
-    const VERSAO = '0.28.0';
+    const VERSAO = '0.29.0';
     const RT = globalThis.ARCCompletoRuntime;
     const MODOS = ['upar', 'chefesXP', 'mapa', 'pocoes'];
     let campoMisto = null, geracaoCampo = 0, tarefaCampo = null;
@@ -1244,6 +1244,37 @@
         }
         return false;
     }
+    let anuncioFixoEmCurso=false,proximoAnuncioFixo=0;
+    async function anunciarPtFixa(nv){
+        if(anuncioFixoEmCurso)return true;
+        if(!emUp()||!ptFixaAtiva()||!souLider()||!protegerGrupoFixo()||!jogoUp().ARC_RGP_ACHAR?.abrir)return false;
+        const p=G()?.party?.(),max=+p?.max||6;
+        if(!p||membros().length>=max||Date.now()<proximoAnuncioFixo||visivel(quadro()))return false;
+        const id=p.id;
+        const atual=()=>emUp()&&ptFixaAtiva()&&souLider()&&protegerGrupoFixo()&&G()?.party?.()?.id===id&&membros().length<max;
+        anuncioFixoEmCurso=true;proximoAnuncioFixo=Date.now()+60000;
+        try{
+            jogoUp().ARC_RGP_ACHAR.abrir();
+            let post=null;
+            for(let i=0;i<20;i++){
+                await espera(200);post=quadro()?.querySelector('.rgp-post');
+                if(visivel(post)&&post.querySelector('select')&&post.querySelectorAll('button').length)break;
+            }
+            if(!visivel(post)||!atual())return false;
+            const select=post.querySelector('select'),input=post.querySelector('input');
+            const botao=[...post.querySelectorAll('button')].find(b=>/^(Publicar|Atualizar)/.test(txt(b)));
+            if(!select||!botao||botao.disabled||!atual())return false;
+            const alvo=mapaAlvoPtFixa(nv);if(!alvo)return false;
+            const nativo=(jogoUp().MAP_LEVELS||[]).find(x=>x.name===alvo[1]&&+x.min===alvo[2]);
+            select.value=nativo?'map:'+nativo.id:'campo';
+            if(typeof Event==='function')select.dispatchEvent?.(new Event('change',{bubbles:true}));
+            if(input){input.value='PT fixa';if(typeof Event==='function')input.dispatchEvent?.(new Event('input',{bubbles:true}));}
+            if(!atual())return false;
+            clicar(botao);proximoAnuncioFixo=Date.now()+600000;
+            log('PT fixa · anúncio solicitado para '+alvo[1]+' · '+membros().length+'/'+max);return true;
+        }catch(e){log('PT fixa · anúncio não concluído · '+e.message);return false;}
+        finally{if(jogoUp().ARC_RGP_ACHAR?.fechar)jogoUp().ARC_RGP_ACHAR.fechar();anuncioFixoEmCurso=false;}
+    }
     function nivelBasePtFixa(nv){
         const presentes=membrosPtFixa();
         if(!presentes.length)return nv;
@@ -1725,6 +1756,7 @@
         if(m&&podeGrupo(m)){
             try{
                 if(await limparTerceirosOffline())return true;
+                if(await anunciarPtFixa(nv))return true;
                 const ms=lerMembros(m),pen=punicao(m,nv);
                 const decisao=fixo||protegerGrupoFixo()?null:compararFaixas(m,alvo,nv,ms,pen);
                 if(decisao==='voltar'&&!pausaAuto&&podeGrupo(m)&&nivel()===nv){

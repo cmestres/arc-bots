@@ -3,7 +3,7 @@ const src=fs.readFileSync(__dirname+'/ARC-Bot-de-Upar.user.js','utf8');
 const trecho=(a,b)=>src.slice(src.indexOf(a),src.indexOf(b,src.indexOf(a))+b.length);
 const codigo=trecho('const MAPAS = [','\n    ];')+trecho('function mapaAlvo(nv)','\n    }')+
  trecho('// Grupo e progressão em campo.','// ===================== LAÇO PRINCIPAL')+
- '\n;Object.assign(globalThis,{MAPAS,limparOfertaForaDaFaixa,follow,ritmoCampo,aceitarConvite,aceitarPedidoGrupo,protegerGrupoFixo,limparTerceirosOffline,membrosPtFixa,nivelBasePtFixa,mapaAlvoPtFixa,pendentesPtFixa,podeMudarMapaPtFixa,lerMembros,lerGrupos,revisarGrupo,ajudaCurta,punicao,rotinaCampo,observarQueda,combateCampo,revisao,rendimento})';
+ '\n;Object.assign(globalThis,{MAPAS,limparOfertaForaDaFaixa,follow,ritmoCampo,aceitarConvite,aceitarPedidoGrupo,protegerGrupoFixo,limparTerceirosOffline,anunciarPtFixa,membrosPtFixa,nivelBasePtFixa,mapaAlvoPtFixa,pendentesPtFixa,podeMudarMapaPtFixa,lerMembros,lerGrupos,revisarGrupo,ajudaCurta,punicao,rotinaCampo,observarQueda,combateCampo,revisao,rendimento})';
 function setup(){
  let agora=100000000,cache=new Map([['arc_drop_cfg','{"bossGate":true}']]),last={},els={},qs={},ids={},mensagens=[],acoes=[],sistema=[];
  const el=(text,fn,classes=[])=>({text,click:fn,classList:{contains:x=>classes.includes(x)},isConnected:true});
@@ -40,6 +40,15 @@ function prepararKick(x,online=false){
  const terceiro={...x.a,nick:'susuzinho',online};x.lista.push(terceiro);
  x.window.ARC_PARTY.kick=async nick=>{x.acoes.push('kick '+nick);return {ok:true};};return terceiro;
 }
+function prepararAnuncio(x){
+ x.lider=true;x.a.nick='VIRUS';x.a.online=true;
+ const select={value:'livre',dispatchEvent(){}},input={value:'',dispatchEvent(){}};
+ const botao=x.el('Publicar',()=>x.acoes.push('anuncio '+select.value+' '+input.value));
+ const post={querySelector:s=>s==='select'?select:s==='input'?input:null,querySelectorAll:s=>s==='button'?[botao]:[]};
+ x.window.MAP_LEVELS=[{id:'bamboo',name:x.MAPAS[4][1],min:31}];
+ x.window.ARC_RGP_ACHAR={abrir(){x.ids.rgpAchar={querySelector:s=>s==='.rgp-post'?post:null};},fechar(){delete x.ids.rgpAchar;}};
+ return {select,input,botao,post};
+}
 (async()=>{
  {
  const z=setup(),t='Enfrentar o chefe do mapa Ashkar? Tentativas hoje: 0/50';
@@ -58,7 +67,7 @@ function prepararKick(x,online=false){
  x.lider=true;
  const janela={querySelectorAll:s=>{assert.equal(s,'.rgp-ped');return [];}};
  assert.equal(x.aceitarPedidoGrupo(janela,x.m),false);
- assert.doesNotMatch(src,/sendChat|rgp-post/);
+ assert.doesNotMatch(src,/sendChat|\/api\/party\/board\/post/);
  x=setup();x.nv=35;x.chefe=false;await x.rotinaCampo(35);assert.equal(x.acoes[0],'chefe portal25');
  x=setup();x.nv=35;await x.rotinaCampo(35);assert(!x.acoes.length);
  for(const patch of [{serv:2},{room:'portal26'},{online:false},{inHunt:true}]){
@@ -113,6 +122,18 @@ function prepararKick(x,online=false){
  x=fixa(setup());prepararKick(x,true);x.avanca(60);await x.limparTerceirosOffline();assert.deepEqual(x.acoes,[],'terceiro online permanece');
  x=fixa(setup());prepararKick(x);x.lider=false;x.avanca(60);await x.limparTerceirosOffline();assert.deepEqual(x.acoes,[],'membro não líder não kika');
  x=setup();x.RT.config.ptFixa=true;prepararKick(x);x.avanca(60);await x.limparTerceirosOffline();assert.deepEqual(x.acoes,[],'Hitmaker não executa a limpeza');
+ // Só o líder anuncia com vaga e renova no máximo uma vez a cada 10 minutos.
+ x=fixa(setup());let anuncio=prepararAnuncio(x);assert.equal(await x.anunciarPtFixa(36),true);
+ assert.deepEqual(x.acoes,['anuncio map:bamboo PT fixa']);await x.anunciarPtFixa(36);assert.equal(x.acoes.length,1,'sem anúncio duplicado');
+ x.avanca(601);await x.anunciarPtFixa(36);assert.equal(x.acoes.length,2,'renova após 10 minutos');
+ x=fixa(setup());prepararAnuncio(x);x.lista.push({...x.a,nick:'A'},{...x.a,nick:'B'},{...x.a,nick:'C'},{...x.a,nick:'D'});
+ await x.anunciarPtFixa(36);assert.deepEqual(x.acoes,[],'PT 6/6 não anuncia');
+ x=fixa(setup());prepararAnuncio(x);x.lider=false;await x.anunciarPtFixa(36);assert.deepEqual(x.acoes,[],'não líder não anuncia');
+ x=setup();x.RT.config.ptFixa=true;prepararAnuncio(x);await x.anunciarPtFixa(36);assert.deepEqual(x.acoes,[],'Hitmaker não anuncia');
+ x=fixa(setup());prepararAnuncio(x);x.a.nick='Hitmaker';await x.anunciarPtFixa(36);assert.deepEqual(x.acoes,[],'PT sem outro fixo não anuncia');
+ x=fixa(setup());prepararAnuncio(x);x.cfg.ligado=false;await x.anunciarPtFixa(36);assert.deepEqual(x.acoes,[],'bot pausado não anuncia');
+ x=fixa(setup());anuncio=prepararAnuncio(x);anuncio.botao.disabled=true;await x.anunciarPtFixa(36);assert.deepEqual(x.acoes,[],'recarga nativa é respeitada');
+ x=fixa(setup());prepararAnuncio(x);x.ids.rgpAchar={};await x.anunciarPtFixa(36);assert.deepEqual(x.acoes,[],'não interfere no quadro aberto manualmente');
  // Convites de qualquer integrante fixo são aceitos; terceiros, divergências e diferença maior que 20 não.
  for(const c of [{from:'Caio',lv:55,card:'Caio',ok:true},{from:'VIRUS',lv:55,card:'VIRUS',ok:true},{from:'Unm4ker',lv:56,card:'Unm4ker',ok:false},{from:'Hitmaker',lv:55,card:'Hitmaker',ok:false},{from:'Caio2',lv:55,card:'Caio2',ok:false},{from:'Caio',lv:55,card:'VIRUS',ok:false}]){
   x=fixa(setup());x.lista=[x.eu];x.nv=35;x.eu.level=35;
@@ -253,5 +274,5 @@ function prepararKick(x,online=false){
   await x.rotinaCampo(34);x.avanca(30);await x.rotinaCampo(34);
   assert.equal(x.acoes.at(-1),'kick susuzinho','limpeza offline atual também vale em '+modo);
  }
- console.log('OK · grupo, penalidades, boss, sem chat nem publicação de anúncios, servidores, proteção PvP e pausa');
+ console.log('OK · grupo, penalidades, boss, sem chat, anúncio nativo só do líder, servidores, proteção PvP e pausa');
 })().catch(e=>{console.error(e);process.exitCode=1});
