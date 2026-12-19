@@ -4,6 +4,18 @@
 
 O Bot Completo reúne as atividades do jogo, a categoria **Rotina completa** e o **Alerta de Chat** em **um userscript e um painel**, incluindo agenda, rotina diária, notificações, Pescaria e comandos via ntfy. A versão atual está na [`main`](https://github.com/cmestres/arc-bots/tree/main), incluindo a integração das gravações da Galeria e da Tumba. As rodadas automáticas completas dessas duas dungeons ainda precisam de validação no jogo.
 
+## Mapa de caça e Upar compartilhado · 3.17.0
+
+Atualize **ARC-Bot-Completo.user.js** pela main e recarregue. Em **Modo → Função**, escolha **Upar** ou **Chefes + Upar**. Nos dois aparece **Mapa de caça**, com **Automático · lógica de progressão** e **Mapa fixo**. Ao escolher fixo, selecione o mapa na lista, clique em **Aplicar modo e recarregar** e depois ligue com F8. Play/F8 também aplica uma escolha pendente antes de iniciar. Cada modo guarda sua própria preferência; a escolha de campo não altera o mapa salvo em Chefes de mapa.
+
+**Automático** continua sendo o padrão para instalações novas e configurações antigas. Usa a progressão atual, incluindo o mapa comum pelo menor nível dos integrantes da PT fixa presentes. Mapas indisponíveis por motivos diferentes de chefe usam o anterior acessível. **Mapa fixo** mantém o destino mesmo depois de subir de nível e volta a ele após a cidade ou um chefe global. Tem prioridade sobre o destino do Follow e sobre comparações de XP entre mapas. Ainda respeita nível, acesso e o nível mínimo dos integrantes fixos; um destino inválido ou indisponível pausa com o motivo, sem escolher outro campo.
+
+Chefes + Upar agora executa o mesmo motor de campo do Upar: progressão, PT fixa, gestão de grupo, escolha de spots, missões, Automático, skills, buffs e poções. A rotina antiga de espera separada foi removida. Ao aparecer um favorito, revoga a tarefa de campo antes de entrar; viagens antigas não continuam clicando após essa interrupção. Se já estiver enfrentando um chefe necessário para liberar um mapa, conclui esse encontro e coleta o baú antes de voltar à busca dos favoritos. Após luta e sorteio globais, retoma a opção de mapa salva para Chefes + Upar.
+
+Revise **Grupo e combate em campo** também no modo misto: os mesmos controles de grupo, PT fixa, troca de servidor e Modo Combate automático passam a valer nele. As preferências existentes são preservadas, inclusive a opção de PvP no nível 50+. Manutenção e compras de poções obedecem às opções já salvas em Funções; compras habilitadas podem gastar ouro. Não há novo plano de pontos: a distribuição automática continua exclusiva de Upar e depende da escolha em Pontos. A mesma build selecionada para Chefes + Upar vale no campo e nos favoritos; o padrão permanece Build 1. Tiers e custos das ações continuam sendo os do jogo.
+
+Não precisa atualizar o solver Python. As correções de classe nas notificações da 3.15.1 e a sincronização de versão da 3.15.2 foram preservadas nas fontes e no arquivo gerado. A validação desta entrega usa simulação; ainda falta conferir os dois modos numa rodada real.
+
 ## Paredes quebráveis e coleta pendente · 3.14.1
 
 Atualize **ARC-Bot-Completo.user.js** pela main e recarregue o jogo. O motor Dungeon **1.4.2** mantém o quebrável como alvo até confirmar sua destruição. Nas paredes que bloqueiam passagem, também exige que os blocos da parede tenham desaparecido da colisão do mapa. Um ataque, chegar perto, acabar o prazo normal de um alvo ou o objeto sumir momentaneamente da lista não contam como conclusão.
@@ -48,9 +60,9 @@ Em Dungeon, inclusive pela Rotina completa, **Funções → Manter a Caçada lig
 
 Marque os chefes globais favoritos no jogo e ative **Entrar nos chefes favoritos** em Funções. Escolha **Modo → Função → Chefes + Upar**, selecione a build, aplique e ligue com F8. A mesma build vale para o campo e para os chefes. O padrão é Build 1.
 
-Quando nenhum favorito está disponível, o bot procura o mapa de maior nível liberado. Se estiver bloqueado, tenta um anterior. Escolhe um ponto com monstros longe da entrada, dando preferência a locais menos ocupados quando há dados de jogadores. Mantém o Automático do jogo ligado no campo e volta a procurar o ponto se retornar à cidade. Ao detectar um favorito, interrompe a navegação, entra na luta e espera o sorteio terminar antes de retomar.
+Quando nenhum favorito está disponível, o bot caça no campo. Desde a 3.17.0, usa o motor atual de Upar e a escolha **Mapa de caça → Automático ou Mapa fixo** descrita acima. Mantém Automático, spots, habilidades, buffs e poções e retoma a caça depois da luta e do sorteio global.
 
-A Sobrevivência fica ativa neste modo mesmo se **Tomar poções** estiver desligado nos outros modos. Em **Ajustes → Poções**, zero desativa o consumo do recurso correspondente. O modo não inicia Caçada em ondas, vendas, compras, farm de reposição de poções, gestão de grupo ou distribuição de pontos. Confira o estoque antes de ligar.
+A Sobrevivência fica ativa neste modo mesmo se **Tomar poções** estiver desligado nos outros modos. Em **Ajustes → Poções**, zero desativa o consumo do recurso correspondente. Caçada em ondas, vendas e farm de reposição de poções continuam fora desse modo; a distribuição de pontos fica exclusiva de Upar. Grupo e manutenção seguem as opções salvas. Confira o estoque e as preferências antes de ligar.
 
 ## Aprendizado de Dungeon · 3.11.1
 
@@ -99,8 +111,8 @@ A Pescaria usa os estados expostos pelo próprio jogo: `#pescaHud` para ações 
 
 | Modo | Comportamento e opções |
 |---|---|
-| **Upar** | Escolhe mapa pela faixa de nível, procura spots, caça, entrega missões e enfrenta o chefe necessário à progressão. Usa os mesmos atalhos de combate de Chefes, em qualquer classe. A [distribuição de pontos](#pontos-no-modo-upar) depende da opção escolhida. Equipamentos e organização da barra ficam manuais. O modo Upar gerencia grupos, compara servidores e pode ativar o Modo Combate. |
-| **Chefes + Upar** | Prioriza os favoritos e mantém o personagem caçando no campo com Automático e poções durante a espera. |
+| **Upar** | Escolha mapa automático pela progressão ou mapa fixo. Procura spots, caça, entrega missões e enfrenta o chefe necessário ao acesso. Usa os atalhos de Chefes em qualquer classe. A [distribuição de pontos](#pontos-no-modo-upar) depende da opção escolhida. Equipamentos e barra ficam manuais. Gerencia grupos, compara servidores e pode ativar Modo Combate conforme as opções salvas. |
+| **Chefes + Upar** | Prioriza os favoritos e usa o mesmo motor atual de campo do Upar na espera, com escolha própria de mapa automático ou fixo, grupo, spots, habilidades, buffs e poções. Pontos permanecem exclusivos de Upar. |
 | **Chefes globais** | Mantém o fluxo de favoritos, entrada, combate, sorteio e vendas do Bot de Chefes. Selecione os favoritos no jogo e habilite as funções desejadas no painel. |
 | **Dungeon** | Oferece **Fornalha de Brasgor**, **Galeria Esquecida** e **Tumba do Faraó Esquecido**. Usa as mecânicas de cada mapa, incluindo Entrada B e onda do ninho na Galeria, estátuas e hieróglifos na Tumba. Repete até acabar as chaves; pode parar ao reunir os materiais da relíquia. Em bloqueio/manutenção, quatro falhas de entrada ou inconsistência nas estátuas da Tumba, pausa com o motivo no painel. |
 | **Chefes de mapa** | Escolha o mapa diretamente; não há seleção por nível. Exibe o alvo salvo e repete as entradas. Inicia o combate com espera reduzida, usa Automático, skills, buffs e poções. Após a morte, guarda a posição do chefe, vai até esse ponto e coleta o baú antes da próxima entrada. Vitórias não enviam ntfy. O jogo ainda valida nível e desbloqueios; em indisponibilidade, aguarda e tenta novamente. |
@@ -118,7 +130,7 @@ Com Upar ligado, prioriza o campo acessível do líder, mesmo com punição. No 
 
 ## Grupo e combate em campo
 
-Em **Modo → Upar → Grupo e combate em campo**, revise as opções, aplique e recarregue. O Upar não envia mensagens no chat nem publica anúncios de grupo, mesmo com essas opções ativadas em versões anteriores. Convites, pedidos de entrada e Follow continuam disponíveis. As opções automáticas do próprio jogo continuam independentes. Mantenha somente o Completo ativo no Tampermonkey.
+Em **Modo → Upar ou Chefes + Upar → Grupo e combate em campo**, revise as opções, aplique e recarregue. O bot não envia mensagens no chat nem publica anúncios de grupo, mesmo com essas opções ativadas em versões anteriores. Convites, pedidos de entrada e Follow continuam disponíveis; mapa fixo tem prioridade sobre o destino do Follow. As opções automáticas do próprio jogo continuam independentes. Mantenha somente o Completo ativo no Tampermonkey.
 
 - **PT fixa:** o checkbox **PT fixa · Caio, VIRUS, 3nvull e Unm4ker** fica desmarcado por padrão. Ao marcar, Gerenciar grupo é ativado; desmarcar Gerenciar grupo desativa PT fixa. A regra só atua quando o personagem atual é um desses quatro; Hitmaker e outros terceiros a ignoram mesmo com o checkbox salvo. A party é reconhecida pelos integrantes, não pela liderança: Caio pode ser membro ou líder, e qualquer party com outro integrante fixo é preservada, inclusive para o próprio Caio. Os quatro não aceitam convites nem anúncios comuns. Convites identificados de qualquer integrante fixo são aceitos quando a diferença é de até 20 níveis; acima disso o jogo impede a entrada e o bot não tenta. Para trocar uma party comum por uma fixa, exige duas leituras de um anúncio válido. Nicks parecidos, dados divergentes e grupos cheios são ignorados. Na PT fixa formada, o líder remove somente terceiros após **30 segundos offline contínuos**; voltar antes zera o prazo. Integrantes fixos offline nunca são removidos, terceiros online permanecem, e usuários não líderes ou fora da equipe não executam kick.
 - **Mapa comum:** Upar escolhe o melhor mapa liberado pelo **menor nível válido entre os integrantes fixos presentes**. Os personagens mais altos podem voltar de mapa e sofrem a punição de XP do campo inferior, permitindo que os menores os alcancem e reduzindo o risco de ultrapassar a diferença de 20. Quando o menor sobe de nível e libera outro campo, o destino comum também sobe. Nível desconhecido segura a navegação; integrante ausente e terceiros não bloqueiam. Follow não desfaz a PT ao trocar de servidor nem a leva para fora do mapa comum.
@@ -340,6 +352,8 @@ python3 -m unittest discover -s tests -p 'test_*.py'
 ```
 
 ## Validação desta entrega
+
+Verificação da **3.17.0**: **200 testes JavaScript passaram**, incluindo preferências de campo independentes, Aplicar/F8, recusa de mapa fixo inválido, permanência após subir de nível, retorno à cidade, menor nível da PT nos dois modos, prioridade de favorito/CAPTCHA, cancelamento de uma viagem antiga mesmo após nova autorização e coleta do baú de progressão. Sintaxe e reprodução do build também conferidas. A verificação foi em simulação, sem uma rodada real desta versão.
 
 Verificação da **3.16.0**: **180 testes no runner JavaScript e 9 testes Python passaram**, além de todos os scripts `test-*.js`. Os testes de kick cobrem 30 segundos offline contínuos, reconexão e reinício do prazo, integrante fixo offline, terceiro online, membro não líder e Hitmaker com a opção marcada. A assinatura real `ARC_PARTY.kick(nick)` foi inspecionada, mas nenhum kick real foi executado. O Chrome confirmou v3.16.0, bot desligado e PT fixa marcada, preservando a escolha do usuário; todos os integrantes estavam online.
 

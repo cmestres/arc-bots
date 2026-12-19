@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot de Chefes
 // @namespace    arc-bot-chefes
-// @version      2.9.11
+// @version      2.9.12
 // @description  Entra nos chefes favoritos (prioridade total), usa buffs e poções, mantém a Caçada, choca ovos, vende itens no Valtor e no Ferreiro, e pausa e avisa no celular quando aparece captcha.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -22,7 +22,7 @@
     // ficam na página de verdade (unsafeWindow). Sem isso o bot não enxergava a categoria e não vendia nada.
     const JOGO = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
 
-    const VERSAO = '2.9.11';
+    const VERSAO = '2.9.12';
     const RT = globalThis.ARCCompletoRuntime;
     const TITULO_ORIG = document.title;
     // ===================== AJUSTES =====================
@@ -343,6 +343,13 @@
     const modoGlobal = () => !RT || ['globais', 'chefesXP'].includes(RT.atividadeAtual());
     const campoXP = () => RT?.atividadeAtual() === 'chefesXP' ? RT.motores.chefesXP : null;
     let entradaXPAte = 0;
+    function concluirProgressaoCampo() {
+        const xp = campoXP();
+        if (!xp?.emChefeMapa?.()) return false;
+        xp.aguardar(() => !sorteioAberto() && !captchaDesde);
+        status('concluindo chefe de progressão e coletando o baú antes dos favoritos');
+        return true;
+    }
     function procurarChefe() {
         if (!pode('busca', BUSCA_MS)) return;
 
@@ -1184,6 +1191,7 @@
             if (pode('vigia', 5000)) { conferirConexao(); conferirTravamento(); }
             if (pode('mochila', 30000)) conferirMochila();
             if (sorteioAberto()) { campoXP()?.interromper(); status('sorteio em andamento: aguardando'); return; }
+            if (concluirProgressaoCampo()) return;
             if (naArena()) {
                 campoXP()?.interromper();
                 entradaXPAte = 0;

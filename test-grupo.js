@@ -9,7 +9,7 @@ function setup(){
  const el=(text,fn,classes=[])=>({text,click:fn,classList:{contains:x=>classes.includes(x)},isConnected:true});
  const eu={nick:'Eu',serv:1,level:36,online:true},a={nick:'VIRUS',level:35,room:'portal25',online:true,serv:1};
  const x={a,eu,els,qs,ids,mensagens,acoes,sistema,el,modo:'upar',chefe:true,nv:36,lista:[eu,a],outros:[{nick:'VIRUS',moving:true}],agora:()=>agora,avanca:n=>agora+=n*1000,
- Date:{now:()=>agora},cfg:{ligado:true},RT:{config:{grupo:true,ptFixa:false,chatGrupo:true,anunciarGrupo:true,trocarServidor:true,combateCampo:true},canAct:m=>m===x.modo,atividadeAtual:()=>x.modo},
+ Date:{now:()=>agora},cfg:{ligado:true},RT:{config:{grupo:true,ptFixa:false,chatGrupo:true,anunciarGrupo:true,trocarServidor:true,combateCampo:true},canAct:m=>m===x.modo,atividadeAtual:()=>x.modo,pausar(m){x.cfg.ligado=false;acoes.push('pausa '+m);}},
  document:{getElementById:k=>ids[k],querySelector:k=>els[k],querySelectorAll:k=>qs[k]||[]},log(){},nivel:()=>x.nv,mapaAtual:()=>x.m[1],txt:b=>b?.text||'',visivel:Boolean,clicar:b=>b?.click?.(),
  localStorage:{setItem:(k,v)=>cache.set(k,v),getItem:k=>cache.get(k)},naArenaChefe:()=>false,naLutaPainel:()=>false,
  pausaAuto:false,espera:async()=>{},pode:(k,t)=>{if(last[k]+t>agora)return false;last[k]=agora;return true;},rel:{grupos:0},salvarRel(){},
@@ -231,5 +231,27 @@ function prepararKick(x,online=false){
  delete x.ids.vtMorte;x.observarQueda();x.avanca(25);x.ids.vtMorte={};x.observarQueda();x.luta=true;await x.combateCampo(x.m,50);assert(x.p.combate);
  x.luta=false;await x.combateCampo(x.m,50);assert(!x.p.combate);delete x.ids.vtMorte;x.avanca(100);await x.combateCampo(x.m,50);assert(!x.p.combate);
  x.avanca(1801);await x.combateCampo(x.m,50);assert(x.p.combate);
+ for(const modo of ['upar','chefesXP']){
+  x=setup();x.modo=modo;x.nv=70;x.RT.config.combateCampo=false;
+  x.RT.config.campos={[modo]:{modo:'fixo',mapa:'portal25'}};
+  await x.rotinaCampo(70);assert(!x.acoes.some(a=>a.startsWith('ir ')),'fixo não progride por nível em '+modo);
+  x.m=x.dest;x.avanca(30);await x.rotinaCampo(70);assert.equal(x.acoes.at(-1),'ir portal25','retorno ao mapa fixo em '+modo);
+  x=setup();x.modo=modo;x.m=x.dest;x.RT.config.combateCampo=false;
+  x.RT.config.campos={[modo]:{modo:'fixo',mapa:'portal26'}};x.follow('follow');
+  await x.rotinaCampo(36);assert(!x.acoes.length,'Follow não tira do mapa fixo em '+modo);
+  x=setup();x.modo=modo;x.nv=35;x.RT.config.campos={[modo]:{modo:'fixo',mapa:'portal26'}};
+  await x.rotinaCampo(35);assert.equal(x.cfg.ligado,false,'fixo inválido deve pausar '+modo);
+  assert(!x.acoes.some(a=>a.startsWith('ir ')));
+  x=setup();x.modo=modo;x.nv=70;x.RT.config.campos={[modo]:{modo:'fixo',mapa:'portal34'}};
+  x.window.arcTpEstado=()=>({ok:false,rot:'Manutenção'});
+  await x.rotinaCampo(70);assert.equal(x.cfg.ligado,false,'fixo bloqueado não usa outro mapa em '+modo);
+  assert(!x.p.combate,'não ativa PvP antes de validar o campo fixo');
+  x=fixa(setup());x.modo=modo;x.nv=70;x.eu.level=70;x.a.level=64;x.a.nick='Caio';
+  x.m=x.MAPAS.find(m=>m[0]==='portal35');x.RT.config.combateCampo=false;
+  await x.rotinaCampo(70);assert.equal(x.acoes.at(-1),'ir portal33','automático usa menor nível da PT em '+modo);
+  x=fixa(setup());x.modo=modo;x.nv=34;prepararKick(x);
+  await x.rotinaCampo(34);x.avanca(30);await x.rotinaCampo(34);
+  assert.equal(x.acoes.at(-1),'kick susuzinho','limpeza offline atual também vale em '+modo);
+ }
  console.log('OK · grupo, penalidades, boss, sem chat nem publicação de anúncios, servidores, proteção PvP e pausa');
 })().catch(e=>{console.error(e);process.exitCode=1});

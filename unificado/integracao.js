@@ -53,7 +53,7 @@
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.16.0';
+    const VERSAO = '3.17.0';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',
@@ -185,9 +185,13 @@
         const marcado = (el) => el.checked;
         const alvo = doc.querySelector('#arc-modo-alvo')?.value;
         const mapa = alvo === 'fixo' ? doc.querySelector('#arc-modo-fixo')?.value || '' : '';
-        const pendente = selecionado !== cfg.modo || mapa !== (cfg.mapa || '')
+        const campo = cfg.campos?.[selecionado] || {modo:'automatico',mapa:''};
+        const usaCampo = ['upar','chefesXP'].includes(selecionado);
+        const campoFixo = doc.querySelector('#arc-campo-modo')?.value === 'fixo';
+        const pendente = selecionado !== cfg.modo || (selecionado === 'mapa' && mapa !== (cfg.mapa || ''))
+            || (usaCampo && (mudou('arc-campo-modo',campo.modo) || (campoFixo && mudou('arc-campo-fixo',campo.mapa))))
             || (selecionado === 'upar' && mudou('arc-farm-plano', cfg.presetFarm))
-            || (selecionado === 'upar' && (mudou('arc-up-grupo', !!cfg.grupo, marcado)
+            || (usaCampo && (mudou('arc-up-grupo', !!cfg.grupo, marcado)
                 || mudou('arc-up-ptFixa', !!cfg.ptFixa, marcado)
                 || mudou('arc-up-criarGrupo', !!cfg.criarGrupo, marcado)
                 || mudou('arc-up-trocarServidor', !!cfg.trocarServidor, marcado)

@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const { criarRuntime, selecionarMapa, CHAVE } = require('../unificado/runtime.js');
+const { criarRuntime, selecionarMapa, normalizarConfig, CHAVE } = require('../unificado/runtime.js');
 const observador = require('./helpers/observador-harness.cjs');
 
 function ambiente(modo = 'upar') {
@@ -94,6 +94,12 @@ test('seleção de chefe respeita nível, anteriores, mapa fixo e extremos', () 
     assert.equal(selecionarMapa(mapas, 70, { mapa: 'b' })[0], 'b');
     assert.equal(selecionarMapa(mapas, 70, { mapa: 'd' }), null);
     assert.equal(selecionarMapa(mapas, 0, { anteriores: 0 }), null);
+});
+test('configuração antiga mantém campo automático e não reutiliza o mapa do chefe',()=>{
+    const cfg=normalizarConfig({mapa:'portal49'});
+    assert.deepEqual(cfg.campos,{upar:{modo:'automatico',mapa:''},chefesXP:{modo:'automatico',mapa:''}});
+    const salvos=normalizarConfig({campos:{upar:{modo:'fixo',mapa:'portal34'},chefesXP:{modo:'automatico',mapa:'portal35'}}});
+    assert.equal(salvos.campos.upar.mapa,'portal34');assert.equal(salvos.campos.chefesXP.modo,'automatico');
 });
 test('upar não cria painel antigo e usa o combate compartilhado sem distribuir pontos', async () => {
     const h = ambiente('upar');
@@ -328,10 +334,13 @@ test('Chefes + Upar sai da cidade, evita mapa bloqueado e cancela navegação pe
     const motor = h.runtime.motores.chefesXP;
     const avancar = async () => { h.pendentes.shift()(); await new Promise(resolve => setImmediate(resolve)); };
     let viagem = motor.aguardar(() => true);
+    await new Promise(resolve => setImmediate(resolve));
     assert.deepEqual(cliques, ['M']);
-    motor.interromper(); await avancar(); await viagem;
+    motor.interromper(); await motor.aguardar(() => true); await avancar(); await viagem;
     assert.deepEqual(cliques, ['M']);
+    h.advance(22000);
     viagem = motor.aguardar(() => true);
+    await new Promise(resolve => setImmediate(resolve));
     await avancar(); await avancar(); await avancar();
     assert.deepEqual(cliques.slice(1), ['M','Mundo','Catacumbas','Ir']);
     h.runtime.pausar(); await avancar(); await viagem;
@@ -339,7 +348,7 @@ test('Chefes + Upar sai da cidade, evita mapa bloqueado e cancela navegação pe
     assert.equal(h.acoes.ataque, 0);
 });
 
-test('Chefes + Upar mantém o ponto e religa o Automático sem executar Upar', async () => {
+test('Chefes + Upar usa o motor atual de Upar, mantém o campo e religa o Automático', async () => {
     const h = ambiente('chefesXP'), consulta = h.document.querySelector;
     let ligado = false, cliques = 0;
     const auto = { classList: { contains: () => ligado }, dispatchEvent() {}, click() { ligado = !ligado; cliques++; } };
@@ -350,12 +359,47 @@ test('Chefes + Upar mantém o ponto e religa o Automático sem executar Upar', a
     const motor = h.runtime.motores.chefesXP;
     await motor.aguardar(() => true);
     assert.equal(ligado, true);
-    assert.match(h.mensagens.at(-1), /40,40/);
+    assert.match(h.mensagens.at(-1), /caçando em Espinhal Seco/);
     h.advance(5000); await motor.aguardar(() => true);
     assert.equal(cliques, 1);
     ligado = false; await motor.aguardar(() => false); assert.equal(cliques, 1);
     await motor.aguardar(() => true); assert.equal(cliques, 2);
     assert.equal(h.runtime.canAct('upar'), false);
-    assert.equal(h.acoes.manutencao, 0);
+    assert.ok(h.acoes.manutencao > 0);
     h.runtime.pausar(); assert.equal(ligado, false);
+});
+
+for(const modo of ['upar','chefesXP'])test(modo+': campo fixo próprio é retomado após voltar à cidade',async()=>{
+    const h=ambiente(modo),consulta=h.document.querySelector,destinos=[];
+    let nome='Praça',nv=70;
+    h.runtime.config.grupo=false;h.runtime.config.combateCampo=false;
+    h.runtime.config.campos={upar:{modo:'fixo',mapa:'portal34'},chefesXP:{modo:'fixo',mapa:'portal33'}};
+    h.document.querySelector=s=>s==='.rmp-mini'?{innerText:nome}:s==='.rpv-par'?{innerText:'Nv '+nv}:consulta(s);
+    h.context.destinos=destinos;
+    carregar(h,'ARC-Bot-de-Upar.user.js',s=>s.replace('    if (RT) {\n        const motor = {',`
+        irParaMapa=async m=>{globalThis.destinos.push(m[0]);return 'ok';};
+        entregarMissoes=async()=>false;cuidarDoSpot=async()=>false;
+        globalThis.upCampoTeste={tarefas};
+        if (RT) { const motor = {`));
+    const passo=()=>modo==='chefesXP'?h.runtime.motores.chefesXP.aguardar(()=>true):h.context.upCampoTeste.tarefas();
+    await passo();const esperado=modo==='upar'?'portal34':'portal33';assert.deepEqual(destinos,[esperado]);
+    nome=modo==='upar'?'Areia Esquecida':'Catacumbas de Kazan';nv=80;h.advance(22000);await passo();
+    assert.deepEqual(destinos,[esperado],'subir de nível não altera o destino fixo');
+    if(modo==='chefesXP')h.runtime.motores.chefesXP.interromper();
+    nome='Praça';h.advance(22000);await passo();assert.deepEqual(destinos,[esperado,esperado]);
+});
+
+test('modo misto mantém a coleta do baú de um chefe de progressão antes de retomar favoritos',async()=>{
+    const h=ambiente('chefesXP'),consulta=h.document.querySelector,movimentos=[];
+    let mapa='Chefe · Guardião',auto=false;
+    const heroi={x:0,y:0,stats:{dead:false}};
+    const W={VT_CHEFE:{estado:()=>({x:100,y:100,hp:0}),heroi:()=>heroi},VT_MP:{_dbg:()=>({auto}),auto(v){auto=v;},vaiPara(x,y){movimentos.push([x,y]);}}};
+    h.document.querySelector=s=>s==='.rmp-mini'?{innerText:mapa}:s==='iframe'?{contentWindow:W}:consulta(s);
+    carregar(h,'ARC-Bot-de-Upar.user.js',s=>s.replace('    if (RT) {\n        const motor = {',`
+        chefeProgressaoMisto={ate:Date.now()+20000,entrou:false};
+        if (RT) { const motor = {`));
+    const motor=h.runtime.motores.chefesXP;assert.equal(motor.emChefeMapa(),true);
+    await motor.aguardar(()=>true);assert.deepEqual(movimentos,[[130,130]]);
+    heroi.x=100;heroi.y=100;await motor.aguardar(()=>true);assert.equal(auto,true);
+    mapa='Espinhal Seco';assert.equal(motor.emChefeMapa(),false);
 });

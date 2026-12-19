@@ -295,3 +295,16 @@ test('Play aplica PT fixa e cada opção de grupo alterada isoladamente', () => 
         assert.equal(aplicarModoPendente(doc, rt), false, id);
     }
 });
+
+for(const modo of ['upar','chefesXP'])test('Play aplica escolha de campo pendente em '+modo,()=>{
+    const {doc}=documento(),acoes=[];
+    const cfg={modo,campos:{[modo]:{modo:'automatico',mapa:'portal34'}}};
+    doc.ids.set('arc-modo-escolha',{value:modo});
+    doc.ids.set('arc-campo-modo',{value:'fixo'});
+    doc.ids.set('arc-campo-fixo',{value:'portal34'});
+    doc.ids.set('arc-modo-aplicar',{click:()=>acoes.push('aplicar')});
+    const rt={config:cfg,pausar:()=>acoes.push('pausar')};
+    assert.equal(aplicarModoPendente(doc,rt),true);assert.deepEqual(acoes,['pausar','aplicar']);
+    cfg.campos[modo].modo='fixo';assert.equal(aplicarModoPendente(doc,rt),false);
+    doc.ids.get('arc-campo-fixo').value='portal35';assert.equal(aplicarModoPendente(doc,rt),true);
+});

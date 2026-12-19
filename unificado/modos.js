@@ -96,13 +96,18 @@
           <div id="arc-farm-op">
             <label class="lin">Pontos<select id="arc-farm-plano" style="max-width:70%"></select></label>
             <p id="arc-farm-aviso"></p>
+          </div>
+          <div id="arc-campo-op">
+            <label class="lin">Mapa de caça <select id="arc-campo-modo"></select></label>
+            <label class="lin" id="arc-campo-fixo-linha">Mapa fixo <select id="arc-campo-fixo" style="max-width:210px"></select></label>
+            <p id="arc-campo-aviso"></p>
             <details><summary>Grupo e combate em campo</summary>
             <label class="lin"><span>Gerenciar grupo no campo</span><input type="checkbox" id="arc-up-grupo"></label>
             <label class="lin"><span>PT fixa · Caio, VIRUS, 3nvull e Unm4ker</span><input type="checkbox" id="arc-up-ptFixa"></label>
             <label class="lin"><span>Convidar jogadores do campo se estiver solo</span><input type="checkbox" id="arc-up-criarGrupo"></label>
             <label class="lin"><span>Comparar servidores e trocar se compensar</span><input type="checkbox" id="arc-up-trocarServidor"></label>
             <label class="lin"><span>Modo Combate automático no Nv 50+ (risco de PvP)</span><input type="checkbox" id="arc-up-combateCampo"></label>
-            <p>PT fixa é exclusiva para Caio, VIRUS, 3nvull e Unm4ker: não entra em grupos comuns e usa o melhor mapa liberado pelo menor nível presente. O líder remove terceiros após 30 s offline contínuo; integrantes fixos nunca são removidos. Em outros personagens, a opção não altera o comportamento.</p>
+            <p>PT fixa é exclusiva para Caio, VIRUS, 3nvull e Unm4ker: não entra em grupos comuns. No automático, usa o melhor mapa liberado pelo menor nível presente; no fixo, aguarda o nível necessário dos integrantes. O líder remove terceiros após 30 s offline contínuo; integrantes fixos nunca são removidos. Em outros personagens, a opção não altera o comportamento.</p>
             <p>Duas quedas em 5 min suspendem o Combate por 30 min. Desmarcar a automação deixa o controle do PvP com você.</p>
             </details>
           </div>
@@ -150,7 +155,27 @@
         for (const dg of runtime.motores.dungeon?.dungeons || []) opcao($('arc-modo-dg'), dg.id, dg.nome);
         const mapas = runtime.motores.mapa?.mapas || [];
         for (const m of mapas) opcao($('arc-modo-fixo'), m[0], m[1] + ' · Nv ' + m[2]);
+        opcao($('arc-campo-modo'),'automatico','Automático · lógica de progressão');
+        opcao($('arc-campo-modo'),'fixo','Mapa fixo');
+        for (const m of mapas) opcao($('arc-campo-fixo'),m[0],m[1]+' · Nv '+m[2]);
         const cfg = runtime.config;
+        const campos = Object.fromEntries(['upar','chefesXP'].map(m => [m,{modo:'automatico',mapa:'',...cfg.campos?.[m]}]));
+        let campoEditado = null;
+        function guardarCampo() {
+            if (campoEditado) campos[campoEditado] = {modo:$('arc-campo-modo').value,mapa:$('arc-campo-fixo').value};
+        }
+        function mostrarCampo(modo) {
+            guardarCampo(); campoEditado = ['upar','chefesXP'].includes(modo) ? modo : null;
+            if (campoEditado) {
+                $('arc-campo-modo').value = campos[modo].modo;
+                $('arc-campo-fixo').value = campos[modo].mapa || mapas[0]?.[0] || '';
+            }
+            const fixo = $('arc-campo-modo').value === 'fixo';
+            $('arc-campo-fixo-linha').hidden = !fixo;
+            $('arc-campo-aviso').textContent = fixo
+                ? 'Mantém este mapa após subir de nível e voltar dos chefes. Tem prioridade sobre o Follow; respeita nível, desbloqueios e a PT fixa.'
+                : 'Usa a progressão atual do Upar, incluindo o menor nível da PT fixa quando essa opção está ativa.';
+        }
         $('arc-modo-escolha').value = cfg.modo;
         $('arc-modo-dg').value = cfg.dungeon;
         $('arc-modo-reliquia').checked = cfg.pararReliquia;
@@ -185,7 +210,7 @@
 
         const descricoes = {
             mineracao: 'Menu → Profissões → Minas Profundas. 1º andar: Ferro Nv 1, Jade e Granada a partir do Nv 2. Confere XP e durabilidade. Não conserta nem vende itens.',
-            chefesXP: 'Prioriza os chefes globais favoritos. Na espera, escolhe um mapa pelo nível, vai a um ponto de caça e mantém Automático e poções ativos. Ajustes → Poções define os limites. Zero desativa o recurso. Não distribui pontos.',
+            chefesXP: 'Prioriza os chefes globais favoritos. Na espera, usa o mesmo motor de Upar: mapa automático ou fixo, progressão, grupo, spots, skills, buffs e poções. Não distribui pontos neste modo.',
             globais: 'Entra nos favoritos dos chefes globais, com o fluxo já existente.',
             sobrevivencia: 'Só usa poções. Ative Tomar poções em Funções e defina os limites em Ajustes → Poções. Zero desativa o recurso. O automático do jogo continua sob seu controle.',
             upar: 'Caça e troca de mapa pelo nível. Usa os atalhos de skills e buffs de Ajustes, para qualquer classe. Mantém a build salva e tenta minerar jazidas visíveis de nível compatível com vida ≥ 85%.',
@@ -198,6 +223,8 @@
         function atualizarEscolha() {
             const modo = $('arc-modo-escolha').value;
             $('arc-farm-op').hidden = modo !== 'upar';
+            $('arc-campo-op').hidden = !['upar','chefesXP'].includes(modo);
+            mostrarCampo(modo);
             $('arc-min-op').hidden = modo !== 'mineracao';
             $('arc-modo-dungeon').hidden = modo !== 'dungeon'; $('arc-modo-mapa').hidden = modo !== 'mapa';
             $('arc-modo-build').value = String(cfg.builds[modo] || 1);
@@ -213,6 +240,7 @@
             $('arc-modo-fixo-linha').hidden = false;
         }
         pagina.addEventListener('change', e => { if (e.target.id === 'arc-modo-escolha') atualizarEscolha();
+            if(e.target.id==='arc-campo-modo'||e.target.id==='arc-campo-fixo'){guardarCampo();mostrarCampo($('arc-modo-escolha').value);}
             if(e.target.id==='arc-up-ptFixa'&&e.target.checked)$('arc-up-grupo').checked=true;
             if(e.target.id==='arc-up-grupo'&&!e.target.checked)$('arc-up-ptFixa').checked=false;
             if(e.target.id==='arc-modo-build'&&$('arc-modo-escolha').value==='upar')preencherPontos(); });
@@ -240,11 +268,15 @@
                     location.reload();
                     return;
                 }
+                guardarCampo();
+                const modo = $('arc-modo-escolha').value;
                 const fixo = $('arc-modo-alvo').value === 'fixo';
-                const mapa = fixo ? $('arc-modo-fixo').value : '';
+                const mapa = modo === 'mapa' ? (fixo ? $('arc-modo-fixo').value : '') : cfg.mapa;
                 const nivel = runtime.motores.mapa?.nivel() || 0;
                 if ($('arc-modo-escolha').value === 'mapa' && mapa && !mapas.some(m => m[0] === mapa && m[2] <= nivel)) throw new Error('Esse mapa exige um nível maior.');
+                if (campos[modo]?.modo === 'fixo' && !mapas.some(m => m[0] === campos[modo].mapa && m[2] <= nivel)) throw new Error('Escolha um mapa fixo válido e liberado para o nível do personagem.');
                 runtime.salvar({
+                    campos,
                     grupo: $('arc-up-grupo').checked,
                     ptFixa: $('arc-up-ptFixa').checked,
                     criarGrupo: $('arc-up-criarGrupo').checked,

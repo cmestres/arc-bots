@@ -31,6 +31,10 @@
             rotinaAtividade: Object.hasOwn(MODOS, valor.rotinaAtividade) && !['rotina', 'pocoes', 'sobrevivencia'].includes(valor.rotinaAtividade) ? valor.rotinaAtividade : 'globais',
             dungeon: String(valor.dungeon || 'fornalha'),
             mapa: String(valor.mapa || ''),
+            campos: Object.fromEntries(['upar','chefesXP'].map(modo => [modo, {
+                modo: valor.campos?.[modo]?.modo === 'fixo' ? 'fixo' : 'automatico',
+                mapa: String(valor.campos?.[modo]?.mapa || ''),
+            }])),
             anteriores: Math.max(0, Math.min(99, Math.trunc(Number(valor.anteriores) || 0))),
             pararReliquia: valor.pararReliquia !== false,
             limiteMapa: Math.max(0, Math.min(9999, Math.trunc(Number(valor.limiteMapa) || 0))),

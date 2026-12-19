@@ -143,3 +143,30 @@ test('Manual revoga o plano em execução e persiste sem pausar nem aplicar outr
     plano.listeners.change();
     assert.equal(h.runtime.config.presetFarm, 'manual');
 });
+
+test('mapa de caça aparece nos dois modos e preserva escolhas independentes ao alternar',()=>{
+    const h=painel();let recargas=0;
+    const anterior=global.location;global.location={reload(){recargas++;}};
+    const change=(id,value)=>{h.$(id).value=value;h.$('arc-modos').listeners.change({target:h.$(id)});};
+    try{
+        change('arc-modo-escolha','upar');
+        assert.equal(h.$('arc-campo-op').hidden,false);assert.equal(h.$('arc-campo-modo').value,'automatico');
+        assert.equal(h.$('arc-campo-fixo-linha').hidden,true);
+        change('arc-campo-modo','fixo');change('arc-campo-fixo','a');
+        assert.equal(h.$('arc-campo-fixo-linha').hidden,false);
+        change('arc-modo-escolha','chefesXP');
+        assert.equal(h.$('arc-campo-op').hidden,false);assert.equal(h.$('arc-farm-op').hidden,true);
+        assert.equal(h.$('arc-campo-modo').value,'automatico');
+        change('arc-campo-modo','fixo');change('arc-campo-fixo','b');
+        change('arc-modo-escolha','upar');
+        assert.equal(h.$('arc-campo-modo').value,'fixo');assert.equal(h.$('arc-campo-fixo').value,'a');
+        change('arc-modo-escolha','chefesXP');
+        h.$('arc-modo-aplicar').click();assert.match(h.$('arc-modo-mensagem').textContent,/nível/);assert.equal(recargas,0);
+        change('arc-campo-fixo','a');h.$('arc-modo-aplicar').click();
+        const salvo=JSON.parse(h.valores.get(CHAVE));
+        assert.equal(recargas,1);assert.equal(salvo.modo,'chefesXP');
+        assert.deepEqual(salvo.campos,{upar:{modo:'fixo',mapa:'a'},chefesXP:{modo:'fixo',mapa:'a'}});
+        assert.equal(salvo.mapa,'','a escolha de campo não altera o chefe de mapa salvo');
+        change('arc-modo-escolha','dungeon');assert.equal(h.$('arc-campo-op').hidden,true);
+    }finally{global.location=anterior;}
+});

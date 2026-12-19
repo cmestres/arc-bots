@@ -2,6 +2,14 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## 3.17.0
+
+- Atualize o Bot Completo pela main, recarregue e escolha **Modo → Upar ou Chefes + Upar → Mapa de caça**. Cada modo guarda **Automático** ou **Mapa fixo** e seu próprio destino. Automático mantém a progressão atual e é o padrão na migração; mapa fixo não muda por nível, Follow ou comparação de XP e é retomado após voltar à cidade/chefes. O seletor de Chefes de mapa permanece independente. Aplicar e Play/F8 reconhecem as novas escolhas.
+- Upar 0.28.0 remove a rotina de caça separada do modo misto: Chefes + Upar passa pelo mesmo motor de progressão, PT fixa, grupo, spots, missões e combate. Mantém a lógica da 3.15.0 pelo menor nível da PT e a limpeza de terceiros offline da 3.16.0, também durante a espera do modo misto. Destino fixo respeita nível e acesso; indisponibilidade pausa com o motivo, sem trocar para outro mapa. No automático, indisponibilidade sem requisito de chefe permite usar um mapa anterior acessível.
+- Chefes 2.9.12 revoga a tarefa de campo antes de entrar num favorito, inclusive se uma nova autorização já tiver chegado enquanto um await antigo termina. Chefe de progressão já iniciado e seu baú são concluídos antes de retomar favoritos. Luta/sorteio global e pausa suspendem o campo; depois retoma a escolha salva do modo misto.
+- Grupo, PT fixa, troca de servidor e Modo Combate passam a ficar disponíveis também no painel do modo misto e usam as preferências existentes. Revise PvP automático no Nv 50+. Manutenção e compras de poções usam as opções salvas em Funções; compras habilitadas podem gastar ouro. A distribuição de atributos/habilidades/maestrias continua exclusiva de Upar. Builds (Build 1 padrão em Upar/misto), tiers e custos das ações permanecem iguais. Solver Python sem alterações.
+- Preserva nas fontes as correções de classe nas notificações da 3.15.1; a versão do painel e do metadado passa a vir novamente da fonte única do build, incluindo a correção da 3.15.2. Os 200 testes JavaScript passaram: simulam preferências independentes, mapas fixos, retorno à cidade, menor nível da PT em ambos os modos, cancelamento de viagem, favorito/CAPTCHA e baú de progressão. Sem rodada real no jogo nesta entrega.
+
 ## 3.16.0
 
 - Atualize o Completo e recarregue. Inclui as correções da main até 3.15.2. Em uma PT fixa já formada, o personagem atual que for líder pode remover automaticamente **somente terceiros fora de Caio, VIRUS, 3nvull e Unm4ker** depois de 30 segundos offline contínuos.
