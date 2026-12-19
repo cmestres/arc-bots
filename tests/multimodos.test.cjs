@@ -176,6 +176,7 @@ test('chefes de mapa repetem o alvo e não ficam presos no limite antigo de trê
     const baseQuery = h.document.querySelector;
     let entradas = 0;
     h.document.querySelector = sel => sel === '.amf-ir.amf-enf' ? {
+        getBoundingClientRect: () => ({width: 80, height: 32}),
         classList: { contains: () => false }, dispatchEvent() {}, click() { entradas++; },
     } : baseQuery(sel);
     // Resolve as esperas controladas sem depender do relógio real.

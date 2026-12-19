@@ -451,3 +451,34 @@ test('Chefes + Upar interrompe o campo por um favorito e mantém poções sem mu
     h.s.now += 7000; h.api.tick();
     assert.equal(h.s.clicks.at(-1), 'campo');
 });
+
+test('Dungeon avulsa e na Rotina bloqueiam a Caçada mesmo com a preferência salva ligada', async () => {
+    for (const modo of ['dungeon', 'rotina']) {
+        const runtime = criarRuntime({ storage: { getItem: () => null, setItem() {} } });
+        Object.assign(runtime.config, { modo, rotinaAtividade: 'dungeon' });
+        const h = bot({ runtime, cacada: true, config: { cacada: true, comprarPocoes: false, farmarPocoes: false } });
+        const painel = h.ids.get('#arcbot-func');
+        assert.match(painel.innerHTML, /data-k="cacada" aria-disabled="true"[^]*?Desativada durante a Dungeon<\/small><\/div><div class="sw "/);
+        painel.listeners.get('click')({ target: { closest: () => ({ dataset: { k: 'cacada' } }) } });
+        assert.equal(h.api.cfg.cacada, true);
+        h.s.huntActive = true;
+        assert.equal(runtime.prepararColeta(), false);
+        assert.equal(h.s.huntActive, false);
+        assert.equal(runtime.prepararColeta(), false);
+        const get = h.document.getElementById;
+        h.document.getElementById = id => id === 'panelHunt' ? null : get(id);
+        assert.equal(runtime.prepararColeta(), true);
+        for (let i=0; i<3; i++) {
+            h.s.now += 61000;
+            h.api.tick();
+            assert.equal(runtime.manutencao(), false);
+            assert.equal(await h.api.ligarCac(), false);
+        }
+        assert.deepEqual(h.s.clicks.filter(c => ['parar','cacar'].includes(c)), ['parar']);
+        assert.equal(JSON.parse(h.storage.get('arcBotCfg')).cacada, true);
+        h.document.getElementById = get;
+        runtime.config.modo = 'globais';
+        assert.equal(await h.api.ligarCac(), true);
+        assert.equal(h.s.huntActive, true);
+    }
+});

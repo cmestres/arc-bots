@@ -2,6 +2,11 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## 3.12.4
+
+- Atualize o Bot Completo e recarregue a aba. A Dungeon bloqueia a opção Manter a Caçada ligada, inclusive na Rotina completa. O bot confirma a parada das ondas antes da entrada e impede que a manutenção religue a Caçada entre partidas.
+- A preferência salva para os demais modos é preservada. Sem mudanças em builds, tiers, gastos de pontos ou ouro.
+
 ## 3.12.3
 
 - Atualize o Completo e recarregue. Em Upar, Build 1, o perfil Farm com INT e VIT verifica a prévia separada dos atributos e o saldo após confirmar cada lote de até 25 pontos. A distribuição funciona mesmo com habilidades em reserva.

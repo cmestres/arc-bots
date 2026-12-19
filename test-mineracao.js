@@ -75,11 +75,11 @@ assert.match(ritmo.resumo(f(10,69),0),/medindo XP/);
 console.log('OK: estimativa adaptativa, variação de XP, troca de nível, ferramenta e tempo limite');
 
 const coreSrc=require('node:fs').readFileSync('ARC-Bot-de-Chefes.user.js','utf8');
-const trecho=coreSrc.slice(coreSrc.indexOf('function pararOndasParaMinerar()'),coreSrc.indexOf('if (RT) RT.registrarCore'));
+const trecho=coreSrc.slice(coreSrc.indexOf('function pararOndasParaAtividade(atividade)'),coreSrc.indexOf('if (RT) RT.registrarCore'));
 let ativo=true, acionado=null;
 const botao=(nome,contexto)=>({nome,parentElement:{nome:contexto},closest:()=>null,getAttribute:()=>null});
 const falso=botao('Parar','Pesca'), certo=botao('Parar','Parar Onda 66');
-const checar=Function('lerCac','document','visivel','todos','txtC','clicar','evento','paineisCac','cac',trecho+';return pararOndasParaMinerar')(
+const checar=Function('lerCac','document','visivel','todos','txtC','clicar','evento','paineisCac','cac',trecho+';return pararOndasParaAtividade')(
 ()=>({ativa:ativo}),{getElementById:()=>null,querySelector:()=>null},Boolean,
 ()=>ativo?[falso,certo]:[falso],x=>x.nome,x=>acionado=x,()=>{},()=>[],{});
 assert.equal(checar(),false);assert.equal(acionado,certo);

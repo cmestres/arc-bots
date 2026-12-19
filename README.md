@@ -4,6 +4,10 @@
 
 O Bot Completo reúne as atividades do jogo, a categoria **Rotina completa** e o **Alerta de Chat** em **um userscript e um painel**. A versão atual está na branch [`main`](https://github.com/cmestres/arc-bots/tree/main), baseada no multimodos do Lucas e incluindo agenda, rotina diária, notificações, Pescaria, comandos via ntfy e os alertas da main.
 
+## Dungeon e Caçada · 3.12.4
+
+Em Dungeon, inclusive pela Rotina completa, **Funções → Manter a Caçada ligada** fica desligada e bloqueada. Antes de entrar, o bot solicita a parada das ondas ativas e verifica se terminaram. A manutenção entre entradas não reinicia a Caçada. A preferência dos demais modos é preservada.
+
 ## Chefes + Upar · 3.12.0
 
 Marque os chefes globais favoritos no jogo e ative **Entrar nos chefes favoritos** em Funções. Escolha **Modo → Função → Chefes + Upar**, selecione a build, aplique e ligue com F8. A mesma build vale para o campo e para os chefes. O padrão é Build 1.

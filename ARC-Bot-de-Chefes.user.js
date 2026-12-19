@@ -756,18 +756,22 @@
         if (mm) { clicar(mm); await espera(800); }
         return visiveisCac('.world-cont').length > 0;
     }
+    // A preferência salva vale fora da Dungeon, inclusive depois de uma troca pela agenda.
+    const emDungeon = () => RT?.atividadeAtual() === 'dungeon' || RT?.config?.modo === 'dungeon' ||
+        (RT?.config?.modo === 'rotina' && RT.config.rotinaAtividade === 'dungeon');
+    const cacadaHabilitada = () => cfg.cacada && !emDungeon();
     async function ligarCac() {
-        if (!cfg.cacada || !manutencaoPermitida()) return false;
+        if (!cacadaHabilitada() || !manutencaoPermitida()) return false;
         if (!paineisCac().some(visivel)) { clicar(document.querySelector('.rtp-it[data-k="cacada"]')); await espera(1000); }
         const novamente = resultadoCac();
-        if (novamente && cfg.cacada && manutencaoPermitida()) {
+        if (novamente && cacadaHabilitada() && manutencaoPermitida()) {
             if (novamente.disabled) return false;
             if (Date.now() >= cac.tetoAte && (!cfg.cacadaDif || !cac.dif || DIFS_CAC[cfg.cacadaDif - 1] === cac.dif)) {
                 evento('Caçada encerrada. Tentando retomar a mesma dificuldade.');
                 clicar(novamente);
                 for (let i = 0; i < 8; i++) {
                     await espera(500);
-                    if (!cfg.cacada || !manutencaoPermitida()) return false;
+                    if (!cacadaHabilitada() || !manutencaoPermitida()) return false;
                     const atual = lerCac();
                     if (atual.ativa) {
                         Object.assign(cac, { ativa: true, onda: atual.onda, dif: atual.dif || cac.dif });
@@ -785,7 +789,7 @@
         }
         // continente mais alto que tenha dificuldade liberada
         for (let k = 4; k >= 1; k--) {
-            if (!cfg.cacada || !manutencaoPermitida()) break;
+            if (!cacadaHabilitada() || !manutencaoPermitida()) break;
             if (!(await irMapaMundi())) break;
             const c = visiveisCac(`.world-cont[data-wcont="${k}"]`)[0];
             if (!c || c.classList.contains('locked')) continue;
@@ -798,7 +802,7 @@
             clicar(alvo); await espera(500);
             const cacar = paineisCac().flatMap((p) => Array.from(p.querySelectorAll('button'))).find((b) => visivel(b) && /^Caçar$/.test(txtC(b)));
             if (!cacar) { evento('Caçada: botão "Caçar" não apareceu'); break; }
-            if (!cfg.cacada || !manutencaoPermitida()) break;
+            if (!cacadaHabilitada() || !manutencaoPermitida()) break;
             clicar(cacar); await espera(1500);
             const st = lerCac();
             if (st.ativa) Object.assign(cac, { ativa: true, dif: st.dif, onda: st.onda });
@@ -810,7 +814,7 @@
         return false;
     }
     async function cuidarDaCacada() {
-        if (!cfg.cacada || !manutencaoPermitida()) return false;
+        if (!cacadaHabilitada() || !manutencaoPermitida()) return false;
         const st = lerCac();
         if (st.chefe) {
             // luta de chefe da Caçada no painel: se nada mudar em 60s, desiste pra não travar
@@ -861,6 +865,7 @@
         return false;
     }
     async function rodarCacada() {
+        if (!cacadaHabilitada()) return;
         comprando = true;               // pausa o laço enquanto mexe na janela da Caçada
         try { await cuidarDaCacada(); } catch (e) { if (e.name !== 'ArcPausa') console.error('[ARC bot] caçada', e); } finally { comprando = false; }
     }
@@ -1197,7 +1202,7 @@
                 return;
             }
             if (cfg.ovos && pode('ovos', 300000)) { rodarOvos(); return; }
-            if (cfg.cacada && !resultadoCac() && pode('cacada', 60000)) { rodarCacada(); return; }
+            if (cacadaHabilitada() && !resultadoCac() && pode('cacada', 60000)) { rodarCacada(); return; }
             if (!cfg.entrarChefes) {
                 status('entrada em chefes desligada');
                 if ((cfg.vendaLeilao || cfg.vendaFerreiro) && pode('vendas', cfg.vendaIntervalo * 60000)) rodarVendas();
@@ -1277,6 +1282,7 @@
 #arcbot .pag{display:none;max-height:300px;overflow:auto;padding-right:2px}#arcbot .pag.on{display:block}
 #arcbot .lin{display:flex;justify-content:space-between;gap:8px;padding:5px 2px;border-bottom:1px solid rgba(255,255,255,.05)}
 #arcbot .lin span:first-child{opacity:.6}
+#arcbot .tg[aria-disabled="true"]{opacity:.65;cursor:not-allowed}
 #arcbot .tg{display:flex;align-items:center;justify-content:space-between;padding:6px 2px;border-bottom:1px solid rgba(255,255,255,.05);cursor:pointer}
 #arcbot .tg small{display:block;opacity:.5;font-size:10px}
 #arcbot .sw{width:34px;height:18px;border-radius:999px;background:#3a3742;position:relative;flex:none;transition:.15s}
@@ -1482,12 +1488,16 @@
         ['avisarEssencia', 'Avisar essência coletada', 'nome e quantidade quando o jogo confirmar'],
     ];
     function desenharFuncoes() {
-        $('arcbot-func').innerHTML = FUNCOES.map(([k, t, s]) =>
-            `<div class="tg" data-k="${k}"><div>${t}<small>${s}</small></div><div class="sw ${cfg[k] ? 'on' : ''}"></div></div>`).join('');
+        $('arcbot-func').innerHTML = FUNCOES.map(([k, t, s]) => {
+            const bloqueada = k === 'cacada' && emDungeon();
+            return `<div class="tg" data-k="${k}"${bloqueada ? ' aria-disabled="true"' : ''}><div>${t}<small>${bloqueada ? 'Desativada durante a Dungeon' : s}</small></div><div class="sw ${!bloqueada && cfg[k] ? 'on' : ''}"></div></div>`;
+        }).join('');
     }
     $('arcbot-func').addEventListener('click', (e) => {
         const tg = e.target.closest('.tg'); if (!tg) return;
-        const k = tg.dataset.k; cfg[k] = !cfg[k]; salvar(); desenharFuncoes();
+        const k = tg.dataset.k;
+        if (k === 'cacada' && emDungeon()) return;
+        cfg[k] = !cfg[k]; salvar(); desenharFuncoes();
         if (k === 'avisarEssencia') $('arc-ntfy-essencias').checked = cfg[k];
         if (k === 'farmarPocoes' && !cfg[k]) RT?.concluirFarmPocoes?.('Farm de poções desligado; retomando a atividade anterior.');
         evento(`${FUNCOES.find((f) => f[0] === k)[1]}: ${cfg[k] ? 'ligado' : 'desligado'}`);
@@ -1636,7 +1646,7 @@
     desenharFuncoes(); desenharExc(); desenharLog();
     setInterval(atualizarPainel, 2000);
     atualizarPainel();
-    function pararOndasParaMinerar() {
+    function pararOndasParaAtividade(atividade) {
         const st = lerCac();
         if (st.chefe) return false;
         const box = document.getElementById('cfmBox');
@@ -1658,7 +1668,7 @@
         });
         if (parar) {
             clicar(parar);
-            evento('Mineração · solicitei a parada da Caçada');
+            evento(atividade + ' · solicitei a parada da Caçada');
             return false;
         }
         const sinal = /Caçada em andamento/i.test(document.querySelector('.rtp-pesca')?.title || '');
@@ -1711,7 +1721,8 @@
         pausar() { if (cfg.ligado) alternar(); },
         retomar() { if (!cfg.ligado) alternar(); },
         prepararPesca() {
-            if (RT.atividadeAtual() === 'mineracao') return pararOndasParaMinerar();
+            if (RT.atividadeAtual() === 'mineracao') return pararOndasParaAtividade('Mineração');
+            if (RT.atividadeAtual() === 'dungeon') return pararOndasParaAtividade('Dungeon');
             const st = lerCac();
             if (st.chefe) return false;
             if (st.parar && visivel(st.parar)) { clicar(st.parar); cac.ativa = false; }
@@ -1724,7 +1735,7 @@
             if (!cfg.ligado || comprando || captchaDesde || RT.emEncontro() || sorteioAberto()) return false;
             if (cfg.farmarPocoes && pode('farm-pocoes', 5000) && faltando().length && RT.iniciarFarmPocoes?.()) return true;
             if (cfg.ovos && pode('ovos', 300000)) { rodarOvos(); return true; }
-            if (cfg.cacada && !resultadoCac() && pode('cacada', 60000)) { rodarCacada(); return true; }
+            if (cacadaHabilitada() && !resultadoCac() && pode('cacada', 60000)) { rodarCacada(); return true; }
             if (cfg.comprarPocoes && pode('compra', 60000)) {
                 const lista = faltando(); if (lista.length) { reporPocoes(lista); return true; }
             }
