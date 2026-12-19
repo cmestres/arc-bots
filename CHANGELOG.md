@@ -2,6 +2,13 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## 3.13.0
+
+- Atualize o Completo e recarregue a aba. Upar 0.24.0 prioriza a party cujo líder é exatamente **Caio** quando a diferença entre os níveis é de até 20, inclusive 20. Estando nessa PT, a decisão automática não sai por XP, inatividade, outra sala, Caçada, líder offline ou outro servidor. Nível temporariamente desconhecido mantém a PT por segurança; 21 níveis confirmados restauram a regra normal.
+- Solo, o bot aceita convite identificado do Caio sem exigir proximidade ou mesmo mapa. O quadro prioriza anúncios válidos do Caio em qualquer mapa, mesmo com uma vaga em outro servidor. PT cheia, faixa incompatível, nick parecido e dados divergentes são ignorados. Para sair de outra PT, exige um anúncio válido do Caio; a troca remota mantém duas leituras e as opções de grupo/servidor.
+- As decisões agora incluem o ID da party para invalidar uma leitura antiga se o grupo mudar. A saída automática aguarda a resposta do jogo e não registra sucesso quando é recusada.
+- Sem alteração de builds, tiers, pontos ou ouro. Inclui as dungeons Galeria e Tumba da 3.12.6. Os cenários estão em `test-grupo.js`; a conta disponível é do próprio Caio, portanto a proteção entre dois personagens foi validada por simulação.
+
 ## 3.12.6
 
 - Publicado na main: atualize o Bot Completo, recarregue e selecione **Modo → Dungeon → Tumba do Faraó Esquecido**. O motor Dungeon 1.4.0 adiciona a Tumba, preservando Galeria e Fornalha. O README passa a orientar a atualização pela main; o código validado e a versão 3.12.6 permanecem iguais.

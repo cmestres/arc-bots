@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot de Upar (Arqueira)
 // @namespace    arc-bot-upar
-// @version      0.23.3
+// @version      0.24.0
 // @description  Upa qualquer classe sozinho (perfil de cada classe): caça no mapa certo pro nível, distribui atributos e habilidades, troca de mapa, usa poções e habilidades.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -15,7 +15,7 @@
 (function () {
     'use strict';
     if (window.top !== window.self) return;     // só roda na página principal, nunca dentro do iframe do mapa
-    const VERSAO = '0.23.3';
+    const VERSAO = '0.24.0';
     const RT = globalThis.ARCCompletoRuntime;
     const MODOS = ['upar', 'mapa', 'pocoes'];
 
@@ -1197,6 +1197,16 @@
     const membros=()=>G()?.members?.()||[];
     const perto=()=>jogoUp().ARC_PLAZA?.outros?.()||[];
     const chaveUp=()=>G()?.you?.()||document.querySelector('#vtCampo')?.getAttribute('src')?.match(/[?&]heroi=([^&]+)/)?.[1];
+    const LIDER_CAIO='Caio',GAP_CAIO=20;
+    const nivelValido=n=>Number.isFinite(+n)&&+n>0;
+    function protegerGrupoCaio(nv=nivel()){
+        if(chaveUp()===LIDER_CAIO||semGrupo())return false;
+        const p=G()?.party?.();
+        if(p?.leader!==LIDER_CAIO)return false;
+        const l=membros().find(x=>x.nick===LIDER_CAIO)||p.members?.find?.(x=>x.nick===LIDER_CAIO);
+        if(!nivelValido(nv)||!nivelValido(l?.level))return true;
+        return Math.abs(+nv-(+l.level))<=GAP_CAIO;
+    }
     function memoriaUp(){
         const id=chaveUp();if(!id)return null;
         const chave='arcCampo40:'+id;
@@ -1326,26 +1336,36 @@
         return [...w.querySelectorAll('.rgp-ac-row')].map(r=>{
             const q=s=>r.querySelector(s),nome=txt(q('.rgp-ac-l1 b')),linha=txt(q('.rgp-ac-l2'));
             const faixa=linha.match(/^(.+?) · Nv (\d+)(?:[–-](\d+))?/),tam=txt(q('.rgp-ac-n')).match(/^(\d+)\/(\d+)$/);
-            if(!faixa||!tam||!nome.startsWith('Caçada: '+m[1]+' (Nv ')||r.classList.contains('fora'))return null;
-            const lider=faixa[1],min=+faixa[2],max=+(faixa[3]||min),n=+tam[1],botao=q('button');
+            if(!faixa||!tam||r.classList.contains('fora'))return null;
+            const lider=faixa[1],prioritario=lider===LIDER_CAIO&&chaveUp()!==LIDER_CAIO;
+            if(!nome.startsWith('Caçada: ')||(!prioritario&&!nome.startsWith('Caçada: '+m[1]+' (Nv ')))return null;
+            const min=+faixa[2],max=+(faixa[3]||min),n=+tam[1],botao=q('button');
             const outroServ=r.classList.contains('outro-serv'),serv=txt(q('.rgp-ac-serv'));
-            if(n<1||n>=+tam[2]||min>max||max-nv>20||nv-min>20||max<m[2]||min>m[3]||txt(botao)!=='Pedir')return null;
+            if(n<1||n>=+tam[2]||min>max||max-nv>20||nv-min>20||txt(botao)!=='Pedir')return null;
+            if(!prioritario&&(max<m[2]||min>m[3]))return null;
             if(lider===G()?.you?.()||membros().some(x=>x.nick===lider)||outroServ&&!serv)return null;
             if(semGrupo()&&!outroServ&&botao.disabled)return null;
             const afinidade=(min>=m[2]?1:.8)*(max<=m[3]?1:.9);
             const nota=rendimento(n+1)*afinidade*(outroServ?.8:1);
-            return {lider,n,nota,botao,outroServ,serv};
-        }).filter(Boolean).sort((a,b)=>b.nota-a.nota);
+            return {lider,n,nota,botao,outroServ,serv,prioritario};
+        }).filter(Boolean).sort((a,b)=>Number(b.prioritario)-Number(a.prioritario)||b.nota-a.nota);
     }
     const revisao={};
     function aceitarConvite(){
         const m=campoUp(),sim=document.getElementById('ptyInvAccept');
-        if(!podeGrupo(m)||!semGrupo()||!visivel(sim))return;
-        const convite=G()?.state?.()?.invite;
-        const nv=+convite?.level||+(txt(document.getElementById('partyInviteCard')).match(/líder Nv\s*(\d+)/)?.[1]||0);
-        if(nv>=m[2]&&nv<=m[3]&&Math.abs(nivel()-nv)<=20&&perto().some(x=>x.nick===(convite?.from||convite?.leader))){
-            clicar(sim);log('Grupo · convite de jogador do campo');
-        }
+        if(!podeGrupo(m)||!semGrupo()||!visivel(sim)||sim.disabled)return false;
+        const convite=G()?.state?.()?.invite||{},cartao=document.getElementById('partyInviteCard');
+        const nomeCartao=txt(cartao).match(/^([^·]+?)\s*·\s*líder\s+Nv\s*\d+\b/i)?.[1].trim();
+        const nomes=[convite.from,convite.leader,nomeCartao].filter(n=>n!=null&&n!=='');
+        const lider=convite.from||convite.leader||nomeCartao;
+        if(!lider||nomes.some(n=>n!==lider))return false;
+        const nv=+convite.level||+(txt(cartao).match(/líder Nv\s*(\d+)/)?.[1]||0);
+        const prioritario=lider===LIDER_CAIO&&chaveUp()!==LIDER_CAIO;
+        const valido=prioritario?nivelValido(nv)&&Math.abs(nivel()-nv)<=GAP_CAIO:
+            nv>=m[2]&&nv<=m[3]&&Math.abs(nivel()-nv)<=20&&perto().some(x=>x.nick===lider);
+        if(!valido)return false;
+        clicar(sim);log(prioritario?'Grupo · convite do Caio aceito · diferença de nível dentro de 20':'Grupo · convite de jogador do campo');
+        return true;
     }
     function aceitarPedidoGrupo(w,m){
         if(!souLider()||membros().length>=6||!podeGrupo(m))return false;
@@ -1360,8 +1380,9 @@
     }
     async function revisarGrupo(m,nv,ms){
         if(!podeGrupo(m)||!G()?.you?.()||!jogoUp().ARC_RGP_ACHAR?.abrir||!document.querySelector('.rgp-box'))return false;
+        if(protegerGrupoCaio(nv))return false;
         const agora=Date.now(),solo=semGrupo(),atuais=ms.filter(x=>x.aqui),n=1+atuais.length;
-        const id=[chaveUp(),m[0],G().party?.()?.leader||'-',servidorAtual()].join('/');
+        const id=[chaveUp(),m[0],G().party?.()?.id||'-',G().party?.()?.leader||'-',servidorAtual()].join('/');
         if(id!==revisao.id)Object.assign(revisao,{id,n:0,proxima:agora,sem:0,candidato:null,fora:null});
         if(n!==revisao.n){
             revisao.n=n;revisao.proxima=Math.min(revisao.proxima,agora+12000);
@@ -1375,7 +1396,7 @@
         }
         if(n===6||agora<revisao.proxima||visivel(quadro())||visivel(document.getElementById('cfmBox')))return false;
         revisao.proxima=agora+(solo?30000:n<4?45000:90000);
-        const valido=()=>podeGrupo(m)&&nv===nivel()&&solo===semGrupo()&&id===[chaveUp(),m[0],G().party?.()?.leader||'-',servidorAtual()].join('/');
+        const valido=()=>podeGrupo(m)&&nv===nivel()&&solo===semGrupo()&&id===[chaveUp(),m[0],G().party?.()?.id||'-',G().party?.()?.leader||'-',servidorAtual()].join('/');
         let melhor=null;
         try{
             const antiga=quadro()?.querySelector('.rgp-win-lista')?.firstChild;
@@ -1390,8 +1411,9 @@
             if(!solo&&aceitarPedidoGrupo(w,m))return true;
             const grupos=lerGrupos(w,nv,m);
             const local=grupos.find(g=>!g.outroServ);
-            const fora=grupos.find(g=>g.outroServ&&g.n>=3);
-            const trocar=opcaoUp('trocarServidor')&&fora&&fora.n>=(local?.n||0)+1&&fora.nota>(local?.nota||0)&&agora-Number(localStorage.getItem('arcUpTrocaSrv')||0)>1200000;
+            const fora=grupos.find(g=>g.outroServ&&(g.prioritario||g.n>=3));
+            const trocar=opcaoUp('trocarServidor')&&fora&&(fora.prioritario||fora.n>=(local?.n||0)+1&&fora.nota>(local?.nota||0))&&agora-Number(localStorage.getItem('arcUpTrocaSrv')||0)>1200000;
+            if(fora?.prioritario&&!trocar&&!local?.prioritario)return false;
             melhor=trocar?fora:local;
             const chave=trocar?[fora.serv,fora.lider].join('/'):null;
             const confirmou=chave&&revisao.fora===chave;
@@ -1417,16 +1439,21 @@
         }
         const vazio=revisao.sem&&agora-revisao.sem>=120000;
         const margem=ritmo?.forte?1.8:ritmo?.queda?1.25:1.4;
-        const vantagem=melhor&&melhor.nota>=rendimento(n)*margem&&melhor.n+1>=n+(ritmo?.queda&&!melhor.outroServ?1:2);
-        const repetido=vantagem&&(melhor.outroServ||revisao.candidato===melhor.lider);
+        const vantagem=melhor&&(melhor.prioritario||melhor.nota>=rendimento(n)*margem&&melhor.n+1>=n+(ritmo?.queda&&!melhor.outroServ?1:2));
+        const repetido=vantagem&&(melhor.prioritario||melhor.outroServ||revisao.candidato===melhor.lider);
         revisao.candidato=vantagem?melhor.lider:null;
-        if((souLider()&&!vazio)||!valido()||(!vazio&&!repetido)||agora-(revisao.saida||0)<300000)return false;
+        if((souLider()&&!vazio&&!melhor?.prioritario)||!valido()||(!vazio&&!repetido)||agora-(revisao.saida||0)<300000)return false;
         const atual=lerMembros(m);
-        if(atual.some(x=>x.online&&x.local===seguinteDe(m))||atual.filter(x=>x.aqui).length!==n-1)return false;
+        if(!melhor?.prioritario&&(atual.some(x=>x.online&&x.local===seguinteDe(m))||atual.filter(x=>x.aqui).length!==n-1))return false;
         if(!melhor&&(!vazio||atual.some(x=>x.online&&!x.local)||agora-revisao.sem<300000))return false;
-        if(melhor?.outroServ)return trocarServidor(melhor,()=>valido()&&lerMembros(m).filter(x=>x.aqui).length===n-1);
-        if(!G().leave||!valido())return false;
-        revisao.saida=agora;G().leave();log('Grupo · solicitei saída · '+(melhor?'alternativa em '+m[1]:'5 min sem parceiros no campo'));
+        if(melhor?.outroServ)return trocarServidor(melhor,()=>valido()&&(melhor.prioritario||lerMembros(m).filter(x=>x.aqui).length===n-1));
+        if(!G().leave||!valido()||protegerGrupoCaio(nv))return false;
+        revisao.saida=agora;
+        try{
+            const resultado=await G().leave();
+            if(resultado?.ok===false)throw new Error('o jogo recusou a saída');
+        }catch(e){revisao.saida=0;log('Grupo · saída não confirmada · '+e.message);return false;}
+        log('Grupo · saída confirmada · '+(melhor?.prioritario?'vou pedir a PT do Caio':melhor?'alternativa em '+m[1]:'5 min sem parceiros no campo'));
         return true;
     }
     // Compara o XP já creditado. Não reaplica bônus nem penalidade à amostra.

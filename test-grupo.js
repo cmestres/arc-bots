@@ -3,7 +3,7 @@ const src=fs.readFileSync(__dirname+'/ARC-Bot-de-Upar.user.js','utf8');
 const trecho=(a,b)=>src.slice(src.indexOf(a),src.indexOf(b,src.indexOf(a))+b.length);
 const codigo=trecho('const MAPAS = [','\n    ];')+trecho('function mapaAlvo(nv)','\n    }')+
  trecho('// Grupo e progressão em campo.','// ===================== LAÇO PRINCIPAL')+
- '\n;Object.assign(globalThis,{MAPAS,limparOfertaForaDaFaixa,follow,ritmoCampo,aceitarPedidoGrupo,lerMembros,lerGrupos,revisarGrupo,ajudaCurta,punicao,rotinaCampo,observarQueda,combateCampo,revisao,rendimento})';
+ '\n;Object.assign(globalThis,{MAPAS,limparOfertaForaDaFaixa,follow,ritmoCampo,aceitarConvite,aceitarPedidoGrupo,protegerGrupoCaio,lerMembros,lerGrupos,revisarGrupo,ajudaCurta,punicao,rotinaCampo,observarQueda,combateCampo,revisao,rendimento})';
 function setup(){
  let agora=100000000,cache=new Map([['arc_drop_cfg','{"bossGate":true}']]),last={},els={},qs={},ids={},mensagens=[],acoes=[],sistema=[];
  const el=(text,fn,classes=[])=>({text,click:fn,classList:{contains:x=>classes.includes(x)},isConnected:true});
@@ -81,6 +81,39 @@ function setup(){
  x=setup();x.nv=34;x.RT.config.trocarServidor=false;x.rows=[x.anuncio('distante',5,'S2')];await x.ver();x.avanca(46);await x.ver();assert.deepEqual(x.acoes,[]);
  x=setup();x.RT.config.grupo=false;await x.rotinaCampo(36);assert(!x.mensagens.length);assert.deepEqual(x.acoes,['ir portal26']);
  x=setup();x.window.arcCampoPen=()=>95;await x.rotinaCampo(36);assert.deepEqual(x.acoes,['ir portal26']);
+ // PT do Caio: diferença máxima de 20 e nenhuma saída por ausência, hunt, sala ou servidor.
+ for(const patch of [{},{online:false},{inHunt:true},{serv:2},{room:'portal26'}]){
+  x=setup();Object.assign(x.a,patch,{nick:'Caio',level:55});x.nv=35;x.eu.level=35;
+  x.rows=[x.anuncio('melhor',5)];await x.ver();x.avanca(400);await x.ver();
+  assert(x.protegerGrupoCaio(35));assert.deepEqual(x.acoes,[],JSON.stringify(patch));
+ }
+ x=setup();x.a.nick='Caio';delete x.a.level;assert(x.protegerGrupoCaio(35),'nível desconhecido não autoriza saída');
+ x.a.level=55;assert(x.protegerGrupoCaio(35));assert(!x.protegerGrupoCaio(34),'21 níveis libera a regra normal');
+ x.a.nick='Caio2';assert(!x.protegerGrupoCaio(35),'nick parecido não é o Caio');
+ x.a.nick='Caio';x.eu.nick='Caio';assert(!x.protegerGrupoCaio(35),'o próprio Caio não entra na regra');
+ // Convite do Caio não depende de proximidade ou do mapa, mas nick e nível precisam ser íntegros.
+ for(const c of [{from:'Caio',lv:55,card:'Caio',ok:true},{from:'Caio',lv:56,card:'Caio',ok:false},{from:'Caio2',lv:55,card:'Caio2',ok:false},{from:'Caio',lv:55,card:'Caio2',ok:false}]){
+  x=setup();x.lista=[x.eu];x.nv=35;x.eu.level=35;
+  x.window.ARC_PARTY.state=()=>({invite:{from:c.from,level:c.lv}});
+  x.ids.partyInviteCard=x.el(c.card+' · líder Nv '+c.lv);
+  x.ids.ptyInvAccept=x.el('Aceitar',()=>x.acoes.push('entrar '+c.from));
+  assert.equal(x.aceitarConvite(),c.ok);assert.deepEqual(x.acoes,c.ok?['entrar Caio']:[],JSON.stringify(c));
+ }
+ // O anúncio do Caio tem prioridade até fora do mapa atual; grupo cheio não gera pedido.
+ x=setup();x.lista=[x.eu];x.nv=34;x.rows=[x.anuncio('melhor',5),x.anuncio('Caio',1,'S1','Outro campo')];
+ await x.ver();assert.deepEqual(x.acoes,['pedir Caio']);
+ x=setup();x.lista=[x.eu];x.nv=34;x.rows=[x.anuncio('Caio',6,'S1','Outro campo')];await x.ver();assert.deepEqual(x.acoes,[]);
+ // Já estando em outra PT, só sai quando existe uma candidatura válida do Caio.
+ x=setup();x.nv=35;x.rows=[x.anuncio('Caio',1,'S1','Outro campo')];await x.ver();assert.deepEqual(x.acoes,['sair']);
+ x=setup();x.nv=35;x.window.ARC_PARTY.leave=async()=>({ok:false});x.rows=[x.anuncio('Caio',1,'S1','Outro campo')];
+ await x.ver();assert.deepEqual(x.acoes,[]);assert.equal(x.revisao.saida,0,'falha de saída pode ser tentada novamente');
+ // Um anúncio do Caio em outro servidor vale mesmo com uma vaga; mantém a confirmação em duas leituras.
+ x=setup();x.lista=[x.eu];x.nv=34;x.rows=[x.anuncio('Caio',1,'S2','Outro campo')];
+ await x.ver();assert.deepEqual(x.acoes,[]);x.avanca(16);await x.ver();assert.deepEqual(x.acoes,['trocar']);
+ // Se a party mudar durante a leitura, a decisão antiga não pode sair ou pedir em nome dela.
+ x=setup();x.nv=35;let partyId='antiga';const party=x.window.ARC_PARTY.party,abrir=x.window.ARC_RGP_ACHAR.abrir;
+ x.window.ARC_PARTY.party=()=>({...party(),id:partyId});x.window.ARC_RGP_ACHAR.abrir=()=>{partyId='nova';abrir();};
+ x.rows=[x.anuncio('Caio',1,'S1','Outro campo')];await x.ver();assert.deepEqual(x.acoes,[]);
  for(const vence of [true,false]){
   x=setup();x.lista.push({...x.a,nick:'B'},{...x.a,nick:'C'});
   const xp=v=>{for(let i=0;i<5;i++)x.sistema.push({id:x.sistema.length+1,text:'+'+v+' XP'});};
