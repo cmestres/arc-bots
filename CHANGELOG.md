@@ -2,6 +2,13 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## 3.13.1
+
+- Atualize o Bot Completo pela main e recarregue a aba. O motor Dungeon 1.4.1 entra na câmara antes de ligar o Automático e usar skills contra o chefe. A posição atual de um chefe que veio até a ponte não substitui o destino fixo da sala. Se o personagem sair da câmara durante a luta, volta para dentro antes de retomar os ataques. Mantém a verificação de poções a cada 100 ms e pausa se não conseguir entrar ou avançar por 12 segundos.
+- Corrige a última estátua da Tumba: empurra primeiro para a esquerda, usando a faixa lateral, e depois desce à placa. Escolhe posições de apoio que respeitam as paredes e o tamanho do personagem, aproxima com movimentos curtos e ajusta o alinhamento lateral para alcançar o empurrão. Continua exigindo confirmação da placa pelo jogo e mantendo as pausas por posição inválida ou falta de avanço.
+- Os 177 testes JavaScript passaram. Regressões simuladas cobrem a aproximação da última estátua por três lados, as três placas com colisão do corpo/estátua, entrada na câmara nas três dungeons, retorno após cair na ponte, chefe fora da sala e passagem bloqueada. Não foi realizada uma rodada automática no jogo nesta versão.
+- Nenhuma configuração nova; solver Python, builds (Dungeon mantém Build 2 configurável), tiers, pontos, ouro e consumo de chaves permanecem iguais.
+
 ## 3.13.0
 
 - Atualize o Completo e recarregue a aba. Upar 0.24.0 prioriza a party cujo líder é exatamente **Caio** quando a diferença entre os níveis é de até 20, inclusive 20. Estando nessa PT, a decisão automática não sai por XP, inatividade, outra sala, Caçada, líder offline ou outro servidor. Nível temporariamente desconhecido mantém a PT por segurança; 21 níveis confirmados restauram a regra normal.

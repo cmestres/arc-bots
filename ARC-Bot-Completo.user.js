@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.13.0
+// @version      3.13.1
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -6665,7 +6665,9 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
       pesos: [
         { id: 'W1', objeto: 'E1', rota: [[1040,2960],[1040,2840],[656,2840],[656,2992]] },
         { id: 'W2', objeto: 'E2', rota: [[464,1840],[912,1840]], laterais: [28] },
-        { id: 'W3', objeto: 'E3', rota: [[4496,464],[4496,496],[4240,496],[4240,624]] },
+        // E3 começa junto à parede leste: empurrar para a esquerda antes de descer
+        // evita pedir ao personagem uma posição de apoio dentro dessa parede.
+        { id: 'W3', objeto: 'E3', rota: [[4496,464],[4240,464],[4240,624]], laterais: [28] },
       ] },
   };
   const SUPORTADAS = Object.keys(DUNGEONS);
@@ -6954,6 +6956,18 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
     segura([teclaDirecao]);
     setTimeout(() => { if (D?.peso === P && P.pulso === token) segura([]); }, ms);
   }
+  function apoioPeso(C, objeto, dx, dy, lateral) {
+    const { W, H, g } = grade(C.M, gruposAbertos(C));
+    const livre = (x,y) => [[0,0],[-10,0],[10,0],[0,-6],[0,6]].every(([ox,oy]) => {
+      const xx = Math.floor((x+ox)/S), yy = Math.floor((y+oy)/S);
+      return xx >= 0 && yy >= 0 && xx < W && yy < H && !g[yy*W+xx];
+    });
+    for (const distancia of dx ? [lateral ? 36 : 52,48,44,40,36,32] : [38,34,30,26]) {
+      const p = { x: objeto.x-dx*distancia+(dy ? lateral : 0), y: objeto.y-dy*distancia+(dx ? lateral : 0) };
+      if (livre(p.x,p.y)) return p;
+    }
+    return null;
+  }
   function controlarPeso(C, alvo) {
     if (C.d.morto || (RT && !RT.canAct('dungeon'))) { segura([]); return true; }
     const plano = alvo.peso, placa = C.arm.find(a => a.id === plano.id), objeto = C.arm.find(a => a.id === plano.objeto);
@@ -6980,24 +6994,28 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
     const tolerancia = P.i === plano.rota.length - 2 || Math.hypot(b[0]-a[0], b[1]-a[1]) < 24 ? 3 : 10;
     if (falta <= tolerancia) { segura([]); P.i++; P.fase = 'aproximar'; P.mudou = agora(); D.rota = null; return true; }
     const deslocamento = plano.laterais?.[P.i] || 0;
-    const atras = { x: objeto.x-dx*(deslocamento ? 36 : 52)+(dy ? deslocamento : 0), y: objeto.y-dy*38+(dx ? deslocamento : 0) };
+    const atras = apoioPeso(C, objeto, dx, dy, deslocamento);
+    if (!atras) { segura([]); RT?.pausar('Tumba: sem espaço atrás da estátua ' + plano.objeto); return true; }
     const lateral = dx ? C.py-objeto.y-deslocamento : C.px-objeto.x-deslocamento;
     const distanciaAtras = (objeto.x-C.px)*dx+(objeto.y-C.py)*dy;
+    // Na faixa lateral, poucos pixels a mais deixam o personagem fora do
+    // alcance do empurrão, mesmo que pareça estar encostado na estátua.
+    const toleranciaLateral = deslocamento ? 1.5 : 18;
     if (P.fase === 'aproximar') {
       if (agora()-P.andou > 12000) { segura([]); RT?.pausar('Tumba: não consegui posicionar atrás de ' + plano.objeto); return true; }
-      if (Math.hypot(C.px-atras.x, C.py-atras.y) > 22) {
+      if (Math.hypot(C.px-atras.x, C.py-atras.y) > 10) {
         const chave = 'peso:' + plano.id + ':' + P.i + ':' + Math.round(objeto.x/16) + ',' + Math.round(objeto.y/16);
-        if (!andaAte(C, atras, chave)) { segura([]); RT?.pausar('Tumba: sem caminho para ficar atrás da estátua ' + plano.objeto); }
+        if (!andaAte(C, atras, chave, P)) { segura([]); RT?.pausar('Tumba: sem caminho para ficar atrás da estátua ' + plano.objeto); }
         else { P.mudou = agora(); status = 'Tumba: posicionando atrás de ' + plano.objeto; }
         return true;
       }
-      if (Math.abs(lateral) > 6) {
-        pulsoPeso(P, dx ? (lateral > 0 ? 'ArrowUp' : 'ArrowDown') : (lateral > 0 ? 'ArrowLeft' : 'ArrowRight'), 16);
+      if (Math.abs(lateral) > toleranciaLateral) {
+        pulsoPeso(P, dx ? (lateral > 0 ? 'ArrowUp' : 'ArrowDown') : (lateral > 0 ? 'ArrowLeft' : 'ArrowRight'), Math.max(4,Math.min(16,Math.abs(lateral)/.65)));
         return true;
       }
       P.fase = 'empurrar'; P.mudou = agora();
     }
-    if (Math.abs(lateral) > 12 || distanciaAtras < (deslocamento ? 5 : 12) || distanciaAtras > 85) { segura([]); P.fase = 'aproximar'; D.rota = null; return true; }
+    if (Math.abs(lateral) > toleranciaLateral+3 || distanciaAtras < (deslocamento ? 5 : 12) || distanciaAtras > 85) { segura([]); P.fase = 'aproximar'; D.rota = null; return true; }
     if (agora()-P.mudou > 12000) { segura([]); RT?.pausar('Tumba: estátua ' + plano.objeto + ' não avançou; confira o caminho'); return true; }
     const duracao = Math.max(8, Math.min(50, falta / (P.velocidade * 2)));
     pulsoPeso(P, dx ? (dx > 0 ? 'ArrowRight' : 'ArrowLeft') : (dy > 0 ? 'ArrowDown' : 'ArrowUp'), duracao);
@@ -7011,9 +7029,42 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
     const vs = vivos(C).sort((a, b) => mh(b) - mh(a)); if (!vs.length) return null;
     return mh(vs[0]) >= 50000 && (!vs[1] || mh(vs[0]) > 3 * mh(vs[1])) ? vs[0] : null;
   }
+  function camaraChefe(C) {
+    const cp = C.M.chefePos;
+    if (!Array.isArray(cp) || cp.length < 2 || !cp.every(Number.isFinite)) return null;
+    const casa = C.dg.casaChefe;
+    if (Array.isArray(casa) && casa.length === 4 && casa.every(Number.isFinite) && casa[2] > casa[0] && casa[3] > casa[1]) {
+      const mx = Math.min(32,(casa[2]-casa[0])/4), my = Math.min(32,(casa[3]-casa[1])/4);
+      const x0 = casa[0]+mx, x1 = casa[2]-mx, y0 = casa[1]+my, y1 = casa[3]-my;
+      return { x: Math.max(x0,Math.min(x1,cp[0])), y: Math.max(y0,Math.min(y1,cp[1])),
+        dentro: C.px >= x0 && C.px <= x1 && C.py >= y0 && C.py <= y1 };
+    }
+    // Mapas antigos não expõem o retângulo: aproximar da posição fixa da sala,
+    // nunca da posição atual do chefe, que pode ter vindo até a ponte.
+    return { x: cp[0], y: cp[1], dentro: Math.hypot(C.px-cp[0],C.py-cp[1]) <= 110 };
+  }
+  function entrarCamaraChefe(C, chefe) {
+    const sala = camaraChefe(C);
+    if (!sala || !chefe || sala.dentro) {
+      if (D.entrandoChefe) { D.entrandoChefe = false; D.alvo = null; D.rota = null; D.ultPos = null; }
+      return false;
+    }
+    if (!D.entrandoChefe && D.alvo?.t !== 'chefe' && Math.hypot(chefe.x-C.d.x,chefe.y-C.d.y) >= 420) return false;
+    if (!D.entrandoChefe) {
+      segura([]); D.entrandoChefe = true; D.alvo = null; D.peso = null; D.rota = null; D.ultPos = null;
+      log('Entrando na câmara antes de enfrentar o chefe');
+    }
+    if (C.d.auto) C.V.auto(false);
+    D.lutaAte = 0;
+    const ok = andaAte(C,sala,'camara-chefe');
+    status = ok ? 'entrando na câmara do chefe' : 'aguardando caminho para a câmara do chefe';
+    if (!ok) segura([]);
+    if (agora()-D.paradoT > 12000) { segura([]); if (RT) RT.pausar('Não consegui entrar na câmara do chefe; confira a passagem'); else terminar('Não consegui entrar na câmara do chefe; confira a passagem'); }
+    return true;
+  }
   function bausHud() { const m = hudTxt().match(/Baús\s*(\d+)\/(\d+)/); return m ? { n: +m[1], t: +m[2] } : null; }
 
-  function andaAte(C, alvoXY, chave) {
+  function andaAte(C, alvoXY, chave, preciso) {
     const t = agora();
     // Conta apenas deslocamento solicitado. Esperar uma interação no alvo não é travamento.
     const longe = Math.hypot(alvoXY.x - C.px, alvoXY.y - C.py) >= 26;
@@ -7033,11 +7084,14 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
     }
     const pts = D.rota.pts;
     while (D.ri < pts.length - 1 && Math.hypot(pts[D.ri].x - C.px, pts[D.ri].y - C.py) < 14) D.ri++;
-    const p = pts[D.ri]; const dx = p.x - C.px, dy = p.y - C.py;
+    const p = preciso && D.ri === pts.length-1 ? alvoXY : pts[D.ri]; const dx = p.x - C.px, dy = p.y - C.py;
     const ks = [];
     if (Math.abs(dx) > 6 && Math.abs(dx) >= Math.abs(dy) * 0.4) ks.push(dx > 0 ? 'ArrowRight' : 'ArrowLeft');
     if (Math.abs(dy) > 6 && Math.abs(dy) >= Math.abs(dx) * 0.4) ks.push(dy > 0 ? 'ArrowDown' : 'ArrowUp');
-    segura(ks);
+    if (preciso && ks.length) {
+      const token = {}; preciso.pulso = token; segura(ks);
+      setTimeout(() => { if (D?.peso === preciso && preciso.pulso === token) segura([]); }, Math.max(8,Math.min(50,Math.hypot(dx,dy)/.65)));
+    } else segura(ks);
     return true;
   }
 
@@ -7100,6 +7154,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
       status = '100% — saindo'; return;
     }
     if (entradaDaDungeon(C)) return;
+    if (entrarCamaraChefe(C, chefe)) return;
 
     // luta: inimigo perto -> automático do jogo
     const mimicos = new Set(cfg.dungeon === 'tumba' ? (C.dg.mimicos || []).map(m => 'q:' + m.id) : []);
@@ -9454,7 +9509,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.13.0';
+    const VERSAO = '3.13.1';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',

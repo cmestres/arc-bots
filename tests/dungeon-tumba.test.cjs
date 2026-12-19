@@ -5,9 +5,9 @@ const path = require('node:path');
 const vm = require('node:vm');
 const gravacao = require('./fixtures/tumba-gravada.json');
 
-function tumba() {
+function tumba(dungeon = 'tumba') {
     const primeiro = gravacao.eventos.find(e => e.objetos), timers = [], teclas = new Set();
-    const s = { now: 20000, x: primeiro.x, y: primeiro.y, ligado: true, pausas: [], auto: false,
+    const s = { now: 20000, x: primeiro.x, y: primeiro.y, ligado: true, pausas: [], auto: false, ataques: 0,
         hud: 'Tumba do Faraó Esquecido — 0% Moedas 0/8 · Baús 0/10 · Falta: 5 quebráveis, 3 câmaras secretas',
         arm: structuredClone(primeiro.objetos), mobs: [], abertos: new Set(), bloqueios: null };
     const base = { ...gravacao.mapa, blocks: gravacao.mapa.blocos, dg: structuredClone(gravacao.mapa.regras) };
@@ -17,12 +17,12 @@ function tumba() {
     const doc = { querySelector: sel => sel === '.vt-chefe-hud' ? {offsetParent:{},innerText:s.hud,contains:()=>false} : sel === '.rpv-hp' ? {textContent:'100/100'} : null,
         querySelectorAll: () => [], dispatchEvent(e) { if(e.type==='keydown')teclas.add(e.key); else teclas.delete(e.key); } };
     const f = { VT_MAPA:base, VT_MP:V, document:doc, frameElement:{offsetParent:{},clientWidth:900},
-        VT_MINIMAPA: () => ({chave:[...s.abertos].sort().join(','),blocos:()=>s.bloqueios || base.blocks.filter(b=>!s.abertos.has(b.grupo))}) };
+        VT_MINIMAPA: () => ({chave:[...s.abertos].sort().join(',')+'|'+(s.bloqueios?.length||0),blocos:()=>s.bloqueios || base.blocks.filter(b=>!s.abertos.has(b.grupo))}) };
     const root = { document:doc, frames:[f], length:1, console:{log(){}},localStorage:{getItem:()=>null,setItem(){}},
         KeyboardEvent:class {constructor(type,opts){Object.assign(this,{type},opts);}} };
-    const runtime = {config:{dungeon:'tumba'},core:{cfg:{hp:70,mp:50,res:40,skills:'Q,E',buffs:'Z'}},
+    const runtime = {config:{dungeon},core:{cfg:{hp:70,mp:50,res:40,skills:'Q,E',buffs:'Z'}},
         atividadeAtual:()=> 'globais',canAct:()=>s.ligado,enabled:()=>s.ligado,log(){},registrar(_,m){this.motor=m;},
-        pausar(m){s.pausas.push(m);s.ligado=false;this.motor.parar();},atacar(){} };
+        pausar(m){s.pausas.push(m);s.ligado=false;this.motor.parar();},atacar(){s.ataques++;} };
     class Clock extends Date {static now(){return s.now;}}
     const context = {window:root,ARCCompletoRuntime:runtime,Date:Clock,setInterval(){},
         setTimeout(fn,ms){timers.push({em:s.now+ms,fn});}};
@@ -36,23 +36,35 @@ function tumba() {
             s.x=e.x;s.y=e.y;if(e.hud!=null)s.hud=e.hud;if(e.objetos)s.arm=structuredClone(e.objetos);
             for(const [i,a] of e.objetosAlterados||[])s.arm[i]={...a}; }
     }
-    function livre(x,y){return !base.blocks.some(b=>!b.grupo&&x>=b.x&&x<b.x+b.w&&y>=b.y&&y<b.y+b.h);}
+    const paredes=new Set();
+    for(const b of base.blocks.filter(b=>!b.grupo))for(let y=b.y/16;y<(b.y+b.h)/16;y++)for(let x=b.x/16;x<(b.x+b.w)/16;x++)paredes.add(x+','+y);
+    function livre(x,y){return x>=0&&y>=0&&x<base.w&&y<base.h&&!paredes.has(Math.floor(x/16)+','+Math.floor(y/16));}
+    const corpoLivre=(x,y)=>[[0,0],[-10,0],[10,0],[0,-6],[0,6]].every(([dx,dy])=>livre(x+dx,y+dy));
     function avancar(ms,par) {
         const fim=s.now+ms;
         while(s.now<fim){const dt=Math.min(4,fim-s.now);s.now+=dt;
             const dx=(teclas.has('ArrowRight')?1:0)-(teclas.has('ArrowLeft')?1:0);
             const dy=(teclas.has('ArrowDown')?1:0)-(teclas.has('ArrowUp')?1:0);
-            let nx=s.x+dx*.325*dt,ny=s.y+dy*.325*dt;
+            const velocidade=.325/Math.max(1,Math.hypot(dx,dy));
+            const podeAndar=(x,y)=>corpoLivre(x,y)&&s.arm.filter(a=>a.t==='empurra').every(a=>
+                Math.hypot(x-a.x,(y-a.y)/.7)>=24*base.ks);
+            let nx=s.x+dx*velocidade*dt,ny=s.y+dy*velocidade*dt;
+            if(!podeAndar(nx,ny)){
+                if(podeAndar(nx,s.y))ny=s.y;
+                else if(podeAndar(s.x,ny))nx=s.x;
+                else {nx=s.x;ny=s.y;}
+            }
             if(par){const caixa=s.arm.find(a=>a.id===par.objeto),placa=s.arm.find(a=>a.id===par.id);
-                const perto=Math.hypot(s.x-caixa.x,(s.y-caixa.y)/.7)<44;
-                const aproxima=(dx*(caixa.x-s.x)+dy*(caixa.y-s.y))/Math.max(1,Math.hypot(s.x-caixa.x,s.y-caixa.y))>.35;
+                const mx=nx-s.x,my=ny-s.y,passo=Math.hypot(mx,my);
+                const perto=Math.hypot(nx-caixa.x,(ny-caixa.y)/.7)<34*base.ks;
+                const aproxima=passo>0&&(mx*(caixa.x-s.x)+my*(caixa.y-s.y))/passo/Math.max(1,Math.hypot(s.x-caixa.x,s.y-caixa.y))>.35;
                 if(perto&&aproxima){
-                    const bx=caixa.x+dx*.325*dt,by=caixa.y+dy*.325*dt;
-                    if(livre(bx-18,by)&&livre(bx+18,by)){caixa.x=bx;caixa.y=by;}else{nx=s.x;ny=s.y;}
+                    const bx=caixa.x+mx,by=caixa.y+my;
+                    if(corpoLivre(bx-14*base.ks,by)&&corpoLivre(bx,by)&&corpoLivre(bx+14*base.ks,by)){caixa.x=bx;caixa.y=by;}else{nx=s.x;ny=s.y;}
                 }
                 if(Math.hypot((caixa.x-placa.x)/base.ks,(caixa.y-placa.y)/(base.ks*.7))<36){placa.ativa=true;caixa.x=placa.x;caixa.y=placa.y;}
             }
-            if(livre(nx,ny)){s.x=nx;s.y=ny;}
+            s.x=nx;s.y=ny;
             for(const t of timers.filter(t=>t.em<=s.now)){timers.splice(timers.indexOf(t),1);t.fn();}
         }
     }
@@ -68,6 +80,45 @@ test('Tumba exige a sequência gravada e nunca infere liberação pela ausência
         h.s.arm.find(a=>a.id===id).ativa=true;
     }
     assert.equal(h.api.gruposAbertos(h.api.ctx()).has('p3'),true);
+});
+for(const [x,y] of [[4508,542],[4529,489],[4456,464]])test('W3 reposiciona a partir do lado '+x+','+y+' sem desistir junto à estátua',()=>{
+    const h=tumba(),plano=h.api.DUNGEONS.tumba.pesos.find(p=>p.id==='W3');
+    h.s.bloqueios=h.base.blocks.filter(b=>!b.grupo);h.s.x=x;h.s.y=y;
+    const placa=h.s.arm.find(a=>a.id==='W3'),alvo={peso:plano,t:'peso',id:plano.id};
+    for(let i=0;i<2500&&!placa.ativa&&h.s.ligado;i++){h.api.controlarPeso(h.api.ctx(),alvo);h.avancar(80,plano);}
+    assert.equal(placa.ativa,true,JSON.stringify({x:h.s.x,y:h.s.y,caixa:h.s.arm.find(a=>a.id===plano.objeto),pausas:h.s.pausas,estado:h.api.getD().peso}));
+});
+for(const dungeon of ['tumba','galeria','fornalha'])test(dungeon+': entra na câmara antes de atacar e retorna se for lançado na ponte',()=>{
+    const h=tumba(dungeon);
+    h.base.blocks=h.base.blocks.filter(b=>!b.grupo);
+    if(dungeon==='tumba')h.base.dg.casaChefe=[2080,640,2528,1024];
+    h.s.x=2320;h.s.y=1050;h.s.auto=true;
+    h.s.mobs=[{cacaId:'chefe',name:'Chefe',x:2320/h.base.ks,y:784/h.base.ks,stats:{hp:212400,base:{maxHP:212400}}}];
+    h.api.passoDg();
+    assert.equal(h.s.auto,false);assert.equal(h.s.ataques,0);assert.ok(h.teclas.has('ArrowUp'));
+    assert.equal(h.api.getD().entrandoChefe,true);
+    h.s.y=880;h.api.passoDg();
+    assert.equal(h.s.auto,true);assert.equal(h.s.ataques,1);assert.equal(h.api.getD().entrandoChefe,false);
+    h.s.y=1050;h.api.passoDg();
+    assert.equal(h.s.auto,false);assert.equal(h.s.ataques,1);assert.ok(h.teclas.has('ArrowUp'));
+});
+test('chefe que vem até a ponte não arrasta o destino da entrada para fora da câmara',()=>{
+    const h=tumba();h.base.dg.casaChefe=[2080,640,2528,1024];h.base.blocks=h.base.blocks.filter(b=>!b.grupo);
+    h.s.x=2320;h.s.y=1050;
+    h.s.mobs=[{cacaId:'chefe',x:2320/h.base.ks,y:1100/h.base.ks,stats:{hp:212400,base:{maxHP:212400}}}];
+    h.api.passoDg();
+    assert.equal(h.s.ataques,0);assert.equal(h.s.auto,false);assert.ok(h.teclas.has('ArrowUp'));
+    assert.ok(h.api.getD().rota.pts.at(-1).y<1000);
+});
+test('margem interna da câmara impede combate na borda da ponte e falta de rota termina em pausa',()=>{
+    const h=tumba();h.base.dg.casaChefe=[2080,640,2528,1024];h.base.blocks=h.base.blocks.filter(b=>!b.grupo);
+    h.s.x=2320;h.s.y=1010;
+    h.s.mobs=[{cacaId:'chefe',x:2320/h.base.ks,y:784/h.base.ks,stats:{hp:212400,base:{maxHP:212400}}}];
+    h.api.passoDg();assert.equal(h.s.ataques,0);assert.ok(h.teclas.has('ArrowUp'));
+    h.s.bloqueios=[...h.base.blocks,{x:0,y:1000,w:4608,h:32}];h.s.y=1050;h.s.now+=5000;
+    h.api.passoDg();assert.equal(h.s.ataques,0);assert.equal(h.api.getD().rota,null);assert.equal(h.teclas.size,0);
+    h.s.now+=13000;h.api.passoDg();
+    assert.equal(h.s.ligado,false);assert.equal(h.teclas.size,0);assert.match(h.s.pausas[0],/câmara do chefe/);
 });
 test('Tumba lê portas reais, evita falsos/mímicos e busca quebráveis vivos pelo cacaId',()=>{
     const h=tumba();h.s.abertos.add('p1');

@@ -4,6 +4,14 @@
 
 O Bot Completo reúne as atividades do jogo, a categoria **Rotina completa** e o **Alerta de Chat** em **um userscript e um painel**, incluindo agenda, rotina diária, notificações, Pescaria e comandos via ntfy. A versão atual está na [`main`](https://github.com/cmestres/arc-bots/tree/main), incluindo a integração das gravações da Galeria e da Tumba. As rodadas automáticas completas dessas duas dungeons ainda precisam de validação no jogo.
 
+## Câmara do chefe e última estátua · 3.13.1
+
+Atualize **ARC-Bot-Completo.user.js** pela main e recarregue o jogo. O motor Dungeon **1.4.1** exige entrar na câmara antes de ligar o Automático e soltar skills contra o chefe. Usa os limites da sala quando o mapa os informa, com uma margem para atravessar a entrada; nos mapas antigos, aproxima da posição fixa da sala. Se o personagem voltar para a ponte durante a luta, interrompe os ataques e entra novamente. As poções continuam sendo verificadas a cada 100 ms. Se a passagem ficar inacessível ou não houver avanço por 12 segundos, pausa com o motivo no painel.
+
+Na Tumba, a última estátua vai primeiro para a esquerda e depois desce até a placa. A aproximação escolhe uma posição de apoio fora das paredes e usa movimentos curtos para alinhar o personagem; isso corrige o caso em que ele ficava ao lado da estátua sem conseguir empurrar. Os testes agora consideram a colisão do corpo e da estátua, incluindo chegadas por três lados. A confirmação da placa pelo jogo continua obrigatória; uma estátua fora do trajeto ou sem avanço ainda causa pausa para conferência.
+
+Nenhuma configuração nova é necessária. Build 2 configurável, tiers, pontos, ouro e consumo de chaves mantêm o comportamento anterior. O solver Python permanece igual. Estes ajustes foram validados em simulação; ainda falta conferir uma rodada real com esta versão.
+
 ## Tumba do Faraó Esquecido · 3.12.6
 
 Na main, atualize **ARC-Bot-Completo.user.js**, recarregue e selecione **Modo → Dungeon → Tumba do Faraó Esquecido**. Aplique a seleção e ligue o bot. A Galeria e a Fornalha continuam disponíveis. A preferência de build é preservada; Dungeon continua usando **Build 2 por padrão**, podendo ser alterada no painel. Não há mudança na distribuição de pontos, tiers ou gastos de ouro.
@@ -321,6 +329,8 @@ python3 -m unittest discover -s tests -p 'test_*.py'
 ```
 
 ## Validação desta entrega
+
+Verificação da **3.13.1**: **177 testes JavaScript passaram**, incluindo entrada na câmara antes do combate, retorno após sair para a ponte, passagem bloqueada e aproximação da última estátua da Tumba por três lados. A simulação dos empurrões passou a considerar o tamanho do personagem e a colisão da estátua. Sintaxe e reprodução do build também conferidas. A versão ainda precisa de validação numa rodada real do jogo.
 
 Verificação da **3.13.0**: **159 testes no runner JavaScript e 9 testes Python passaram**, além de todos os scripts `test-*.js`. O `test-grupo.js` cobre diferença de 20 e 21 níveis, líder offline/em Caçada/outro servidor, nível desconhecido, nick parecido, convites divergentes, PT cheia, anúncio em outro campo, saída recusada, troca remota e mudança do ID da party durante a leitura. O Chrome confirmou a versão 3.13.0 instalada e pausada antes da integração das dungeons 3.12.5/3.12.6; a versão final integrada foi recarregada novamente. A conta disponível pertence ao próprio Caio, portanto a interação entre dois personagens foi validada por simulação, não apresentada como teste real.
 
