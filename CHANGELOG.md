@@ -4,7 +4,7 @@
 
 ## 3.12.6
 
-- Na branch `codex/dungeon-tumba`, atualize o Bot Completo, recarregue e selecione **Modo → Dungeon → Tumba do Faraó Esquecido**. O motor Dungeon 1.4.0 adiciona a Tumba, preservando Galeria e Fornalha.
+- Publicado na main: atualize o Bot Completo, recarregue e selecione **Modo → Dungeon → Tumba do Faraó Esquecido**. O motor Dungeon 1.4.0 adiciona a Tumba, preservando Galeria e Fornalha. O README passa a orientar a atualização pela main; o código validado e a versão 3.12.6 permanecem iguais.
 - Empurra as três estátuas pelas rotas mapeadas, usando as setas e a posição atual dos objetos; a segunda usa uma faixa lateral junto à parede. Só conclui cada empurrão quando a placa correspondente é ativada pelo jogo. Faz a sequência A5 → A3 → A7 → A6 → A4, busca quebráveis vivos e câmaras secretas, evita alavancas falsas e mímicos e guarda o baú de vitória para depois do chefe.
 - A Tumba lê os blocos atuais pelo minimapa nativo para planejar portas e passagens. Pausa se essa leitura falhar, se uma estátua sair do trajeto, não avançar ou não houver objetivo alcançável por 90 segundos. Não altera a posição de objetos nem solicita abertura de portas ao motor. A saída continua condicionada aos 100% do HUD.
 - Corrige a identificação de inimigos da onda da Galeria para aceitar `cacaId`, além de `mpId` e `id`.

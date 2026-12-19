@@ -2,11 +2,11 @@
 
 [Como escolher a distribuição de pontos no Upar](#pontos-no-modo-upar) · [Histórico de mudanças](CHANGELOG.md)
 
-O Bot Completo reúne as atividades do jogo, a categoria **Rotina completa** e o **Alerta de Chat** em **um userscript e um painel**, incluindo agenda, rotina diária, notificações, Pescaria e comandos via ntfy. A versão estável está na [`main`](https://github.com/cmestres/arc-bots/tree/main). A integração das gravações da Galeria e da Tumba está em teste na branch [`codex/dungeon-tumba`](https://github.com/cmestres/arc-bots/tree/codex/dungeon-tumba).
+O Bot Completo reúne as atividades do jogo, a categoria **Rotina completa** e o **Alerta de Chat** em **um userscript e um painel**, incluindo agenda, rotina diária, notificações, Pescaria e comandos via ntfy. A versão atual está na [`main`](https://github.com/cmestres/arc-bots/tree/main), incluindo a integração das gravações da Galeria e da Tumba. As rodadas automáticas completas dessas duas dungeons ainda precisam de validação no jogo.
 
 ## Tumba do Faraó Esquecido · 3.12.6
 
-Na branch de teste, atualize **ARC-Bot-Completo.user.js**, recarregue e selecione **Modo → Dungeon → Tumba do Faraó Esquecido**. Aplique a seleção e ligue o bot. A Galeria e a Fornalha continuam disponíveis. A preferência de build é preservada; Dungeon continua usando **Build 2 por padrão**, podendo ser alterada no painel. Não há mudança na distribuição de pontos, tiers ou gastos de ouro.
+Na main, atualize **ARC-Bot-Completo.user.js**, recarregue e selecione **Modo → Dungeon → Tumba do Faraó Esquecido**. Aplique a seleção e ligue o bot. A Galeria e a Fornalha continuam disponíveis. A preferência de build é preservada; Dungeon continua usando **Build 2 por padrão**, podendo ser alterada no painel. Não há mudança na distribuição de pontos, tiers ou gastos de ouro.
 
 O motor Dungeon **1.4.0** acrescenta as três estátuas e placas de pressão. O personagem anda para trás de cada estátua e a empurra com as setas, conferindo a posição atual a cada passo. Na segunda placa, usa a faixa lateral que evita a parede. Cada empurrão só termina quando o jogo confirma a placa ativada. Também segue a sequência **A5 → A3 → A7 → A6 → A4**, procura quebráveis vivos e câmaras secretas, evita alavancas falsas e mímicos e só tenta abrir o baú de vitória após derrotar o chefe.
 
@@ -41,7 +41,7 @@ A Sobrevivência fica ativa neste modo mesmo se **Tomar poções** estiver desli
 3. Jogue normalmente, inclusive nas lutas. Use **Marcar** se quiser destacar uma interação. O botão **−** recolhe o painel. A coleta observa o mapa a cada 200 ms e registra a rota, mudanças nos objetivos, objetos e passagens, cliques no canvas e botões do painel da Dungeon. Interações muito rápidas ou mecanismos não expostos pelo jogo podem não aparecer.
 4. Ao concluir, use **Finalizar e baixar JSON**. Se já saiu da Dungeon, os dados continuam disponíveis na mesma aba. Envie o arquivo para análise. Use **Voltar ao bot** para recarregar com o painel normal.
 
-O gravador mantém uma cópia temporária em sessionStorage na aba atual e salva a cada 2 s. Baixe o JSON antes de fechar a aba ou iniciar outra gravação. Se faltar espaço, a gravação pausa e o painel pede a exportação. O gravador não envia dados pela rede e não registra teclas ou conversas. Gravar ou baixar um JSON não adiciona automaticamente uma dungeon: cada mecânica exige integração no motor. Galeria e Tumba já foram integradas na branch de teste descrita acima.
+O gravador mantém uma cópia temporária em sessionStorage na aba atual e salva a cada 2 s. Baixe o JSON antes de fechar a aba ou iniciar outra gravação. Se faltar espaço, a gravação pausa e o painel pede a exportação. O gravador não envia dados pela rede e não registra teclas ou conversas. Gravar ou baixar um JSON não adiciona automaticamente uma dungeon: cada mecânica exige integração no motor. Galeria e Tumba já foram integradas na main, conforme descrito acima.
 
 ## Manual e Dungeon · 3.11.1
 
@@ -84,7 +84,7 @@ A Pescaria usa os estados expostos pelo próprio jogo: `#pescaHud` para ações 
 | **Upar** | Escolhe mapa pela faixa de nível, procura spots, caça, entrega missões e enfrenta o chefe necessário à progressão. Usa os mesmos atalhos de combate de Chefes, em qualquer classe. A [distribuição de pontos](#pontos-no-modo-upar) depende da opção escolhida. Equipamentos e organização da barra ficam manuais. O modo Upar gerencia grupos, compara servidores e pode ativar o Modo Combate. |
 | **Chefes + Upar** | Prioriza os favoritos e mantém o personagem caçando no campo com Automático e poções durante a espera. |
 | **Chefes globais** | Mantém o fluxo de favoritos, entrada, combate, sorteio e vendas do Bot de Chefes. Selecione os favoritos no jogo e habilite as funções desejadas no painel. |
-| **Dungeon** | Na branch de teste, oferece **Fornalha de Brasgor**, **Galeria Esquecida** e **Tumba do Faraó Esquecido**. Usa as mecânicas de cada mapa, incluindo Entrada B e onda do ninho na Galeria, estátuas e hieróglifos na Tumba. Repete até acabar as chaves; pode parar ao reunir os materiais da relíquia. Em bloqueio/manutenção, quatro falhas de entrada ou inconsistência nas estátuas da Tumba, pausa com o motivo no painel. |
+| **Dungeon** | Oferece **Fornalha de Brasgor**, **Galeria Esquecida** e **Tumba do Faraó Esquecido**. Usa as mecânicas de cada mapa, incluindo Entrada B e onda do ninho na Galeria, estátuas e hieróglifos na Tumba. Repete até acabar as chaves; pode parar ao reunir os materiais da relíquia. Em bloqueio/manutenção, quatro falhas de entrada ou inconsistência nas estátuas da Tumba, pausa com o motivo no painel. |
 | **Chefes de mapa** | Escolha o mapa diretamente; não há seleção por nível. Exibe o alvo salvo e repete as entradas. Inicia o combate com espera reduzida, usa Automático, skills, buffs e poções. Após a morte, guarda a posição do chefe, vai até esse ponto e coleta o baú antes da próxima entrada. Vitórias não enviam ntfy. O jogo ainda valida nível e desbloqueios; em indisponibilidade, aguarda e tenta novamente. |
 | **Pescaria** | Para a Caçada, entra na Enseada, escolhe o pesqueiro, seleciona **10x** e só lança depois de confirmar o multiplicador. Cada lançamento usa 10 minhocas. Fisga e puxa somente na faixa verde. Para por minhoca/mochila/erro e não vende peixes automaticamente. |
 
