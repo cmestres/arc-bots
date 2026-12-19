@@ -2,6 +2,13 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## 3.20.1
+
+- Atualize o Completo em cada cliente, principalmente nos que ficaram em outro servidor, recarregue e envie uma nova ordem. O módulo Upar 0.30.1 está incluído.
+- `/vem` pelo ntfy e `@vem` no Grupo aceitam o servidor do líder por nome ou número. A convocação pode iniciar a troca antes de conhecer o mapa. O bot confere líder, grupo e servidor novamente antes de confirmar, registra a tentativa e procura o campo acessível após o reencontro.
+- Se o jogo desfizer a PT, o cliente aguarda até cinco minutos por convite do mesmo líder no servidor de destino. Não envia convites automaticamente.
+- Testes simulados cobrem Gama → Ômega com e sem mapa, servidor numérico, líder offline e mudança de destino durante a seleção. A transferência real entre clientes ainda precisa de validação.
+
 ## 3.20.0
 
 - Atualize o Completo somente após validar e recarregue. Inclui `@vem`, `@f5`, `/reload` e o Farm sem ouro da 3.19.0. Na PT fixa, **somente o líder** convoca o grupo automaticamente quando um ou mais integrantes fixos online permanecem **15 segundos** marcados em outro campo de Up, inclusive quando esse estado estiver incorreto e o jogador estiver visível por perto.

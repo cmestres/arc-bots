@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot de Upar (Arqueira)
 // @namespace    arc-bot-upar
-// @version      0.30.0
+// @version      0.30.1
 // @description  Upa qualquer classe sozinho (perfil de cada classe): caça no mapa certo pro nível, distribui atributos e habilidades, troca de mapa, usa poções e habilidades.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -15,7 +15,7 @@
 (function () {
     'use strict';
     if (window.top !== window.self) return;     // só roda na página principal, nunca dentro do iframe do mapa
-    const VERSAO = '0.30.0';
+    const VERSAO = '0.30.1';
     const RT = globalThis.ARCCompletoRuntime;
     const MODOS = ['upar', 'chefesXP', 'mapa', 'pocoes'];
     let campoMisto = null, geracaoCampo = 0, tarefaCampo = null;
@@ -1627,6 +1627,11 @@
         log('Grupo · '+xp+' XP/min no destino · '+(f.antiga?f.antiga.xp+' XP/min no anterior':'testando o anterior por 45 s')+' · '+antigos.length+' colegas em '+velho[1]);
         return 'voltar';
     }
+    // A ficha da PT pode trazer o nome pronto. ARC_SERVIDORES.nome recebe o ID numérico.
+    function servidorMembro(valor){
+        const s=String(valor??'').trim();
+        return /^\d+$/.test(s)?(jogoUp().ARC_SERVIDORES?.nome?.(+s)||''):s;
+    }
     function liderCampo(){
         const p=G()?.party?.(),l=membros().find(x=>x.leader||x.nick===p?.leader);
         return !semGrupo()&&l&&l.nick!==G()?.you?.()?l:null;
@@ -1638,7 +1643,7 @@
     }
     function alvoLider(l){
         const eu=membros().find(x=>x.nick===G()?.you?.());
-        if(!eu||!eu.serv||!l?.serv||eu.serv!==l.serv)return null;
+        if(!eu||!eu.serv||!l?.serv||servidorMembro(eu.serv)!==servidorMembro(l.serv))return null;
         return mapaLider(l);
     }
     const segueGrupo=()=>!!memoriaUp()?.v.follow;
@@ -1659,8 +1664,8 @@
         }
         if(!v.follow)return 'Follow desligado. O botão Seguir ativa o acompanhamento do líder.';
         const alvo=alvoLider(l)||mapaLider(l),eu=membros().find(x=>x.nick===G()?.you?.());
-        const outroServ=!!(l&&eu&&l.serv&&eu.serv&&l.serv!==eu.serv);
-        const estado=!emUp()?'Aguardando o modo Upar ligado.':outroServ?'Líder em '+jogoUp().ARC_SERVIDORES?.nome?.(l.serv)+' · preparando troca de servidor.':!l||!alvo?'Aguardando o líder em um campo do mesmo servidor.':
+        const outroServ=!!(l&&eu&&l.serv&&eu.serv&&servidorMembro(l.serv)!==servidorMembro(eu.serv));
+        const estado=!emUp()?'Aguardando o modo Upar ligado.':outroServ?'Líder em '+servidorMembro(l.serv)+' · preparando troca de servidor.':!l||!alvo?'Aguardando o líder em um campo do mesmo servidor.':
             alvo===campoUp()?'Farmando no mesmo campo.':acesso(alvo)?.ok!==true?'Campo bloqueado ou indisponível.':'Aguardando transferência para '+alvo[1]+'.';
         return 'Follow ligado · '+v.follow.nick+' · '+(alvo?.[1]||'campo indisponível')+'\n'+estado;
     }
@@ -1697,8 +1702,11 @@
         const eu=membros().find(x=>x.nick===G()?.you?.());
         // A party pode ser recriada com outro ID. Só vincular após confirmar o destino e o líder.
         if(transferindo&&servidorAtual()===tr.serv){
-            if(!l||l.nick!==f.nick){aceitarConviteDoLider(f);return true;}
-            if(!eu?.serv||eu.serv!==l.serv||jogoUp().ARC_SERVIDORES?.nome?.(l.serv)!==tr.serv)return true;
+            if(!l||l.nick!==f.nick){
+                if(!aceitarConviteDoLider(f)&&pode('follow-reencontro',30000))log('Follow · em '+tr.serv+' · aguardando convite de '+f.nick);
+                return true;
+            }
+            if(!eu?.serv||servidorMembro(eu.serv)!==tr.serv||servidorMembro(l.serv)!==tr.serv)return true;
             if(f.grupo!=null&&grupo==null)return true;
             f.grupo=grupo??null;
             delete f.transferencia;delete f.ausente;memo.salvar();
@@ -1711,14 +1719,30 @@
             return true;
         }
         if(f.ausente){delete f.ausente;memo.salvar();}
-        if(!f.convocacao&&protegerGrupoFixo()&&eu&&l.serv&&eu.serv&&l.serv!==eu.serv)return true;
-        if(eu&&l.serv&&eu.serv&&l.serv!==eu.serv){
-            const dest=mapaLider(l),serv=jogoUp().ARC_SERVIDORES?.nome?.(l.serv);
-            if(!dest||!serv||!pode('follow-servidor:'+serv,30000))return true;
-            f.transferencia={serv,nick:l.nick,em:Date.now()};memo.salvar();
-            const valido=()=>emUp()&&memoriaUp()?.v.follow?.nick===l.nick&&mapaLider(liderCampo())===dest&&!jogoUp().ARC_PK?.emLuta?.();
-            log('Follow · líder em '+serv+'; trocando de servidor antes de seguir para '+dest[1]);
-            try{await trocarServidor({serv,lider:l.nick,convocacao:f.convocacao},valido);}catch(e){log('Follow · '+e.message);}
+        const serv=servidorMembro(l.serv),origem=servidorMembro(eu?.serv)||servidorAtual();
+        if(!serv||!origem||!l.online){
+            if(pode('follow-dados',30000))log('Follow · aguardando líder online e identificação dos servidores');
+            return true;
+        }
+        if(serv!==origem){
+            if(!f.convocacao&&protegerGrupoFixo())return true;
+            // A sala pode estar ausente fora do servidor. Só resolvê-la após a convocação.
+            if(!f.convocacao&&!mapaLider(l))return true;
+            if(!pode('follow-servidor:'+serv,30000))return true;
+            const valido=()=>{
+                const atual=liderCampo(),ordem=memoriaUp()?.v.follow;
+                return emUp()&&ordem?.nick===f.nick&&ordem.convocacao===f.convocacao&&
+                    grupo===G()?.party?.()?.id&&atual?.nick===f.nick&&atual.online&&
+                    servidorMembro(atual.serv)===serv&&!jogoUp().ARC_PK?.emLuta?.()&&!naArenaChefe()&&!naLutaPainel();
+            };
+            log('Follow · '+origem+' → '+serv+' · líder '+l.nick);
+            try{
+                const iniciou=await trocarServidor({serv,lider:l.nick,convocacao:f.convocacao,antesDeConfirmar(){
+                    const ativo=memoriaUp();
+                    ativo.v.follow.transferencia={serv,nick:l.nick,em:Date.now()};ativo.salvar();
+                }},valido);
+                if(!iniciou)log('Follow · troca para '+serv+' não iniciada · vou verificar novamente');
+            }catch(e){log('Follow · '+e.message);}
             return true;
         }
         if(f.transferencia){delete f.transferencia;memo.salvar();}
@@ -1853,6 +1877,7 @@
             clicar(entrar);await espera(200);
             const sim=document.querySelector('#srvConf .srv-sim');
             if(!ok()||!selecionado()||!visivel(sim)||txt(sim)!=='Trocar'||txt(document.querySelector('#srvConf .srv-h'))!=='Trocar de servidor')return false;
+            g.antesDeConfirmar?.();
             localStorage.setItem('arcUpTrocaSrv',String(Date.now()));
             log('Grupo · trocando para '+g.serv+' · vou conferir novamente as vagas de '+g.lider);
             clicar(sim);pausaAuto=true;
@@ -1860,7 +1885,7 @@
                 for(let i=0;i<24;i++){
                     await espera(400);
                     if(!emUp())return true;
-                    if(api.atual()===k&&semGrupo()){
+                    if(+api.atual()===k&&(g.antesDeConfirmar||semGrupo())){
                         revisao.id=null;log('Grupo · '+g.serv+' confirmado');return true;
                     }
                 }

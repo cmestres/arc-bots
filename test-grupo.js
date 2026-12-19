@@ -189,6 +189,26 @@ function prepararConvocacao(x){
  x=fixa(setup());x.a.nick='Hitmaker';x.a.level=1;await x.rotinaCampo(36);assert.deepEqual(x.acoes,['ir portal26'],'Hitmaker na PT não bloqueia');
  x=fixa(setup());x.lista=[x.eu];await x.rotinaCampo(36);assert.deepEqual(x.acoes,['ir portal26'],'integrante ausente não bloqueia');
  x=fixa(setup());x.a.serv=2;x.follow('follow');await x.rotinaCampo(36);assert.deepEqual(x.acoes,[],'Follow não desfaz a PT fixa trocando de servidor');
+ for(const sala of ['portal25',null]){
+  x=fixa(setup());x.outros=[];x.a.room=sala;x.eu.serv='Gama';x.a.serv='Ômega';
+  x.RT.config.trocarServidor=false;x.RT.config.campos={upar:{modo:'fixo',mapa:'portal26'}};
+  const srv=x.window.ARC_SERVIDORES;
+  srv.nome=k=>({1:'Gama',2:'Ômega'})[Number(k)]||'';
+  x.follow('vem');await x.rotinaCampo(36);
+  assert.deepEqual(x.acoes,['trocar'],'@vem Gama → Ômega, mapa '+sala);
+  assert.equal(x.memoriaUp().v.follow.transferencia.serv,'Ômega');
+  x.eu.serv='Ômega';x.lista=[x.eu,x.a];x.a.room='portal25';x.m=x.dest;
+  await x.rotinaCampo(36);
+  assert.equal(x.memoriaUp().v.follow.transferencia,undefined);
+  assert.equal(x.acoes.at(-1),'ir portal25');
+ }
+ x=setup();x.a.serv=2;x.outros=[];delete x.a.room;x.follow('vem');await x.rotinaCampo(36);
+ assert.deepEqual(x.acoes,['trocar'],'@vem aceita servidor numérico sem sala');
+ x=setup();x.a.serv=2;x.a.online=false;x.follow('vem');await x.rotinaCampo(36);assert.deepEqual(x.acoes,[]);
+ x=setup();x.a.serv=2;x.follow('vem');
+ const abrirServidor=x.window.ARC_SERVIDORES.abrir;
+ x.window.ARC_SERVIDORES.abrir=()=>{abrirServidor();x.a.serv=3;};
+ await x.rotinaCampo(36);assert.deepEqual(x.acoes,[],'não confirma servidor antigo');
  x=fixa(setup());x.a.serv=2;x.RT.config.trocarServidor=false;
  x.RT.config.campos={upar:{modo:'fixo',mapa:'portal26'}};
  x.follow('vem');await x.rotinaCampo(36);assert.deepEqual(x.acoes,['trocar'],'@vem prioriza a convocação explícita');
