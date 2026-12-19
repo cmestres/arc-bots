@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.15.0
+// @version      3.15.1
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -5611,7 +5611,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
             if (c) {
                 rel.chefes.push({ nome: c[1], hora: Date.now(), mapa: spot.mapa || '' }); salvarRel(); log('chefe ' + c[1] + ' vencido!');
                 if (RT?.atividadeAtual?.() === 'mapa') RT.registrarChefeMapa(c[1]);
-                else avisar('ARC Arqueira: chefe vencido', c[1] + ' — próximo mapa liberado.');
+                else avisar('ARC ' + perfil().nome + ': chefe vencido', c[1] + ' — próximo mapa liberado.');
             }
         }
         if (msgsVistas.size > 3000) msgsVistas.clear();
@@ -6266,7 +6266,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
         // coisas demoradas, uma de cada vez
         const nv = nivel();
         if (nv && nv !== ultimoNivel) {
-            if (ultimoNivel && nv > ultimoNivel) { log('subiu para o Nv ' + nv); if (nv % 10 === 0) avisar('ARC Arqueira: Nv ' + nv, 'Subiu para o nível ' + nv + ' em ' + mapaAtual()); }
+            if (ultimoNivel && nv > ultimoNivel) { log('subiu para o Nv ' + nv); if (nv % 10 === 0) avisar('ARC ' + perfil().nome + ': Nv ' + nv, 'Subiu para o nível ' + nv + ' em ' + mapaAtual()); }
             if (ultimoNivel && nv > ultimoNivel) { rel.niveis.push({ nv, hora: Date.now() }); if (rel.niveis.length > 400) rel.niveis.shift(); salvarRel(); }
             ultimoNivel = nv;
         }
