@@ -36,6 +36,7 @@
             limiteMapa: Math.max(0, Math.min(9999, Math.trunc(Number(valor.limiteMapa) || 0))),
             presetFarm: ['farm','skills','manual','joias','pvp'].includes(valor.presetFarm) ? valor.presetFarm : 'manual',
             grupo: valor.grupo !== false,
+            ptFixa: valor.ptFixa === true,
             criarGrupo: valor.criarGrupo !== false,
             trocarServidor: valor.trocarServidor !== false,
             combateCampo: valor.combateCampo !== false,

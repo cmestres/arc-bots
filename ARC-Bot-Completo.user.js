@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.13.1
+// @version      3.14.0
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -308,6 +308,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
             limiteMapa: Math.max(0, Math.min(9999, Math.trunc(Number(valor.limiteMapa) || 0))),
             presetFarm: ['farm','skills','manual','joias','pvp'].includes(valor.presetFarm) ? valor.presetFarm : 'manual',
             grupo: valor.grupo !== false,
+            ptFixa: valor.ptFixa === true,
             criarGrupo: valor.criarGrupo !== false,
             trocarServidor: valor.trocarServidor !== false,
             combateCampo: valor.combateCampo !== false,
@@ -4446,7 +4447,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
 (function () {
     'use strict';
     if (window.top !== window.self) return;     // só roda na página principal, nunca dentro do iframe do mapa
-    const VERSAO = '0.24.0';
+    const VERSAO = '0.25.0';
     const RT = globalThis.ARCCompletoRuntime;
     const MODOS = ['upar', 'mapa', 'pocoes'];
 
@@ -4457,6 +4458,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
         ntfy: '',                     // tópico do ntfy (avisos no celular)
         combateCampo: true,
         grupo: true,                  // v0.4: procura grupo do mesmo mapa e aceita convite
+        ptFixa: false,                // Caio, VIRUS, 3nvull e Unm4ker; progressão conjunta
         trocarServidor: true,         // v0.5: troca de servidor se lá tiver um grupo bem melhor
         comprarPocoes: false,         // v0.5.3: desligado — no farm cai muita poção no chão
         cacada: true,                 // v0.6: mantém a Caçada (ondas) sempre ligada, na maior dificuldade
@@ -5632,15 +5634,28 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
     const membros=()=>G()?.members?.()||[];
     const perto=()=>jogoUp().ARC_PLAZA?.outros?.()||[];
     const chaveUp=()=>G()?.you?.()||document.querySelector('#vtCampo')?.getAttribute('src')?.match(/[?&]heroi=([^&]+)/)?.[1];
-    const LIDER_CAIO='Caio',GAP_CAIO=20;
+    const LIDER_CAIO='Caio',GAP_CAIO=20,PT_FIXA=['Caio','VIRUS','3nvull','Unm4ker'];
     const nivelValido=n=>Number.isFinite(+n)&&+n>0;
+    const ptFixaAtiva=()=>!!opcaoUp('ptFixa');
     function protegerGrupoCaio(nv=nivel()){
-        if(chaveUp()===LIDER_CAIO||semGrupo())return false;
+        if(!ptFixaAtiva()||chaveUp()===LIDER_CAIO||semGrupo())return false;
         const p=G()?.party?.();
         if(p?.leader!==LIDER_CAIO)return false;
         const l=membros().find(x=>x.nick===LIDER_CAIO)||p.members?.find?.(x=>x.nick===LIDER_CAIO);
         if(!nivelValido(nv)||!nivelValido(l?.level))return true;
         return Math.abs(+nv-(+l.level))<=GAP_CAIO;
+    }
+    function pendentesPtFixa(dest){
+        if(!ptFixaAtiva()||!dest||semGrupo())return [];
+        const eu=chaveUp();
+        return membros().filter(x=>x.nick!==eu&&PT_FIXA.includes(x.nick)&&(!nivelValido(x.level)||+x.level<dest[2]));
+    }
+    function podeMudarMapaPtFixa(dest){
+        const pendentes=pendentesPtFixa(dest);
+        if(!pendentes.length)return true;
+        const nomes=pendentes.map(x=>x.nick+' '+(nivelValido(x.level)?x.level:'?')+'/'+dest[2]).join(', ');
+        if(pode('pt-fixa:'+dest[0]+':'+nomes,60000))log('PT fixa · aguardando nível para '+dest[1]+' · '+nomes);
+        return false;
     }
     function memoriaUp(){
         const id=chaveUp();if(!id)return null;
@@ -5772,7 +5787,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
             const q=s=>r.querySelector(s),nome=txt(q('.rgp-ac-l1 b')),linha=txt(q('.rgp-ac-l2'));
             const faixa=linha.match(/^(.+?) · Nv (\d+)(?:[–-](\d+))?/),tam=txt(q('.rgp-ac-n')).match(/^(\d+)\/(\d+)$/);
             if(!faixa||!tam||r.classList.contains('fora'))return null;
-            const lider=faixa[1],prioritario=lider===LIDER_CAIO&&chaveUp()!==LIDER_CAIO;
+            const lider=faixa[1],prioritario=ptFixaAtiva()&&lider===LIDER_CAIO&&chaveUp()!==LIDER_CAIO;
             if(!nome.startsWith('Caçada: ')||(!prioritario&&!nome.startsWith('Caçada: '+m[1]+' (Nv ')))return null;
             const min=+faixa[2],max=+(faixa[3]||min),n=+tam[1],botao=q('button');
             const outroServ=r.classList.contains('outro-serv'),serv=txt(q('.rgp-ac-serv'));
@@ -5795,7 +5810,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
         const lider=convite.from||convite.leader||nomeCartao;
         if(!lider||nomes.some(n=>n!==lider))return false;
         const nv=+convite.level||+(txt(cartao).match(/líder Nv\s*(\d+)/)?.[1]||0);
-        const prioritario=lider===LIDER_CAIO&&chaveUp()!==LIDER_CAIO;
+        const prioritario=ptFixaAtiva()&&lider===LIDER_CAIO&&chaveUp()!==LIDER_CAIO;
         const valido=prioritario?nivelValido(nv)&&Math.abs(nivel()-nv)<=GAP_CAIO:
             nv>=m[2]&&nv<=m[3]&&Math.abs(nivel()-nv)<=20&&perto().some(x=>x.nick===lider);
         if(!valido)return false;
@@ -6043,6 +6058,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
             if(pode('follow-espera',60000))log('Follow · aguardando campo acessível de '+l.nick+' no mesmo servidor');
             return true;
         }
+        if(m!==dest&&!podeMudarMapaPtFixa(dest))return true;
         if(m===dest||pausaAuto||!pode('follow:'+dest[0],25000)||visivel(document.getElementById('cfmBox')))return true;
         const atual=()=>emUp()&&memoriaUp()?.v.follow?.nick===l.nick&&alvoLider(liderCampo())===dest&&!jogoUp().ARC_PK?.emLuta?.()&&!naArenaChefe()&&!naLutaPainel();
         if(!atual())return true;
@@ -6086,6 +6102,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
                 const ms=lerMembros(m),pen=punicao(m,nv);
                 const decisao=compararFaixas(m,alvo,nv,ms,pen);
                 if(decisao==='voltar'&&!pausaAuto&&podeGrupo(m)&&nivel()===nv){
+                    if(!podeMudarMapaPtFixa(anteriorDe(alvo)))return false;
                     try{await irParaMapa(anteriorDe(alvo));ultimoXpEm=Date.now();}
                     catch(e){fecharMundo();log('Grupo · retorno indisponível · '+e.message);}
                     return true;
@@ -6115,6 +6132,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
             }
             return false;
         }
+        if(!podeMudarMapaPtFixa(alvo))return false;
         const e=acesso(alvo),ant=anteriorDe(alvo);
         if(exigeChefe(e)&&m&&nv>m[3]&&m!==ant&&exigeChefe(acesso(seguinteDe(m)))&&chefeFeito(m)!==true){
             if(pode('chefe-faixa:'+m[0],60000)){
@@ -6612,6 +6630,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
         cfg.mp = n('Poção de MANA abaixo de quantos %?', cfg.mp);
         cfg.res = n('Poção de RESISTÊNCIA abaixo de quantos %?', cfg.res);
         cfg.grupo = confirm('Procurar grupo sozinho (mesmo mapa)?\nOK = sim · Cancelar = não');
+        cfg.ptFixa = cfg.grupo && confirm('PT fixa com Caio, VIRUS, 3nvull e Unm4ker?\nOK = priorizar a PT do Caio e trocar de mapa só quando os integrantes presentes tiverem nível');
         cfg.ovos = confirm('Chocar ovos sozinho a cada 5 min (V → Fox → Chocar)?\nOK = sim · Cancelar = não');
         cfg.combateCampo = confirm('Ativar Modo Combate nos campos a partir do Nv 50? Outros jogadores poderão atacar.');
         cfg.trocarServidor = cfg.grupo && confirm('Pode trocar de SERVIDOR se lá tiver um grupo bem melhor (3+ pessoas)?\nOK = sim · Cancelar = não');
@@ -9270,9 +9289,11 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
             <p id="arc-farm-aviso"></p>
             <details><summary>Grupo e combate em campo</summary>
             <label class="lin"><span>Gerenciar grupo no campo</span><input type="checkbox" id="arc-up-grupo"></label>
+            <label class="lin"><span>PT fixa · Caio, VIRUS, 3nvull e Unm4ker</span><input type="checkbox" id="arc-up-ptFixa"></label>
             <label class="lin"><span>Convidar jogadores do campo se estiver solo</span><input type="checkbox" id="arc-up-criarGrupo"></label>
             <label class="lin"><span>Comparar servidores e trocar se compensar</span><input type="checkbox" id="arc-up-trocarServidor"></label>
             <label class="lin"><span>Modo Combate automático no Nv 50+ (risco de PvP)</span><input type="checkbox" id="arc-up-combateCampo"></label>
+            <p>PT fixa ativa a prioridade para a PT do Caio e espera os integrantes fixos presentes terem o nível mínimo do próximo mapa. Quem não estiver na PT não bloqueia.</p>
             <p>Duas quedas em 5 min suspendem o Combate por 30 min. Desmarcar a automação deixa o controle do PvP com você.</p>
             </details>
           </div>
@@ -9348,6 +9369,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
         }
         $('arc-min-ferro').checked = !!cfg.comprarFerro;
         $('arc-up-grupo').checked = !!cfg.grupo;
+        $('arc-up-ptFixa').checked = !!cfg.ptFixa;
         $('arc-up-criarGrupo').checked = !!cfg.criarGrupo;
         $('arc-up-trocarServidor').checked = !!cfg.trocarServidor;
         $('arc-up-combateCampo').checked = !!cfg.combateCampo;
@@ -9382,6 +9404,8 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
             $('arc-modo-fixo-linha').hidden = false;
         }
         pagina.addEventListener('change', e => { if (e.target.id === 'arc-modo-escolha') atualizarEscolha();
+            if(e.target.id==='arc-up-ptFixa'&&e.target.checked)$('arc-up-grupo').checked=true;
+            if(e.target.id==='arc-up-grupo'&&!e.target.checked)$('arc-up-ptFixa').checked=false;
             if(e.target.id==='arc-modo-build'&&$('arc-modo-escolha').value==='upar')preencherPontos(); });
         $('arc-farm-plano').addEventListener('change', () => {
             const aviso = $('arc-modo-mensagem');
@@ -9413,6 +9437,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
                 if ($('arc-modo-escolha').value === 'mapa' && mapa && !mapas.some(m => m[0] === mapa && m[2] <= nivel)) throw new Error('Esse mapa exige um nível maior.');
                 runtime.salvar({
                     grupo: $('arc-up-grupo').checked,
+                    ptFixa: $('arc-up-ptFixa').checked,
                     criarGrupo: $('arc-up-criarGrupo').checked,
                     trocarServidor: $('arc-up-trocarServidor').checked,
                     combateCampo: $('arc-up-combateCampo').checked,
@@ -9509,7 +9534,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.13.1';
+    const VERSAO = '3.14.0';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',

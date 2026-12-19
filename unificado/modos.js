@@ -98,9 +98,11 @@
             <p id="arc-farm-aviso"></p>
             <details><summary>Grupo e combate em campo</summary>
             <label class="lin"><span>Gerenciar grupo no campo</span><input type="checkbox" id="arc-up-grupo"></label>
+            <label class="lin"><span>PT fixa · Caio, VIRUS, 3nvull e Unm4ker</span><input type="checkbox" id="arc-up-ptFixa"></label>
             <label class="lin"><span>Convidar jogadores do campo se estiver solo</span><input type="checkbox" id="arc-up-criarGrupo"></label>
             <label class="lin"><span>Comparar servidores e trocar se compensar</span><input type="checkbox" id="arc-up-trocarServidor"></label>
             <label class="lin"><span>Modo Combate automático no Nv 50+ (risco de PvP)</span><input type="checkbox" id="arc-up-combateCampo"></label>
+            <p>PT fixa ativa a prioridade para a PT do Caio e espera os integrantes fixos presentes terem o nível mínimo do próximo mapa. Quem não estiver na PT não bloqueia.</p>
             <p>Duas quedas em 5 min suspendem o Combate por 30 min. Desmarcar a automação deixa o controle do PvP com você.</p>
             </details>
           </div>
@@ -176,6 +178,7 @@
         }
         $('arc-min-ferro').checked = !!cfg.comprarFerro;
         $('arc-up-grupo').checked = !!cfg.grupo;
+        $('arc-up-ptFixa').checked = !!cfg.ptFixa;
         $('arc-up-criarGrupo').checked = !!cfg.criarGrupo;
         $('arc-up-trocarServidor').checked = !!cfg.trocarServidor;
         $('arc-up-combateCampo').checked = !!cfg.combateCampo;
@@ -210,6 +213,8 @@
             $('arc-modo-fixo-linha').hidden = false;
         }
         pagina.addEventListener('change', e => { if (e.target.id === 'arc-modo-escolha') atualizarEscolha();
+            if(e.target.id==='arc-up-ptFixa'&&e.target.checked)$('arc-up-grupo').checked=true;
+            if(e.target.id==='arc-up-grupo'&&!e.target.checked)$('arc-up-ptFixa').checked=false;
             if(e.target.id==='arc-modo-build'&&$('arc-modo-escolha').value==='upar')preencherPontos(); });
         $('arc-farm-plano').addEventListener('change', () => {
             const aviso = $('arc-modo-mensagem');
@@ -241,6 +246,7 @@
                 if ($('arc-modo-escolha').value === 'mapa' && mapa && !mapas.some(m => m[0] === mapa && m[2] <= nivel)) throw new Error('Esse mapa exige um nível maior.');
                 runtime.salvar({
                     grupo: $('arc-up-grupo').checked,
+                    ptFixa: $('arc-up-ptFixa').checked,
                     criarGrupo: $('arc-up-criarGrupo').checked,
                     trocarServidor: $('arc-up-trocarServidor').checked,
                     combateCampo: $('arc-up-combateCampo').checked,

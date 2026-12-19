@@ -64,6 +64,22 @@ test('painel abre na escolha de modo e mostra opções específicas sem duplicar
     montar(h.doc, h.runtime);
     assert.equal(h.doc.querySelector('#arcbot').querySelector('.abas').children.length, 2);
 });
+test('PT fixa fica desligada por padrão, exige gerenciar grupo e é salva ao aplicar', () => {
+    const h = painel(); let recargas = 0;
+    const anterior = global.location; global.location = { reload() { recargas++; } };
+    try {
+        const fixa = h.$('arc-up-ptFixa'), grupo = h.$('arc-up-grupo');
+        assert.equal(fixa.checked, false); assert.equal(h.runtime.config.ptFixa, false);
+        fixa.checked = true; h.$('arc-modos').listeners.change({ target: fixa });
+        assert.equal(grupo.checked, true);
+        grupo.checked = false; h.$('arc-modos').listeners.change({ target: grupo });
+        assert.equal(fixa.checked, false);
+        fixa.checked = true; h.$('arc-modos').listeners.change({ target: fixa });
+        h.$('arc-modo-aplicar').click();
+        const salvo = JSON.parse(h.valores.get(CHAVE));
+        assert.equal(salvo.ptFixa, true); assert.equal(salvo.grupo, true); assert.equal(recargas, 1);
+    } finally { global.location = anterior; }
+});
 test('aplicar mapa fixo acima do nível é recusado; um mapa válido pausa, salva e recarrega', () => {
     const h = painel(); let recargas = 0;
     const anterior = global.location; global.location = { reload() { recargas++; } };

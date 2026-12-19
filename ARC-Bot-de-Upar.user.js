@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot de Upar (Arqueira)
 // @namespace    arc-bot-upar
-// @version      0.24.0
+// @version      0.25.0
 // @description  Upa qualquer classe sozinho (perfil de cada classe): caça no mapa certo pro nível, distribui atributos e habilidades, troca de mapa, usa poções e habilidades.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -15,7 +15,7 @@
 (function () {
     'use strict';
     if (window.top !== window.self) return;     // só roda na página principal, nunca dentro do iframe do mapa
-    const VERSAO = '0.24.0';
+    const VERSAO = '0.25.0';
     const RT = globalThis.ARCCompletoRuntime;
     const MODOS = ['upar', 'mapa', 'pocoes'];
 
@@ -26,6 +26,7 @@
         ntfy: '',                     // tópico do ntfy (avisos no celular)
         combateCampo: true,
         grupo: true,                  // v0.4: procura grupo do mesmo mapa e aceita convite
+        ptFixa: false,                // Caio, VIRUS, 3nvull e Unm4ker; progressão conjunta
         trocarServidor: true,         // v0.5: troca de servidor se lá tiver um grupo bem melhor
         comprarPocoes: false,         // v0.5.3: desligado — no farm cai muita poção no chão
         cacada: true,                 // v0.6: mantém a Caçada (ondas) sempre ligada, na maior dificuldade
@@ -1197,15 +1198,28 @@
     const membros=()=>G()?.members?.()||[];
     const perto=()=>jogoUp().ARC_PLAZA?.outros?.()||[];
     const chaveUp=()=>G()?.you?.()||document.querySelector('#vtCampo')?.getAttribute('src')?.match(/[?&]heroi=([^&]+)/)?.[1];
-    const LIDER_CAIO='Caio',GAP_CAIO=20;
+    const LIDER_CAIO='Caio',GAP_CAIO=20,PT_FIXA=['Caio','VIRUS','3nvull','Unm4ker'];
     const nivelValido=n=>Number.isFinite(+n)&&+n>0;
+    const ptFixaAtiva=()=>!!opcaoUp('ptFixa');
     function protegerGrupoCaio(nv=nivel()){
-        if(chaveUp()===LIDER_CAIO||semGrupo())return false;
+        if(!ptFixaAtiva()||chaveUp()===LIDER_CAIO||semGrupo())return false;
         const p=G()?.party?.();
         if(p?.leader!==LIDER_CAIO)return false;
         const l=membros().find(x=>x.nick===LIDER_CAIO)||p.members?.find?.(x=>x.nick===LIDER_CAIO);
         if(!nivelValido(nv)||!nivelValido(l?.level))return true;
         return Math.abs(+nv-(+l.level))<=GAP_CAIO;
+    }
+    function pendentesPtFixa(dest){
+        if(!ptFixaAtiva()||!dest||semGrupo())return [];
+        const eu=chaveUp();
+        return membros().filter(x=>x.nick!==eu&&PT_FIXA.includes(x.nick)&&(!nivelValido(x.level)||+x.level<dest[2]));
+    }
+    function podeMudarMapaPtFixa(dest){
+        const pendentes=pendentesPtFixa(dest);
+        if(!pendentes.length)return true;
+        const nomes=pendentes.map(x=>x.nick+' '+(nivelValido(x.level)?x.level:'?')+'/'+dest[2]).join(', ');
+        if(pode('pt-fixa:'+dest[0]+':'+nomes,60000))log('PT fixa · aguardando nível para '+dest[1]+' · '+nomes);
+        return false;
     }
     function memoriaUp(){
         const id=chaveUp();if(!id)return null;
@@ -1337,7 +1351,7 @@
             const q=s=>r.querySelector(s),nome=txt(q('.rgp-ac-l1 b')),linha=txt(q('.rgp-ac-l2'));
             const faixa=linha.match(/^(.+?) · Nv (\d+)(?:[–-](\d+))?/),tam=txt(q('.rgp-ac-n')).match(/^(\d+)\/(\d+)$/);
             if(!faixa||!tam||r.classList.contains('fora'))return null;
-            const lider=faixa[1],prioritario=lider===LIDER_CAIO&&chaveUp()!==LIDER_CAIO;
+            const lider=faixa[1],prioritario=ptFixaAtiva()&&lider===LIDER_CAIO&&chaveUp()!==LIDER_CAIO;
             if(!nome.startsWith('Caçada: ')||(!prioritario&&!nome.startsWith('Caçada: '+m[1]+' (Nv ')))return null;
             const min=+faixa[2],max=+(faixa[3]||min),n=+tam[1],botao=q('button');
             const outroServ=r.classList.contains('outro-serv'),serv=txt(q('.rgp-ac-serv'));
@@ -1360,7 +1374,7 @@
         const lider=convite.from||convite.leader||nomeCartao;
         if(!lider||nomes.some(n=>n!==lider))return false;
         const nv=+convite.level||+(txt(cartao).match(/líder Nv\s*(\d+)/)?.[1]||0);
-        const prioritario=lider===LIDER_CAIO&&chaveUp()!==LIDER_CAIO;
+        const prioritario=ptFixaAtiva()&&lider===LIDER_CAIO&&chaveUp()!==LIDER_CAIO;
         const valido=prioritario?nivelValido(nv)&&Math.abs(nivel()-nv)<=GAP_CAIO:
             nv>=m[2]&&nv<=m[3]&&Math.abs(nivel()-nv)<=20&&perto().some(x=>x.nick===lider);
         if(!valido)return false;
@@ -1608,6 +1622,7 @@
             if(pode('follow-espera',60000))log('Follow · aguardando campo acessível de '+l.nick+' no mesmo servidor');
             return true;
         }
+        if(m!==dest&&!podeMudarMapaPtFixa(dest))return true;
         if(m===dest||pausaAuto||!pode('follow:'+dest[0],25000)||visivel(document.getElementById('cfmBox')))return true;
         const atual=()=>emUp()&&memoriaUp()?.v.follow?.nick===l.nick&&alvoLider(liderCampo())===dest&&!jogoUp().ARC_PK?.emLuta?.()&&!naArenaChefe()&&!naLutaPainel();
         if(!atual())return true;
@@ -1651,6 +1666,7 @@
                 const ms=lerMembros(m),pen=punicao(m,nv);
                 const decisao=compararFaixas(m,alvo,nv,ms,pen);
                 if(decisao==='voltar'&&!pausaAuto&&podeGrupo(m)&&nivel()===nv){
+                    if(!podeMudarMapaPtFixa(anteriorDe(alvo)))return false;
                     try{await irParaMapa(anteriorDe(alvo));ultimoXpEm=Date.now();}
                     catch(e){fecharMundo();log('Grupo · retorno indisponível · '+e.message);}
                     return true;
@@ -1680,6 +1696,7 @@
             }
             return false;
         }
+        if(!podeMudarMapaPtFixa(alvo))return false;
         const e=acesso(alvo),ant=anteriorDe(alvo);
         if(exigeChefe(e)&&m&&nv>m[3]&&m!==ant&&exigeChefe(acesso(seguinteDe(m)))&&chefeFeito(m)!==true){
             if(pode('chefe-faixa:'+m[0],60000)){
@@ -2177,6 +2194,7 @@
         cfg.mp = n('Poção de MANA abaixo de quantos %?', cfg.mp);
         cfg.res = n('Poção de RESISTÊNCIA abaixo de quantos %?', cfg.res);
         cfg.grupo = confirm('Procurar grupo sozinho (mesmo mapa)?\nOK = sim · Cancelar = não');
+        cfg.ptFixa = cfg.grupo && confirm('PT fixa com Caio, VIRUS, 3nvull e Unm4ker?\nOK = priorizar a PT do Caio e trocar de mapa só quando os integrantes presentes tiverem nível');
         cfg.ovos = confirm('Chocar ovos sozinho a cada 5 min (V → Fox → Chocar)?\nOK = sim · Cancelar = não');
         cfg.combateCampo = confirm('Ativar Modo Combate nos campos a partir do Nv 50? Outros jogadores poderão atacar.');
         cfg.trocarServidor = cfg.grupo && confirm('Pode trocar de SERVIDOR se lá tiver um grupo bem melhor (3+ pessoas)?\nOK = sim · Cancelar = não');

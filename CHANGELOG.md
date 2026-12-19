@@ -2,6 +2,13 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## 3.14.0
+
+- Atualize o Completo e recarregue. Em **Upar → Grupo e combate em campo**, o novo checkbox **PT fixa · Caio, VIRUS, 3nvull e Unm4ker** fica desmarcado por padrão. Sem ele, o modo solo não usa a prioridade nem a proteção da PT do Caio.
+- Com PT fixa ativa, as regras da 3.13.0 passam a valer: prioridade para convites/anúncios do Caio, proteção contra saída automática quando a diferença é de até 20 níveis e validações de nick, vaga, faixa e party.
+- A troca de mapa no Upar só ocorre depois que todos os integrantes fixos presentes na PT — Caio, VIRUS, 3nvull e Unm4ker, exceto o próprio personagem — têm o nível mínimo do destino. Nível desconhecido aguarda; quem não está na PT e jogadores fora dessa equipe não bloqueiam. O Follow respeita a mesma condição.
+- Marcar PT fixa ativa Gerenciar grupo; desmarcar Gerenciar grupo desativa PT fixa. Sem mudança de builds, tiers, pontos ou ouro. Inclui as correções da Tumba 3.13.1. Testes cobrem o limite exato do nível, integrantes presentes/ausentes, solo, Follow e persistência do checkbox.
+
 ## 3.13.1
 
 - Atualize o Bot Completo pela main e recarregue a aba. O motor Dungeon 1.4.1 entra na câmara antes de ligar o Automático e usar skills contra o chefe. A posição atual de um chefe que veio até a ponte não substitui o destino fixo da sala. Se o personagem sair da câmara durante a luta, volta para dentro antes de retomar os ataques. Mantém a verificação de poções a cada 100 ms e pausa se não conseguir entrar ou avançar por 12 segundos.
