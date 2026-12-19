@@ -102,7 +102,7 @@
             <label class="lin"><span>Convidar jogadores do campo se estiver solo</span><input type="checkbox" id="arc-up-criarGrupo"></label>
             <label class="lin"><span>Comparar servidores e trocar se compensar</span><input type="checkbox" id="arc-up-trocarServidor"></label>
             <label class="lin"><span>Modo Combate automático no Nv 50+ (risco de PvP)</span><input type="checkbox" id="arc-up-combateCampo"></label>
-            <p>PT fixa é exclusiva para Caio, VIRUS, 3nvull e Unm4ker: não entra em grupos comuns e usa o melhor mapa liberado pelo menor nível presente. Em outros personagens, a opção não altera o comportamento.</p>
+            <p>PT fixa é exclusiva para Caio, VIRUS, 3nvull e Unm4ker: não entra em grupos comuns e usa o melhor mapa liberado pelo menor nível presente. O líder remove terceiros após 30 s offline contínuo; integrantes fixos nunca são removidos. Em outros personagens, a opção não altera o comportamento.</p>
             <p>Duas quedas em 5 min suspendem o Combate por 30 min. Desmarcar a automação deixa o controle do PvP com você.</p>
             </details>
           </div>

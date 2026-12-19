@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot de Upar (Arqueira)
 // @namespace    arc-bot-upar
-// @version      0.26.0
+// @version      0.27.0
 // @description  Upa qualquer classe sozinho (perfil de cada classe): caça no mapa certo pro nível, distribui atributos e habilidades, troca de mapa, usa poções e habilidades.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -15,7 +15,7 @@
 (function () {
     'use strict';
     if (window.top !== window.self) return;     // só roda na página principal, nunca dentro do iframe do mapa
-    const VERSAO = '0.26.0';
+    const VERSAO = '0.27.0';
     const RT = globalThis.ARCCompletoRuntime;
     const MODOS = ['upar', 'mapa', 'pocoes'];
 
@@ -1207,6 +1207,25 @@
         return membros().filter(x=>x.nick!==eu&&PT_FIXA.includes(x.nick));
     }
     function protegerGrupoFixo(){return membrosPtFixa().length>0;}
+    const terceirosOfflineDesde=new Map();
+    async function limparTerceirosOffline(){
+        const api=G();
+        if(!ptFixaAtiva()||!souLider()||!protegerGrupoFixo()||!api?.kick){terceirosOfflineDesde.clear();return false;}
+        const agora=Date.now(),eu=chaveUp(),terceiros=membros().filter(x=>x.nick&&x.nick!==eu&&!PT_FIXA.includes(x.nick));
+        const nomes=new Set(terceiros.map(x=>x.nick));
+        for(const nick of terceirosOfflineDesde.keys())if(!nomes.has(nick))terceirosOfflineDesde.delete(nick);
+        for(const x of terceiros){
+            if(x.online!==false){terceirosOfflineDesde.delete(x.nick);continue;}
+            if(!terceirosOfflineDesde.has(x.nick)){terceirosOfflineDesde.set(x.nick,agora);continue;}
+            if(agora-terceirosOfflineDesde.get(x.nick)<30000||!pode('kick-fixa:'+x.nick,60000))continue;
+            try{
+                const resultado=await api.kick(x.nick);
+                if(resultado?.ok===false){log('PT fixa · o jogo recusou remover '+x.nick);return false;}
+                terceirosOfflineDesde.delete(x.nick);log('PT fixa · '+x.nick+' removido após 30 s offline');return true;
+            }catch(e){log('PT fixa · erro ao remover '+x.nick+' · '+e.message);return false;}
+        }
+        return false;
+    }
     function nivelBasePtFixa(nv){
         const presentes=membrosPtFixa();
         if(!presentes.length)return nv;
@@ -1676,6 +1695,7 @@
         let ajudar=false;
         if(m&&podeGrupo(m)){
             try{
+                if(await limparTerceirosOffline())return true;
                 const ms=lerMembros(m),pen=punicao(m,nv);
                 const decisao=protegerGrupoFixo()?null:compararFaixas(m,alvo,nv,ms,pen);
                 if(decisao==='voltar'&&!pausaAuto&&podeGrupo(m)&&nivel()===nv){

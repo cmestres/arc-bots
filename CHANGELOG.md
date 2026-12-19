@@ -2,6 +2,13 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## 3.16.0
+
+- Atualize o Completo e recarregue. Inclui as correções da main até 3.15.2. Em uma PT fixa já formada, o personagem atual que for líder pode remover automaticamente **somente terceiros fora de Caio, VIRUS, 3nvull e Unm4ker** depois de 30 segundos offline contínuos.
+- Reconexão antes do prazo zera a contagem. Integrantes fixos offline nunca são removidos; terceiros online permanecem. Membros não líderes não executam kick, e Hitmaker/outros usuários fora da equipe ignoram a regra mesmo com PT fixa marcada.
+- O kick usa o nick exato e aguarda a resposta do jogo; recusa não é registrada como remoção. Os testes simulam prazo, reconexão, liderança, integrante fixo offline, terceiro online e Hitmaker. Nenhum kick real foi executado na validação.
+- Sem mudança de builds, tiers, pontos ou ouro.
+
 ## 3.15.0
 
 - Atualize o Completo e recarregue. PT fixa agora funciona por **integrantes, não por liderança**: Caio pode ser membro ou líder, e qualquer party contendo outro integrante fixo é preservada. O próprio Caio também fica protegido quando está com VIRUS, 3nvull ou Unm4ker.

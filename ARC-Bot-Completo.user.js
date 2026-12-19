@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.15.2
+// @version      3.16.0
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -4447,7 +4447,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
 (function () {
     'use strict';
     if (window.top !== window.self) return;     // só roda na página principal, nunca dentro do iframe do mapa
-    const VERSAO = '0.26.0';
+    const VERSAO = '0.27.0';
     const RT = globalThis.ARCCompletoRuntime;
     const MODOS = ['upar', 'mapa', 'pocoes'];
 
@@ -5611,7 +5611,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
             if (c) {
                 rel.chefes.push({ nome: c[1], hora: Date.now(), mapa: spot.mapa || '' }); salvarRel(); log('chefe ' + c[1] + ' vencido!');
                 if (RT?.atividadeAtual?.() === 'mapa') RT.registrarChefeMapa(c[1]);
-                else avisar('ARC ' + perfil().nome + ': chefe vencido', c[1] + ' — próximo mapa liberado.');
+                else avisar('ARC Arqueira: chefe vencido', c[1] + ' — próximo mapa liberado.');
             }
         }
         if (msgsVistas.size > 3000) msgsVistas.clear();
@@ -5643,6 +5643,25 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
         return membros().filter(x=>x.nick!==eu&&PT_FIXA.includes(x.nick));
     }
     function protegerGrupoFixo(){return membrosPtFixa().length>0;}
+    const terceirosOfflineDesde=new Map();
+    async function limparTerceirosOffline(){
+        const api=G();
+        if(!ptFixaAtiva()||!souLider()||!protegerGrupoFixo()||!api?.kick){terceirosOfflineDesde.clear();return false;}
+        const agora=Date.now(),eu=chaveUp(),terceiros=membros().filter(x=>x.nick&&x.nick!==eu&&!PT_FIXA.includes(x.nick));
+        const nomes=new Set(terceiros.map(x=>x.nick));
+        for(const nick of terceirosOfflineDesde.keys())if(!nomes.has(nick))terceirosOfflineDesde.delete(nick);
+        for(const x of terceiros){
+            if(x.online!==false){terceirosOfflineDesde.delete(x.nick);continue;}
+            if(!terceirosOfflineDesde.has(x.nick)){terceirosOfflineDesde.set(x.nick,agora);continue;}
+            if(agora-terceirosOfflineDesde.get(x.nick)<30000||!pode('kick-fixa:'+x.nick,60000))continue;
+            try{
+                const resultado=await api.kick(x.nick);
+                if(resultado?.ok===false){log('PT fixa · o jogo recusou remover '+x.nick);return false;}
+                terceirosOfflineDesde.delete(x.nick);log('PT fixa · '+x.nick+' removido após 30 s offline');return true;
+            }catch(e){log('PT fixa · erro ao remover '+x.nick+' · '+e.message);return false;}
+        }
+        return false;
+    }
     function nivelBasePtFixa(nv){
         const presentes=membrosPtFixa();
         if(!presentes.length)return nv;
@@ -6112,6 +6131,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
         let ajudar=false;
         if(m&&podeGrupo(m)){
             try{
+                if(await limparTerceirosOffline())return true;
                 const ms=lerMembros(m),pen=punicao(m,nv);
                 const decisao=protegerGrupoFixo()?null:compararFaixas(m,alvo,nv,ms,pen);
                 if(decisao==='voltar'&&!pausaAuto&&podeGrupo(m)&&nivel()===nv){
@@ -6266,7 +6286,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
         // coisas demoradas, uma de cada vez
         const nv = nivel();
         if (nv && nv !== ultimoNivel) {
-            if (ultimoNivel && nv > ultimoNivel) { log('subiu para o Nv ' + nv); if (nv % 10 === 0) avisar('ARC ' + perfil().nome + ': Nv ' + nv, 'Subiu para o nível ' + nv + ' em ' + mapaAtual()); }
+            if (ultimoNivel && nv > ultimoNivel) { log('subiu para o Nv ' + nv); if (nv % 10 === 0) avisar('ARC Arqueira: Nv ' + nv, 'Subiu para o nível ' + nv + ' em ' + mapaAtual()); }
             if (ultimoNivel && nv > ultimoNivel) { rel.niveis.push({ nv, hora: Date.now() }); if (rel.niveis.length > 400) rel.niveis.shift(); salvarRel(); }
             ultimoNivel = nv;
         }
@@ -9425,7 +9445,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
             <label class="lin"><span>Convidar jogadores do campo se estiver solo</span><input type="checkbox" id="arc-up-criarGrupo"></label>
             <label class="lin"><span>Comparar servidores e trocar se compensar</span><input type="checkbox" id="arc-up-trocarServidor"></label>
             <label class="lin"><span>Modo Combate automático no Nv 50+ (risco de PvP)</span><input type="checkbox" id="arc-up-combateCampo"></label>
-            <p>PT fixa é exclusiva para Caio, VIRUS, 3nvull e Unm4ker: não entra em grupos comuns e usa o melhor mapa liberado pelo menor nível presente. Em outros personagens, a opção não altera o comportamento.</p>
+            <p>PT fixa é exclusiva para Caio, VIRUS, 3nvull e Unm4ker: não entra em grupos comuns e usa o melhor mapa liberado pelo menor nível presente. O líder remove terceiros após 30 s offline contínuo; integrantes fixos nunca são removidos. Em outros personagens, a opção não altera o comportamento.</p>
             <p>Duas quedas em 5 min suspendem o Combate por 30 min. Desmarcar a automação deixa o controle do PvP com você.</p>
             </details>
           </div>
@@ -9666,7 +9686,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.15.2';
+    const VERSAO = '3.16.0';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',
