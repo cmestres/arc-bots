@@ -368,6 +368,32 @@ test('a Caçada seleciona uma dificuldade liberada e aciona Caçar', async () =>
     assert.ok(h.s.clicks.includes('cacar'));
 });
 
+test('Chefes + Mineração busca favoritos e mantém combate e poções sem religar a Caçada', () => {
+    const runtime = criarRuntime({ storage: { getItem: () => null, setItem() {} } });
+    runtime.config.modo = 'chefesMineracao';
+    const h = bot({ runtime, config: { entrarChefes: true, cacada: false, ovos: true } });
+    runtime.prepararModo = () => true; runtime.core.buildAtiva = () => 1;
+    let buscas = 0; h.api.setSearch(() => buscas++);
+    h.api.tick();
+    assert.equal(buscas, 1); assert.equal(h.api.cfg.cacada, false);
+    assert.ok(h.s.clicks.includes('vida')); assert.equal(h.s.clicks.includes('fox'), false);
+    const query = h.document.querySelector;
+    h.document.querySelector = sel => sel === '.rmp-mini' ? { innerText: 'Chefe · Teste' } : query(sel);
+    h.s.intervalos.find(i => i.fn.name === 'vigiarSkillsGlobais').fn();
+    assert.equal(h.s.clicks.filter(n => n.startsWith('skill')).length, 1);
+});
+
+test('o sorteio dos chefes interrompe a mineração e não procura outra entrada', () => {
+    const runtime = criarRuntime({ storage: { getItem: () => null, setItem() {} } });
+    runtime.config.modo = 'chefesMineracao';
+    const h = bot({ runtime, sorteio: true, config: { entrarChefes: true } });
+    let interrupcoes = 0;
+    runtime.prepararModo = () => true;
+    runtime.registrar('chefesMineracao', { interromper() { interrupcoes++; } });
+    h.api.setSearch(() => assert.fail('Não pode procurar durante o sorteio'));
+    h.api.tick(); assert.equal(interrupcoes, 1);
+});
+
 test('Sobrevivência mantém somente as poções e respeita os três limites, pausa, estoque e morte', () => {
     const runtime = criarRuntime({ storage: { getItem: () => null, setItem() {} } });
     runtime.config.modo = 'sobrevivencia';

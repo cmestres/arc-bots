@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.21.1
+// @version      3.22.0
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -279,7 +279,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
     const CHAVE = 'arcCompletoModosV1';
     const DIA_KEY = 'arcCompletoDiarioV1';
     const FARM_KEY = 'arcCompletoFarmPocoesV1';
-    const MODOS = { globais: 'Chefes globais', chefesXP: 'Chefes + Upar', upar: 'Upar', sobrevivencia: 'Sobrevivência', pocoes: 'Farmar poções', dungeon: 'Dungeon', mapa: 'Chefes de mapa', pesca: 'Pescaria', mineracao: 'Mineração', rotina: 'Rotina completa' };
+    const MODOS = { globais: 'Chefes globais', chefesXP: 'Chefes + Upar', chefesMineracao: 'Chefes + Mineração', upar: 'Upar', sobrevivencia: 'Sobrevivência', pocoes: 'Farmar poções', dungeon: 'Dungeon', mapa: 'Chefes de mapa', pesca: 'Pescaria', mineracao: 'Mineração', rotina: 'Rotina completa' };
     function diaBrasilia(data = new Date()) {
         const partes = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(data);
         const valor = Object.fromEntries(partes.filter(p => p.type !== 'literal').map(p => [p.type, p.value]));
@@ -350,13 +350,13 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
         const motores = {};
         let core = null, geracao = 0, ligadoAnterior = false, farmPocoes = false;
         try { farmPocoes = JSON.parse(storage.getItem(FARM_KEY) || 'null')?.ativo === true; } catch (_) {}
-        if (['sobrevivencia', 'chefesXP'].includes(config.modo === 'rotina' ? config.rotinaAtividade : config.modo)) farmPocoes = false;
+        if (['sobrevivencia', 'chefesXP', 'chefesMineracao'].includes(config.modo === 'rotina' ? config.rotinaAtividade : config.modo)) farmPocoes = false;
         const atividade = () => farmPocoes ? 'pocoes' : (config.modo === 'rotina' ? config.rotinaAtividade : config.modo);
         const api = {
             config, MODOS, motores, atividadeAtual: atividade,
             farmPocoesAtiva: () => farmPocoes,
             iniciarFarmPocoes() {
-                if (config.modo === 'sobrevivencia' || atividade() === 'chefesXP' || !core?.cfg.ligado || !core.cfg.farmarPocoes) return false;
+                if (config.modo === 'sobrevivencia' || ['chefesXP', 'chefesMineracao'].includes(atividade()) || !core?.cfg.ligado || !core.cfg.farmarPocoes) return false;
                 if (farmPocoes) return true;
                 farmPocoes = true; geracao++;
                 storage.setItem(FARM_KEY, JSON.stringify({ ativo: true }));
@@ -398,7 +398,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
             log(mensagem) { core?.log(mensagem); },
             atacar() { if (core?.cfg.usarSkills && core.cfg.ligado && !core.bloqueado()) core.atacar(); },
             manutencao() { return !!core?.manutencao(); },
-            emEncontro() { return ['globais', 'chefesXP'].includes(atividade()) ? !!core?.emEncontro() : !!motores[atividade()]?.emEncontro?.(); },
+            emEncontro() { return ['globais', 'chefesXP', 'chefesMineracao'].includes(atividade()) ? !!core?.emEncontro() : !!motores[atividade()]?.emEncontro?.(); },
             ativarPontosManuais() {
                 // Revoga o gasto inclusive para rotinas que já passaram por um await.
                 config.presetFarm = 'manual';
@@ -462,7 +462,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
     // ficam na página de verdade (unsafeWindow). Sem isso o bot não enxergava a categoria e não vendia nada.
     const JOGO = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
 
-    const VERSAO = '2.9.14';
+    const VERSAO = '2.10.0';
     const RT = globalThis.ARCCompletoRuntime;
     const TITULO_ORIG = document.title;
     // ===================== AJUSTES =====================
@@ -680,7 +680,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
     function usarCartaPronta() {
         const agora = Date.now();
         if (agora < aguardarInvocacao || !cfg.ligado || !cfg.usarSkills || captchaDesde || comprando) return false;
-        if (RT && !['upar', 'chefesXP', 'globais', 'mapa'].includes(RT.atividadeAtual())) return false;
+        if (RT && !['upar', 'chefesXP', 'chefesMineracao', 'globais', 'mapa'].includes(RT.atividadeAtual())) return false;
         const inv = JOGO.ARC_INVOCA;
         if (!inv?.estado || !inv.ativo || !JOGO.arcCartasLib?.() || inv.ativo()) return false;
         const sala = JOGO.ARC_PLAZA?.room?.() || '';
@@ -816,8 +816,8 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
         if (janelaChefeAberta() && pode('fechar', 1500)) clicar(document.querySelector('.wb-abox .wb-x'));
     }
 
-    const modoGlobal = () => !RT || ['globais', 'chefesXP'].includes(RT.atividadeAtual());
-    const campoXP = () => RT?.atividadeAtual() === 'chefesXP' ? RT.motores.chefesXP : null;
+    const modoGlobal = () => !RT || ['globais', 'chefesXP', 'chefesMineracao'].includes(RT.atividadeAtual());
+    const campoXP = () => ['chefesXP', 'chefesMineracao'].includes(RT?.atividadeAtual()) ? RT.motores[RT.atividadeAtual()] : null;
     let entradaXPAte = 0;
     function concluirProgressaoCampo() {
         const xp = campoXP();
@@ -830,6 +830,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
         if (!pode('busca', BUSCA_MS)) return;
 
         const xp = campoXP();
+        xp?.consultar?.();
         if (xp && Date.now() < entradaXPAte) return;
         if (!listaAberta()) {
             if (xp?.navegando()) return;
@@ -860,8 +861,10 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
             status('chefe favorito no campo: entrando');
         } else {
             if (xp) {
+                // A lista de chefes sobre o canvas impediria os cliques nas jazidas.
+                if (RT?.atividadeAtual() === 'chefesMineracao') clicar(document.querySelector('.wb-abox .wb-x'));
                 xp.aguardar(() => cfg.entrarChefes && !naArena() && !sorteioAberto() && !captchaDesde &&
-                    !(listaAberta() && abaFavoritos()?.classList.contains('on') && botaoEntrar()));
+                    !(listaAberta() && (!abaFavoritos()?.classList.contains('on') || botaoEntrar())));
                 return;
             }
             // sem chefe pra entrar agora: aproveita pra repor poções se alguma estiver abaixo de 50
@@ -1042,7 +1045,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
 
     // ===================== v1.4: DESTRAVAR SOZINHO =====================
     // estados normais (podem durar muito): esperando chefe nascer, lutando, parado, sorteio, captcha
-    const NORMAL = /^(aguardando um chefe|lutando|parado|na arena|poções repostas|comprando|poções acabando|vendendo|cuidando dos ovos|entrada em chefes desligada|captcha)/;
+    const NORMAL = /^(aguardando um chefe|lutando|parado|na arena|poções repostas|comprando|poções acabando|vendendo|cuidando dos ovos|entrada em chefes desligada|captcha|Mineração)/;
     let statusDesde = Date.now(), sorteioDesde = 0, destravadas = [];
     function destravar(motivo) {
         status('destravando: ' + motivo);
@@ -1633,7 +1636,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
     let entradas = 0;
     let ultimoEvento = '';     // v1.6.1: último evento (o painel mostra a lista)
     function garantirCacadaSempreQuePossivel() {
-        const bloqueadaPeloModo = RT && ['dungeon', 'pesca', 'mineracao', 'pocoes', 'chefesXP'].includes(RT.atividadeAtual());
+        const bloqueadaPeloModo = RT && ['dungeon', 'pesca', 'mineracao', 'pocoes', 'chefesXP', 'chefesMineracao'].includes(RT.atividadeAtual());
         if (cfg.ligado && !bloqueadaPeloModo && !cfg.cacada) { cfg.cacada = true; salvar(); }
     }
     function tick() {
@@ -1680,7 +1683,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
             }
             fecharLuta();                      // saiu da arena: guarda o resultado no relatório
             autoLigadoNestaArena = false;      // saiu da arena: na próxima entrada liga de novo
-            if (RT?.atividadeAtual() === 'chefesXP') {
+            if (['chefesXP', 'chefesMineracao'].includes(RT?.atividadeAtual())) {
                 if (!cfg.entrarChefes) { status('entrada em chefes desligada · ative em Funções'); return; }
                 procurarChefe();
                 return;
@@ -2205,7 +2208,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
         pausar() { if (cfg.ligado) alternar(); },
         retomar() { if (!cfg.ligado) alternar(); },
         prepararPesca() {
-            if (RT.atividadeAtual() === 'mineracao') return pararOndasParaAtividade('Mineração');
+            if (['mineracao', 'chefesMineracao'].includes(RT.atividadeAtual())) return pararOndasParaAtividade('Mineração');
             if (RT.atividadeAtual() === 'dungeon') return pararOndasParaAtividade('Dungeon');
             const st = lerCac();
             if (st.chefe) return false;
@@ -8995,7 +8998,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
             // No salão inicial o ferro é Nv 1. O aviso vermelho dos níveis altos é mais longo.
             if(req!==nivel.nome)continue;
             const x=(nv.l+nv.r)/2,y=nv.d+Math.round(39*Math.min(1.3,Math.max(1,nv.width/21)));
-            resultado.push({c,x,y,s:'Jazida de '+nome.nome,nv:req,ocr:true,dist:Math.hypot(x-w/2,y-h/2)});
+            resultado.push({c,x,y,s:'Jazida de '+nome.nome,nv:req,ocr:true,t:Date.now(),dist:Math.hypot(x-w/2,y-h/2)});
         }
         return resultado;
     }
@@ -9168,7 +9171,8 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
             if(!c) return false;
             const r=c.getBoundingClientRect();
             // O jogo segue o herói no centro. A escala observada no primeiro salão é ~22,6 px/casa.
-            if(rotulo && (rotulo.c.clientWidth!==c.clientWidth || rotulo.c.clientHeight!==c.clientHeight))return false;
+            if(rotulo && (rotulo.c.ownerDocument!==w.document || rotulo.c.isConnected===false ||
+                rotulo.c.clientWidth!==c.clientWidth || rotulo.c.clientHeight!==c.clientHeight))return false;
             const escala=rotulo?1:Math.min(1,(r.width/2-32)/(22.6*Math.abs(p[0]-pos[0])||1),(r.height/2-32)/(22.6*Math.abs(p[1]-pos[1])||1));
             if(escala<=0)return false;
             const z=22.6*escala, x=r.left+(rotulo ? rotulo.x : r.width/2+(p[0]-pos[0])*z), y=r.top+(rotulo ? rotulo.y : r.height/2+(p[1]-pos[1])*z);
@@ -9197,6 +9201,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
             },
             abrir(){ const e=botao(/^Profissões$/i) || doc.querySelector('.rtp-menu') || botao(/^Menu \(Esc\)$/i); if(e&&vis(e)) e.click(); },
             fechar, campo,
+            cancelar(){const el=painel();if(el)fechar(el);},
             viajar(el){const b=botao(/^Ir para as Minas Profundas$/i,el);if(!b||b.disabled)return false;b.click();return true;},
             comprar(el){const b=botao(/^Comprar picareta$/i,el);if(!b||b.disabled)return false;b.click();return true;}
         };
@@ -9242,7 +9247,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
         const raio=Math.min(30,20+5*passos), f=Math.min(Math.max(0,dist-1),raio)/(dist||1);
         return [pos[0]+dx*f,pos[1]+dy*f];
     }
-    function criar(runtime, ui, agora=Date.now, radar=null) {
+    function criar(runtime, ui, agora=Date.now, radar=null, {modo='mineracao',permitido=()=>true,aoPausar=null}={}) {
         let origemBusca="",travado=0;
         let viuBarra=false,premioAnterior=null,semAlvoDesde=0,podeLog=0,deslocamento=null, inicioRadar=null, ultimoAlvo='', ignorarAte=0, passos=0;
         let ritmo=estimador();
@@ -9250,7 +9255,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
         let lote=0, partida=0, parado=0, posicao='', coletaPronta=false, estavelDesde=null;
         const ate=new Map();
         function dizer(m){if(m!==estado){estado=m;runtime.status('Mineração · '+m);}}
-        function pausa(m){dizer(m);runtime.pausar('Mineração · '+m);}
+        function pausa(m){dizer(m);if(aoPausar)aoPausar(m);else runtime.pausar('Mineração · '+m);}
         function parar(){travado=0;viuBarra=false;premioAnterior=null;semAlvoDesde=0;radar?.limpar();inicioRadar=null;deslocamento=null;passos=0;ignorarAte=0;ritmo=estimador();lote=0;coletaPronta=false;estavelDesde=null;ate.clear();espera=0;etapa='';anterior=null;alvo=null;verificada=false;falhas=0;estado='pausado';}
         function passo(nome, ms, acao, max=4){
             const t=agora();
@@ -9259,7 +9264,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
             dizer(nome);espera=t+ms;acao();
         }
         function tick(){
-            if(!runtime.canAct('mineracao') || agora()<espera) return;
+            if(!runtime.canAct(modo) || !permitido() || agora()<espera) return;
             try {
                 const s=ui.ler(!!alvo), t=agora();
                 if(!s.mina || !coletaPronta){
@@ -9387,13 +9392,52 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
         }
         return {tick,parar,resumo:()=>estado+' · '+total+(total===1?' lote com XP':' lotes com XP')+(anterior?ritmo.resumo(anterior,lote):'')};
     }
+    function criarEsperaChefes(runtime,ui,agora=Date.now,radar=null){
+        let livre=null,autorizadoAte=0,suspensa='';
+        // A busca dos favoritos renova esta autorização. Se parar de responder,
+        // o coletor não pode continuar indefinidamente com uma decisão antiga.
+        const permitido=()=>!suspensa && !!livre && agora()<autorizadoAte &&
+            runtime.canAct('chefesMineracao') && !runtime.emEncontro() && livre();
+        const motor=criar(runtime,ui,agora,radar,{modo:'chefesMineracao',permitido,
+            aoPausar(motivo){
+                suspensa=motivo;interromper();
+                runtime.log('Mineração suspensa · '+motivo+' · continuando os chefes globais. Pause e ligue para tentar novamente.');
+            }});
+        function interromper(){
+            if(!livre)return;
+            livre=null;autorizadoAte=0;motor.parar();
+            try{ui.cancelar?.();}catch(e){runtime.log('Mineração · não consegui fechar Profissões: '+e.message);}
+        }
+        function tick(){
+            if(!livre)return;
+            if(agora()>=autorizadoAte || !runtime.canAct('chefesMineracao') || runtime.emEncontro()){
+                interromper();return;
+            }
+            // Abrir a lista ou mudar para Favoritos suspende os cliques por um
+            // instante, preservando a coleta. A entrada no chefe a revoga de vez.
+            if(!permitido())return;
+            motor.tick();
+        }
+        return {
+            tick,interromper,permitido,navegando:()=>false,
+            consultar(){if(livre && !suspensa)autorizadoAte=agora()+3000;},
+            aguardar(valido){
+                if(suspensa){runtime.status('Mineração suspensa · '+suspensa+' · aguardando chefe favorito');return;}
+                livre=valido;autorizadoAte=agora()+3000;tick();
+            },
+            parar(){interromper();motor.parar();suspensa='';},
+            resumo:()=>suspensa?'suspensa: '+suspensa+' · chefes ativos':motor.resumo(),
+        };
+    }
     function iniciar(doc,runtime){
         if(!runtime?.core || runtime.motores.mineracao)return;
-        const ui=interfaceJogo(doc), motor=criar(runtime,ui,Date.now,criarRadar(typeof unsafeWindow!=='undefined'?unsafeWindow.document:doc,true));
+        const ui=interfaceJogo(doc),radar=criarRadar(typeof unsafeWindow!=='undefined'?unsafeWindow.document:doc,true),motor=criar(runtime,ui,Date.now,radar);
         motor.raras=criarOportunista(runtime,ui,criarRadar(doc));
-        runtime.registrar('mineracao',motor);setInterval(motor.tick,210);
+        const misto=criarEsperaChefes(runtime,ui,Date.now,radar);
+        runtime.registrar('mineracao',motor);runtime.registrar('chefesMineracao',misto);
+        setInterval(motor.tick,210);setInterval(misto.tick,210);
     }
-    return {setorBusca,passoBusca,nasMinas,lerImagem,motivoPausa,estimador,criarOportunista,lerRotulos,escolherRara,criar,iniciar,ficha,ganho,escolher,ferro,gemas,interfaceJogo};
+    return {setorBusca,passoBusca,nasMinas,lerImagem,motivoPausa,estimador,criarOportunista,criarEsperaChefes,lerRotulos,escolherRara,criar,iniciar,ficha,ganho,escolher,ferro,gemas,interfaceJogo};
 });
 
 (function (factory) {
@@ -9669,6 +9713,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
 
         const descricoes = {
             mineracao: 'Menu → Profissões → Minas Profundas. 1º andar: Ferro Nv 1, Jade e Granada a partir do Nv 2. Confere XP e durabilidade. Não conserta nem vende itens.',
+            chefesMineracao: 'Prioriza os chefes globais favoritos e minera no primeiro andar das Minas Profundas na espera. Suspende a mineração sem ferramenta, com mochila cheia ou falha de coleta; continua buscando chefes. Pausar e ligar permite tentar a mineração novamente. Usa a mesma build nas duas atividades e não distribui pontos.',
             chefesXP: 'Prioriza os chefes globais favoritos. Na espera, usa o mesmo motor de Upar: mapa automático ou fixo, progressão, grupo, spots, skills, buffs e poções. Não distribui pontos neste modo.',
             globais: 'Entra nos favoritos dos chefes globais, com o fluxo já existente.',
             sobrevivencia: 'Só usa poções. Ative Tomar poções em Funções e defina os limites em Ajustes → Poções. Zero desativa o recurso. O automático do jogo continua sob seu controle.',
@@ -9684,7 +9729,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
             $('arc-farm-op').hidden = modo !== 'upar';
             $('arc-campo-op').hidden = !['upar','chefesXP'].includes(modo);
             mostrarCampo(modo);
-            $('arc-min-op').hidden = modo !== 'mineracao';
+            $('arc-min-op').hidden = !['mineracao', 'chefesMineracao'].includes(modo);
             $('arc-modo-dungeon').hidden = modo !== 'dungeon'; $('arc-modo-mapa').hidden = modo !== 'mapa';
             $('arc-modo-build').value = String(cfg.builds[modo] || 1);
             if(modo==='upar')preencherPontos();
@@ -9835,7 +9880,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.21.1';
+    const VERSAO = '3.22.0';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',

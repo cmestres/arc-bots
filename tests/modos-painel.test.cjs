@@ -47,7 +47,7 @@ function painel() {
 test('painel abre na escolha de modo e mostra opções específicas sem duplicar a tela', () => {
     const h = painel();
     assert.equal(h.$('arc-modos').className, 'pag on');
-    assert.equal(h.$('arc-modo-escolha').children.length, 10);
+    assert.equal(h.$('arc-modo-escolha').children.length, 11);
     h.$('arc-modo-escolha').value = 'sobrevivencia';
     h.$('arc-modos').listeners.change({ target: h.$('arc-modo-escolha') });
     assert.equal(h.$('arc-modo-build').disabled, true);
@@ -64,6 +64,28 @@ test('painel abre na escolha de modo e mostra opções específicas sem duplicar
     montar(h.doc, h.runtime);
     assert.equal(h.doc.querySelector('#arcbot').querySelector('.abas').children.length, 2);
 });
+test('Chefes + Mineração mostra compra opcional e salva modo e build sem trocar os outros perfis', () => {
+    const h = painel(), anterior = global.location;
+    let recargas = 0;
+    global.location = { reload() { recargas++; } };
+    try {
+        assert.ok(h.$('arc-modo-escolha').children.some(o => o.value === 'chefesMineracao'));
+        h.$('arc-modo-escolha').value = 'chefesMineracao';
+        h.$('arc-modos').listeners.change({ target: h.$('arc-modo-escolha') });
+        assert.equal(h.$('arc-min-op').hidden, false);
+        assert.equal(h.$('arc-min-ferro').checked, false);
+        assert.equal(h.$('arc-campo-op').hidden, true);
+        assert.equal(h.$('arc-farm-op').hidden, true);
+        assert.equal(h.$('arc-modo-build').value, '1');
+        assert.match(h.$('arc-modo-descricao').textContent, /continua buscando chefes/);
+        h.$('arc-modo-build').value = '2'; h.$('arc-modo-aplicar').click();
+        const salvo = JSON.parse(h.valores.get(CHAVE));
+        assert.equal(salvo.modo, 'chefesMineracao'); assert.equal(salvo.builds.chefesMineracao, 2);
+        assert.equal(salvo.builds.globais, 1); assert.equal(salvo.builds.mineracao, 2);
+        assert.equal(salvo.comprarFerro, false); assert.equal(recargas, 1);
+    } finally { global.location = anterior; }
+});
+
 test('PT fixa fica desligada por padrão, exige gerenciar grupo e é salva ao aplicar', () => {
     const h = painel(); let recargas = 0;
     const anterior = global.location; global.location = { reload() { recargas++; } };

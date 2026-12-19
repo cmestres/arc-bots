@@ -2,6 +2,15 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## 3.22.0
+
+- Novo **Chefes + Mineração**: atualize o Completo, recarregue, escolha o modo e aplique. Usa os favoritos globais existentes; na espera, compartilha o motor de Mineração no primeiro andar das Minas Profundas. Chefes 2.10.0 interrompe a rota antes de entrar e durante luta/sorteio; o coletor só age com autorização recente da busca dos favoritos e relê a profissão após cada interrupção.
+- Problemas de ferramenta, lotação, limite horário ou coleta suspendem somente a mineração, mantendo os chefes ativos. O painel/log informa o motivo. Corrija e pause/ligue para tentar novamente. O modo separado Mineração mantém sua parada completa nesses casos. A Caçada não religa no modo misto.
+- Corrige jazidas detectadas por imagem sem horário de leitura: agora são reconhecidas como recentes e podem interromper uma busca em movimento. Impede usar um rótulo de canvas substituído para clicar no mapa seguinte, mesmo com dimensões iguais.
+- Build própria com padrão **1** nas duas atividades; as escolhas antigas de outras builds são preservadas. Sem distribuição de pontos, compra de maestrias ou farm de poções na espera. Compra inicial de Picareta de Ferro continua desligada por padrão; quando autorizada, pode gastar **5.000 de ouro**, sem repetir a solicitação na mesma sessão. Tiers, requisitos de nível e solver Python permanecem iguais.
+- Testes simulam favoritos, cancelamento da coleta, luta/sorteio, retorno às Minas, pausa, lotação, picareta, limite horário, configuração/agenda, autorização expirada, leitura visual durante deslocamento e troca de canvas. Nenhuma sessão real no jogo foi executada nesta entrega.
+- Build reproduzível e sintaxe do Completo conferidos. **215 de 218 testes JavaScript passaram**; as três falhas de comandos remotos `/f5`/`/reload` também foram reproduzidas na main anterior. Os 12 cenários do novo teste de Chefes + Mineração passaram.
+
 ## 3.21.1
 
 - O padrão de combate passa a ser **buffs: X** e **habilidades: 4,5,6,7,Q,E,Z**, compartilhado pelos modos do Completo. Inclui Chefes 2.9.14 e Dungeon 1.4.3, com os mesmos padrões nos scripts separados.

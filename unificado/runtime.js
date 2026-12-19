@@ -7,7 +7,7 @@
     const CHAVE = 'arcCompletoModosV1';
     const DIA_KEY = 'arcCompletoDiarioV1';
     const FARM_KEY = 'arcCompletoFarmPocoesV1';
-    const MODOS = { globais: 'Chefes globais', chefesXP: 'Chefes + Upar', upar: 'Upar', sobrevivencia: 'Sobrevivência', pocoes: 'Farmar poções', dungeon: 'Dungeon', mapa: 'Chefes de mapa', pesca: 'Pescaria', mineracao: 'Mineração', rotina: 'Rotina completa' };
+    const MODOS = { globais: 'Chefes globais', chefesXP: 'Chefes + Upar', chefesMineracao: 'Chefes + Mineração', upar: 'Upar', sobrevivencia: 'Sobrevivência', pocoes: 'Farmar poções', dungeon: 'Dungeon', mapa: 'Chefes de mapa', pesca: 'Pescaria', mineracao: 'Mineração', rotina: 'Rotina completa' };
     function diaBrasilia(data = new Date()) {
         const partes = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(data);
         const valor = Object.fromEntries(partes.filter(p => p.type !== 'literal').map(p => [p.type, p.value]));
@@ -78,13 +78,13 @@
         const motores = {};
         let core = null, geracao = 0, ligadoAnterior = false, farmPocoes = false;
         try { farmPocoes = JSON.parse(storage.getItem(FARM_KEY) || 'null')?.ativo === true; } catch (_) {}
-        if (['sobrevivencia', 'chefesXP'].includes(config.modo === 'rotina' ? config.rotinaAtividade : config.modo)) farmPocoes = false;
+        if (['sobrevivencia', 'chefesXP', 'chefesMineracao'].includes(config.modo === 'rotina' ? config.rotinaAtividade : config.modo)) farmPocoes = false;
         const atividade = () => farmPocoes ? 'pocoes' : (config.modo === 'rotina' ? config.rotinaAtividade : config.modo);
         const api = {
             config, MODOS, motores, atividadeAtual: atividade,
             farmPocoesAtiva: () => farmPocoes,
             iniciarFarmPocoes() {
-                if (config.modo === 'sobrevivencia' || atividade() === 'chefesXP' || !core?.cfg.ligado || !core.cfg.farmarPocoes) return false;
+                if (config.modo === 'sobrevivencia' || ['chefesXP', 'chefesMineracao'].includes(atividade()) || !core?.cfg.ligado || !core.cfg.farmarPocoes) return false;
                 if (farmPocoes) return true;
                 farmPocoes = true; geracao++;
                 storage.setItem(FARM_KEY, JSON.stringify({ ativo: true }));
@@ -126,7 +126,7 @@
             log(mensagem) { core?.log(mensagem); },
             atacar() { if (core?.cfg.usarSkills && core.cfg.ligado && !core.bloqueado()) core.atacar(); },
             manutencao() { return !!core?.manutencao(); },
-            emEncontro() { return ['globais', 'chefesXP'].includes(atividade()) ? !!core?.emEncontro() : !!motores[atividade()]?.emEncontro?.(); },
+            emEncontro() { return ['globais', 'chefesXP', 'chefesMineracao'].includes(atividade()) ? !!core?.emEncontro() : !!motores[atividade()]?.emEncontro?.(); },
             ativarPontosManuais() {
                 // Revoga o gasto inclusive para rotinas que já passaram por um await.
                 config.presetFarm = 'manual';

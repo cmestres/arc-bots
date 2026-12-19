@@ -210,6 +210,7 @@
 
         const descricoes = {
             mineracao: 'Menu → Profissões → Minas Profundas. 1º andar: Ferro Nv 1, Jade e Granada a partir do Nv 2. Confere XP e durabilidade. Não conserta nem vende itens.',
+            chefesMineracao: 'Prioriza os chefes globais favoritos e minera no primeiro andar das Minas Profundas na espera. Suspende a mineração sem ferramenta, com mochila cheia ou falha de coleta; continua buscando chefes. Pausar e ligar permite tentar a mineração novamente. Usa a mesma build nas duas atividades e não distribui pontos.',
             chefesXP: 'Prioriza os chefes globais favoritos. Na espera, usa o mesmo motor de Upar: mapa automático ou fixo, progressão, grupo, spots, skills, buffs e poções. Não distribui pontos neste modo.',
             globais: 'Entra nos favoritos dos chefes globais, com o fluxo já existente.',
             sobrevivencia: 'Só usa poções. Ative Tomar poções em Funções e defina os limites em Ajustes → Poções. Zero desativa o recurso. O automático do jogo continua sob seu controle.',
@@ -225,7 +226,7 @@
             $('arc-farm-op').hidden = modo !== 'upar';
             $('arc-campo-op').hidden = !['upar','chefesXP'].includes(modo);
             mostrarCampo(modo);
-            $('arc-min-op').hidden = modo !== 'mineracao';
+            $('arc-min-op').hidden = !['mineracao', 'chefesMineracao'].includes(modo);
             $('arc-modo-dungeon').hidden = modo !== 'dungeon'; $('arc-modo-mapa').hidden = modo !== 'mapa';
             $('arc-modo-build').value = String(cfg.builds[modo] || 1);
             if(modo==='upar')preencherPontos();

@@ -4,6 +4,18 @@
 
 O Bot Completo reúne as atividades do jogo, a categoria **Rotina completa** e o **Alerta de Chat** em **um userscript e um painel**, incluindo agenda, rotina diária, notificações, Pescaria e comandos via ntfy. A versão atual está na [`main`](https://github.com/cmestres/arc-bots/tree/main), incluindo a integração das gravações da Galeria e da Tumba. As rodadas automáticas completas dessas duas dungeons ainda precisam de validação no jogo.
 
+## Chefes + Mineração · 3.22.0
+
+Atualize **ARC-Bot-Completo.user.js**, recarregue e escolha **Modo → Função → Chefes + Mineração**. Selecione seus favoritos no jogo e mantenha **Entrar nos chefes favoritos** ligado em Funções. Clique em **Aplicar modo e recarregar** e ligue o bot. Play/F8 também aplica uma seleção pendente antes de iniciar.
+
+Sem favorito disponível, usa o mesmo motor do modo Mineração: para a Caçada, abre **Menu → Profissões → Minas Profundas**, confere a picareta e minera no primeiro andar. Ferro exige profissão Nv 1; Jade e Granada, Nv 2. Ao aparecer um favorito, interrompe a coleta antes de entrar. Não minera durante a luta, o sorteio ou um desafio na tela. Depois retoma pelas Minas, relendo XP e durabilidade. Se a busca dos favoritos deixar de renovar a autorização por três segundos, o coletor interrompe a rota até uma nova consulta.
+
+Picareta quebrada/ausente, mochila cheia, limite horário e falhas de coleta **suspendem somente a mineração**; os chefes continuam. O motivo aparece no painel e no log. Resolva o problema e pause/ligue o bot para tentar minerar novamente. Não conserta ferramentas nem vende minérios automaticamente. A compra inicial de Picareta de Ferro permanece opcional e desligada por padrão: habilitá-la pode gastar **5.000 de ouro**, com uma única solicitação por sessão.
+
+O modo tem **Build 1 por padrão**, configurável em Modo. Essa mesma build é usada na mineração e nos chefes. Não distribui pontos, compra maestrias nem inicia farm de poções na espera. As poções do combate respeitam Funções e Ajustes. Os perfis de builds dos modos separados são preservados, assim como tiers e as regras do jogo. Não precisa atualizar o solver Python.
+
+A mineração também passa a registrar a hora das jazidas reconhecidas pela imagem, permitindo interromper o deslocamento de busca ao avistar uma jazida válida. Descarta rótulos de um canvas substituído antes de clicar em outro mapa de mesmo tamanho. A validação desta versão é simulada; falta conferir uma sessão real no jogo.
+
 ## Atalhos padrão · 3.21.1
 
 Em novas configurações, **Ajustes → Buffs** usa apenas `X` e **Skills** usa `4,5,6,7,Q,E,Z`. As listas são compartilhadas entre os modos do Completo. Os scripts separados de Chefes e Dungeon usam o mesmo padrão.
@@ -119,6 +131,7 @@ A Pescaria usa os estados expostos pelo próprio jogo: `#pescaHud` para ações 
 |---|---|
 | **Upar** | Escolha mapa automático pela progressão ou mapa fixo. Procura spots, caça, entrega missões e enfrenta o chefe necessário ao acesso. Usa os atalhos de Chefes em qualquer classe. A [distribuição de pontos](#pontos-no-modo-upar) depende da opção escolhida. Equipamentos e barra ficam manuais. Gerencia grupos, compara servidores e pode ativar Modo Combate conforme as opções salvas. |
 | **Chefes + Upar** | Prioriza os favoritos e usa o mesmo motor atual de campo do Upar na espera, com escolha própria de mapa automático ou fixo, grupo, spots, habilidades, buffs e poções. Pontos permanecem exclusivos de Upar. |
+| **Chefes + Mineração** | Prioriza os favoritos globais e minera no primeiro andar das Minas Profundas durante a espera. Uma falha na mineração suspende só a coleta. Usa build própria, com compra inicial de picareta opcional. |
 | **Chefes globais** | Mantém o fluxo de favoritos, entrada, combate, sorteio e vendas do Bot de Chefes. Selecione os favoritos no jogo e habilite as funções desejadas no painel. |
 | **Dungeon** | Oferece **Fornalha de Brasgor**, **Galeria Esquecida** e **Tumba do Faraó Esquecido**. Usa as mecânicas de cada mapa, incluindo Entrada B e onda do ninho na Galeria, estátuas e hieróglifos na Tumba. Repete até acabar as chaves; pode parar ao reunir os materiais da relíquia. Em bloqueio/manutenção, quatro falhas de entrada ou inconsistência nas estátuas da Tumba, pausa com o motivo no painel. |
 | **Chefes de mapa** | Escolha o mapa diretamente; não há seleção por nível. Exibe o alvo salvo e repete as entradas. Inicia o combate com espera reduzida, usa Automático, skills, buffs e poções. Após a morte, guarda a posição do chefe, vai até esse ponto e coleta o baú antes da próxima entrada. Vitórias não enviam ntfy. O jogo ainda valida nível e desbloqueios; em indisponibilidade, aguarda e tenta novamente. |

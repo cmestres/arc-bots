@@ -12,7 +12,7 @@ function ambiente(){
     const xp={navegando:()=>true,interromper(){acoes.push('interromper');},
         aguardar(fn){acoes.push('upar');liberado=fn;},emChefeMapa:()=>progresso};
     const s={entradaXPAte:0,captchaDesde:0,entradas:0,cfg:{entrarChefes:true},BUSCA_MS:1000,
-        Date:{now:()=>20000},pode:()=>true,campoXP:()=>xp,listaAberta:()=>true,
+        Date:{now:()=>20000},RT:{atividadeAtual:()=> 'chefesXP'},pode:()=>true,campoXP:()=>xp,listaAberta:()=>true,
         abaFavoritos:()=>({classList:{contains:()=>true}}),botaoEntrar:()=>favorito,
         naArena:()=>false,sorteioAberto:()=>false,status(){},clicar(){acoes.push('entrar');}};
     vm.runInNewContext(source.slice(start,end)+';globalThis.api={procurarChefe,concluirProgressaoCampo};',s);

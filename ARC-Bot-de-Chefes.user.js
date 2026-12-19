@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot de Chefes
 // @namespace    arc-bot-chefes
-// @version      2.9.14
+// @version      2.10.0
 // @description  Entra nos chefes favoritos (prioridade total), usa buffs e poções, mantém a Caçada, choca ovos, vende itens no Valtor e no Ferreiro, e pausa e avisa no celular quando aparece captcha.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -22,7 +22,7 @@
     // ficam na página de verdade (unsafeWindow). Sem isso o bot não enxergava a categoria e não vendia nada.
     const JOGO = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
 
-    const VERSAO = '2.9.14';
+    const VERSAO = '2.10.0';
     const RT = globalThis.ARCCompletoRuntime;
     const TITULO_ORIG = document.title;
     // ===================== AJUSTES =====================
@@ -240,7 +240,7 @@
     function usarCartaPronta() {
         const agora = Date.now();
         if (agora < aguardarInvocacao || !cfg.ligado || !cfg.usarSkills || captchaDesde || comprando) return false;
-        if (RT && !['upar', 'chefesXP', 'globais', 'mapa'].includes(RT.atividadeAtual())) return false;
+        if (RT && !['upar', 'chefesXP', 'chefesMineracao', 'globais', 'mapa'].includes(RT.atividadeAtual())) return false;
         const inv = JOGO.ARC_INVOCA;
         if (!inv?.estado || !inv.ativo || !JOGO.arcCartasLib?.() || inv.ativo()) return false;
         const sala = JOGO.ARC_PLAZA?.room?.() || '';
@@ -376,8 +376,8 @@
         if (janelaChefeAberta() && pode('fechar', 1500)) clicar(document.querySelector('.wb-abox .wb-x'));
     }
 
-    const modoGlobal = () => !RT || ['globais', 'chefesXP'].includes(RT.atividadeAtual());
-    const campoXP = () => RT?.atividadeAtual() === 'chefesXP' ? RT.motores.chefesXP : null;
+    const modoGlobal = () => !RT || ['globais', 'chefesXP', 'chefesMineracao'].includes(RT.atividadeAtual());
+    const campoXP = () => ['chefesXP', 'chefesMineracao'].includes(RT?.atividadeAtual()) ? RT.motores[RT.atividadeAtual()] : null;
     let entradaXPAte = 0;
     function concluirProgressaoCampo() {
         const xp = campoXP();
@@ -390,6 +390,7 @@
         if (!pode('busca', BUSCA_MS)) return;
 
         const xp = campoXP();
+        xp?.consultar?.();
         if (xp && Date.now() < entradaXPAte) return;
         if (!listaAberta()) {
             if (xp?.navegando()) return;
@@ -420,8 +421,10 @@
             status('chefe favorito no campo: entrando');
         } else {
             if (xp) {
+                // A lista de chefes sobre o canvas impediria os cliques nas jazidas.
+                if (RT?.atividadeAtual() === 'chefesMineracao') clicar(document.querySelector('.wb-abox .wb-x'));
                 xp.aguardar(() => cfg.entrarChefes && !naArena() && !sorteioAberto() && !captchaDesde &&
-                    !(listaAberta() && abaFavoritos()?.classList.contains('on') && botaoEntrar()));
+                    !(listaAberta() && (!abaFavoritos()?.classList.contains('on') || botaoEntrar())));
                 return;
             }
             // sem chefe pra entrar agora: aproveita pra repor poções se alguma estiver abaixo de 50
@@ -602,7 +605,7 @@
 
     // ===================== v1.4: DESTRAVAR SOZINHO =====================
     // estados normais (podem durar muito): esperando chefe nascer, lutando, parado, sorteio, captcha
-    const NORMAL = /^(aguardando um chefe|lutando|parado|na arena|poções repostas|comprando|poções acabando|vendendo|cuidando dos ovos|entrada em chefes desligada|captcha)/;
+    const NORMAL = /^(aguardando um chefe|lutando|parado|na arena|poções repostas|comprando|poções acabando|vendendo|cuidando dos ovos|entrada em chefes desligada|captcha|Mineração)/;
     let statusDesde = Date.now(), sorteioDesde = 0, destravadas = [];
     function destravar(motivo) {
         status('destravando: ' + motivo);
@@ -1193,7 +1196,7 @@
     let entradas = 0;
     let ultimoEvento = '';     // v1.6.1: último evento (o painel mostra a lista)
     function garantirCacadaSempreQuePossivel() {
-        const bloqueadaPeloModo = RT && ['dungeon', 'pesca', 'mineracao', 'pocoes', 'chefesXP'].includes(RT.atividadeAtual());
+        const bloqueadaPeloModo = RT && ['dungeon', 'pesca', 'mineracao', 'pocoes', 'chefesXP', 'chefesMineracao'].includes(RT.atividadeAtual());
         if (cfg.ligado && !bloqueadaPeloModo && !cfg.cacada) { cfg.cacada = true; salvar(); }
     }
     function tick() {
@@ -1240,7 +1243,7 @@
             }
             fecharLuta();                      // saiu da arena: guarda o resultado no relatório
             autoLigadoNestaArena = false;      // saiu da arena: na próxima entrada liga de novo
-            if (RT?.atividadeAtual() === 'chefesXP') {
+            if (['chefesXP', 'chefesMineracao'].includes(RT?.atividadeAtual())) {
                 if (!cfg.entrarChefes) { status('entrada em chefes desligada · ative em Funções'); return; }
                 procurarChefe();
                 return;
@@ -1765,7 +1768,7 @@
         pausar() { if (cfg.ligado) alternar(); },
         retomar() { if (!cfg.ligado) alternar(); },
         prepararPesca() {
-            if (RT.atividadeAtual() === 'mineracao') return pararOndasParaAtividade('Mineração');
+            if (['mineracao', 'chefesMineracao'].includes(RT.atividadeAtual())) return pararOndasParaAtividade('Mineração');
             if (RT.atividadeAtual() === 'dungeon') return pararOndasParaAtividade('Dungeon');
             const st = lerCac();
             if (st.chefe) return false;

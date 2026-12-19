@@ -113,7 +113,7 @@
             // No salão inicial o ferro é Nv 1. O aviso vermelho dos níveis altos é mais longo.
             if(req!==nivel.nome)continue;
             const x=(nv.l+nv.r)/2,y=nv.d+Math.round(39*Math.min(1.3,Math.max(1,nv.width/21)));
-            resultado.push({c,x,y,s:'Jazida de '+nome.nome,nv:req,ocr:true,dist:Math.hypot(x-w/2,y-h/2)});
+            resultado.push({c,x,y,s:'Jazida de '+nome.nome,nv:req,ocr:true,t:Date.now(),dist:Math.hypot(x-w/2,y-h/2)});
         }
         return resultado;
     }
@@ -286,7 +286,8 @@
             if(!c) return false;
             const r=c.getBoundingClientRect();
             // O jogo segue o herói no centro. A escala observada no primeiro salão é ~22,6 px/casa.
-            if(rotulo && (rotulo.c.clientWidth!==c.clientWidth || rotulo.c.clientHeight!==c.clientHeight))return false;
+            if(rotulo && (rotulo.c.ownerDocument!==w.document || rotulo.c.isConnected===false ||
+                rotulo.c.clientWidth!==c.clientWidth || rotulo.c.clientHeight!==c.clientHeight))return false;
             const escala=rotulo?1:Math.min(1,(r.width/2-32)/(22.6*Math.abs(p[0]-pos[0])||1),(r.height/2-32)/(22.6*Math.abs(p[1]-pos[1])||1));
             if(escala<=0)return false;
             const z=22.6*escala, x=r.left+(rotulo ? rotulo.x : r.width/2+(p[0]-pos[0])*z), y=r.top+(rotulo ? rotulo.y : r.height/2+(p[1]-pos[1])*z);
@@ -315,6 +316,7 @@
             },
             abrir(){ const e=botao(/^Profissões$/i) || doc.querySelector('.rtp-menu') || botao(/^Menu \(Esc\)$/i); if(e&&vis(e)) e.click(); },
             fechar, campo,
+            cancelar(){const el=painel();if(el)fechar(el);},
             viajar(el){const b=botao(/^Ir para as Minas Profundas$/i,el);if(!b||b.disabled)return false;b.click();return true;},
             comprar(el){const b=botao(/^Comprar picareta$/i,el);if(!b||b.disabled)return false;b.click();return true;}
         };
@@ -360,7 +362,7 @@
         const raio=Math.min(30,20+5*passos), f=Math.min(Math.max(0,dist-1),raio)/(dist||1);
         return [pos[0]+dx*f,pos[1]+dy*f];
     }
-    function criar(runtime, ui, agora=Date.now, radar=null) {
+    function criar(runtime, ui, agora=Date.now, radar=null, {modo='mineracao',permitido=()=>true,aoPausar=null}={}) {
         let origemBusca="",travado=0;
         let viuBarra=false,premioAnterior=null,semAlvoDesde=0,podeLog=0,deslocamento=null, inicioRadar=null, ultimoAlvo='', ignorarAte=0, passos=0;
         let ritmo=estimador();
@@ -368,7 +370,7 @@
         let lote=0, partida=0, parado=0, posicao='', coletaPronta=false, estavelDesde=null;
         const ate=new Map();
         function dizer(m){if(m!==estado){estado=m;runtime.status('Mineração · '+m);}}
-        function pausa(m){dizer(m);runtime.pausar('Mineração · '+m);}
+        function pausa(m){dizer(m);if(aoPausar)aoPausar(m);else runtime.pausar('Mineração · '+m);}
         function parar(){travado=0;viuBarra=false;premioAnterior=null;semAlvoDesde=0;radar?.limpar();inicioRadar=null;deslocamento=null;passos=0;ignorarAte=0;ritmo=estimador();lote=0;coletaPronta=false;estavelDesde=null;ate.clear();espera=0;etapa='';anterior=null;alvo=null;verificada=false;falhas=0;estado='pausado';}
         function passo(nome, ms, acao, max=4){
             const t=agora();
@@ -377,7 +379,7 @@
             dizer(nome);espera=t+ms;acao();
         }
         function tick(){
-            if(!runtime.canAct('mineracao') || agora()<espera) return;
+            if(!runtime.canAct(modo) || !permitido() || agora()<espera) return;
             try {
                 const s=ui.ler(!!alvo), t=agora();
                 if(!s.mina || !coletaPronta){
@@ -505,11 +507,50 @@
         }
         return {tick,parar,resumo:()=>estado+' · '+total+(total===1?' lote com XP':' lotes com XP')+(anterior?ritmo.resumo(anterior,lote):'')};
     }
+    function criarEsperaChefes(runtime,ui,agora=Date.now,radar=null){
+        let livre=null,autorizadoAte=0,suspensa='';
+        // A busca dos favoritos renova esta autorização. Se parar de responder,
+        // o coletor não pode continuar indefinidamente com uma decisão antiga.
+        const permitido=()=>!suspensa && !!livre && agora()<autorizadoAte &&
+            runtime.canAct('chefesMineracao') && !runtime.emEncontro() && livre();
+        const motor=criar(runtime,ui,agora,radar,{modo:'chefesMineracao',permitido,
+            aoPausar(motivo){
+                suspensa=motivo;interromper();
+                runtime.log('Mineração suspensa · '+motivo+' · continuando os chefes globais. Pause e ligue para tentar novamente.');
+            }});
+        function interromper(){
+            if(!livre)return;
+            livre=null;autorizadoAte=0;motor.parar();
+            try{ui.cancelar?.();}catch(e){runtime.log('Mineração · não consegui fechar Profissões: '+e.message);}
+        }
+        function tick(){
+            if(!livre)return;
+            if(agora()>=autorizadoAte || !runtime.canAct('chefesMineracao') || runtime.emEncontro()){
+                interromper();return;
+            }
+            // Abrir a lista ou mudar para Favoritos suspende os cliques por um
+            // instante, preservando a coleta. A entrada no chefe a revoga de vez.
+            if(!permitido())return;
+            motor.tick();
+        }
+        return {
+            tick,interromper,permitido,navegando:()=>false,
+            consultar(){if(livre && !suspensa)autorizadoAte=agora()+3000;},
+            aguardar(valido){
+                if(suspensa){runtime.status('Mineração suspensa · '+suspensa+' · aguardando chefe favorito');return;}
+                livre=valido;autorizadoAte=agora()+3000;tick();
+            },
+            parar(){interromper();motor.parar();suspensa='';},
+            resumo:()=>suspensa?'suspensa: '+suspensa+' · chefes ativos':motor.resumo(),
+        };
+    }
     function iniciar(doc,runtime){
         if(!runtime?.core || runtime.motores.mineracao)return;
-        const ui=interfaceJogo(doc), motor=criar(runtime,ui,Date.now,criarRadar(typeof unsafeWindow!=='undefined'?unsafeWindow.document:doc,true));
+        const ui=interfaceJogo(doc),radar=criarRadar(typeof unsafeWindow!=='undefined'?unsafeWindow.document:doc,true),motor=criar(runtime,ui,Date.now,radar);
         motor.raras=criarOportunista(runtime,ui,criarRadar(doc));
-        runtime.registrar('mineracao',motor);setInterval(motor.tick,210);
+        const misto=criarEsperaChefes(runtime,ui,Date.now,radar);
+        runtime.registrar('mineracao',motor);runtime.registrar('chefesMineracao',misto);
+        setInterval(motor.tick,210);setInterval(misto.tick,210);
     }
-    return {setorBusca,passoBusca,nasMinas,lerImagem,motivoPausa,estimador,criarOportunista,lerRotulos,escolherRara,criar,iniciar,ficha,ganho,escolher,ferro,gemas,interfaceJogo};
+    return {setorBusca,passoBusca,nasMinas,lerImagem,motivoPausa,estimador,criarOportunista,criarEsperaChefes,lerRotulos,escolherRara,criar,iniciar,ficha,ganho,escolher,ferro,gemas,interfaceJogo};
 });
