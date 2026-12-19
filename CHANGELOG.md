@@ -2,6 +2,12 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## 3.21.0
+
+- Atualize o Completo e recarregue. Inclui as correções de servidor do `@vem` da 3.20.1 e as cartas de chefe da 3.20.2. O **spot atual salvo** em Ajustes agora também é usado por **Upar e Chefes + Upar** quando o personagem está no mesmo mapa: o bot vai às coordenadas salvas e permanece farmando ali.
+- Nesse mapa, o ponto salvo tem prioridade sobre densidade, disputa, baixo XP e ausência da lista recente de jogadores. Salvar outra coordenada atualiza o destino. Nos demais mapas, ao apagar o spot ou com coordenadas inválidas, a escolha automática continua normalmente; o bot não viaja até o mapa salvo apenas por causa dessa regra.
+- O diagnóstico e o painel identificam **spot salvo**. O farm de poções mantém o comportamento existente. O teste `test-spot-salvo.js` executa a função real de navegação de spot e cobre permanência, disputa, falta de dados, mudança de mapa e retomada automática.
+
 ## 3.20.2
 
 - Atualize o Completo e recarregue. Inclui o motor de Chefes 2.9.13. Em **Usar buffs e habilidades**, o bot também usa as cartas de chefe equipadas no Grimório, nas vagas de teclas padrão `0`, `-` e `=`.

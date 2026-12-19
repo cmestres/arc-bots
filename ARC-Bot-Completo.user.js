@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.20.2
+// @version      3.21.0
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -1871,7 +1871,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
   <div class="sec">Farm de poções (função de fundo)</div>
   <div class="fld"><span>Mapa</span><select id="arc-farm-pocoes-mapa"></select></div>
   <div><button class="bt sec" id="arc-farm-pocoes-salvar">Salvar spot atual</button> <button class="bt sec" id="arc-farm-pocoes-agora">Farmar agora</button></div>
-  <p id="arc-farm-pocoes-spot">Vá até o mapa e o ponto desejado antes de salvar.</p>
+  <p id="arc-farm-pocoes-spot">Vá até o ponto desejado antes de salvar. Upar/Chefes + Upar também farma aqui quando estiver neste mapa.</p>
   <div class="sec">Teclas</div>
   <div class="fld"><span>Buffs</span><input type="text" data-cfg="buffs"></div>
   <div class="fld"><span>Habilidades</span><input type="text" data-cfg="skills"></div>
@@ -4518,7 +4518,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
 (function () {
     'use strict';
     if (window.top !== window.self) return;     // só roda na página principal, nunca dentro do iframe do mapa
-    const VERSAO = '0.30.1';
+    const VERSAO = '0.31.0';
     const RT = globalThis.ARCCompletoRuntime;
     const MODOS = ['upar', 'chefesXP', 'mapa', 'pocoes'];
     let campoMisto = null, geracaoCampo = 0, tarefaCampo = null;
@@ -5242,11 +5242,34 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
         await espera(400);
         fecharMapa();
     }
+    function spotSalvoNesteMapa(nomeMapa){
+        const salvo=RT?.core?.cfg?.farmPocoesSpot;
+        if(!salvo||!Number.isFinite(salvo.x)||!Number.isFinite(salvo.y))return null;
+        const mapa=MAPAS.find(m=>m[0]===salvo.mapa&&nomeMapa.includes(m[1]));
+        return mapa?{mapa:mapa[0],x:salvo.x,y:salvo.y}:null;
+    }
     // chamado nas tarefas: escolhe/troca o spot
     async function cuidarDoSpot() {
         const mapa = mapaAtual();
         if (!mapa || naArenaChefe() || /Praça/.test(mapa)) return false;
         const nomeMapa = mapa.replace(/^[\d,\s]+/, '');
+        const salvo=spotSalvoNesteMapa(nomeMapa);
+        if(salvo){
+            const chave=`${salvo.mapa}|${salvo.x},${salvo.y}`;
+            if(!spot.salvo||spot.mapa!==nomeMapa||spot.salvoChave!==chave){
+                spot={mapa:nomeMapa,lista:[{x:salvo.x,y:salvo.y,n:0}],i:0,desde:0,xp0:xpTotal(),melhor:0,salvo:true,salvoChave:chave};
+            }
+            const pos=posicao();if(!pos)return false;
+            if(Math.hypot(pos[0]-salvo.x,pos[1]-salvo.y)>3){
+                if(!pode('spot-salvo:'+chave,10000))return false;
+                log(`indo pro spot salvo ${salvo.x},${salvo.y}`);
+                await irAteCoordenada(salvo.x,salvo.y);await espera(3000);
+                spot.desde=Date.now();spot.xp0=xpTotal();ultimoXpEm=Date.now();return true;
+            }
+            if(!spot.desde){spot.desde=Date.now();spot.xp0=xpTotal();}
+            return false;
+        }
+        if(spot.salvo)spot={mapa:'',lista:[],i:0,desde:0,xp0:0,melhor:0};
         // v0.17: se a lista veio vazia (mapa ainda carregando quando chegou), tenta de novo. Antes ela ficava
         // vazia pra sempre: o bot marcava o mapa como "já calculado" e o personagem ficava parado na entrada.
         if (spot.mapa !== nomeMapa || !spot.lista.length) {
@@ -6625,6 +6648,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
             diagnostico() {
                 const a = spot.lista[spot.i];
                 const leitura = listaRecente() ? 'leitura há ' + Math.floor((Date.now()-outros.em)/1000) + ' s' : 'sem dados recentes de jogadores';
+                if(spot.salvo&&a)return 'Spot salvo ' + a.x + ',' + a.y + ' · permanência fixa';
                 if (!a || spot.mapa !== mapaAtual()) return 'Procurando spot · ' + leitura;
                 const perto = listaRecente() ? jogadoresPerto(a.x,a.y).length : null;
                 return 'Alvo ' + a.x + ',' + a.y + ' · ' + a.n + ' mobs' + (perto === null ? '' : ' · ' + perto + ' perto') + ' · ' + leitura;
@@ -6737,7 +6761,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
         $('c-ouro').textContent = fmt(ouro());
         $('l-mapa').textContent = mapaAtual() || '–';
         const a = spot.lista[spot.i];
-        $('l-spot').textContent = a ? `${a.x},${a.y} · ${a.n} monstros (${spot.i + 1}/${spot.lista.length})` : '–';
+        $('l-spot').textContent = a ? (spot.salvo?`${a.x},${a.y} · spot salvo`:`${a.x},${a.y} · ${a.n} monstros (${spot.i + 1}/${spot.lista.length})`) : '–';
         const gb = document.querySelector('.rgp-box');
         $('l-grupo').textContent = (!cfg.grupo ? 'desligado' : semGrupo() ? 'procurando…' : (txt(gb).match(/\d\/6/) || ['no grupo'])[0]) + ' · servidor ' + (servidorAtual() || '–');
         { const c = lerCacada(); $('l-cacada').textContent = !cfg.cacada ? 'desligada' : c.chefe ? 'luta de chefe' : c.ativa ? `${c.dif} · onda ${c.onda}` : (cacadaLiberaNv && nivel() < cacadaLiberaNv ? `libera no Nv ${cacadaLiberaNv}` : 'parada'); }
@@ -9811,7 +9835,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.20.2';
+    const VERSAO = '3.21.0';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',
@@ -9902,7 +9926,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
             select.value = cfg.farmPocoesMapa || mapas[0]?.[0] || '';
             const spot = cfg.farmPocoesSpot;
             const mapa = spot && mapas.find(m => m[0] === spot.mapa);
-            texto.textContent = spot && mapa ? `Spot salvo: ${mapa[1]} · ${spot.x},${spot.y}` : 'Nenhum spot salvo; o bot escolhe um automaticamente.';
+            texto.textContent = spot && mapa ? `Spot salvo: ${mapa[1]} · ${spot.x},${spot.y} · também usado no Upar/misto deste mapa` : 'Nenhum spot salvo; o bot escolhe um automaticamente.';
         };
         for (const m of mapas) {
             const opcao = doc.createElement('option'); opcao.value = m[0]; opcao.textContent = `${m[1]} · Nv ${m[2]}`; select.appendChild(opcao);

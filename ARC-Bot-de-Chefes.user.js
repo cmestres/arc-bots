@@ -1431,7 +1431,7 @@
   <div class="sec">Farm de poções (função de fundo)</div>
   <div class="fld"><span>Mapa</span><select id="arc-farm-pocoes-mapa"></select></div>
   <div><button class="bt sec" id="arc-farm-pocoes-salvar">Salvar spot atual</button> <button class="bt sec" id="arc-farm-pocoes-agora">Farmar agora</button></div>
-  <p id="arc-farm-pocoes-spot">Vá até o mapa e o ponto desejado antes de salvar.</p>
+  <p id="arc-farm-pocoes-spot">Vá até o ponto desejado antes de salvar. Upar/Chefes + Upar também farma aqui quando estiver neste mapa.</p>
   <div class="sec">Teclas</div>
   <div class="fld"><span>Buffs</span><input type="text" data-cfg="buffs"></div>
   <div class="fld"><span>Habilidades</span><input type="text" data-cfg="skills"></div>

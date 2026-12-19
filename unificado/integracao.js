@@ -54,7 +54,7 @@
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.20.2';
+    const VERSAO = '3.21.0';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',
@@ -145,7 +145,7 @@
             select.value = cfg.farmPocoesMapa || mapas[0]?.[0] || '';
             const spot = cfg.farmPocoesSpot;
             const mapa = spot && mapas.find(m => m[0] === spot.mapa);
-            texto.textContent = spot && mapa ? `Spot salvo: ${mapa[1]} · ${spot.x},${spot.y}` : 'Nenhum spot salvo; o bot escolhe um automaticamente.';
+            texto.textContent = spot && mapa ? `Spot salvo: ${mapa[1]} · ${spot.x},${spot.y} · também usado no Upar/misto deste mapa` : 'Nenhum spot salvo; o bot escolhe um automaticamente.';
         };
         for (const m of mapas) {
             const opcao = doc.createElement('option'); opcao.value = m[0]; opcao.textContent = `${m[1]} · Nv ${m[2]}`; select.appendChild(opcao);
