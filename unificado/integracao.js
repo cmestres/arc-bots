@@ -4,6 +4,7 @@
         module.exports = api;
         return;
     }
+    api.iniciarGrupo(globalThis.ARCCompletoRuntime);
     let tentativas = 0;
     function iniciar() {
         if (!api.integrarPainel(document)) {
@@ -53,7 +54,7 @@
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.18.0';
+    const VERSAO = '3.19.0';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',
@@ -452,7 +453,7 @@
     }
 
     const AJUDA = 'Pode escrever do seu jeito, ex.: "tá trabalhando?", "manda o resumo", "alguém falou de mim?".\n' +
-        'Grupo no Upar · /follow · /follow status · /follow off\nConsultas: /status · /relatorio · /chat\nAções: /desligar · /ligar · /f5 (recarrega a página)\n' +
+        'Grupo no Upar · /follow · /follow status · /follow off\nConsultas: /status · /relatorio · /chat\nAções: /desligar · /ligar · /reload (local) · /vem e /f5 (Grupo)\n' +
         'Ou toque nos botões embaixo de cada resposta.';
     // Ações só valem como ordem (sem "?"): "tá desligado?" é pergunta de status, "desliga" é ordem.
     const ACOES = [
@@ -466,7 +467,83 @@
         ['status', /\b(status|on|off|ligado|desligado|rodando|funcionando|trabalhando|farmando|online|vivo|caiu|parou|parado|travou|travado|captcha|como (ta|esta|vai)|tudo (certo|bem|ok)|e ai|oi|ola)\b|\?/],
         ['ajuda', /\b(ajuda|help|comandos?|menu|opcoes)\b/],
     ];
+    // O jogo substitui o array ao carregar histórico. Só considerar acréscimos ao array atual.
+    function controleGrupo(rt, pagina, storage, recarregar, agora=Date.now) {
+        let canal, lista, ultimo, pendente, reiniciando=false;
+        const comandos=new Set(['@vem','@f5']);
+        const dados=()=>{
+            const p=pagina.ARC_PARTY, id=p?.party?.()?.id, eu=p?.you?.(), membros=p?.members?.()||[];
+            const chat=p?.state?.()?.chat;
+            if(id==null||!eu||!membros.some(x=>x.nick===eu)||!Array.isArray(chat))return null;
+            return {p,eu,membros,chat,chave:JSON.stringify([eu,id])};
+        };
+        function agir(d,ordem){
+            if(reiniciando)return;
+            if(ordem==='@f5'){
+                reiniciando=true;
+                rt.log('Grupo · @f5 recebido. Recarregando.');
+                recarregar();return;
+            }
+            const lider=d.membros.find(x=>x.leader||x.nick===d.p.party()?.leader);
+            if(!lider)return;
+            pendente={chave:d.chave,lider:lider.nick,ate:agora()+120000};
+        }
+        function conferir(){
+            if(reiniciando)return;
+            const d=dados();
+            if(!d){lista=canal=pendente=null;return;}
+            const novas=canal===d.chave&&lista===d.chat
+                ? d.chat.slice(ultimo?d.chat.lastIndexOf(ultimo)+1:0):[];
+            canal=d.chave;lista=d.chat;ultimo=lista.at(-1);
+            for(const m of novas){
+                const ordem=String(m?.text||'').trim().toLowerCase();
+                if(!comandos.has(ordem)||!d.membros.some(x=>x.nick===m.nick))continue;
+                const key='arcGrupoOrdem:'+d.chave+ordem;
+                const prev=JSON.parse(storage.getItem(key)||'null');
+                const seq=Number(m.seq);
+                if(prev&&(agora()-prev.em<10000||seq>0&&seq===prev.seq))continue;
+                storage.setItem(key,JSON.stringify({em:agora(),seq}));
+                agir(d,ordem);
+                if(reiniciando)return;
+            }
+            if(!pendente)return;
+            const lider=d.membros.find(x=>x.leader||x.nick===d.p.party()?.leader);
+            if(pendente.chave!==canal||agora()>pendente.ate||lider?.nick!==pendente.lider){
+                pendente=null;rt.log('Grupo · @vem expirou ou a liderança mudou');return;
+            }
+            if(!rt.core||!rt.motores.upar||rt.emEncontro()||rt.core.bloqueado())return;
+            const trocar=rt.config.modo!=='upar'||rt.atividadeAtual()!=='upar'||rt.config.agendaAtiva;
+            const resultado=rt.motores.upar.follow(lider.nick===d.eu?'followOff':'vem');
+            if(lider.nick!==d.eu&&!resultado.startsWith('Follow ligado'))return;
+            rt.log('Grupo · @vem · Upar com '+lider.nick);
+            if(trocar){
+                rt.salvar({...rt.config,modo:'upar',agendaAtiva:false});
+                storage.setItem('arcCompletoAgendaRetomar','1');
+                reiniciando=true;recarregar();
+            }else rt.core.retomar();
+            pendente=null;
+        }
+        function enviar(ordem){
+            const d=dados();
+            if(!d)return 'Sem grupo ativo. Nenhuma mensagem enviada.';
+            if(!comandos.has(ordem)||reiniciando)return 'Comando indisponível.';
+            conferir();
+            if(reiniciando||!pagina.arcUI?.chat?.send?.('grupo',ordem))return 'O jogo não aceitou o envio ao Grupo.';
+            return ordem+' encaminhado ao chat de Grupo. A execução depende da entrega pelo jogo.';
+        }
+        return {conferir,enviar};
+    }
+    function iniciarGrupo(rt) {
+        if(!rt||rt.ordensGrupo)return;
+        const pagina=typeof unsafeWindow==='undefined'?window:unsafeWindow;
+        const ctrl=rt.ordensGrupo=controleGrupo(rt,pagina,localStorage,()=>setTimeout(()=>location.reload(),1200));
+        const ler=()=>{try{ctrl.conferir();}catch(e){rt.log('Grupo · '+e.message);}};
+        ler();setInterval(ler,500);
+    }
     function entenderComando(texto) {
+        const ordem=String(texto).trim().toLowerCase();
+        if(ordem==='/vem'||ordem==='/f5')return ordem==='/vem'?'grupoVem':'grupoF5';
+        if(/^\/(vem|f5)\b/.test(ordem))return null;
         const t = semAcento(texto).replace(/[!.,;:]+/g, ' ').replace(/\s+/g, ' ').trim();
         if(/^\/follow\b/.test(t))return ({'/follow':'follow','/follow on':'follow','/follow off':'followOff','/follow status':'followStatus'})[t]||null;
         const exato = t.match(/^\/(\w+)/);
@@ -484,6 +561,10 @@
     function botaoLiga(doc) { return doc.querySelector('#arcbot-liga'); }
     function responderComando(texto, doc = document, storage = localStorage) {
         const cmd = entenderComando(texto);
+        if(cmd==='grupoVem'||cmd==='grupoF5'){
+            const ctrl=globalThis.ARCCompletoRuntime?.ordensGrupo;
+            return {titulo:'ARC · Grupo',corpo:ctrl?.enviar(cmd==='grupoVem'?'@vem':'@f5')||'Grupo indisponível.'};
+        }
         if(cmd?.startsWith('follow')){
             const motor=globalThis.ARCCompletoRuntime?.motores?.upar;
             return {titulo:'ARC · Follow',corpo:motor?.follow?.(cmd)||'Aguardando o módulo Upar.'};
@@ -509,9 +590,9 @@
     function botoes(cmdTopico, alerta = false, grupo = '') {
         if (grupo === 'consultas') alerta = false;
         const lista = grupo === 'follow' ? [['Seguir','/follow'],['Status','/follow status'],['Parar de seguir','/follow off']]
-            : grupo === 'controle' ? [['Ligar', '/ligar'], ['Desligar', '/desligar'], ['F5', '/f5']]
-            : alerta === 'desligado' ? [['Status', '/status'], ['Ligar', '/ligar'], ['F5', '/f5']]
-            : alerta ? [['Status', '/status'], ['F5', '/f5'], ['Desligar', '/desligar']]
+            : grupo === 'controle' ? [['Ligar', '/ligar'], ['Desligar', '/desligar'], ['F5 local', '/reload']]
+            : alerta === 'desligado' ? [['Status', '/status'], ['Ligar', '/ligar'], ['F5 local', '/reload']]
+            : alerta ? [['Status', '/status'], ['F5 local', '/reload'], ['Desligar', '/desligar']]
             : [['Status', '/status'], ['Relatório', '/relatorio'], ['Chat', '/chat']];
         return lista.map(([label, body]) =>
             ({ action: 'http', label, url: 'https://ntfy.sh/' + encodeURIComponent(cmdTopico), method: 'POST', body, clear: grupo !== 'controle' }));
@@ -553,7 +634,7 @@
                     // Comando velho (mais de 10 min, ex.: o PC estava dormindo) não executa ação.
                     const velho = !Number.isFinite(m.time) || (Number.isFinite(agora) && (agora - m.time > 600 || m.time > agora + 30));
                     const comando = entenderComando(m.message || '');
-                    const acao = ['desligar', 'ligar', 'f5', 'follow', 'followOff'].includes(comando);
+                    const acao = ['desligar', 'ligar', 'f5', 'grupoVem', 'grupoF5', 'follow', 'followOff'].includes(comando);
                     const resp = velho && acao
                         ? { titulo: 'ARC · ordem ignorada', corpo: 'Ignorei "' + String(m.message).slice(0, 40) + '": chegou há mais de 10 min. Mande de novo.' }
                         : responderComando(m.message || '', doc, storage);
@@ -581,7 +662,7 @@
         const sec = doc.createElement('div');
         sec.id = 'arc-cmd-sec';
         sec.innerHTML = '<div class="sec">Comandos pelo celular</div>' +
-            '<label class="tg" id="arc-cmd-tg"><span>Responder comandos<small>/follow, status, resumo, chat, desligar, ligar e F5 — escreva ou use os botões</small></span><i class="sw"></i></label>' +
+            '<label class="tg" id="arc-cmd-tg"><span>Responder comandos<small>/vem e /f5 no Grupo, /reload local, /follow, status, resumo, chat, desligar e ligar — escreva ou use os botões</small></span><i class="sw"></i></label>' +
             '<div class="lin"><span>Mande no tópico</span><span id="arc-cmd-topico" style="user-select:text">–</span></div>';
         ajustes.appendChild(sec);
         const desenhar = () => {
@@ -605,5 +686,5 @@
         setInterval(() => verificarComandos(doc), INTERVALO_COMANDOS);
     }
 
-    return { VERSAO, integrarPainel, integrarChat, integrarComandos, iniciarComandos, responderComando, entenderComando, botoes, avaliarSaude, monitorarAtividade, montarStatus, montarRelatorio, verificarComandos, verificarOCR, atualizarSaude, integrarFarmPocoes, aplicarModoPendente, iniciarAutomaticoSeNecessario, monitorarOCR };
+    return { VERSAO, controleGrupo, iniciarGrupo, integrarPainel, integrarChat, integrarComandos, iniciarComandos, responderComando, entenderComando, botoes, avaliarSaude, monitorarAtividade, montarStatus, montarRelatorio, verificarComandos, verificarOCR, atualizarSaude, integrarFarmPocoes, aplicarModoPendente, iniciarAutomaticoSeNecessario, monitorarOCR };
 });

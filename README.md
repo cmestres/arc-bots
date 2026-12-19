@@ -130,7 +130,7 @@ Com Upar ligado, prioriza o campo acessível do líder, mesmo com punição. No 
 
 ## Grupo e combate em campo
 
-Em **Modo → Upar ou Chefes + Upar → Grupo e combate em campo**, revise as opções, aplique e recarregue. O bot não envia mensagens de chat diretamente. Na PT fixa formada, somente o líder publica/atualiza o anúncio pelo quadro nativo enquanto houver vaga, no máximo uma vez a cada 10 minutos; o servidor pode divulgá-lo no Geral pela regra do jogo. Os demais modos não publicam anúncios. Convites, pedidos de entrada e Follow continuam disponíveis; mapa fixo tem prioridade sobre o destino do Follow. As opções automáticas do próprio jogo continuam independentes. Mantenha somente o Completo ativo no Tampermonkey.
+Em **Modo → Upar ou Chefes + Upar → Grupo e combate em campo**, revise as opções, aplique e recarregue. O envio ao Grupo fica restrito às ordens explícitas `/vem` e `/f5` via ntfy. Na PT fixa formada, somente o líder publica/atualiza o anúncio pelo quadro nativo enquanto houver vaga, no máximo uma vez a cada 10 minutos; o servidor pode divulgá-lo no Geral pela regra do jogo. Os demais modos não publicam anúncios. Convites, pedidos de entrada e Follow continuam disponíveis; mapa fixo tem prioridade sobre o destino do Follow. As opções automáticas do próprio jogo continuam independentes. Mantenha somente o Completo ativo no Tampermonkey.
 
 - **PT fixa:** o checkbox **PT fixa · Caio, VIRUS, 3nvull e Unm4ker** fica desmarcado por padrão. Ao marcar, Gerenciar grupo é ativado; desmarcar Gerenciar grupo desativa PT fixa. A regra só atua quando o personagem atual é um desses quatro; Hitmaker e outros terceiros a ignoram mesmo com o checkbox salvo. A party é reconhecida pelos integrantes, não pela liderança: Caio pode ser membro ou líder, e qualquer party com outro integrante fixo é preservada, inclusive para o próprio Caio. Os quatro não aceitam convites nem anúncios comuns. Convites identificados de qualquer integrante fixo são aceitos quando a diferença é de até 20 níveis; acima disso o jogo impede a entrada e o bot não tenta. Para trocar uma party comum por uma fixa, exige duas leituras de um anúncio válido. Nicks parecidos, dados divergentes e grupos cheios são ignorados. Na PT fixa formada, o líder remove somente terceiros após **30 segundos offline contínuos**; voltar antes zera o prazo. Integrantes fixos offline nunca são removidos, terceiros online permanecem, e usuários não líderes ou fora da equipe não executam kick. Enquanto houver vaga, somente o líder renova o anúncio nativo a cada 10 minutos, usando o mapa comum e o recado **PT fixa**. PT 6/6, pausa, perda da liderança e recarga nativa interrompem a renovação; o quadro aberto manualmente não é alterado.
 - **Mapa comum:** Upar escolhe o melhor mapa liberado pelo **menor nível válido entre os integrantes fixos presentes**. Os personagens mais altos podem voltar de mapa e sofrem a punição de XP do campo inferior, permitindo que os menores os alcancem e reduzindo o risco de ultrapassar a diferença de 20. Quando o menor sobe de nível e libera outro campo, o destino comum também sobe. Nível desconhecido segura a navegação; integrante ausente e terceiros não bloqueiam. Follow não desfaz a PT ao trocar de servidor nem a leva para fora do mapa comum.
@@ -144,6 +144,8 @@ Em **Modo → Upar ou Chefes + Upar → Grupo e combate em campo**, revise as op
 Consulte a [configuração pública do ARC](https://arcmmo.com/api/drop-config), o [quadro de grupos](https://arcmmo.com/game/js/grupo_ro3.js?v=31), o [controle de PvP](https://arcmmo.com/game/js/pk.js?v=12) e o [cálculo de campo](https://arcmmo.com/game/js/up.js?v=1743). Para reproduzir os cenários simulados, execute `node test-grupo.js`.
 
 ## Pontos no modo Upar
+
+No Farm INT → VIT da Build 1, se faltar ouro, o bot preserva os pontos das compras pendentes anteriores e adianta apenas habilidades gratuitas já previstas para o nível. Na verificação seguinte volta à prioridade original.
 
 Em **Builds → Preparar agora**, cada botão usa o herói ativo. Saia do combate primeiro. O bot pausa, abre Habilidades, seleciona a build, escolhe começar do zero se estiver vazia e compra os ranks pendentes até o nível atual. **Um clique gasta pontos e ouro e aceita os avisos de custo e de rank máximo das maestrias.** Esses ranks podem exigir Pedra para reverter. Interromper impede novas compras e preserva as concluídas. Consulte o histórico antes de repetir.
 
@@ -207,13 +209,28 @@ Na versão 1.2.0, o **Alerta de Chat** também vem dentro do Bot Completo, na ab
 
 ### Comandos pelo celular (v1.4.0)
 
+### Comandos no chat de Grupo
+
+Todos precisam do **Completo 3.19.0 ou superior** carregado. Qualquer integrante, inclusive alguém sem o bot, pode escrever uma ordem exata no Grupo. O script escuta mesmo com o painel desligado. Use em grupos de confiança.
+
+| No Grupo | Pelo ntfy | Efeito |
+|---|---|---|
+| `@vem` | `/vem` | Liga Upar, desativa a agenda ativa e faz os membros seguirem o líder atual. O líder fica no Upar sem seguir a si mesmo. |
+| `@f5` | `/f5` | Recarrega as páginas que receberam a ordem, inclusive a do remetente. Pode interromper atividades. |
+
+O ntfy encaminha a mensagem só ao Grupo do personagem. Sem grupo, não envia. O envio depende da entrega pelo jogo. Para recarregar apenas a sua página, use `/reload` ou **F5 local**. Descarte notificações antigas cujo botão F5 ainda envia `/f5`. Use tópicos de comando individuais por personagem.
+
+A convocação pode trocar de servidor mesmo com a troca automática desativada e prevalece sobre mapa fixo e PT fixa. Preserva o preset e as regras de acesso ao mapa. Aguarda até dois minutos para iniciar se houver encontro ou bloqueio. Depois segue as regras de reencontro do Follow. Use `/follow off` para parar de seguir. Reative a agenda manualmente se desejar. O chat carregado como histórico é ignorado e a repetição da mesma ordem em dez segundos é descartada.
+
+### Comandos no celular
+
 Com o tópico ntfy preenchido em **Ajustes**, o bot também lê o tópico **`<seu tópico>-cmd`** a cada 20 s e responde no seu tópico de avisos. Pode escrever do seu jeito ("tá trabalhando?", "manda o resumo", "desliga", "dá um f5") ou usar os comandos:
 
 - `/status`: diz se o bot está **TRABALHANDO** de verdade, e não só ligado. Ele acompanha onda e estado da Caçada, o que está fazendo, chefes, prêmios, poções, eventos e CAPTCHA. Os outros vereditos são **PARADO** (ligado, mas nada mudou em 10 min), **PRESO NO CAPTCHA** (mais de 3 min na tela), **COM PROBLEMA** (travado/erro) e **DESLIGADO**.
 - `/relatorio`, `/chat`, `/ajuda`.
-- Ações: `/desligar`, `/ligar` (o mesmo que o botão liga/F8) e `/f5` (recarrega a página e avisa quando voltar). Pergunta com "?" nunca executa ação ("tá desligado?" só consulta). Ordem que chega com mais de 10 min de atraso é ignorada.
+- Ações: `/desligar`, `/ligar` (o mesmo que o botão liga/F8) e `/reload` (F5 local com aviso de retorno). Pergunta com "?" nunca executa ação ("tá desligado?" só consulta). Ordem que chega com mais de 10 min de atraso é ignorada.
 
-Toda resposta traz botões: **Status · Relatório · Chat**; se houver problema, **Status · F5 · Desligar**; se estiver desligado, **Status · Ligar · F5**. Quem souber o tópico `-cmd` pode desligar ou dar F5, então use um tópico difícil de adivinhar. Liga/desliga em **Ajustes → Comandos pelo celular**. Só responde com a aba do jogo aberta.
+Toda resposta traz botões: **Status · Relatório · Chat**; se houver problema, **Status · F5 local · Desligar**; se estiver desligado, **Status · Ligar · F5 local**. Quem souber o tópico `-cmd` pode desligar ou dar F5, então use um tópico difícil de adivinhar. Liga/desliga em **Ajustes → Comandos pelo celular**. Só responde com a aba do jogo aberta.
 
 ### Estrutura e build
 

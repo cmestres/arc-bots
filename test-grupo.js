@@ -172,6 +172,10 @@ function prepararAnuncio(x){
  x=fixa(setup());x.a.nick='Hitmaker';x.a.level=1;await x.rotinaCampo(36);assert.deepEqual(x.acoes,['ir portal26'],'Hitmaker na PT não bloqueia');
  x=fixa(setup());x.lista=[x.eu];await x.rotinaCampo(36);assert.deepEqual(x.acoes,['ir portal26'],'integrante ausente não bloqueia');
  x=fixa(setup());x.a.serv=2;x.follow('follow');await x.rotinaCampo(36);assert.deepEqual(x.acoes,[],'Follow não desfaz a PT fixa trocando de servidor');
+ x=fixa(setup());x.a.serv=2;x.RT.config.trocarServidor=false;
+ x.RT.config.campos={upar:{modo:'fixo',mapa:'portal26'}};
+ x.follow('vem');await x.rotinaCampo(36);assert.deepEqual(x.acoes,['trocar'],'@vem prioriza a convocação explícita');
+ x.follow('followOff');assert(!x.memoriaUp().v.follow);
  x=fixa(setup());x.m=x.dest;x.a.level=30;x.follow('follow');await x.rotinaCampo(36);assert.deepEqual(x.acoes,[],'Follow também aguarda o mapa comum');
  x.a.level=31;await x.rotinaCampo(36);assert.deepEqual(x.acoes,['ir portal25']);
  for(const vence of [true,false]){

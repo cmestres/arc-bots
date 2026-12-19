@@ -1943,6 +1943,17 @@
         // Com Fluxo 2 e Tempestade, 90 é uma estimativa. A ficha real prevalece.
         return vel>=3||int>=95?'Vitalidade':'Inteligência';
     }
+    function gratuita(plano,nv,ranks,saldo,adiados){
+        // Não gastar pontos de nenhuma compra anterior ainda pendente.
+        for(const item of plano){
+            const [lv,id,r,c]=item,atual=ranks[id]??0;
+            if(lv>nv||atual>=r)continue;
+            saldo-=c;
+            if(saldo<0)return null;
+            if(typeof itens[id][1]==='number'&&atual===r-1&&!adiados.has(id))return item;
+        }
+        return null;
+    }
     function proxima(plano,nv,ranks){
         return plano.find(([lv,id,r])=>lv<=nv && (ranks[id]??0)<r);
     }
@@ -2060,23 +2071,35 @@
                         if(ranks[id]===null){aviso('rank não identificado · '+itens[id][0]);return false;}
                     }
                 }
-                for(let i=0;i<12&&ok()&&pontos()>0;i++){
-                    const item=proxima(plano,nv,ranks);
+                // Cada verificação recomeça pela primeira compra pendente.
+                let semOuro=false;
+                const adiados=new Set();
+                for(let i=0;i<12&&ok()&&pontos()>0;){
+                    const item=semOuro?gratuita(plano,nv,ranks,pontos(),adiados):proxima(plano,nv,ranks);
+                    if(!item&&semOuro){aviso('sem outra habilidade gratuita confirmada · prioridades preservadas');break;}
                     if(!item){reserva={chave,em:Date.now()};aviso('reservando '+pontos()+' ponto(s) para o próximo nível de compra');break;}
                     const [,id,r,c,g]=item,[nome,a]=itens[id];
                     const msg=nome+' R'+r+' · '+c+' pt'+(g?' · '+g+' ouro':'');
                     if(pontos()<c){reserva={chave,em:Date.now()};aviso('próxima compra · '+msg);break;}
                     if(!ok()||!await aba(a)||!ok()||rank(id)!==r-1){aviso('aba ou rank divergente · '+msg);return alterou;}
                     const b=linha(id)?.querySelector('.rhb-mais'),antes=pontos();
+                    if(modo==='farm'&&visivel(b)&&b.disabled&&/^Ouro insuficiente/i.test(b.title)){
+                        if(!semOuro)aviso('falta ouro · '+msg+' · buscando habilidades gratuitas');
+                        semOuro=true;adiados.add(id);continue;
+                    }
+                    if(semOuro){
+                        const preco=globalThis.ARCPrepararBuild?.custoBotao(b?.title);
+                        if(!visivel(b)||b.disabled||preco?.ouro!==0||preco.pontos!==c){adiados.add(id);continue;}
+                    }
                     if(!visivel(b)||b.disabled||antes===null||antes<c){aviso('aguardando saldo ou liberação · '+msg);break;}
                     const titulo=b.title,custo=titulo.match(/custa\s*(\d+)\s*(?:pt|ponto)/i);
                     if(custo&&+custo[1]!==c){aviso('custo divergente · '+msg);break;}
                     if(!ok())return false;
-                    b.click();await espera(600);
+                    i++;b.click();await espera(600);
                     if(visivel(q('#cfmBox'))){
                         const box=q('#cfmBox'),preparo=globalThis.ARCPrepararBuild;
                         const preco=preparo?.custoBotao(titulo);
-                        const sim=modo==='farm'&&preco?.pontos===c&&(typeof a==='number'||preco.ouro===g)&&preparo.confirma(box,nome,r,c,typeof a==='string');
+                        const sim=!semOuro&&modo==='farm'&&preco?.pontos===c&&(typeof a==='number'||preco.ouro===g)&&preparo.confirma(box,nome,r,c,typeof a==='string');
                         if(!sim||!visivel(sim)||!permitido()||pontos()!==antes||rank(id)!==r-1||q('.rhb-build.is-on')?.dataset.i!=='0'){
                             aviso('confirmação pendente · '+msg);return true;
                         }
@@ -2092,6 +2115,6 @@
         }
         return alterou;
     }
-    return {planos,itens,atributo,proxima,autorizado,executar,nomes,rotaBuild,resumoBuild,catalogo,referencia,otimizar};
+    return {planos,itens,atributo,gratuita,proxima,autorizado,executar,nomes,rotaBuild,resumoBuild,catalogo,referencia,otimizar};
 });
 

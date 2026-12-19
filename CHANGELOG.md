@@ -2,6 +2,14 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## 3.19.0
+
+- Atualize o Bot Completo em cada navegador e recarregue o jogo. O módulo Upar 0.29.1 já está incluído.
+- Qualquer membro do Grupo pode enviar `@vem` para ligar Upar e seguir o líder, mesmo com o bot desligado. Desativa a agenda e prioriza o líder sobre mapa fixo, PT fixa e a preferência de troca automática de servidor. Mantém os requisitos do jogo. `/follow off` encerra o acompanhamento.
+- `@f5` recarrega os clientes do grupo. Ignora histórico e repetições em dez segundos. Use apenas em grupos de confiança.
+- **Mudança no ntfy** — `/vem` e `/f5` enviam as ordens ao Grupo. Para F5 individual use `/reload` ou o novo botão **F5 local**. Botões F5 de notificações antigas podem enviar a ordem coletiva.
+- Upar, Build 1, Farm INT → VIT, T1–T3 de todas as classes. Quando o jogo indica ouro insuficiente, reserva os pontos das compras pendentes anteriores e adianta apenas habilidades do preset com custo zero em ouro confirmado. Na próxima verificação retoma a primeira prioridade pendente. Mantém o gasto normal de ouro quando disponível.
+
 ## 3.18.0
 
 - Atualize o Completo e recarregue. Na PT fixa formada, **somente o líder** publica/atualiza o anúncio nativo enquanto houver vaga. O objetivo acompanha o mapa comum ou o mapa fixo configurado e o recado é **PT fixa**. Vale no Upar e no Chefes + Upar com o motor compartilhado da 3.17.0.

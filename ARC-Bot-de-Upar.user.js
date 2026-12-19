@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot de Upar (Arqueira)
 // @namespace    arc-bot-upar
-// @version      0.29.0
+// @version      0.29.1
 // @description  Upa qualquer classe sozinho (perfil de cada classe): caça no mapa certo pro nível, distribui atributos e habilidades, troca de mapa, usa poções e habilidades.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -15,7 +15,7 @@
 (function () {
     'use strict';
     if (window.top !== window.self) return;     // só roda na página principal, nunca dentro do iframe do mapa
-    const VERSAO = '0.29.0';
+    const VERSAO = '0.29.1';
     const RT = globalThis.ARCCompletoRuntime;
     const MODOS = ['upar', 'chefesXP', 'mapa', 'pocoes'];
     let campoMisto = null, geracaoCampo = 0, tarefaCampo = null;
@@ -1632,9 +1632,10 @@
             log('Follow desligado · decisão automática restaurada');
             return 'Follow desligado. O modo Upar volta a escolher o campo automaticamente.';
         }
-        if(acao==='follow'){
+        if(acao==='follow'||acao==='vem'){
             if(!l)return 'Entre em uma party como membro. Não há outro líder para seguir.';
             v.follow={nick:l.nick,grupo:G()?.party?.()?.id||null};
+            if(acao==='vem')v.follow.convocacao=true;
             memo.salvar();faixa=null;revisao.id=null;
             log('Follow · seguindo o campo de '+l.nick);
         }
@@ -1692,14 +1693,14 @@
             return true;
         }
         if(f.ausente){delete f.ausente;memo.salvar();}
-        if(protegerGrupoFixo()&&eu&&l.serv&&eu.serv&&l.serv!==eu.serv)return true;
+        if(!f.convocacao&&protegerGrupoFixo()&&eu&&l.serv&&eu.serv&&l.serv!==eu.serv)return true;
         if(eu&&l.serv&&eu.serv&&l.serv!==eu.serv){
             const dest=mapaLider(l),serv=jogoUp().ARC_SERVIDORES?.nome?.(l.serv);
             if(!dest||!serv||!pode('follow-servidor:'+serv,30000))return true;
             f.transferencia={serv,nick:l.nick,em:Date.now()};memo.salvar();
             const valido=()=>emUp()&&memoriaUp()?.v.follow?.nick===l.nick&&mapaLider(liderCampo())===dest&&!jogoUp().ARC_PK?.emLuta?.();
             log('Follow · líder em '+serv+'; trocando de servidor antes de seguir para '+dest[1]);
-            try{await trocarServidor({serv,lider:l.nick},valido);}catch(e){log('Follow · '+e.message);}
+            try{await trocarServidor({serv,lider:l.nick,convocacao:f.convocacao},valido);}catch(e){log('Follow · '+e.message);}
             return true;
         }
         if(f.transferencia){delete f.transferencia;memo.salvar();}
@@ -1708,8 +1709,8 @@
             if(pode('follow-espera',60000))log('Follow · aguardando campo acessível de '+l.nick+' no mesmo servidor');
             return true;
         }
-        if(protegerGrupoFixo()&&dest!==mapaAlvoPtFixa(nv))return true;
-        if(m!==dest&&!podeMudarMapaPtFixa(dest))return true;
+        if(!f.convocacao&&protegerGrupoFixo()&&dest!==mapaAlvoPtFixa(nv))return true;
+        if(!f.convocacao&&m!==dest&&!podeMudarMapaPtFixa(dest))return true;
         if(m===dest||pausaAuto||!pode('follow:'+dest[0],25000)||visivel(document.getElementById('cfmBox')))return true;
         const atual=()=>emUp()&&memoriaUp()?.v.follow?.nick===l.nick&&alvoLider(liderCampo())===dest&&!jogoUp().ARC_PK?.emLuta?.()&&!naArenaChefe()&&!naLutaPainel();
         if(!atual())return true;
@@ -1741,6 +1742,10 @@
     async function rotinaCampo(nv){
         if(!nv||!emUp()||naArenaChefe()||naLutaPainel()||G()?.hunt?.())return false;
         const m=campoUp(),alvo=mapaAlvoPtFixa(nv),fixo=escolhaCampo().modo==='fixo';
+        if(memoriaUp()?.v.follow?.convocacao){
+            if(jogoUp().ARC_PK?.emLuta?.()||visivel(document.getElementById('vtMorte')))return true;
+            if(await acompanharLider(m,nv))return false;
+        }
         if(fixo&&(!alvo||(acesso(alvo)?.ok===false&&!exigeChefe(acesso(alvo))))){
             RT?.pausar('Mapa fixo indisponível, inválido ou acima do nível; confira Modo → Mapa de caça');return true;
         }
@@ -1811,7 +1816,7 @@
     async function trocarServidor(g,valido){
         const api=jogoUp().ARC_SERVIDORES;
         if(!api?.abrir||!valido()||visivel(document.querySelector('.srv-win')))return false;
-        const ok=()=>valido()&&opcaoUp('trocarServidor')&&!visivel(document.getElementById('cfmBox'));
+        const ok=()=>valido()&&(g.convocacao||opcaoUp('trocarServidor'))&&!visivel(document.getElementById('cfmBox'));
         if(!ok())return false;
         api.abrir();
         try{
