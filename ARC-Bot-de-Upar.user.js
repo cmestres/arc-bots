@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot de Upar (Arqueira)
 // @namespace    arc-bot-upar
-// @version      0.32.1
+// @version      0.32.2
 // @description  Upa qualquer classe sozinho (perfil de cada classe): caça no mapa certo pro nível, distribui atributos e habilidades, troca de mapa, usa poções e habilidades.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -15,7 +15,7 @@
 (function () {
     'use strict';
     if (window.top !== window.self) return;     // só roda na página principal, nunca dentro do iframe do mapa
-    const VERSAO = '0.32.1';
+    const VERSAO = '0.32.2';
     const RT = globalThis.ARCCompletoRuntime;
     const MODOS = ['upar', 'chefesXP', 'mapa', 'pocoes'];
     let campoMisto = null, geracaoCampo = 0, tarefaCampo = null;
@@ -1213,12 +1213,16 @@
             msgsVistas.add(t);
             const c = t.match(/(\S+) derrotado! Pegue o baú/);
             if (c) {
-                rel.chefes.push({ nome: c[1], hora: Date.now(), mapa: spot.mapa || '' }); salvarRel(); log('chefe ' + c[1] + ' vencido!');
+                rel.chefes.push({ nome: c[1], hora: Date.now(), mapa: spot.mapa || '' }); if (rel.chefes.length > 400) rel.chefes.shift(); salvarRel(); log('chefe ' + c[1] + ' vencido!');
                 if (RT?.atividadeAtual?.() === 'mapa') RT.registrarChefeMapa(c[1]);
                 else avisar('ARC ' + perfil().nome + ': chefe vencido', c[1] + ' — próximo mapa liberado.');
             }
         }
-        if (msgsVistas.size > 3000) msgsVistas.clear();
+        // 3.38.0: depois de limpar, as mensagens ainda na tela continuam vistas (antes recontavam chefes antigos).
+        if (msgsVistas.size > 3000) {
+            msgsVistas.clear();
+            document.querySelectorAll('.fc-msg.sys').forEach((m) => msgsVistas.add((m.textContent || '').replace(/\s+/g, ' ').trim()));
+        }
     }
     document.querySelectorAll('.fc-msg.sys').forEach((m) => msgsVistas.add((m.textContent || '').replace(/\s+/g, ' ').trim()));
 
@@ -1992,7 +1996,7 @@
         }
         if(await rotinaCampo(nv))return;
         const m = mapaAtual();
-        if (m && !/^Arena|Praça/.test(m) && rel.mapas[rel.mapas.length - 1] !== m) { rel.mapas.push(m); salvarRel(); }
+        if (m && !/^Arena|Praça/.test(m) && rel.mapas[rel.mapas.length - 1] !== m) { rel.mapas.push(m); if (rel.mapas.length > 400) rel.mapas.shift(); salvarRel(); }
         if (globalThis.ARCCompletoFarm?.podeDistribuir(RT) && !naArenaChefe() && pode('hab', 30000) && await distribuirHabilidades()) return;
         if (!RT && pode('equip', 300000)) { await equiparMelhores(); }
         if (cfg.ovos && !naArenaChefe() && pode('ovos', 300000)) { await cuidarDosOvos(); }
@@ -2015,7 +2019,7 @@
         }
         if(await rotinaCampo(nv))return;
         const m = mapaAtual();
-        if (m && !/^Arena|Praça/.test(m) && rel.mapas[rel.mapas.length - 1] !== m) { rel.mapas.push(m); salvarRel(); }
+        if (m && !/^Arena|Praça/.test(m) && rel.mapas[rel.mapas.length - 1] !== m) { rel.mapas.push(m); if (rel.mapas.length > 400) rel.mapas.shift(); salvarRel(); }
         if (pode('janelas-soltas', 30000)) fecharJanelasSoltas();      // v0.19
         if (lerStatus().pontos > 0) { await distribuirAtributos(); return; }
         if (pode('hab', 15000)) { if (await distribuirHabilidades()) return; }

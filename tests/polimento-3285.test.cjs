@@ -69,3 +69,9 @@ test('agenda com erro na troca é registrada sem quebrar o intervalo', () => {
     const src = fs.readFileSync(path.join(__dirname, '..', 'unificado', 'modos.js'), 'utf8');
     assert.match(src, /try \{ runtime\.tickAgenda\(\); \}\s*catch/);
 });
+
+test('3.38.0: vigia não recarrega em Sobrevivência, onde quem joga é você', () => {
+    const agora = 1000 * MIN;
+    assert.equal(integ.decidirVigia({ ligado: true, saude: parado, estado: 'Vida 100%', agora, a: base(agora), modo: 'sobrevivencia' }).acao, 'nada');
+    assert.equal(integ.decidirVigia({ ligado: true, saude: parado, estado: 'caçando', agora, a: base(agora), modo: 'upar' }).acao, 'recarregar');
+});

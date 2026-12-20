@@ -102,3 +102,27 @@ test('lê o chefe global ou local do iframe visível e usa coordenadas atuais, n
     arena='100,50 Praça';assert.equal(lerContexto(doc,jogo),null);
     arena='Arena de Nerûl';iframe.getClientRects=()=>[];assert.equal(lerContexto(doc,jogo),null);
 });
+
+test('3.38.0: depois de captcha, janela ou morte no meio da perseguição, o automático volta mesmo já perto do chefe',()=>{
+    for(const motivo of ['captcha','sorteio','morte']){
+        const h=sim();h.tick();assert.equal(h.m.aproximando(),true,motivo);
+        h.c.heroi.x=220;                                   // já a menos de 90 px do chefe
+        if(motivo==='captcha')h.bloquear(true);
+        if(motivo==='sorteio')h.janela(true);
+        if(motivo==='morte')h.c.heroi.stats.hp=0;
+        h.tick();assert.deepEqual(h.autos,[false],motivo);
+        for(let i=0;i<5;i++)h.tick();
+        assert.deepEqual(h.autos,[false],motivo+': ainda bloqueado');
+        h.bloquear(false);h.janela(false);h.c.heroi.stats.hp=100;
+        h.tick();assert.deepEqual(h.autos,[false,true],motivo);
+        for(let i=0;i<20;i++)h.tick();
+        assert.deepEqual(h.autos,[false,true],motivo+': religa uma vez só');
+    }
+});
+
+test('3.38.0: bot desligado no meio da perseguição não religa o automático sozinho',()=>{
+    const h=sim();h.tick();h.c.heroi.x=220;h.cfg.ligado=false;h.tick();
+    assert.deepEqual(h.autos,[false]);
+    for(let i=0;i<10;i++)h.tick();
+    assert.deepEqual(h.autos,[false]);
+});

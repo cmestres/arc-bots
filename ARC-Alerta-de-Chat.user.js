@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Alerta de Chat
 // @namespace    arc-alerta-chat
-// @version      1.1.0
+// @version      1.1.1
 // @description  Manda um aviso no celular (ntfy) quando alguém escreve no chat uma das palavras-chave que você escolher. Roda ao lado de qualquer bot, sem mexer nele.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -16,7 +16,7 @@
 (function () {
     'use strict';
     if (window.top !== window.self) return;
-    const VERSAO = '1.1.0';
+    const VERSAO = '1.1.1';
 
     // ===================== CONFIGURAÇÃO =====================
     const PADRAO = {
@@ -102,9 +102,20 @@
         return recentes[canal.id].filter((x) => x.n === norm(nick) && x.h >= desde && x.h <= ate).slice(-MAX_LINHAS).map((x) => x.t);
     }
 
+    // O jogo às vezes redesenha mensagens antigas com elementos novos; o texto decide se a mensagem já foi vista.
+    const textosVistos = new Map();        // canal|nick|texto -> hora em que apareceu
+    const LEMBRAR_TEXTO_MS = 30 * 60000;
+    function jaVisto(chave, agora) {
+        const antes = textosVistos.get(chave);
+        textosVistos.set(chave, agora);
+        if (textosVistos.size > 600) for (const [k, h] of textosVistos) { if (agora - h > LEMBRAR_TEXTO_MS || textosVistos.size > 500) textosVistos.delete(k); else break; }
+        return antes !== undefined && agora - antes < LEMBRAR_TEXTO_MS;
+    }
     function processar(el, canal, inicial) {
         if (visto.has(el)) return;
         visto.add(el);
+        const chaveTexto = canal.id + '|' + norm(txt(el.querySelector?.('.fc-nick'))) + '|' + txt(el.querySelector?.('.fc-txt'));
+        if (jaVisto(chaveTexto, Date.now()) && !inicial) return;
         if (inicial || !cfg.ligado) return;
         if (!el.classList || !el.classList.contains('fc-msg') || el.classList.contains('sys')) return;
         if (cfg.ignorarMeus && el.classList.contains('mine')) return;

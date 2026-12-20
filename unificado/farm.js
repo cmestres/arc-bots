@@ -2005,15 +2005,14 @@
         };
         if(!valida()){log('Farm · sem confirmação da Build 1 para atributos');return false;}
         btn.click();
+        let proprio=true,aplicou=false;   // 3.38.0: aberta por este ciclo desde o clique
         const row=nome=>all('.ric-atrib .ric-lin').find(e=>txt(e.querySelector('.ric-an'))===nome);
         const valor=nome=>txt(row(nome)?.querySelector('.ric-av b'));
         const extra=nome=>txt(row(nome)?.querySelector('.ric-av-mais'));
         const parar=motivo=>{log('Farm · atributos · '+motivo);return false;};
-        let proprio=false,aplicou=false;
         try{
             await espera(450);
             if(!visivel(q('.ric-atrib'))||!q('.ric-atrib .ric-ok')?.disabled)return parar('janela indisponível ou edição pendente');
-            proprio=true;
             for(let lote=0;lote<4;lote++){
                 const s=ler(),nome=atributo(s.int,s.vel);
                 if(s.pts===0)break;
@@ -2035,16 +2034,24 @@
             }
             return aplicou;
         }finally{
-            if((proprio||q('.ric-atrib .ric-ok')?.disabled)&&janelaDoFarm(rt)&&!visivel(q('#cfmBox'))&&visivel(q('.ric-info .ric-x'))){
-                q('.ric-info .ric-x').click();await espera(250);
+            // 3.38.0: fecha a ficha que o próprio ciclo abriu mesmo após captcha, pausa ou perda do campo;
+            // antes ela ficava aberta e bloqueava toda distribuição seguinte.
+            if((proprio||q('.ric-atrib .ric-ok')?.disabled)&&!visivel(q('#cfmBox'))&&visivel(q('.ric-info .ric-x'))){
+                q('.ric-info .ric-x').click();
+                if(janelaDoFarm(rt))await espera(250);
             }
         }
     }
-    let reserva=null;
+    let reserva=null,habAbertaPeloFarm=false;
     async function executar(params){
         const {rt,txt,visivel,espera,log,abrirAba,nivel,tier}=params;
         const modo=rt.config.presetFarm,b=slot(modo);
         if(!['farm','skills','joias','pvp'].includes(modo))return false;
+        // 3.38.0: sobra de um ciclo interrompido (captcha, pausa): fecha a janela de habilidades que o farm abriu.
+        if(habAbertaPeloFarm){
+            habAbertaPeloFarm=false;
+            if(!visivel(q('#cfmBox'))&&visivel(q('#rhbOverlay'))){q('.rhb-x')?.click();return false;}
+        }
         const cl=classeFarm(),nv=nivel(),pl=planos[cl];
         const permitido=()=>podeDistribuir(rt,modo)&&classeFarm()===cl&&nivel()===nv&&(fichaFarm()?.buildsOf?.()?.ativo??b-1)===b-1;
         const base=()=>permitido()&&!visivel(q('#cfmBox'));
@@ -2056,7 +2063,7 @@
         if(reserva?.chave===chave&&Date.now()-reserva.em<180000)return aplicou;
         const abrir=visivel(skill)?skill:q('.rtp-hab');
         if(!visivel(abrir))return false;
-        abrir.click();
+        abrir.click();habAbertaPeloFarm=true;
         try {
             await espera(650);
             const t=fichaFarm()?.heroTier?.()??tier(),plano=rotaBuild(cl,t,b);
@@ -2080,11 +2087,11 @@
                 if(b===2&&ids.some(id=>itens[id][1]==='Pescador'&&ranks[id]>0)){aviso('Pescador já iniciado. Joalheiro suspenso.');return alterou;}
                 const faltam=ids.filter(id=>ranks[id]===undefined);
                 for(const a of new Set(faltam.map(id=>itens[id][1]))){
-                    if(!ok()||!await aba(a)||!ok())return false;
+                    if(!ok()||!await aba(a)||!ok())return alterou;
                     for(const id of faltam.filter(x=>itens[x][1]===a)){
                         ranks[id]=rank(id);
-                        if(itens[id][1]==='Pescador'&&ranks[id]>0){aviso('Pescador já iniciado. Joalheiro suspenso.');return false;}
-                        if(ranks[id]===null){aviso('rank não identificado · '+itens[id][0]);return false;}
+                        if(itens[id][1]==='Pescador'&&ranks[id]>0){aviso('Pescador já iniciado. Joalheiro suspenso.');return alterou;}
+                        if(ranks[id]===null){aviso('rank não identificado · '+itens[id][0]);return alterou;}
                     }
                 }
                 // Cada verificação recomeça pela primeira compra pendente.
@@ -2092,32 +2099,37 @@
                 const adiados=new Set();
                 for(let i=0;i<12&&ok()&&pontos()>0;){
                     const item=semOuro?gratuita(plano,nv,ranks,pontos(),adiados):proxima(plano,nv,ranks);
-                    if(!item&&semOuro){aviso('sem outra habilidade gratuita confirmada · prioridades preservadas');break;}
+                    if(!item&&semOuro){reserva={chave,em:Date.now()};aviso('sem outra habilidade gratuita confirmada · prioridades preservadas');break;}
                     if(!item){reserva={chave,em:Date.now()};aviso('reservando '+pontos()+' ponto(s) para o próximo nível de compra');break;}
                     const [,id,r,c,g]=item,[nome,a]=itens[id];
                     const msg=nome+' R'+r+' · '+c+' pt'+(g?' · '+g+' ouro':'');
                     if(pontos()<c){reserva={chave,em:Date.now()};aviso('próxima compra · '+msg);break;}
                     if(!ok()||!await aba(a)||!ok()||rank(id)!==r-1){aviso('aba ou rank divergente · '+msg);return alterou;}
-                    const b=linha(id)?.querySelector('.rhb-mais'),antes=pontos();
-                    if(modo==='farm'&&visivel(b)&&b.disabled&&/^Ouro insuficiente/i.test(b.title)){
+                    const botao=linha(id)?.querySelector('.rhb-mais'),antes=pontos();
+                    // 3.38.0: o caminho sem ouro vale em todos os presets (antes só no farm).
+                    if(visivel(botao)&&botao.disabled&&/^Ouro insuficiente/i.test(botao.title)){
                         if(!semOuro)aviso('falta ouro · '+msg+' · buscando habilidades gratuitas');
                         semOuro=true;adiados.add(id);continue;
                     }
                     if(semOuro){
-                        const preco=globalThis.ARCPrepararBuild?.custoBotao(b?.title);
-                        if(!visivel(b)||b.disabled||preco?.ouro!==0||preco.pontos!==c){adiados.add(id);continue;}
+                        const preco=globalThis.ARCPrepararBuild?.custoBotao(botao?.title);
+                        if(!visivel(botao)||botao.disabled||preco?.ouro!==0||preco.pontos!==c){adiados.add(id);continue;}
                     }
-                    if(!visivel(b)||b.disabled||antes===null||antes<c){aviso('aguardando saldo ou liberação · '+msg);break;}
-                    const titulo=b.title,custo=titulo.match(/custa\s*(\d+)\s*(?:pt|ponto)/i);
+                    if(!visivel(botao)||botao.disabled||antes===null||antes<c){reserva={chave,em:Date.now()};aviso('aguardando saldo ou liberação · '+msg);break;}
+                    const titulo=botao.title,custo=titulo.match(/custa\s*(\d+)\s*(?:pt|ponto)/i);
                     if(custo&&+custo[1]!==c){aviso('custo divergente · '+msg);break;}
                     if(!ok())return false;
-                    i++;b.click();await espera(600);
+                    i++;botao.click();await espera(600);
                     if(visivel(q('#cfmBox'))){
                         const box=q('#cfmBox'),preparo=globalThis.ARCPrepararBuild;
                         const preco=preparo?.custoBotao(titulo);
-                        const sim=!semOuro&&modo==='farm'&&preco?.pontos===c&&(typeof a==='number'||preco.ouro===g)&&preparo.confirma(box,nome,r,c,typeof a==='string');
-                        if(!sim||!visivel(sim)||!permitido()||pontos()!==antes||rank(id)!==r-1||q('.rhb-build.is-on')?.dataset.i!=='0'){
-                            aviso('confirmação pendente · '+msg);return true;
+                        // 3.38.0: confirma os dois avisos conhecidos (ouro e rank máximo) em todos os presets, conferindo
+                        // a build do preset. Antes só o farm confirmava e nos outros a caixa ficava aberta para sempre.
+                        const sim=!semOuro&&preco?.pontos===c&&(typeof a==='number'||preco.ouro===g)&&preparo.confirma(box,nome,r,c,typeof a==='string');
+                        if(!sim||!visivel(sim)||!permitido()||pontos()!==antes||rank(id)!==r-1||q('.rhb-build.is-on')?.dataset.i!==String(b-1)){
+                            const nao=box.querySelector('#cfmNo');
+                            if(visivel(nao))nao.click();
+                            aviso('confirmação recusada · '+msg);return true;
                         }
                         sim.click();await espera(550);
                     }
@@ -2127,7 +2139,10 @@
             }
             return alterou;
         }finally{
-            if(!visivel(q('#cfmBox'))&&visivel(q('#rhbOverlay'))&&janelaDoFarm(rt)&&classeFarm()===cl){q('.rhb-x')?.click();await espera(350);}
+            if(!visivel(q('#cfmBox'))&&visivel(q('#rhbOverlay'))&&(habAbertaPeloFarm||(janelaDoFarm(rt)&&classeFarm()===cl))){
+                q('.rhb-x')?.click();habAbertaPeloFarm=false;
+                if(janelaDoFarm(rt))await espera(350);
+            }
         }
     }
     return {planos,itens,podeDistribuir,atributo,gratuita,proxima,autorizado,executar,nomes,rotaBuild,resumoBuild,catalogo,referencia,otimizar};

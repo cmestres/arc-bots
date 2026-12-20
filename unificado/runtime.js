@@ -218,6 +218,8 @@
                 if (config.modo !== 'rotina' || !config.agendaAtiva || !core) return false;
                 const desejado = modoAgenda(config, data);
                 if (desejado === config.rotinaAtividade) return false;
+                // 3.38.0: com o bot pausado (jogando à mão) a agenda não recarrega a página; troca quando ligar.
+                if (!core.cfg?.ligado) { api.status('Agenda troca para ' + desejado + ' quando você ligar o bot'); return false; }
                 if (api.emEncontro() || core.bloqueado()) { api.status('Agenda aguardando um ponto seguro para trocar de modo'); return false; }
                 return api.aoTrocarAgenda ? api.aoTrocarAgenda(desejado) : false;
             },

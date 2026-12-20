@@ -70,7 +70,7 @@ Na Pescaria simples e no modo combinado, o ntfy usa o tópico existente. O prime
 
 ## Busca nas Minas Profundas · 3.32.1
 
-Em **Funções → Manter a Caçada ligada**, escolha se o bot deve iniciar e retomar as ondas. Mineração, Chefes + Mineração e Upar com coleta de jazidas respeitam essa escolha, inclusive quando acionados pela Rotina. A manutenção usa a dificuldade de **Ajustes** e espera terminar a coleta antes de abrir a Caçada. Em Chefes + Mineração, o bot dá prioridade aos favoritos.
+Em **Funções → Manter a Caçada ligada**, escolha se o bot deve iniciar e retomar as ondas. Mineração, Chefes + Mineração e Upar com coleta de jazidas respeitam essa escolha, inclusive quando acionados pela Rotina. A manutenção usa a dificuldade de **Ajustes** e espera terminar a coleta antes de abrir a Caçada. Em Chefes + Mineração, o bot dá prioridade aos favoritos. Em Chefes globais, Chefes de mapa e no Bot de Chefes avulso, a Caçada fica sempre ligada; desde a 3.38.0 a chave aparece travada com **Sempre ligada neste modo**.
 
 Em **Mineração** e **Chefes + Mineração**, a busca usa a região entre 20,22 e 185,116 no primeiro andar. A cada parada o bot prioriza a jazida compatível mais próxima e escolhe o próximo setor conforme a posição atual e o tamanho da tela. No nível 5, as jazidas reconhecidas dos níveis 1 a 5 são elegíveis. A cobertura é estimada e pode variar com obstáculos e rótulos ocultos. Os chefes favoritos continuam prioritários no modo combinado.
 

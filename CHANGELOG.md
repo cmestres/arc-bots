@@ -2,6 +2,22 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## 3.38.0
+
+- **Revisão geral do Bot Completo.** Corrige as falhas abaixo, encontradas lendo todos os módulos. Atualize o Bot Completo e recarregue o jogo. Sem mudanças em builds, tiers, rotas de pontos ou padrões de gasto de ouro.
+- **Banca do Valtor:** **Liberar banca sozinho** nunca agia. Duas funções tinham o mesmo nome e a leitura do contador do painel apagava a leitura dos anúncios. Agora o bot reprecifica, renova e libera encalhados como descrito. **Atenção:** a opção vem ligada, então a partir desta versão o bot passa de fato a cancelar anúncios (até **Banca · cancelar por rodada**, padrão 3) e a renovar os que estão para voltar. Os itens cancelados voltam para a mochila e são anunciados de novo pelo preço atual. Se não quiser isso, desligue **Funções → Liberar banca sozinho**.
+- **Farm de pontos:** nos presets só habilidades, joias e PvP, o aviso de ouro e o de rank máximo de maestria ficavam abertos e travavam a distribuição, as skills e a perseguição. Agora o bot confirma esses dois avisos conhecidos em todos os presets e cancela qualquer outro. Um captcha ou pausa no meio da compra não deixa mais a ficha ou a janela de habilidades aberta. Com falta de ouro, o bot não reabre a janela a cada 30 s.
+- **Perseguir chefes:** depois de captcha, sorteio ou morte no meio da aproximação, o automático do jogo volta mesmo com o herói já perto do chefe. Antes ele ficava parado até o fim da luta.
+- **/ligar do celular e @vem:** o bot religado assim não é mais desligado de novo em 250 ms por uma pausa antiga do observador de captcha.
+- **Chefes + Pescaria:** volta a pescar quando as minhocas chegam a 200 também quando o dia começou sem minhocas. Um erro isolado da HUD não suspende mais a pescaria do dia; três seguidos suspendem.
+- **Mineração:** duas leituras vazias do mapa com mais de 45 s entre elas não pausam mais a coleta.
+- **Avisos no celular:** caixa de chat redesenhada (troca de aba, histórico carregado depois) não repete avisos de venda e essência. O Alerta de Chat também ignora mensagens antigas redesenhadas.
+- **Agenda e vigia:** com o bot pausado, a agenda não recarrega a página; troca de modo quando você ligar. O vigia não recarrega mais em Sobrevivência.
+- **Dungeon · mapear:** um salto de mais de 400 px na gravação (teleporte, morte) não quebra mais o modelo. Salvo o modelo, fechar a aba não deixa as outras abas presas no gravador. Um erro no salvamento automático fica visível.
+- **Painel:** a Dungeon salva continua escolhida enquanto a lista do jogo não carrega, e Aplicar não a troca mais pela primeira da lista. **Manter a Caçada ligada** aparece travada nos modos em que o bot a religa sozinho.
+- **Menores:** botões de fechar funcionam com o bot desligado, para Magnus, Fox e Valtor não ficarem abertos. **Vender a cada** respeita o mínimo de 3 min em todos os caminhos. Relatórios e o registro do observador de captcha têm teto para não lotar o armazenamento do navegador. A confirmação de compra em Preparar build espera até 1,2 s. Um erro 5xx do OCR conta como erro do serviço.
+- Chefes 2.16.1, Upar 0.32.2, Observador de captcha 0.4.2, Alerta de Chat 1.1.1. Testes: 323 em tests/ e os test-*.js passam, com testes novos para cada falha corrigida. Validado só em simulação: confira no jogo a banca, o farm de pontos com os presets e a perseguição.
+
 ## 3.37.0
 
 - **Dungeon e Chefes + Dungeon: planejador de objetivos na Tumba, Galeria e Fornalha.** A rota gravada deixa de conduzir essas Dungeons e vira dica: a posição de onde você quebrou cada parede passa a ser o primeiro ponto de ataque. As outras Dungeons continuam seguindo a rota gravada. Essa troca corrige três falhas. O bot pulava alavancas porque seguia o trajeto gravado e desistia em 4 s. Ignorava quebráveis fora do trajeto. E ficava em loop atrás de recompensas: a Tumba ficou 35 min parada em 29%.

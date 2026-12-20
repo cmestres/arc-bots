@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Observador de CAPTCHA (auditoria)
 // @namespace    arc-auditoria-captcha
-// @version      0.4.1
+// @version      0.4.2
 // @description  Integra o Bot de Chefes ao OCR local em execução contínua e exporta os resultados ao encerrar.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -15,7 +15,7 @@
 
 (function () {
     'use strict';
-    const VERSAO = '0.4.1';
+    const VERSAO = '0.4.2';
     const RUN_KEY = 'arcAuditoriaCaptchaRun';
     const BACKUP_KEY = 'arcAuditoriaCaptchaBackup';
     const CFG_KEY = 'arcBotCfg';
@@ -74,10 +74,24 @@
         }
         return false;
     }
+    // A execução é contínua: sem teto, a lista crescia sem fim e cada evento regravava megabytes no localStorage.
+    const MAX_EVENTOS = 2000;
+    function aparar(ensaio) {
+        const excesso = (ensaio.eventos || []).length - MAX_EVENTOS;
+        if (excesso <= 0) return;
+        const r = ensaio.removidos || (ensaio.removidos = { total: 0, porTipo: {}, falhasPorMotivo: {} });
+        for (const e of ensaio.eventos.splice(0, excesso)) {
+            r.total++; r.porTipo[e.tipo] = (r.porTipo[e.tipo] || 0) + 1;
+            if (e.tipo === 'falha_captcha') r.falhasPorMotivo[e.motivo] = (r.falhasPorMotivo[e.motivo] || 0) + 1;
+        }
+    }
     function compilarRelatorio(ensaio, agora = Date.now()) {
         const eventos = ensaio.eventos || [];
+        // 3.38.0: eventos antigos saem da lista para não lotar o localStorage; as contagens ficam em `removidos`.
+        const removidos = ensaio.removidos || {}, porTipo = removidos.porTipo || {};
+        const contar = (tipo) => eventos.filter((e) => e.tipo === tipo).length + (porTipo[tipo] || 0);
         const falhas = eventos.filter((e) => e.tipo === 'falha_captcha');
-        const falhasPorMotivo = {};
+        const falhasPorMotivo = { ...(removidos.falhasPorMotivo || {}) };
         for (const e of falhas) falhasPorMotivo[e.motivo] = (falhasPorMotivo[e.motivo] || 0) + 1;
         return {
             ...ensaio,
@@ -87,9 +101,10 @@
                 duracaoMs: Math.max(0, agora - (Date.parse(ensaio.inicio) || agora)),
                 entradas: ensaio.entradas || 0, entradasLiberadas: ensaio.entradasLiberadas || 0,
                 chefesDesistidos: ensaio.desistencias || 0,
-                leiturasOcr: eventos.filter((e) => e.tipo === 'ocr_solicitado').length,
-                respostasEnviadas: eventos.filter((e) => e.tipo === 'ocr_candidato_enviado').length,
-                falhas: falhas.length, falhasPorMotivo,
+                leiturasOcr: contar('ocr_solicitado'),
+                respostasEnviadas: contar('ocr_candidato_enviado'),
+                falhas: contar('falha_captcha'), falhasPorMotivo,
+                eventosRemovidos: removidos.total || 0,
                 limiteTentativasPorChefe: LIMITE_TENTATIVAS_CAPTCHA,
                 imagensDistintas: (ensaio.imagens || []).length,
                 politicaImagens: 'pixels_descartados_ao_concluir_desafio',
@@ -126,7 +141,7 @@
     }
     // As mesmas funções usadas pelo observador ficam disponíveis aos testes locais.
     if (typeof module === 'object' && module.exports) {
-        module.exports = { normalizar, detectarCaptcha, identificarChefe, fecharCaptcha, renovarCaptcha, compilarRelatorio, descartarPixels, configuracaoTeste, decidir, imagemDoDesafio, aguardarImagem, atrasoRespostaCaptcha, LIMITE_TENTATIVAS_CAPTCHA };
+        module.exports = { aparar, MAX_EVENTOS, normalizar, detectarCaptcha, identificarChefe, fecharCaptcha, renovarCaptcha, compilarRelatorio, descartarPixels, configuracaoTeste, decidir, imagemDoDesafio, aguardarImagem, atrasoRespostaCaptcha, LIMITE_TENTATIVAS_CAPTCHA };
         return;
     }
     if (window.top !== window.self) return;
@@ -144,6 +159,7 @@
     function registrar(tipo, dados = {}) {
         if (!run) return;
         run.eventos.push({ em: new Date().toISOString(), tipo, ...dados });
+        aparar(run);
         persistir();
     }
     function pararBot() {
@@ -392,8 +408,8 @@
             onload: async (resposta) => {
                 if (!atualAinda()) return;
                 try {
-                    const leitura = JSON.parse(resposta.responseText);
                     if (resposta.status !== 200) { falharSolver('erro_no_servico_ocr'); return; }
+                    const leitura = JSON.parse(resposta.responseText);
                     if (leitura.status !== 'candidate' || !/^[0-9]{4,}$/.test(leitura.candidate || '') || leitura.sha256 !== imagem.sha256) {
                         const leituras = Array.isArray(leitura.readings) ? leitura.readings.slice(0, 2).map((r) => ({
                             modelo: String(r.model || '').slice(0, 50), leitura: String(r.reading || '').slice(0, 20),
@@ -505,6 +521,9 @@
                 mostrar(ultimoErro || (run.restaurado ? 'Bot sob controle manual. Ensaio encerrado.' : run.estado + ' | ensaio encerrado; exporte a evidência'));
                 return;
             }
+            // 3.38.0: o bot foi religado por um clique sintético (/ligar do celular, @vem, agenda).
+            // Antes a pausa antiga desligava o bot de novo em 250 ms.
+            if (run.pausado && document.getElementById('arcbot-liga')?.classList.contains('on')) definirPausa(false, false);
             if (run.pausado) {
                 pararBot();
                 mostrar('Pausado pelo operador. Use Retomar ou o botão do Bot de Chefes.');

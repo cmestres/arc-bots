@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot de Chefes
 // @namespace    arc-bot-chefes
-// @version      2.16.0
+// @version      2.16.1
 // @description  Entra nos chefes favoritos (prioridade total), usa buffs e poções, mantém a Caçada, choca ovos, vende itens no Valtor e no Ferreiro, e pausa e avisa no celular quando aparece captcha.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -22,7 +22,7 @@
     // ficam na página de verdade (unsafeWindow). Sem isso o bot não enxergava a categoria e não vendia nada.
     const JOGO = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
 
-    const VERSAO = '2.16.0';
+    const VERSAO = '2.16.1';
     const RT = globalThis.ARCCompletoRuntime;
     const TITULO_ORIG = document.title;
     // ===================== AJUSTES =====================
@@ -116,7 +116,8 @@
 
     // clique "completo" (o jogo aceita: testado no botão Z)
     function clicar(el) {
-        if (RT && !cfg.ligado) return false;
+        // 3.38.0: botões de fechar continuam valendo com o bot desligado, para não deixar Magnus, Fox ou Valtor abertos.
+        if (RT && !cfg.ligado && !el?.matches?.('.up-city-close, .riv-x, .wb-x')) return false;
         if (!el) return false;
         const o = { bubbles: true, cancelable: true, pointerId: 1, isPrimary: true, button: 0 };
         el.dispatchEvent(new PointerEvent('pointerdown', o));
@@ -710,6 +711,7 @@
                 const luta = lutaAtual || rel.chefes[rel.chefes.length - 1];
                 const chefe = luta ? luta.nome : '?';
                 rel.premios.push({ item, rar, chefe, hora: Date.now() });
+                if (rel.premios.length > 300) rel.premios.shift();
                 if (luta) luta.premio = item;
                 salvarRel();
                 if (avisarRaridade(rar)) {
@@ -1502,9 +1504,13 @@
     // ===================== LAÇO PRINCIPAL =====================
     let entradas = 0;
     let ultimoEvento = '';     // v1.6.1: último evento (o painel mostra a lista)
+    // Modos em que a Caçada fica sempre ligada (a chave do painel aparece travada).
+    function cacadaObrigatoria() {
+        const modo = RT?.atividadeAtual();
+        return !(RT && ['dungeon', 'pesca', 'mineracao', 'upar', 'pocoes', 'chefesXP', 'chefesMineracao', 'chefesPesca', 'sobrevivencia'].includes(modo));
+    }
     function garantirCacadaSempreQuePossivel() {
-        const bloqueadaPeloModo = RT && ['dungeon', 'pesca', 'mineracao', 'upar', 'pocoes', 'chefesXP', 'chefesMineracao', 'chefesPesca'].includes(RT.atividadeAtual());
-        if (cfg.ligado && !bloqueadaPeloModo && !cfg.cacada) { cfg.cacada = true; salvar(); }
+        if (cfg.ligado && cacadaObrigatoria() && !cfg.cacada) { cfg.cacada = true; salvar(); try { desenharFuncoes(); } catch (_) {} }
     }
     function tick() {
         try { if (pode('ler-chat', 1000)) lerChat(); } catch (e) {}
@@ -1563,7 +1569,7 @@
             if (!cfg.entrarChefes) {
                 if (checarCompraPocoes()) return;
                 status('entrada em chefes desligada');
-                if ((cfg.vendaLeilao || cfg.vendaFerreiro) && pode('vendas', cfg.vendaIntervalo * 60000)) rodarVendas();
+                if ((cfg.vendaLeilao || cfg.vendaFerreiro) && pode('vendas', Math.max(3, +cfg.vendaIntervalo || 10) * 60000)) rodarVendas();
                 return;
             }
             procurarChefe();
@@ -1853,13 +1859,16 @@
     function desenharFuncoes() {
         $('arcbot-func').innerHTML = FUNCOES.map(([k, t, s]) => {
             const bloqueada = k === 'cacada' && emDungeon();
-            return `<div class="tg" data-k="${k}"${bloqueada ? ' aria-disabled="true"' : ''}><div>${t}<small>${bloqueada ? 'Desativada durante a Dungeon' : s}</small></div><div class="sw ${!bloqueada && cfg[k] ? 'on' : ''}"></div></div>`;
+            // 3.38.0: nestes modos o bot religa a Caçada sozinho; a chave mostra isso em vez de fingir que desligou.
+            const travada = !bloqueada && k === 'cacada' && cacadaObrigatoria();
+            const sub = bloqueada ? 'Desativada durante a Dungeon' : travada ? 'Sempre ligada neste modo' : s;
+            return `<div class="tg" data-k="${k}"${bloqueada || travada ? ' aria-disabled="true"' : ''}><div>${t}<small>${sub}</small></div><div class="sw ${travada || (!bloqueada && cfg[k]) ? 'on' : ''}"></div></div>`;
         }).join('');
     }
     $('arcbot-func').addEventListener('click', (e) => {
         const tg = e.target.closest('.tg'); if (!tg) return;
         const k = tg.dataset.k;
-        if (k === 'cacada' && emDungeon()) return;
+        if (k === 'cacada' && (emDungeon() || cacadaObrigatoria())) return;
         cfg[k] = !cfg[k]; salvar(); desenharFuncoes();
         if (k === 'cacada') delete ultimo['ondas-coleta'];
         if (k === 'avisarEssencia') $('arc-ntfy-essencias').checked = cfg[k];
@@ -1972,7 +1981,9 @@
     }
     setInterval(() => { if (elRel.parentElement && elRel.classList.contains('on')) desenharRelatorio(); salvarRel(); }, 5000);
 
-    function lerBanca() {
+    // 3.38.0: nome próprio. Antes as duas funções se chamavam lerBanca e esta, declarada depois,
+    // sobrescrevia a leitura dos anúncios, então a manutenção da banca nunca cancelava nem renovava nada.
+    function resumoBanca() {
         const m = txtV(document.querySelector('.up-panel.rmk-on') || null).match(/Minha Banca \((\d+)\/(\d+)\)/);
         if (m) bancaVista = `${m[1]}/${m[2]}`;
         return bancaVista;
@@ -1994,7 +2005,7 @@
         $('l-pot').textContent = POCOES.map((p) => { const q = qtdNaBarra(p.botao); return isNaN(q) ? '–' : q; }).join(' / ');
         const mb = document.querySelector('.rtp-mochila');
         $('l-moc').textContent = mb ? ((mb.title || '').match(/\d+% cheia[^—]*—\s*\d+ de \d+/) || [txtV(mb)])[0] : '–';
-        $('l-banca').textContent = lerBanca();
+        $('l-banca').textContent = resumoBanca();
         if (captchaDesde) status('CAPTCHA na tela: aguardando você');
         else if (!cfg.ligado) status('parado (F8 ou o botão liga)');
     }

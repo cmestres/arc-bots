@@ -639,7 +639,7 @@
         let origemBusca="",travado=0;
         let viuBarra=false,premioAnterior=null,semAlvoDesde=0,podeLog=0,deslocamento=null, inicioRadar=null, ultimoAlvo='', ignorarAte=0, passos=0;
         let ritmo=estimador();
-        let espera=0, etapa='', desde=0, tentativas=0, anterior=null, alvo=null, total=0, falhas=0, estado='aguardando', compra=false, verificada=false;
+        let espera=0, etapa='', desde=0, ultimoPasso=0, tentativas=0, anterior=null, alvo=null, total=0, falhas=0, estado='aguardando', compra=false, verificada=false;
         let preferenciaOndas;
         let lote=0, partida=0, parado=0, posicao='', coletaPronta=false, estavelDesde=null;
         const ate=new Map();
@@ -710,7 +710,9 @@
             buscando=false;procuras=dialogos=aguardarOsric=0;travado=0;viuBarra=false;premioAnterior=null;semAlvoDesde=0;radar?.limpar();inicioRadar=null;deslocamento=null;passos=0;ignorarAte=0;ritmo=estimador();lote=0;coletaPronta=false;estavelDesde=null;ate.clear();espera=0;etapa='';anterior=null;alvo=null;verificada=false;falhas=0;estado='pausado';}
         function passo(nome, ms, acao, max=4){
             const t=agora();
-            if(etapa!==nome){etapa=nome;desde=t;tentativas=0;}
+            // 3.38.0: mais de 45 s sem passar pela mesma etapa recomeça a conta (antes pausava na segunda leitura vazia).
+            if(etapa!==nome || t-ultimoPasso>45000){etapa=nome;desde=t;tentativas=0;}
+            ultimoPasso=t;
             if(++tentativas>max || t-desde>45000) return pausa('Sem resposta em '+nome+
                 (nome==='Menu → Profissões' && ui.diagnosticoAbertura?' ('+ui.diagnosticoAbertura()+')':'')+'. Confira o jogo.');
             dizer(nome);espera=t+ms;acao();
