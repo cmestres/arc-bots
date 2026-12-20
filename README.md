@@ -38,7 +38,7 @@ Use **Exportar modelo** para compartilhar e **Importar modelo** para usar o mape
 
 ## Valtor, manutenção e poções · 3.29.0
 
-**Liberar banca sozinho** (Funções) reprecifica anúncios fora da média, renova o que está para voltar pelo Correio e, com a banca cheia, libera os encalhados. Ajuste em **Ajustes → Banca · dias sem vender** e **Banca · cancelar por rodada**. Os modos combinados param para vendas, ovos e poções. Sem ouro para poções, o bot farma poções no mapa mais fácil até 250 de cada e depois volta aos chefes. **Vida T3+** vale para todos os chefes globais T3 ou acima.
+**Liberar banca sozinho** (Funções) cancela e reanuncia os anúncios 30% ou mais abaixo da média (os acima da média ficam), renova o que está para voltar pelo Correio e, com a banca cheia, libera os encalhados. Ajuste em **Ajustes → Banca · dias sem vender** e **Banca · cancelar por rodada**. Os modos combinados param para vendas, ovos e poções. Sem ouro para poções, o bot farma poções no mapa mais fácil até 250 de cada e depois volta aos chefes. **Vida T3+** vale para todos os chefes globais T3 ou acima.
 
 ## Autorrecuperação · 3.28.5
 
@@ -74,7 +74,7 @@ Na Pescaria simples e no modo combinado, o ntfy usa o tópico existente. O prime
 
 ## Busca nas Minas Profundas · 3.32.1
 
-Em **Funções → Manter a Caçada ligada**, escolha se o bot deve iniciar e retomar as ondas. Mineração, Chefes + Mineração e Upar com coleta de jazidas respeitam essa escolha, inclusive quando acionados pela Rotina. A manutenção usa a dificuldade de **Ajustes** e espera terminar a coleta antes de abrir a Caçada. Em Chefes + Mineração, o bot dá prioridade aos favoritos.
+Em **Funções → Manter a Caçada ligada**, escolha se o bot deve iniciar e retomar as ondas. Mineração, Chefes + Mineração e Upar com coleta de jazidas respeitam essa escolha, inclusive quando acionados pela Rotina. A manutenção usa a dificuldade de **Ajustes** e espera terminar a coleta antes de abrir a Caçada. Em Chefes + Mineração, o bot dá prioridade aos favoritos. Em Chefes globais, Chefes de mapa e no Bot de Chefes avulso, a Caçada fica sempre ligada; desde a 3.38.0 a chave aparece travada com **Sempre ligada neste modo**.
 
 Em **Mineração** e **Chefes + Mineração**, a busca usa a região entre 20,22 e 185,116 no primeiro andar. A cada parada o bot prioriza a jazida compatível mais próxima e escolhe o próximo setor conforme a posição atual e o tamanho da tela. No nível 5, as jazidas reconhecidas dos níveis 1 a 5 são elegíveis. A cobertura é estimada e pode variar com obstáculos e rótulos ocultos. Os chefes favoritos continuam prioritários no modo combinado.
 

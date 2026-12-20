@@ -44,7 +44,8 @@
             // 3.28.7: reabre o dia quando o motivo foi falta de minhocas e elas voltaram.
             reabrir() {
                 const { chave, dados } = registro();
-                if (!dados.fim) return false;
+                // 3.38.0: sem fim gravado (o bot começou o dia sem minhocas) não há o que reabrir, mas pode retomar.
+                if (!dados.fim) return true;
                 delete dados.fim; gravar(chave, dados);
                 return true;
             },
@@ -57,7 +58,7 @@
     function criarEsperaPesca(runtime, motor, diario, now = Date.now, contarIscas = () => undefined) {
         let livre = null, consulta = 0, controle = 0, limite = 0, conferirIscas = 0;
         let favoritos = new Set(), preferencia = null, suspensa = '', dia = '', revisar = 0;
-        let consultando = false, proximo = '', nasceuAte = 0;
+        let consultando = false, proximo = '', nasceuAte = 0, errosSeguidos = 0;
         function interromper() {
             const ativa = !!livre;
             livre = null; consulta = controle = limite = 0; consultando = false;
@@ -110,7 +111,11 @@
             }
             if (consultando && t > consulta + 3500) { interromper(); return; }
             if (consultando || t >= consulta || !livre()) return;
-            try { motor.tick(); } catch (e) { suspender('Erro na pescaria · ' + e.message); }
+            // 3.38.0: um erro isolado (HUD redesenhando) só interrompe; três seguidos suspendem a pescaria.
+            try { motor.tick(); errosSeguidos = 0; } catch (e) {
+                if (++errosSeguidos >= 3) { errosSeguidos = 0; suspender('Erro na pescaria · ' + e.message); }
+                else { runtime.log('Pescaria · erro passageiro: ' + e.message); interromper(); }
+            }
         }
         return {
             tick, interromper, acompanhar, somenteChefes, suspender,
@@ -166,7 +171,6 @@
         }
         const mapa = () => getMapa();
         const vt = () => getVT();
-        const hud = () => doc.querySelector('#pescaHud');
         const nota = () => doc.querySelector('#pescaHud .ph-nota')?.textContent || '';
         const acaoTexto = () => doc.querySelector('#pescaHud .ph-acao')?.textContent || '';
         function garantirIsca() {

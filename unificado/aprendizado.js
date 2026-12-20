@@ -293,6 +293,9 @@
                 if (!automatico && antigo?.origem === 'local' && !root.confirm('Substituir o modelo salvo de ' + antigo.nome + '?')) return false;
                 armazem.salvar(modelo);
                 gravador.run.modeloSalvo = modelo.chave; salvar();
+                // 3.38.0: mapeamento concluído. Sem isto, fechar a aba em vez de clicar em Voltar ao bot deixava
+                // todas as abas do jogo abrindo no gravador, sem o bot.
+                try { root.localStorage.removeItem(MAPEANDO); } catch (_) {}
                 aviso = (automatico ? '✓ Partida concluída. ' : '✓ ') + 'Modelo de ' + modelo.nome + ' salvo (' + modelo.passos.length +
                     ' passos). Clique em Voltar ao bot e escolha a Dungeon no modo Dungeon.';
                 erro = '';
@@ -324,6 +327,7 @@
             }
         }
         doc.addEventListener('pointerdown', clique, true);
+        let falhaAuto = false;
         function tick() {
             if (!gravador.run.ativo) return;
             try {
@@ -336,8 +340,11 @@
                 gravador.registrar(f ? ler(f, doc) : null);
                 // Marca a partida como concluída quando o HUD chega aos 100%; ao sair, salva o modelo sozinho.
                 if (f && /—\s*100%/.test(doc.querySelector('.vt-chefe-hud')?.innerText || '')) gravador.run.completou = true;
-                if (!f && gravador.run.completou && !gravador.run.modeloSalvo && gravador.run.rota.length) salvarModelo(true);
                 erro = !f && doc.querySelector('.vt-chefe-hud')?.offsetParent ? 'Mapa ainda sem leitura. Aguarde antes de avançar.' : '';
+                // 3.38.0: depois da leitura, para o erro do salvamento automático não ser apagado no mesmo instante.
+                if (!f && gravador.run.completou && !gravador.run.modeloSalvo && gravador.run.rota.length && !falhaAuto) {
+                    if (!salvarModelo(true)) { falhaAuto = true; erro = 'Não consegui salvar o modelo sozinho: ' + erro + ' Use Salvar como modelo ou Baixar JSON.'; }
+                }
             } catch (_) { erro = 'Leitura indisponível. Tentando novamente…'; }
             if (Date.now() - ultimoSalvo >= 2000) salvar();
             mostrar();
@@ -370,7 +377,7 @@
         $('modelo').onclick = () => { tick(); salvarModelo(false); mostrar(); };
         $('novo').onclick = () => {
             if (gravador.run.rota.length && !gravador.run.modeloSalvo && !root.confirm('Descartar a gravação atual, que ainda não virou modelo?')) return;
-            gravador = criar(); aviso = ''; salvar(); tick(); mostrar();
+            gravador = criar(); aviso = ''; falhaAuto = false; salvar(); tick(); mostrar();
         };
         $('voltar').onclick = () => {
             const semModelo = gravador.run.rota.length && !gravador.run.modeloSalvo;

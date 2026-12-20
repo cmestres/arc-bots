@@ -28,10 +28,10 @@ test('números do Valtor em vários formatos', () => {
 
 const item = (nome, preco, pct, anunciadoH = 6) => ({ el: { nome }, nome, preco, pct, anunciadoH, restaH: 168 - anunciadoH });
 
-test('banca reprecifica preço errado e quem foi passado para trás, mais baratos primeiro', () => {
-    const itens = [item('Talismã', 158, -99), item('Lâmina', 3057, -5), item('Lança cara', 3446, 6), item('Arco', 94, -97), item('Sem ref', 1500, NaN)];
+test('banca reprecifica só preço errado (muito abaixo da média), mais baratos primeiro; acima da média fica', () => {
+    const itens = [item('Talismã', 158, -99), item('Lâmina', 3057, -5), item('Lança cara', 3446, 6), item('Arco', 94, -97), item('Sem ref', 1500, NaN), item('Escudo caro', 4000, 68)];
     const plano = planejarBanca(itens, { max: 20, limite: 5 });
-    assert.deepEqual([...plano.cancelar].map(x => x.nome), ['Arco', 'Talismã', 'Lança cara']);
+    assert.deepEqual([...plano.cancelar].map(x => x.nome), ['Arco', 'Talismã']);
     assert.equal(plano.renovar.length, 0);
 });
 
@@ -49,7 +49,7 @@ test('renova perto de expirar quando o preço é competitivo e nada cancela com 
     const caro = { ...item('Caro', 2000, 8), restaH: 10 };
     const plano = planejarBanca([perto, caro], { max: 20 });
     assert.deepEqual([...plano.renovar].map(x => x.nome), ['Perto']);
-    assert.deepEqual([...plano.cancelar].map(x => x.nome), ['Caro']);
+    assert.deepEqual([...plano.cancelar].map(x => x.nome), [], 'acima da média não é cancelado nem renovado');
     const cheia = planejarBanca([item('Errado', 90, -97), perto], { max: 2, mochilaCheia: true });
     assert.equal(cheia.cancelar.length, 0);
     assert.deepEqual([...cheia.renovar].map(x => x.nome), ['Perto']);

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.37.3
+// @version      3.38.0
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -69,7 +69,8 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                     const d = Math.hypot(trecho[i].x-A.x-u*dx, trecho[i].y-A.y-u*dy);
                     if (d > maior) { maior = d; idx = i; }
                 }
-                if (maior > tolerancia || Math.hypot(B.x - A.x, B.y - A.y) > 400) { manter[idx] = true; pilha.push([a, idx], [idx, b]); }
+                // 3.38.0: com dois pontos vizinhos a mais de 400 px (teleporte, morte) não há ponto intermediário: idx fica -1.
+                if (idx > a && (maior > tolerancia || Math.hypot(B.x - A.x, B.y - A.y) > 400)) { manter[idx] = true; pilha.push([a, idx], [idx, b]); }
             }
             trecho.forEach((p, i) => { if (manter[i]) saida.push(p); });
             trecho = [];
@@ -567,6 +568,9 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                 if (!automatico && antigo?.origem === 'local' && !root.confirm('Substituir o modelo salvo de ' + antigo.nome + '?')) return false;
                 armazem.salvar(modelo);
                 gravador.run.modeloSalvo = modelo.chave; salvar();
+                // 3.38.0: mapeamento concluído. Sem isto, fechar a aba em vez de clicar em Voltar ao bot deixava
+                // todas as abas do jogo abrindo no gravador, sem o bot.
+                try { root.localStorage.removeItem(MAPEANDO); } catch (_) {}
                 aviso = (automatico ? '✓ Partida concluída. ' : '✓ ') + 'Modelo de ' + modelo.nome + ' salvo (' + modelo.passos.length +
                     ' passos). Clique em Voltar ao bot e escolha a Dungeon no modo Dungeon.';
                 erro = '';
@@ -598,6 +602,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             }
         }
         doc.addEventListener('pointerdown', clique, true);
+        let falhaAuto = false;
         function tick() {
             if (!gravador.run.ativo) return;
             try {
@@ -610,8 +615,11 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                 gravador.registrar(f ? ler(f, doc) : null);
                 // Marca a partida como concluída quando o HUD chega aos 100%; ao sair, salva o modelo sozinho.
                 if (f && /—\s*100%/.test(doc.querySelector('.vt-chefe-hud')?.innerText || '')) gravador.run.completou = true;
-                if (!f && gravador.run.completou && !gravador.run.modeloSalvo && gravador.run.rota.length) salvarModelo(true);
                 erro = !f && doc.querySelector('.vt-chefe-hud')?.offsetParent ? 'Mapa ainda sem leitura. Aguarde antes de avançar.' : '';
+                // 3.38.0: depois da leitura, para o erro do salvamento automático não ser apagado no mesmo instante.
+                if (!f && gravador.run.completou && !gravador.run.modeloSalvo && gravador.run.rota.length && !falhaAuto) {
+                    if (!salvarModelo(true)) { falhaAuto = true; erro = 'Não consegui salvar o modelo sozinho: ' + erro + ' Use Salvar como modelo ou Baixar JSON.'; }
+                }
             } catch (_) { erro = 'Leitura indisponível. Tentando novamente…'; }
             if (Date.now() - ultimoSalvo >= 2000) salvar();
             mostrar();
@@ -644,7 +652,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         $('modelo').onclick = () => { tick(); salvarModelo(false); mostrar(); };
         $('novo').onclick = () => {
             if (gravador.run.rota.length && !gravador.run.modeloSalvo && !root.confirm('Descartar a gravação atual, que ainda não virou modelo?')) return;
-            gravador = criar(); aviso = ''; salvar(); tick(); mostrar();
+            gravador = criar(); aviso = ''; falhaAuto = false; salvar(); tick(); mostrar();
         };
         $('voltar').onclick = () => {
             const semModelo = gravador.run.rota.length && !gravador.run.modeloSalvo;
@@ -1081,6 +1089,8 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                 if (config.modo !== 'rotina' || !config.agendaAtiva || !core) return false;
                 const desejado = modoAgenda(config, data);
                 if (desejado === config.rotinaAtividade) return false;
+                // 3.38.0: com o bot pausado (jogando à mão) a agenda não recarrega a página; troca quando ligar.
+                if (!core.cfg?.ligado) { api.status('Agenda troca para ' + desejado + ' quando você ligar o bot'); return false; }
                 if (api.emEncontro() || core.bloqueado()) { api.status('Agenda aguardando um ponto seguro para trocar de modo'); return false; }
                 return api.aoTrocarAgenda ? api.aoTrocarAgenda(desejado) : false;
             },
@@ -1306,7 +1316,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     // ficam na página de verdade (unsafeWindow). Sem isso o bot não enxergava a categoria e não vendia nada.
     const JOGO = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
 
-    const VERSAO = '2.16.2';
+    const VERSAO = '2.16.3';
     const RT = globalThis.ARCCompletoRuntime;
     const TITULO_ORIG = document.title;
     // ===================== AJUSTES =====================
@@ -1400,7 +1410,8 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
 
     // clique "completo" (o jogo aceita: testado no botão Z)
     function clicar(el) {
-        if (RT && !cfg.ligado) return false;
+        // 3.38.0: botões de fechar continuam valendo com o bot desligado, para não deixar Magnus, Fox ou Valtor abertos.
+        if (RT && !cfg.ligado && !el?.matches?.('.up-city-close, .riv-x, .wb-x')) return false;
         if (!el) return false;
         const o = { bubbles: true, cancelable: true, pointerId: 1, isPrimary: true, button: 0 };
         el.dispatchEvent(new PointerEvent('pointerdown', o));
@@ -1424,12 +1435,6 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     function ehChat(e) {
         const c = e.closest('.fc-msgs, [class*="rch-"], [class*="hud-chat"]');
         return !!c && c !== c.ownerDocument.documentElement && c !== c.ownerDocument.body;
-    }
-
-    function textoProprio(e) {
-        let s = '';
-        for (const n of e.childNodes) if (n.nodeType === 3) s += n.nodeValue;
-        return s;
     }
 
     // ===================== LEITURA DO JOGO =====================
@@ -1998,6 +2003,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                 const luta = lutaAtual || rel.chefes[rel.chefes.length - 1];
                 const chefe = luta ? luta.nome : '?';
                 rel.premios.push({ item, rar, chefe, hora: Date.now() });
+                if (rel.premios.length > 300) rel.premios.shift();
                 if (luta) luta.premio = item;
                 salvarRel();
                 if (avisarRaridade(rar)) {
@@ -2063,7 +2069,8 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         const agora = Date.now();
         // v1.5: ignora o chat (alguém escrevendo "desconectado" não pode fazer recarregar) e o próprio painel do bot.
         // Testa o texto primeiro (barato) e só depois se está visível.
-        const aviso = Array.from(document.querySelectorAll('div,span,p,h1,h2,h3,b')).find((e) => {
+        // 3.38.0: sem a frase em lugar nenhum da página, pula a varredura elemento por elemento.
+        const aviso = RE_QUEDA.test(document.body?.textContent || '') && Array.from(document.querySelectorAll('div,span,p,h1,h2,h3,b')).find((e) => {
             if (e.children.length >= 3) return false;
             const tx = e.textContent || '';
             if (tx.length > 140 || !RE_QUEDA.test(tx)) return false;
@@ -2501,9 +2508,10 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         const cancelar = [], renovar = [];
         const vale = (x) => Number.isFinite(x.preco) ? x.preco : 0;
         if (!mochilaCheia) {
-            // 1. Preço errado (muito abaixo da média) ou passado para trás (acima da média).
+            // 1. Preço errado: muito abaixo da média. 3.38.0: anúncios acima da média não são mais cancelados
+            //    por preço (escolha do jogador); só saem como encalhados, com a banca cheia.
             for (const x of itens) {
-                if (Number.isFinite(x.pct) && (x.pct <= -30 || x.pct >= 5)) cancelar.push({ ...x, motivo: x.pct <= -30 ? `${x.pct}% da média` : `+${x.pct}% acima da média` });
+                if (Number.isFinite(x.pct) && x.pct <= -30) cancelar.push({ ...x, motivo: `${x.pct}% da média` });
             }
             // 2. Banca cheia: libera os encalhados há mais de N dias, do menor valor para o maior.
             if (itens.length >= max) {
@@ -2730,12 +2738,16 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     // (h2, p, span...) ou quebrado em pedaços, e a busca sobe na página até achar imagem + campo juntos.
     const CAP_TITULO = /Confirme que (é |e )?voc[eê]/i;
     const CAP_INSTR = /digite os n[uú]meros/i;
-    let captchaDesde = 0, captchaAvisado = 0;
+    let captchaDesde = 0;
 
     function acharJanelaCaptcha() {
         const docs = [document];
         for (const f of document.querySelectorAll('iframe')) { try { if (f.contentDocument) docs.push(f.contentDocument); } catch (e) {} }
         for (const d of docs) {
+            // 3.38.0: o texto de qualquer elemento é um trecho do texto da página. Se a página inteira não tem as
+            // frases do captcha, nenhum elemento tem, e a varredura elemento por elemento (pesada) é pulada.
+            const tudo = (d.body?.textContent || '').replace(/\s+/g, ' ');
+            if (!CAP_TITULO.test(tudo) && !CAP_INSTR.test(tudo)) continue;
             for (const e of d.querySelectorAll('body *')) {
                 if (e.children.length > 3) continue;
                 const tx = (e.textContent || '').replace(/\s+/g, ' ');
@@ -2771,7 +2783,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         const c = acharJanelaCaptcha();
         if (!c) {
             if (captchaDesde) {
-                captchaDesde = 0; captchaAvisado = 0;
+                captchaDesde = 0;
                 bannerCaptcha(false);
                 evento('captcha resolvido: voltando ao normal');
             }
@@ -2788,11 +2800,15 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     }
 
     // ===================== LAÇO PRINCIPAL =====================
-    let entradas = 0;
+    let entradas = 0;          // contador de entradas pedidas (conferido pelos testes)
     let ultimoEvento = '';     // v1.6.1: último evento (o painel mostra a lista)
+    // Modos em que a Caçada fica sempre ligada (a chave do painel aparece travada).
+    function cacadaObrigatoria() {
+        const modo = RT?.atividadeAtual();
+        return !(RT && ['dungeon', 'pesca', 'mineracao', 'upar', 'pocoes', 'chefesXP', 'chefesMineracao', 'chefesPesca', 'sobrevivencia'].includes(modo));
+    }
     function garantirCacadaSempreQuePossivel() {
-        const bloqueadaPeloModo = RT && ['dungeon', 'pesca', 'mineracao', 'upar', 'pocoes', 'chefesXP', 'chefesMineracao', 'chefesPesca'].includes(RT.atividadeAtual());
-        if (cfg.ligado && !bloqueadaPeloModo && !cfg.cacada) { cfg.cacada = true; salvar(); }
+        if (cfg.ligado && cacadaObrigatoria() && !cfg.cacada) { cfg.cacada = true; salvar(); try { desenharFuncoes(); } catch (_) {} }
     }
     function tick() {
         try { if (pode('ler-chat', 1000)) lerChat(); } catch (e) {}
@@ -2851,7 +2867,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             if (!cfg.entrarChefes) {
                 if (checarCompraPocoes()) return;
                 status('entrada em chefes desligada');
-                if ((cfg.vendaLeilao || cfg.vendaFerreiro) && pode('vendas', cfg.vendaIntervalo * 60000)) rodarVendas();
+                if ((cfg.vendaLeilao || cfg.vendaFerreiro) && pode('vendas', Math.max(3, +cfg.vendaIntervalo || 10) * 60000)) rodarVendas();
                 return;
             }
             procurarChefe();
@@ -3132,7 +3148,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         ['cacada', 'Manter a Caçada ligada', 'religa se cair e sobe a dificuldade'],
         ['ovos', 'Chocar ovos (Fox)', 'até 6 prontos + 6 novos por visita, a cada 5 min'],
         ['vendaLeilao', 'Anunciar no Valtor', 'Raro/Épico/Lendário · Categoria A e B · por ouro'],
-        ['bancaAuto', 'Liberar banca sozinho', 'reprecifica fora da média, renova perto de expirar e libera encalhados'],
+        ['bancaAuto', 'Liberar banca sozinho', 'reanuncia os muito abaixo da média, renova perto de expirar e libera encalhados'],
         ['vendaFerreiro', 'Vender comuns no Ferreiro', 'equipamentos verdes'],
         ['avisos', 'Avisos no celular (ntfy)', 'drops, mochila cheia, recarga, CAPTCHA'],
         ['avisarVendaLeilao', 'Avisar venda concluída no leilão', 'somente venda confirmada, não anúncio'],
@@ -3141,13 +3157,16 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     function desenharFuncoes() {
         $('arcbot-func').innerHTML = FUNCOES.map(([k, t, s]) => {
             const bloqueada = k === 'cacada' && emDungeon();
-            return `<div class="tg" data-k="${k}"${bloqueada ? ' aria-disabled="true"' : ''}><div>${t}<small>${bloqueada ? 'Desativada durante a Dungeon' : s}</small></div><div class="sw ${!bloqueada && cfg[k] ? 'on' : ''}"></div></div>`;
+            // 3.38.0: nestes modos o bot religa a Caçada sozinho; a chave mostra isso em vez de fingir que desligou.
+            const travada = !bloqueada && k === 'cacada' && cacadaObrigatoria();
+            const sub = bloqueada ? 'Desativada durante a Dungeon' : travada ? 'Sempre ligada neste modo' : s;
+            return `<div class="tg" data-k="${k}"${bloqueada || travada ? ' aria-disabled="true"' : ''}><div>${t}<small>${sub}</small></div><div class="sw ${travada || (!bloqueada && cfg[k]) ? 'on' : ''}"></div></div>`;
         }).join('');
     }
     $('arcbot-func').addEventListener('click', (e) => {
         const tg = e.target.closest('.tg'); if (!tg) return;
         const k = tg.dataset.k;
-        if (k === 'cacada' && emDungeon()) return;
+        if (k === 'cacada' && (emDungeon() || cacadaObrigatoria())) return;
         cfg[k] = !cfg[k]; salvar(); desenharFuncoes();
         if (k === 'cacada') delete ultimo['ondas-coleta'];
         if (k === 'avisarEssencia') $('arc-ntfy-essencias').checked = cfg[k];
@@ -3264,7 +3283,9 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     }
     setInterval(() => { if (elRel.parentElement && elRel.classList.contains('on')) desenharRelatorio(); salvarRel(); }, 5000);
 
-    function lerBanca() {
+    // 3.38.0: nome próprio. Antes as duas funções se chamavam lerBanca e esta, declarada depois,
+    // sobrescrevia a leitura dos anúncios, então a manutenção da banca nunca cancelava nem renovava nada.
+    function resumoBanca() {
         const m = txtV(document.querySelector('.up-panel.rmk-on') || null).match(/Minha Banca \((\d+)\/(\d+)\)/);
         if (m) bancaVista = `${m[1]}/${m[2]}`;
         return bancaVista;
@@ -3286,7 +3307,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         $('l-pot').textContent = POCOES.map((p) => { const q = qtdNaBarra(p.botao); return isNaN(q) ? '–' : q; }).join(' / ');
         const mb = document.querySelector('.rtp-mochila');
         $('l-moc').textContent = mb ? ((mb.title || '').match(/\d+% cheia[^—]*—\s*\d+ de \d+/) || [txtV(mb)])[0] : '–';
-        $('l-banca').textContent = lerBanca();
+        $('l-banca').textContent = resumoBanca();
         if (captchaDesde) status('CAPTCHA na tela: aguardando você');
         else if (!cfg.ligado) status('parado (F8 ou o botão liga)');
     }
@@ -3357,7 +3378,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         entradaBaixaVida: () => entradaBaixaVida,
         presasHoje,
         captcha: () => !!captchaDesde,
-        liberarCaptcha() { captchaDesde = 0; captchaAvisado = 0; bannerCaptcha(false); },
+        liberarCaptcha() { captchaDesde = 0; bannerCaptcha(false); },
         emEncontro: naArena,
         bloqueado: () => !!captchaDesde || comprando,
         buildAtiva() { return buildAtual; },
@@ -5429,15 +5450,14 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         };
         if(!valida()){log('Farm · sem confirmação da Build 1 para atributos');return false;}
         btn.click();
+        let proprio=true,aplicou=false;   // 3.38.0: aberta por este ciclo desde o clique
         const row=nome=>all('.ric-atrib .ric-lin').find(e=>txt(e.querySelector('.ric-an'))===nome);
         const valor=nome=>txt(row(nome)?.querySelector('.ric-av b'));
         const extra=nome=>txt(row(nome)?.querySelector('.ric-av-mais'));
         const parar=motivo=>{log('Farm · atributos · '+motivo);return false;};
-        let proprio=false,aplicou=false;
         try{
             await espera(450);
             if(!visivel(q('.ric-atrib'))||!q('.ric-atrib .ric-ok')?.disabled)return parar('janela indisponível ou edição pendente');
-            proprio=true;
             for(let lote=0;lote<4;lote++){
                 const s=ler(),nome=atributo(s.int,s.vel);
                 if(s.pts===0)break;
@@ -5459,16 +5479,24 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             }
             return aplicou;
         }finally{
-            if((proprio||q('.ric-atrib .ric-ok')?.disabled)&&janelaDoFarm(rt)&&!visivel(q('#cfmBox'))&&visivel(q('.ric-info .ric-x'))){
-                q('.ric-info .ric-x').click();await espera(250);
+            // 3.38.0: fecha a ficha que o próprio ciclo abriu mesmo após captcha, pausa ou perda do campo;
+            // antes ela ficava aberta e bloqueava toda distribuição seguinte.
+            if((proprio||q('.ric-atrib .ric-ok')?.disabled)&&!visivel(q('#cfmBox'))&&visivel(q('.ric-info .ric-x'))){
+                q('.ric-info .ric-x').click();
+                if(janelaDoFarm(rt))await espera(250);
             }
         }
     }
-    let reserva=null;
+    let reserva=null,habAbertaPeloFarm=false;
     async function executar(params){
         const {rt,txt,visivel,espera,log,abrirAba,nivel,tier}=params;
         const modo=rt.config.presetFarm,b=slot(modo);
         if(!['farm','skills','joias','pvp'].includes(modo))return false;
+        // 3.38.0: sobra de um ciclo interrompido (captcha, pausa): fecha a janela de habilidades que o farm abriu.
+        if(habAbertaPeloFarm){
+            habAbertaPeloFarm=false;
+            if(!visivel(q('#cfmBox'))&&visivel(q('#rhbOverlay'))){q('.rhb-x')?.click();return false;}
+        }
         const cl=classeFarm(),nv=nivel(),pl=planos[cl];
         const permitido=()=>podeDistribuir(rt,modo)&&classeFarm()===cl&&nivel()===nv&&(fichaFarm()?.buildsOf?.()?.ativo??b-1)===b-1;
         const base=()=>permitido()&&!visivel(q('#cfmBox'));
@@ -5478,9 +5506,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         if(!base()||!visivel(skill)||visivel(q('#ricOverlay')))return aplicou;
         const chave=[cl,nv,modo,txt(attr),txt(skill)].join('|');
         if(reserva?.chave===chave&&Date.now()-reserva.em<180000)return aplicou;
-        const abrir=visivel(skill)?skill:q('.rtp-hab');
-        if(!visivel(abrir))return false;
-        abrir.click();
+        skill.click();habAbertaPeloFarm=true;
         try {
             await espera(650);
             const t=fichaFarm()?.heroTier?.()??tier(),plano=rotaBuild(cl,t,b);
@@ -5504,11 +5530,11 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                 if(b===2&&ids.some(id=>itens[id][1]==='Pescador'&&ranks[id]>0)){aviso('Pescador já iniciado. Joalheiro suspenso.');return alterou;}
                 const faltam=ids.filter(id=>ranks[id]===undefined);
                 for(const a of new Set(faltam.map(id=>itens[id][1]))){
-                    if(!ok()||!await aba(a)||!ok())return false;
+                    if(!ok()||!await aba(a)||!ok())return alterou;
                     for(const id of faltam.filter(x=>itens[x][1]===a)){
                         ranks[id]=rank(id);
-                        if(itens[id][1]==='Pescador'&&ranks[id]>0){aviso('Pescador já iniciado. Joalheiro suspenso.');return false;}
-                        if(ranks[id]===null){aviso('rank não identificado · '+itens[id][0]);return false;}
+                        if(itens[id][1]==='Pescador'&&ranks[id]>0){aviso('Pescador já iniciado. Joalheiro suspenso.');return alterou;}
+                        if(ranks[id]===null){aviso('rank não identificado · '+itens[id][0]);return alterou;}
                     }
                 }
                 // Cada verificação recomeça pela primeira compra pendente.
@@ -5516,32 +5542,37 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                 const adiados=new Set();
                 for(let i=0;i<12&&ok()&&pontos()>0;){
                     const item=semOuro?gratuita(plano,nv,ranks,pontos(),adiados):proxima(plano,nv,ranks);
-                    if(!item&&semOuro){aviso('sem outra habilidade gratuita confirmada · prioridades preservadas');break;}
+                    if(!item&&semOuro){reserva={chave,em:Date.now()};aviso('sem outra habilidade gratuita confirmada · prioridades preservadas');break;}
                     if(!item){reserva={chave,em:Date.now()};aviso('reservando '+pontos()+' ponto(s) para o próximo nível de compra');break;}
                     const [,id,r,c,g]=item,[nome,a]=itens[id];
                     const msg=nome+' R'+r+' · '+c+' pt'+(g?' · '+g+' ouro':'');
                     if(pontos()<c){reserva={chave,em:Date.now()};aviso('próxima compra · '+msg);break;}
                     if(!ok()||!await aba(a)||!ok()||rank(id)!==r-1){aviso('aba ou rank divergente · '+msg);return alterou;}
-                    const b=linha(id)?.querySelector('.rhb-mais'),antes=pontos();
-                    if(modo==='farm'&&visivel(b)&&b.disabled&&/^Ouro insuficiente/i.test(b.title)){
+                    const botao=linha(id)?.querySelector('.rhb-mais'),antes=pontos();
+                    // 3.38.0: o caminho sem ouro vale em todos os presets (antes só no farm).
+                    if(visivel(botao)&&botao.disabled&&/^Ouro insuficiente/i.test(botao.title)){
                         if(!semOuro)aviso('falta ouro · '+msg+' · buscando habilidades gratuitas');
                         semOuro=true;adiados.add(id);continue;
                     }
                     if(semOuro){
-                        const preco=globalThis.ARCPrepararBuild?.custoBotao(b?.title);
-                        if(!visivel(b)||b.disabled||preco?.ouro!==0||preco.pontos!==c){adiados.add(id);continue;}
+                        const preco=globalThis.ARCPrepararBuild?.custoBotao(botao?.title);
+                        if(!visivel(botao)||botao.disabled||preco?.ouro!==0||preco.pontos!==c){adiados.add(id);continue;}
                     }
-                    if(!visivel(b)||b.disabled||antes===null||antes<c){aviso('aguardando saldo ou liberação · '+msg);break;}
-                    const titulo=b.title,custo=titulo.match(/custa\s*(\d+)\s*(?:pt|ponto)/i);
+                    if(!visivel(botao)||botao.disabled||antes===null||antes<c){reserva={chave,em:Date.now()};aviso('aguardando saldo ou liberação · '+msg);break;}
+                    const titulo=botao.title,custo=titulo.match(/custa\s*(\d+)\s*(?:pt|ponto)/i);
                     if(custo&&+custo[1]!==c){aviso('custo divergente · '+msg);break;}
                     if(!ok())return false;
-                    i++;b.click();await espera(600);
+                    i++;botao.click();await espera(600);
                     if(visivel(q('#cfmBox'))){
                         const box=q('#cfmBox'),preparo=globalThis.ARCPrepararBuild;
                         const preco=preparo?.custoBotao(titulo);
-                        const sim=!semOuro&&modo==='farm'&&preco?.pontos===c&&(typeof a==='number'||preco.ouro===g)&&preparo.confirma(box,nome,r,c,typeof a==='string');
-                        if(!sim||!visivel(sim)||!permitido()||pontos()!==antes||rank(id)!==r-1||q('.rhb-build.is-on')?.dataset.i!=='0'){
-                            aviso('confirmação pendente · '+msg);return true;
+                        // 3.38.0: confirma os dois avisos conhecidos (ouro e rank máximo) em todos os presets, conferindo
+                        // a build do preset. Antes só o farm confirmava e nos outros a caixa ficava aberta para sempre.
+                        const sim=!semOuro&&preco?.pontos===c&&(typeof a==='number'||preco.ouro===g)&&preparo.confirma(box,nome,r,c,typeof a==='string');
+                        if(!sim||!visivel(sim)||!permitido()||pontos()!==antes||rank(id)!==r-1||q('.rhb-build.is-on')?.dataset.i!==String(b-1)){
+                            const nao=box.querySelector('#cfmNo');
+                            if(visivel(nao))nao.click();
+                            aviso('confirmação recusada · '+msg);return true;
                         }
                         sim.click();await espera(550);
                     }
@@ -5551,7 +5582,10 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             }
             return alterou;
         }finally{
-            if(!visivel(q('#cfmBox'))&&visivel(q('#rhbOverlay'))&&janelaDoFarm(rt)&&classeFarm()===cl){q('.rhb-x')?.click();await espera(350);}
+            if(!visivel(q('#cfmBox'))&&visivel(q('#rhbOverlay'))&&(habAbertaPeloFarm||(janelaDoFarm(rt)&&classeFarm()===cl))){
+                q('.rhb-x')?.click();habAbertaPeloFarm=false;
+                if(janelaDoFarm(rt))await espera(350);
+            }
         }
     }
     return {planos,itens,podeDistribuir,atributo,gratuita,proxima,autorizado,executar,nomes,rotaBuild,resumoBuild,catalogo,referencia,otimizar};
@@ -5707,6 +5741,8 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                 notificar('B'+b+' · '+nome+' R'+r+' · '+resumo());
                 valida();acionar(mais);
                 await esperar(160);valida();
+                // 3.38.0: a confirmação (ouro ou rank máximo) pode aparecer depois de 160 ms; espera até 1,2 s por ela.
+                for(let i=0;i<8&&!visivel(q('#cfmBox'))&&!(pontos()===antes-c&&rank(id)===r);i++){await esperar(130);valida();}
                 if(visivel(q('#cfmBox'))){
                     const sim=confirma(q('#cfmBox'),nome,r,c,typeof a==='string');
                     if(!sim||rank(id)!==r-1||pontos()!==antes)throw Error('Verifique a confirmação no jogo. Não aceitei uma janela inesperada.');
@@ -5727,7 +5763,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
 (function () {
     'use strict';
     if (window.top !== window.self) return;     // só roda na página principal, nunca dentro do iframe do mapa
-    const VERSAO = '0.32.1';
+    const VERSAO = '0.32.2';
     const RT = globalThis.ARCCompletoRuntime;
     const MODOS = ['upar', 'chefesXP', 'mapa', 'pocoes'];
     let campoMisto = null, geracaoCampo = 0, tarefaCampo = null;
@@ -5961,20 +5997,11 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             int: n(/Inteligência\s*(\d+)/),
         };
     }
-    function buildDeUp() {
-        return RT.config.presetFarm !== 'manual' && RT.canAct('upar') && RT.buildNecessaria() === 1 && RT.core.buildAtiva() === 1;
-    }
-    function pontosPermitidos() {
-        if (!RT) return true;
-        if (RT.config.presetFarm !== 'original') return false;
-        const abas = Array.from(document.querySelectorAll('.rhb-aba'));
-        return buildDeUp() && !!classeCache && !!PERFIS[classeCache] &&
-            document.querySelector('.rhb-build.is-on')?.dataset.i === '0' &&
-            abas.length >= 3 && txt(abas[0]) === 'I' && txt(abas[1]) === 'II' &&
-            !abas[0].classList.contains('is-lock') && abas[2].classList.contains('is-lock') &&
-            tier() <= 2;
-    }
+    // 3.38.0: no Completo quem gasta pontos é o farm (unificado/farm.js). O antigo preset 'original',
+    // único caso em que o Upar gastava pontos com o runtime, não existe mais, e os ramos foram removidos.
+    function pontosPermitidos() { return !RT; }
     async function distribuirAtributos() {
+        if (RT) return false;
         const st = document.getElementById('panelStatus');
         if (!st) return false;
         let s = lerStatus();
@@ -5982,7 +6009,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         const tr = tier();
         let gastos = 0;
         while (s.pontos > 0 && gastos < 50) {
-            if (!pontosPermitidos() || (RT && tr === 2 && !perfil().magico && !s.fisico)) break;
+            if (!pontosPermitidos()) break;
             let attr = 'forca';
             if (perfil().magico) attr = 'inteligencia';          // v0.20: Mágico e Sacerdotisa: dano vem da Inteligência
             else if (tr >= 2 && s.fisico >= LIMITE_FISICO[tr] && s.int < 95) attr = 'inteligencia';
@@ -6012,7 +6039,6 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         ['Arcanista', 'a_barreira', 2],
         ['Arcanista', 'a_tempestade', 1],
     ];
-    const CUSTO_MAESTRIA = [0, 1, 2, 4, 6, 9];     // pontos acumulados até o rank N (1,1,2,2,3)
     const PTS_RANK_MAESTRIA = [1, 1, 2, 2, 3];      // pontos de cada rank (1º ao 5º)
     const OURO_RANK_MAESTRIA = [150, 250, 400, 600, 900];   // ouro de cada rank (1º ao 5º)
     let custoOuroHab = 50;                          // estimativa do ouro de 1 rank de habilidade (vai se ajustando)
@@ -6036,27 +6062,15 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         // v0.7.1: com a janela fechada o jogo NÃO mostra os pontos (fica vazio) — antes o bot achava que eram 0
         // e nunca abria a janela. Agora ele abre quando o nível ou o ouro mudam, ou a cada 5 min.
         const chave = `${nivel()}|${Math.floor(ouro() / 200)}`;
-        if (!(RT && lerStatus().pontos > 0) && chave === ultimaTentativaHab && !pode('hab-forcado', 300000)) return false;
+        if (chave === ultimaTentativaHab && !pode('hab-forcado', 300000)) return false;
         const ov = document.getElementById('rhbOverlay');
         const abriu = !ov || !visivel(ov);
-        if (RT && !abriu) return false;
         if (abriu) {
             const hab = () => [...document.querySelectorAll('.rtp-hab')].find(visivel);
-            if (RT && !hab()) { clicar(document.querySelector('.rtp-menu')); await espera(250); }
             clicar(hab()); await espera(700);
         }
         let compras = 0;
         try {
-            if (RT) {
-                await abrirAba(/^I$/);
-                classeCache = '';
-                classe();
-                if (!pontosPermitidos()) {
-                    if (pode('log-pontos', 120000)) log('Pontos · aguardando Build 1, classe e Tier I/II confirmados');
-                    return false;
-                }
-                if (lerStatus().pontos > 0 && !visivel(document.querySelector('.ric-ok'))) await distribuirAtributos();
-            }
             if (pontosHab() <= 0) { ultimaTentativaHab = `${nivel()}|${Math.floor(ouro() / 200)}`; return false; }
             const nv = nivel();
             // PRIORIDADE (v0.7, combinado com o jogador):
@@ -6749,7 +6763,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         const chefe = /^Chefe\s*—/.test(t) && !!desistir;
         return { ativa: !!parar || chefe, chefe, parar, desistir, texto: t.slice(0, 120), dif: m ? m[1] : '', onda: m ? +m[2] : 0 };
     }
-    let cacadaLiberaNv = 0, chefePainel = { texto: '', desde: 0 };
+    let cacadaLiberaNv = 0;
     // v0.12: LUTA DE CHEFE NO PAINEL ("Chefe — Nome … Desistir"). Antes o bot seguia fazendo outras coisas
     // (fechava a janela, abria mapa, tentava teleportar) e a luta congelava. Agora, enquanto ela durar:
     // a janela fica aberta, nada de mapa/spot/grupo/missão/ovo, Automático e habilidades ligados.
@@ -6929,12 +6943,16 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             msgsVistas.add(t);
             const c = t.match(/(\S+) derrotado! Pegue o baú/);
             if (c) {
-                rel.chefes.push({ nome: c[1], hora: Date.now(), mapa: spot.mapa || '' }); salvarRel(); log('chefe ' + c[1] + ' vencido!');
+                rel.chefes.push({ nome: c[1], hora: Date.now(), mapa: spot.mapa || '' }); if (rel.chefes.length > 400) rel.chefes.shift(); salvarRel(); log('chefe ' + c[1] + ' vencido!');
                 if (RT?.atividadeAtual?.() === 'mapa') RT.registrarChefeMapa(c[1]);
                 else avisar('ARC ' + perfil().nome + ': chefe vencido', c[1] + ' — próximo mapa liberado.');
             }
         }
-        if (msgsVistas.size > 3000) msgsVistas.clear();
+        // 3.38.0: depois de limpar, as mensagens ainda na tela continuam vistas (antes recontavam chefes antigos).
+        if (msgsVistas.size > 3000) {
+            msgsVistas.clear();
+            document.querySelectorAll('.fc-msg.sys').forEach((m) => msgsVistas.add((m.textContent || '').replace(/\s+/g, ' ').trim()));
+        }
     }
     document.querySelectorAll('.fc-msg.sys').forEach((m) => msgsVistas.add((m.textContent || '').replace(/\s+/g, ' ').trim()));
 
@@ -7708,7 +7726,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         }
         if(await rotinaCampo(nv))return;
         const m = mapaAtual();
-        if (m && !/^Arena|Praça/.test(m) && rel.mapas[rel.mapas.length - 1] !== m) { rel.mapas.push(m); salvarRel(); }
+        if (m && !/^Arena|Praça/.test(m) && rel.mapas[rel.mapas.length - 1] !== m) { rel.mapas.push(m); if (rel.mapas.length > 400) rel.mapas.shift(); salvarRel(); }
         if (globalThis.ARCCompletoFarm?.podeDistribuir(RT) && !naArenaChefe() && pode('hab', 30000) && await distribuirHabilidades()) return;
         if (!RT && pode('equip', 300000)) { await equiparMelhores(); }
         if (cfg.ovos && !naArenaChefe() && pode('ovos', 300000)) { await cuidarDosOvos(); }
@@ -7731,7 +7749,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         }
         if(await rotinaCampo(nv))return;
         const m = mapaAtual();
-        if (m && !/^Arena|Praça/.test(m) && rel.mapas[rel.mapas.length - 1] !== m) { rel.mapas.push(m); salvarRel(); }
+        if (m && !/^Arena|Praça/.test(m) && rel.mapas[rel.mapas.length - 1] !== m) { rel.mapas.push(m); if (rel.mapas.length > 400) rel.mapas.shift(); salvarRel(); }
         if (pode('janelas-soltas', 30000)) fecharJanelasSoltas();      // v0.19
         if (lerStatus().pontos > 0) { await distribuirAtributos(); return; }
         if (pode('hab', 15000)) { if (await distribuirHabilidades()) return; }
@@ -8063,7 +8081,8 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                     const d = Math.hypot(trecho[i].x-A.x-u*dx, trecho[i].y-A.y-u*dy);
                     if (d > maior) { maior = d; idx = i; }
                 }
-                if (maior > tolerancia || Math.hypot(B.x - A.x, B.y - A.y) > 400) { manter[idx] = true; pilha.push([a, idx], [idx, b]); }
+                // 3.38.0: com dois pontos vizinhos a mais de 400 px (teleporte, morte) não há ponto intermediário: idx fica -1.
+                if (idx > a && (maior > tolerancia || Math.hypot(B.x - A.x, B.y - A.y) > 400)) { manter[idx] = true; pilha.push([a, idx], [idx, b]); }
             }
             trecho.forEach((p, i) => { if (manter[i]) saida.push(p); });
             trecho = [];
@@ -9638,7 +9657,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
 
 (function () {
     'use strict';
-    const VERSAO = '0.4.1';
+    const VERSAO = '0.4.2';
     const RUN_KEY = 'arcAuditoriaCaptchaRun';
     const BACKUP_KEY = 'arcAuditoriaCaptchaBackup';
     const CFG_KEY = 'arcBotCfg';
@@ -9697,10 +9716,24 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         }
         return false;
     }
+    // A execução é contínua: sem teto, a lista crescia sem fim e cada evento regravava megabytes no localStorage.
+    const MAX_EVENTOS = 2000;
+    function aparar(ensaio) {
+        const excesso = (ensaio.eventos || []).length - MAX_EVENTOS;
+        if (excesso <= 0) return;
+        const r = ensaio.removidos || (ensaio.removidos = { total: 0, porTipo: {}, falhasPorMotivo: {} });
+        for (const e of ensaio.eventos.splice(0, excesso)) {
+            r.total++; r.porTipo[e.tipo] = (r.porTipo[e.tipo] || 0) + 1;
+            if (e.tipo === 'falha_captcha') r.falhasPorMotivo[e.motivo] = (r.falhasPorMotivo[e.motivo] || 0) + 1;
+        }
+    }
     function compilarRelatorio(ensaio, agora = Date.now()) {
         const eventos = ensaio.eventos || [];
+        // 3.38.0: eventos antigos saem da lista para não lotar o localStorage; as contagens ficam em `removidos`.
+        const removidos = ensaio.removidos || {}, porTipo = removidos.porTipo || {};
+        const contar = (tipo) => eventos.filter((e) => e.tipo === tipo).length + (porTipo[tipo] || 0);
         const falhas = eventos.filter((e) => e.tipo === 'falha_captcha');
-        const falhasPorMotivo = {};
+        const falhasPorMotivo = { ...(removidos.falhasPorMotivo || {}) };
         for (const e of falhas) falhasPorMotivo[e.motivo] = (falhasPorMotivo[e.motivo] || 0) + 1;
         return {
             ...ensaio,
@@ -9710,9 +9743,10 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                 duracaoMs: Math.max(0, agora - (Date.parse(ensaio.inicio) || agora)),
                 entradas: ensaio.entradas || 0, entradasLiberadas: ensaio.entradasLiberadas || 0,
                 chefesDesistidos: ensaio.desistencias || 0,
-                leiturasOcr: eventos.filter((e) => e.tipo === 'ocr_solicitado').length,
-                respostasEnviadas: eventos.filter((e) => e.tipo === 'ocr_candidato_enviado').length,
-                falhas: falhas.length, falhasPorMotivo,
+                leiturasOcr: contar('ocr_solicitado'),
+                respostasEnviadas: contar('ocr_candidato_enviado'),
+                falhas: contar('falha_captcha'), falhasPorMotivo,
+                eventosRemovidos: removidos.total || 0,
                 limiteTentativasPorChefe: LIMITE_TENTATIVAS_CAPTCHA,
                 imagensDistintas: (ensaio.imagens || []).length,
                 politicaImagens: 'pixels_descartados_ao_concluir_desafio',
@@ -9749,7 +9783,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     }
     // As mesmas funções usadas pelo observador ficam disponíveis aos testes locais.
     if (typeof module === 'object' && module.exports) {
-        module.exports = { normalizar, detectarCaptcha, identificarChefe, fecharCaptcha, renovarCaptcha, compilarRelatorio, descartarPixels, configuracaoTeste, decidir, imagemDoDesafio, aguardarImagem, atrasoRespostaCaptcha, LIMITE_TENTATIVAS_CAPTCHA };
+        module.exports = { aparar, MAX_EVENTOS, normalizar, detectarCaptcha, identificarChefe, fecharCaptcha, renovarCaptcha, compilarRelatorio, descartarPixels, configuracaoTeste, decidir, imagemDoDesafio, aguardarImagem, atrasoRespostaCaptcha, LIMITE_TENTATIVAS_CAPTCHA };
         return;
     }
     if (window.top !== window.self) return;
@@ -9767,6 +9801,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     function registrar(tipo, dados = {}) {
         if (!run) return;
         run.eventos.push({ em: new Date().toISOString(), tipo, ...dados });
+        aparar(run);
         persistir();
     }
     function pararBot() {
@@ -10015,8 +10050,8 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             onload: async (resposta) => {
                 if (!atualAinda()) return;
                 try {
-                    const leitura = JSON.parse(resposta.responseText);
                     if (resposta.status !== 200) { falharSolver('erro_no_servico_ocr'); return; }
+                    const leitura = JSON.parse(resposta.responseText);
                     if (leitura.status !== 'candidate' || !/^[0-9]{4,}$/.test(leitura.candidate || '') || leitura.sha256 !== imagem.sha256) {
                         const leituras = Array.isArray(leitura.readings) ? leitura.readings.slice(0, 2).map((r) => ({
                             modelo: String(r.model || '').slice(0, 50), leitura: String(r.reading || '').slice(0, 20),
@@ -10128,6 +10163,9 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                 mostrar(ultimoErro || (run.restaurado ? 'Bot sob controle manual. Ensaio encerrado.' : run.estado + ' | ensaio encerrado; exporte a evidência'));
                 return;
             }
+            // 3.38.0: o bot foi religado por um clique sintético (/ligar do celular, @vem, agenda).
+            // Antes a pausa antiga desligava o bot de novo em 250 ms.
+            if (run.pausado && document.getElementById('arcbot-liga')?.classList.contains('on')) definirPausa(false, false);
             if (run.pausado) {
                 pararBot();
                 mostrar('Pausado pelo operador. Use Retomar ou o botão do Bot de Chefes.');
@@ -10356,7 +10394,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
 (function () {
     'use strict';
     if (window.top !== window.self) return;
-    const VERSAO = '1.1.0';
+    const VERSAO = '1.1.1';
 
     // ===================== CONFIGURAÇÃO =====================
     const PADRAO = {
@@ -10442,9 +10480,20 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         return recentes[canal.id].filter((x) => x.n === norm(nick) && x.h >= desde && x.h <= ate).slice(-MAX_LINHAS).map((x) => x.t);
     }
 
+    // O jogo às vezes redesenha mensagens antigas com elementos novos; o texto decide se a mensagem já foi vista.
+    const textosVistos = new Map();        // canal|nick|texto -> hora em que apareceu
+    const LEMBRAR_TEXTO_MS = 30 * 60000;
+    function jaVisto(chave, agora) {
+        const antes = textosVistos.get(chave);
+        textosVistos.set(chave, agora);
+        if (textosVistos.size > 600) for (const [k, h] of textosVistos) { if (agora - h > LEMBRAR_TEXTO_MS || textosVistos.size > 500) textosVistos.delete(k); else break; }
+        return antes !== undefined && agora - antes < LEMBRAR_TEXTO_MS;
+    }
     function processar(el, canal, inicial) {
         if (visto.has(el)) return;
         visto.add(el);
+        const chaveTexto = canal.id + '|' + norm(txt(el.querySelector?.('.fc-nick'))) + '|' + txt(el.querySelector?.('.fc-txt'));
+        if (jaVisto(chaveTexto, Date.now()) && !inicial) return;
         if (inicial || !cfg.ligado) return;
         if (!el.classList || !el.classList.contains('fc-msg') || el.classList.contains('sys')) return;
         if (cfg.ignorarMeus && el.classList.contains('mine')) return;
@@ -10722,7 +10771,8 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             // 3.28.7: reabre o dia quando o motivo foi falta de minhocas e elas voltaram.
             reabrir() {
                 const { chave, dados } = registro();
-                if (!dados.fim) return false;
+                // 3.38.0: sem fim gravado (o bot começou o dia sem minhocas) não há o que reabrir, mas pode retomar.
+                if (!dados.fim) return true;
                 delete dados.fim; gravar(chave, dados);
                 return true;
             },
@@ -10735,7 +10785,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     function criarEsperaPesca(runtime, motor, diario, now = Date.now, contarIscas = () => undefined) {
         let livre = null, consulta = 0, controle = 0, limite = 0, conferirIscas = 0;
         let favoritos = new Set(), preferencia = null, suspensa = '', dia = '', revisar = 0;
-        let consultando = false, proximo = '', nasceuAte = 0;
+        let consultando = false, proximo = '', nasceuAte = 0, errosSeguidos = 0;
         function interromper() {
             const ativa = !!livre;
             livre = null; consulta = controle = limite = 0; consultando = false;
@@ -10788,7 +10838,11 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             }
             if (consultando && t > consulta + 3500) { interromper(); return; }
             if (consultando || t >= consulta || !livre()) return;
-            try { motor.tick(); } catch (e) { suspender('Erro na pescaria · ' + e.message); }
+            // 3.38.0: um erro isolado (HUD redesenhando) só interrompe; três seguidos suspendem a pescaria.
+            try { motor.tick(); errosSeguidos = 0; } catch (e) {
+                if (++errosSeguidos >= 3) { errosSeguidos = 0; suspender('Erro na pescaria · ' + e.message); }
+                else { runtime.log('Pescaria · erro passageiro: ' + e.message); interromper(); }
+            }
         }
         return {
             tick, interromper, acompanhar, somenteChefes, suspender,
@@ -10844,7 +10898,6 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         }
         const mapa = () => getMapa();
         const vt = () => getVT();
-        const hud = () => doc.querySelector('#pescaHud');
         const nota = () => doc.querySelector('#pescaHud .ph-nota')?.textContent || '';
         const acaoTexto = () => doc.querySelector('#pescaHud .ph-acao')?.textContent || '';
         function garantirIsca() {
@@ -11645,7 +11698,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         let origemBusca="",travado=0;
         let viuBarra=false,premioAnterior=null,semAlvoDesde=0,podeLog=0,deslocamento=null, inicioRadar=null, ultimoAlvo='', ignorarAte=0, passos=0;
         let ritmo=estimador();
-        let espera=0, etapa='', desde=0, tentativas=0, anterior=null, alvo=null, total=0, falhas=0, estado='aguardando', compra=false, verificada=false;
+        let espera=0, etapa='', desde=0, ultimoPasso=0, tentativas=0, anterior=null, alvo=null, total=0, falhas=0, estado='aguardando', compra=false, verificada=false;
         let preferenciaOndas;
         let lote=0, partida=0, parado=0, posicao='', coletaPronta=false, estavelDesde=null;
         const ate=new Map();
@@ -11716,7 +11769,9 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             buscando=false;procuras=dialogos=aguardarOsric=0;travado=0;viuBarra=false;premioAnterior=null;semAlvoDesde=0;radar?.limpar();inicioRadar=null;deslocamento=null;passos=0;ignorarAte=0;ritmo=estimador();lote=0;coletaPronta=false;estavelDesde=null;ate.clear();espera=0;etapa='';anterior=null;alvo=null;verificada=false;falhas=0;estado='pausado';}
         function passo(nome, ms, acao, max=4){
             const t=agora();
-            if(etapa!==nome){etapa=nome;desde=t;tentativas=0;}
+            // 3.38.0: mais de 45 s sem passar pela mesma etapa recomeça a conta (antes pausava na segunda leitura vazia).
+            if(etapa!==nome || t-ultimoPasso>45000){etapa=nome;desde=t;tentativas=0;}
+            ultimoPasso=t;
             if(++tentativas>max || t-desde>45000) return pausa('Sem resposta em '+nome+
                 (nome==='Menu → Profissões' && ui.diagnosticoAbertura?' ('+ui.diagnosticoAbertura()+')':'')+'. Confira o jogo.');
             dizer(nome);espera=t+ms;acao();
@@ -12050,11 +12105,16 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         return vazio;
     }
     function criar(runtime,{ler,agora=Date.now,bloqueado=()=>false}){
-        let dono=null,retentarEm=0,erroEm=-Infinity;
-        function liberar(atual,retomar){
+        let dono=null,retentarEm=0,erroEm=-Infinity,autoPendente=null,foraAte=0;
+        // pendente: a perseguição desligou o automático e foi interrompida (captcha, janela, morte, erro)
+        // com o bot ainda ligado. O automático volta assim que der, mesmo com o herói já perto do chefe.
+        function liberar(atual,retomar,pendente=false){
             const anterior=dono;dono=null;
             // Um iframe anterior pode continuar em memória depois de sair da arena.
-            if(anterior && atual?.win===anterior.win && atual.V===anterior.V)anterior.V.auto(!!retomar);
+            if(anterior && atual?.win===anterior.win && atual.V===anterior.V){
+                anterior.V.auto(!!retomar);
+                if(!retomar && pendente)autoPendente={win:anterior.win,V:anterior.V};
+            }
         }
         function tick(){
             const cfg=runtime.core?.cfg;
@@ -12062,14 +12122,20 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             const ligado=!!cfg?.ligado && modo;
             if(!dono && (!ligado || !cfg.perseguirChefes))return;
             let c;
+            // 3.38.0: fora da arena, lê a página a cada 500 ms em vez de 100 ms (o minimapa força recálculo de layout).
+            if(!dono && !autoPendente && agora()<foraAte)return;
             try{
                 c=ler();
+                foraAte=c ? 0 : agora()+500;
                 const suspenso=!runtime.canAct(MODOS) || bloqueado();
                 const vivo=ponto(c?.heroi) && !c.heroi.stats?.dead && c.heroi.stats?.hp>0;
                 const hp=c?.chefe?.stats?.hp ?? c?.chefe?.hp;
                 const alvo=ponto(c?.chefe) && !c.chefe.stats?.dead && hp>0;
-                if(!ligado || !cfg.perseguirChefes || suspenso || !vivo || !alvo){
-                    liberar(c,ligado && !suspenso && vivo);retentarEm=0;return;
+                const ativo=ligado && cfg.perseguirChefes;
+                if(autoPendente && (!ligado || autoPendente.win!==c?.win || autoPendente.V!==c?.V))autoPendente=null;
+                if(autoPendente && !suspenso && vivo){autoPendente.V.auto(true);autoPendente=null;}
+                if(!ativo || suspenso || !vivo || !alvo){
+                    liberar(c,ligado && !suspenso && vivo,ativo);retentarEm=0;return;
                 }
                 if(dono && (dono.win!==c.win || dono.V!==c.V)){dono=null;retentarEm=0;}
                 const t=agora();
@@ -12093,7 +12159,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                 }
                 dono.enviado=t;
             }catch(e){
-                try{liberar(c,false);}catch{}
+                try{liberar(c,false,!!(runtime.core?.cfg?.ligado && runtime.core.cfg.perseguirChefes));}catch{}
                 const t=agora();retentarEm=t+5000;
                 if(t-erroEm>=30000){erroEm=t;runtime.log('Perseguir chefe · falha de leitura: '+e.message);}
             }
@@ -12148,9 +12214,23 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         const marca = doc.createElement('span'); marca.id = 'arc-notificacoes-ativas'; marca.hidden = true; doc.body.appendChild(marca);
         const vistas = new WeakSet();
         const essenciasRecentes = new Map();
+        const conteineres = new WeakSet();
         let aquecendo = true;
         function varrer() {
-            for (const m of doc.querySelectorAll('.fc-msg.sys')) {
+            const msgs = Array.from(doc.querySelectorAll('.fc-msg.sys'));
+            // 3.38.0: uma caixa de chat nova que já chega com várias mensagens é histórico (troca de aba,
+            // histórico carregado depois do início ou caixa redesenhada) e não gera aviso no celular.
+            const novos = new Map();
+            for (const m of msgs) {
+                const pai = m.parentElement;
+                if (!pai || conteineres.has(pai)) continue;
+                novos.set(pai, (novos.get(pai) || 0) + (vistas.has(m) ? 0 : 1));
+            }
+            for (const [pai, n] of novos) {
+                conteineres.add(pai);
+                if (n >= 2 && !aquecendo) for (const m of pai.querySelectorAll('.fc-msg.sys')) vistas.add(m);
+            }
+            for (const m of msgs) {
                 if (vistas.has(m)) continue;
                 vistas.add(m);
                 const evento = processarTexto(m.textContent, runtime.core.cfg, doc.querySelector('.rpv-nome')?.textContent || '');
@@ -12371,9 +12451,15 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             const sel = $('arc-modo-dg'), atual = sel.value || runtime.config.dungeon;
             sel.innerHTML = '';
             for (const dg of lista) opcao(sel, dg.id, dg.nome);
+            // 3.38.0: a Dungeon salva continua escolhida mesmo antes de a lista do jogo chegar. Antes o select caía na
+            // primeira opção, o painel via uma mudança e Aplicar trocava a Dungeon escolhida.
+            if (atual && ![...(sel.options || sel.children || [])].some(o => o.value === atual)) opcao(sel, atual, atual);
             if ([...(sel.options || sel.children || [])].some(o => o.value === atual)) sel.value = atual;
+            if (dgsMontadas) desenharModelo();
         }
+        let dgsMontadas = false;
         preencherDgs();
+        dgsMontadas = true;
         const mapas = runtime.motores.mapa?.mapas || [];
         for (const m of mapas) opcao($('arc-modo-fixo'), m[0], m[1] + ' · Nv ' + m[2]);
         // ---------- Modelos de Dungeon: rota gravada, importar, exportar, apagar e remapear ----------
@@ -12699,7 +12785,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.37.3';
+    const VERSAO = '3.38.0';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',
@@ -13067,8 +13153,10 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     // No máximo 1 recarga a cada 30 min e 3 a cada 6 h; depois disso só avisa no celular.
     const VIGIA_KEY = 'arcCompletoVigiaV1', VIGIA_PARADO_MS = 15 * 60000;
     function vigiaLigada() { return gmLer('vigiaLigada', true) !== false; }
-    function decidirVigia({ ligado, saude, estado, emEncontro, historico = [], agora = Date.now(), a = atividade }) {
+    function decidirVigia({ ligado, saude, estado, emEncontro, historico = [], agora = Date.now(), a = atividade, modo = '' }) {
         if (!ligado || saude.rotulo !== 'PARADO') return { acao: 'nada' };
+        // 3.38.0: em Sobrevivência quem joga é você; o painel fica parado de propósito e a página não deve recarregar.
+        if (modo === 'sobrevivencia') return { acao: 'nada' };
         if (agora - a.ultimaMudanca < VIGIA_PARADO_MS || agora - a.carregadoEm < VIGIA_PARADO_MS) return { acao: 'nada' };
         if (a.capDesde || emEncontro) return { acao: 'nada' };
         if (/aguardando|esperando|pr[oó]ximo|sorteio|lutando|na arena/i.test(estado || '')) return { acao: 'nada' };
@@ -13087,7 +13175,9 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             let emEncontro = false;
             try { emEncontro = !!runtime?.emEncontro?.(); } catch (_) {}
             const estado = txtEl(doc, '#arcbot-st');
-            const d = decidirVigia({ ligado: !!doc.querySelector('#arcbot-liga')?.classList.contains('on'), saude: saudeAtual(doc), estado, emEncontro, historico });
+            let modo = '';
+            try { modo = runtime?.atividadeAtual?.() || ''; } catch (_) {}
+            const d = decidirVigia({ ligado: !!doc.querySelector('#arcbot-liga')?.classList.contains('on'), saude: saudeAtual(doc), estado, emEncontro, historico, modo });
             const destino = topicoAvisos(storage);
             if (d.acao === 'avisar' && Date.now() - avisadoEm > 3600000) {
                 avisadoEm = Date.now();

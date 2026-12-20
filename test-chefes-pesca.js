@@ -122,3 +122,24 @@ test('limite diário não é reaberto pelas minhocas', () => {
     assert.equal(s.m.somenteChefes(), true);
     s.iscas = 100; s.t += 61000; assert.equal(s.m.somenteChefes(), true);
 });
+
+test('3.38.0: começa o dia sem minhocas e volta a pescar quando elas chegam a 200', () => {
+    const s = simular();
+    s.iscas = 0; s.abrir(); s.passo(2600); s.passo(2600);
+    assert.equal(s.m.somenteChefes(), true, 'sem minhocas: só chefes');
+    s.iscas = 500; s.t += 61000;
+    assert.equal(s.m.somenteChefes(), false, 'com minhocas de novo volta a pescar, mesmo sem ter lançado antes');
+});
+
+test('3.38.0: um erro isolado na pescaria não suspende o dia; três seguidos suspendem', () => {
+    const s = simular();
+    let falhas = 0;
+    s.abrir();
+    // força o motor a lançar erro trocando o HUD por um objeto que quebra a leitura
+    s.acao = { toString() { if (falhas < 99) { falhas++; throw new Error('HUD redesenhando'); } return 'Lançar'; } };
+    s.passo(2600);
+    assert.equal(s.m.somenteChefes(), false, 'primeiro erro só interrompe');
+    s.abrir(); s.passo(2600); s.abrir(); s.passo(2600);
+    assert.equal(s.m.somenteChefes(), true, 'terceiro erro seguido suspende');
+    assert.ok(s.mensagens.some(m => /erro passageiro/.test(m)));
+});

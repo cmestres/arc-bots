@@ -191,3 +191,13 @@ test('bot de Dungeon passa a vez ao automático quando a rota trava e desiste ap
     assert.match(seguir, /D\.repro\.ressincronizar\(C, obj => confirmado\(C,obj\)\)/);
     assert.match(seguir, /D\.reproTravas\[i\] > 3/);
 });
+
+test('3.38.0: salto de mais de 400 px entre dois pontos vizinhos (teleporte) não quebra o modelo', () => {
+    const run = gravacaoTumba();
+    const meio = Math.floor(run.rota.length / 2);
+    run.rota = run.rota.map((p, i) => i < meio ? p : [p[0], p[1], p[2] + 900, p[3], ...p.slice(4)]);
+    const m = MOD.criarModelo(run, { lista: { tumba: { nome: 'Tumba do Faraó Esquecido' } }, agora: () => 1 });
+    assert.equal(m.formato, 'arc-dg-modelo-v1');
+    assert.ok(m.passos.length > 2);
+    assert.ok(m.passos.every(p => Number.isFinite(p.x) && Number.isFinite(p.y)));
+});

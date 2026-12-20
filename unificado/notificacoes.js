@@ -35,9 +35,23 @@
         const marca = doc.createElement('span'); marca.id = 'arc-notificacoes-ativas'; marca.hidden = true; doc.body.appendChild(marca);
         const vistas = new WeakSet();
         const essenciasRecentes = new Map();
+        const conteineres = new WeakSet();
         let aquecendo = true;
         function varrer() {
-            for (const m of doc.querySelectorAll('.fc-msg.sys')) {
+            const msgs = Array.from(doc.querySelectorAll('.fc-msg.sys'));
+            // 3.38.0: uma caixa de chat nova que já chega com várias mensagens é histórico (troca de aba,
+            // histórico carregado depois do início ou caixa redesenhada) e não gera aviso no celular.
+            const novos = new Map();
+            for (const m of msgs) {
+                const pai = m.parentElement;
+                if (!pai || conteineres.has(pai)) continue;
+                novos.set(pai, (novos.get(pai) || 0) + (vistas.has(m) ? 0 : 1));
+            }
+            for (const [pai, n] of novos) {
+                conteineres.add(pai);
+                if (n >= 2 && !aquecendo) for (const m of pai.querySelectorAll('.fc-msg.sys')) vistas.add(m);
+            }
+            for (const m of msgs) {
                 if (vistas.has(m)) continue;
                 vistas.add(m);
                 const evento = processarTexto(m.textContent, runtime.core.cfg, doc.querySelector('.rpv-nome')?.textContent || '');

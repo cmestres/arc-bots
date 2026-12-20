@@ -32,11 +32,16 @@
         return vazio;
     }
     function criar(runtime,{ler,agora=Date.now,bloqueado=()=>false}){
-        let dono=null,retentarEm=0,erroEm=-Infinity;
-        function liberar(atual,retomar){
+        let dono=null,retentarEm=0,erroEm=-Infinity,autoPendente=null,foraAte=0;
+        // pendente: a perseguição desligou o automático e foi interrompida (captcha, janela, morte, erro)
+        // com o bot ainda ligado. O automático volta assim que der, mesmo com o herói já perto do chefe.
+        function liberar(atual,retomar,pendente=false){
             const anterior=dono;dono=null;
             // Um iframe anterior pode continuar em memória depois de sair da arena.
-            if(anterior && atual?.win===anterior.win && atual.V===anterior.V)anterior.V.auto(!!retomar);
+            if(anterior && atual?.win===anterior.win && atual.V===anterior.V){
+                anterior.V.auto(!!retomar);
+                if(!retomar && pendente)autoPendente={win:anterior.win,V:anterior.V};
+            }
         }
         function tick(){
             const cfg=runtime.core?.cfg;
@@ -44,14 +49,20 @@
             const ligado=!!cfg?.ligado && modo;
             if(!dono && (!ligado || !cfg.perseguirChefes))return;
             let c;
+            // 3.38.0: fora da arena, lê a página a cada 500 ms em vez de 100 ms (o minimapa força recálculo de layout).
+            if(!dono && !autoPendente && agora()<foraAte)return;
             try{
                 c=ler();
+                foraAte=c ? 0 : agora()+500;
                 const suspenso=!runtime.canAct(MODOS) || bloqueado();
                 const vivo=ponto(c?.heroi) && !c.heroi.stats?.dead && c.heroi.stats?.hp>0;
                 const hp=c?.chefe?.stats?.hp ?? c?.chefe?.hp;
                 const alvo=ponto(c?.chefe) && !c.chefe.stats?.dead && hp>0;
-                if(!ligado || !cfg.perseguirChefes || suspenso || !vivo || !alvo){
-                    liberar(c,ligado && !suspenso && vivo);retentarEm=0;return;
+                const ativo=ligado && cfg.perseguirChefes;
+                if(autoPendente && (!ligado || autoPendente.win!==c?.win || autoPendente.V!==c?.V))autoPendente=null;
+                if(autoPendente && !suspenso && vivo){autoPendente.V.auto(true);autoPendente=null;}
+                if(!ativo || suspenso || !vivo || !alvo){
+                    liberar(c,ligado && !suspenso && vivo,ativo);retentarEm=0;return;
                 }
                 if(dono && (dono.win!==c.win || dono.V!==c.V)){dono=null;retentarEm=0;}
                 const t=agora();
@@ -75,7 +86,7 @@
                 }
                 dono.enviado=t;
             }catch(e){
-                try{liberar(c,false);}catch{}
+                try{liberar(c,false,!!(runtime.core?.cfg?.ligado && runtime.core.cfg.perseguirChefes));}catch{}
                 const t=agora();retentarEm=t+5000;
                 if(t-erroEm>=30000){erroEm=t;runtime.log('Perseguir chefe · falha de leitura: '+e.message);}
             }

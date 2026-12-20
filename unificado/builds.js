@@ -148,6 +148,8 @@
                 notificar('B'+b+' · '+nome+' R'+r+' · '+resumo());
                 valida();acionar(mais);
                 await esperar(160);valida();
+                // 3.38.0: a confirmação (ouro ou rank máximo) pode aparecer depois de 160 ms; espera até 1,2 s por ela.
+                for(let i=0;i<8&&!visivel(q('#cfmBox'))&&!(pontos()===antes-c&&rank(id)===r);i++){await esperar(130);valida();}
                 if(visivel(q('#cfmBox'))){
                     const sim=confirma(q('#cfmBox'),nome,r,c,typeof a==='string');
                     if(!sim||rank(id)!==r-1||pontos()!==antes)throw Error('Verifique a confirmação no jogo. Não aceitei uma janela inesperada.');

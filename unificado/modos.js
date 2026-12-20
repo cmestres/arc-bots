@@ -197,9 +197,15 @@
             const sel = $('arc-modo-dg'), atual = sel.value || runtime.config.dungeon;
             sel.innerHTML = '';
             for (const dg of lista) opcao(sel, dg.id, dg.nome);
+            // 3.38.0: a Dungeon salva continua escolhida mesmo antes de a lista do jogo chegar. Antes o select caía na
+            // primeira opção, o painel via uma mudança e Aplicar trocava a Dungeon escolhida.
+            if (atual && ![...(sel.options || sel.children || [])].some(o => o.value === atual)) opcao(sel, atual, atual);
             if ([...(sel.options || sel.children || [])].some(o => o.value === atual)) sel.value = atual;
+            if (dgsMontadas) desenharModelo();
         }
+        let dgsMontadas = false;
         preencherDgs();
+        dgsMontadas = true;
         const mapas = runtime.motores.mapa?.mapas || [];
         for (const m of mapas) opcao($('arc-modo-fixo'), m[0], m[1] + ' · Nv ' + m[2]);
         // ---------- Modelos de Dungeon: rota gravada, importar, exportar, apagar e remapear ----------

@@ -50,7 +50,8 @@
                     const d = Math.hypot(trecho[i].x-A.x-u*dx, trecho[i].y-A.y-u*dy);
                     if (d > maior) { maior = d; idx = i; }
                 }
-                if (maior > tolerancia || Math.hypot(B.x - A.x, B.y - A.y) > 400) { manter[idx] = true; pilha.push([a, idx], [idx, b]); }
+                // 3.38.0: com dois pontos vizinhos a mais de 400 px (teleporte, morte) não há ponto intermediário: idx fica -1.
+                if (idx > a && (maior > tolerancia || Math.hypot(B.x - A.x, B.y - A.y) > 400)) { manter[idx] = true; pilha.push([a, idx], [idx, b]); }
             }
             trecho.forEach((p, i) => { if (manter[i]) saida.push(p); });
             trecho = [];

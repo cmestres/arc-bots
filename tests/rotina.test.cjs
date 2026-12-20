@@ -120,3 +120,18 @@ test('ponteiro só é válido dentro dos limites da faixa verde', () => {
     assert.equal(dentroDaZona({ zona: [20, 15], agulha: 35.1 }), false);
     assert.equal(dentroDaZona(null), false);
 });
+
+test('3.38.0: agenda não recarrega a página com o bot pausado', () => {
+    const valores = new Map([[CHAVE, JSON.stringify({ modo: 'rotina', rotinaAtividade: 'upar', agendaAtiva: true })]]);
+    const storage = { getItem: k => valores.get(k) || null, setItem: (k, v) => valores.set(k, v) };
+    const runtime = criarRuntime({ storage });
+    const cfg = { ligado: false };
+    let trocas = 0;
+    runtime.registrarCore({ cfg, bloqueado: () => false, emEncontro: () => false, pausar() {}, status() {} });
+    runtime.aoTrocarAgenda = () => { trocas++; return true; };
+    assert.equal(runtime.tickAgenda(new Date('2026-12-17T12:00:00-03:00')), false);
+    assert.equal(trocas, 0);
+    cfg.ligado = true;
+    assert.equal(runtime.tickAgenda(new Date('2026-12-17T12:00:00-03:00')), true);
+    assert.equal(trocas, 1);
+});

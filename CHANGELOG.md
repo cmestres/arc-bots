@@ -2,6 +2,23 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## 3.38.0
+
+- **Revisão geral do Bot Completo.** Corrige as falhas abaixo, encontradas lendo todos os módulos. Atualize o Bot Completo e recarregue o jogo. Sem mudanças em builds, tiers, rotas de pontos ou padrões de gasto de ouro.
+- **Banca do Valtor:** **Liberar banca sozinho** nunca agia. Duas funções tinham o mesmo nome e a leitura do contador do painel apagava a leitura dos anúncios. Agora funciona, com uma regra mais calma: o bot cancela e reanuncia pela média menos 5% só os anúncios 30% ou mais abaixo da média. Os que estão acima da média ficam, e só saem como encalhados quando a banca enche (2 dias parados, por padrão). Também renova os que estão para voltar pelo Correio. **Atenção:** a opção vem ligada, então a partir desta versão o bot passa de fato a cancelar anúncios baratos demais (até **Banca · cancelar por rodada**, padrão 3). Se não quiser, desligue **Funções → Liberar banca sozinho**.
+- **Farm de pontos:** nos presets só habilidades, joias e PvP, o aviso de ouro e o de rank máximo de maestria ficavam abertos e travavam a distribuição, as skills e a perseguição. Agora o bot confirma esses dois avisos conhecidos em todos os presets e cancela qualquer outro. Um captcha ou pausa no meio da compra não deixa mais a ficha ou a janela de habilidades aberta. Com falta de ouro, o bot não reabre a janela a cada 30 s.
+- **Perseguir chefes:** depois de captcha, sorteio ou morte no meio da aproximação, o automático do jogo volta mesmo com o herói já perto do chefe. Antes ele ficava parado até o fim da luta.
+- **/ligar do celular e @vem:** o bot religado assim não é mais desligado de novo em 250 ms por uma pausa antiga do observador de captcha.
+- **Chefes + Pescaria:** volta a pescar quando as minhocas chegam a 200 também quando o dia começou sem minhocas. Um erro isolado da HUD não suspende mais a pescaria do dia; três seguidos suspendem.
+- **Mineração:** duas leituras vazias do mapa com mais de 45 s entre elas não pausam mais a coleta.
+- **Avisos no celular:** caixa de chat redesenhada (troca de aba, histórico carregado depois) não repete avisos de venda e essência. O Alerta de Chat também ignora mensagens antigas redesenhadas.
+- **Agenda e vigia:** com o bot pausado, a agenda não recarrega a página; troca de modo quando você ligar. O vigia não recarrega mais em Sobrevivência.
+- **Dungeon · mapear:** um salto de mais de 400 px na gravação (teleporte, morte) não quebra mais o modelo. Salvo o modelo, fechar a aba não deixa as outras abas presas no gravador. Um erro no salvamento automático fica visível.
+- **Painel:** a Dungeon salva continua escolhida enquanto a lista do jogo não carrega, e Aplicar não a troca mais pela primeira da lista. **Manter a Caçada ligada** aparece travada nos modos em que o bot a religa sozinho.
+- **Menores:** botões de fechar funcionam com o bot desligado, para Magnus, Fox e Valtor não ficarem abertos. **Vender a cada** respeita o mínimo de 3 min em todos os caminhos. Relatórios e o registro do observador de captcha têm teto para não lotar o armazenamento do navegador. A confirmação de compra em Preparar build espera até 1,2 s. Um erro 5xx do OCR conta como erro do serviço.
+- **Mais leve:** a busca por captcha (a cada 1 s) e por queda de conexão (a cada 5 s) só varre a página elemento por elemento quando a frase aparece em algum lugar dela. A perseguição de chefes lê o minimapa a cada 500 ms fora da arena, em vez de 100 ms. Sem mudança no que o bot detecta.
+- **Código morto removido:** os ramos antigos de pontos do Upar, que não rodavam no Completo (quem gasta pontos é o farm), e variáveis sem uso.
+- Inclui as versões 3.37.1 a 3.37.3. Chefes 2.16.3, Upar 0.32.2, Observador de captcha 0.4.2, Alerta de Chat 1.1.1. Testes: 331 em tests/ e os test-*.js passam, com testes novos para cada falha corrigida. Validado só em simulação: confira no jogo a banca, o farm de pontos com os presets e a perseguição.
 ## 3.37.3
 
 - **O extrato de chefes passa de 200 para 50 lutas.** Relatórios antigos são reduzidos ao carregar, sem alterar o total acumulado. A tabela pode mostrar os 50 registros; antes exibia apenas 10.

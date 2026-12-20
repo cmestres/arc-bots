@@ -60,7 +60,7 @@
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.37.3';
+    const VERSAO = '3.38.0';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',
@@ -428,8 +428,10 @@
     // No máximo 1 recarga a cada 30 min e 3 a cada 6 h; depois disso só avisa no celular.
     const VIGIA_KEY = 'arcCompletoVigiaV1', VIGIA_PARADO_MS = 15 * 60000;
     function vigiaLigada() { return gmLer('vigiaLigada', true) !== false; }
-    function decidirVigia({ ligado, saude, estado, emEncontro, historico = [], agora = Date.now(), a = atividade }) {
+    function decidirVigia({ ligado, saude, estado, emEncontro, historico = [], agora = Date.now(), a = atividade, modo = '' }) {
         if (!ligado || saude.rotulo !== 'PARADO') return { acao: 'nada' };
+        // 3.38.0: em Sobrevivência quem joga é você; o painel fica parado de propósito e a página não deve recarregar.
+        if (modo === 'sobrevivencia') return { acao: 'nada' };
         if (agora - a.ultimaMudanca < VIGIA_PARADO_MS || agora - a.carregadoEm < VIGIA_PARADO_MS) return { acao: 'nada' };
         if (a.capDesde || emEncontro) return { acao: 'nada' };
         if (/aguardando|esperando|pr[oó]ximo|sorteio|lutando|na arena/i.test(estado || '')) return { acao: 'nada' };
@@ -448,7 +450,9 @@
             let emEncontro = false;
             try { emEncontro = !!runtime?.emEncontro?.(); } catch (_) {}
             const estado = txtEl(doc, '#arcbot-st');
-            const d = decidirVigia({ ligado: !!doc.querySelector('#arcbot-liga')?.classList.contains('on'), saude: saudeAtual(doc), estado, emEncontro, historico });
+            let modo = '';
+            try { modo = runtime?.atividadeAtual?.() || ''; } catch (_) {}
+            const d = decidirVigia({ ligado: !!doc.querySelector('#arcbot-liga')?.classList.contains('on'), saude: saudeAtual(doc), estado, emEncontro, historico, modo });
             const destino = topicoAvisos(storage);
             if (d.acao === 'avisar' && Date.now() - avisadoEm > 3600000) {
                 avisadoEm = Date.now();
