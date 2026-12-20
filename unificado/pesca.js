@@ -243,6 +243,11 @@
                 preparado = true; return;
             }
             const agora = now();
+            // 3.28.6: informa a fase no painel. Sem isso o status ficava parado no último texto do motor
+            // de chefes ("abrindo a lista de chefes") e o detector de travamento recarregava o jogo.
+            const nomePesqueiro = pesqueiros[indice]?.nome || 'Enseada';
+            runtime.status('Pescaria · ' + nomePesqueiro + ' · ' + (/FISGAR/.test(acao) ? 'fisgando' : /PUXAR/.test(acao) ? 'puxando'
+                : acao.includes('Lançar') ? 'lançando' : 'aguardando mordida'));
             if (acao.includes('Lançar') && !garantirIsca()) { runtime.status('Pescaria: selecionando iscas'); return; }
             if (acao.includes('FISGAR')) {
                 if (faseAnterior !== 'mordida') { mapa().acao(); fisgouEm = agora; faseAnterior = 'mordida'; }

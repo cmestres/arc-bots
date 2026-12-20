@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot de Chefes
 // @namespace    arc-bot-chefes
-// @version      2.12.0
+// @version      2.12.1
 // @description  Entra nos chefes favoritos (prioridade total), usa buffs e poções, mantém a Caçada, choca ovos, vende itens no Valtor e no Ferreiro, e pausa e avisa no celular quando aparece captcha.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -22,7 +22,7 @@
     // ficam na página de verdade (unsafeWindow). Sem isso o bot não enxergava a categoria e não vendia nada.
     const JOGO = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
 
-    const VERSAO = '2.12.0';
+    const VERSAO = '2.12.1';
     const RT = globalThis.ARCCompletoRuntime;
     const TITULO_ORIG = document.title;
     // ===================== AJUSTES =====================
@@ -628,7 +628,7 @@
 
     // ===================== v1.4: DESTRAVAR SOZINHO =====================
     // estados normais (podem durar muito): esperando chefe nascer, lutando, parado, sorteio, captcha
-    const NORMAL = /^(aguardando um chefe|lutando|parado|na arena|poções repostas|comprando|poções acabando|vendendo|cuidando dos ovos|entrada em chefes desligada|captcha|Mineração)/;
+    const NORMAL = /^(aguardando um chefe|lutando|parado|na arena|poções repostas|comprando|poções acabando|vendendo|cuidando dos ovos|entrada em chefes desligada|captcha|Mineração|Pescaria|Aguardando favorito|Favorito nasceu|Somente World Boss)/;
     let statusDesde = Date.now(), sorteioDesde = 0, destravadas = [];
     function destravar(motivo) {
         status('destravando: ' + motivo);

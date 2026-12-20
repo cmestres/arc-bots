@@ -2,6 +2,11 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## 3.28.6
+
+- **Chefes + Pescaria parou de recarregar o jogo à toa.** Durante a pesca, o painel continuava mostrando "abrindo a lista de chefes". O detector de travamento entendia isso como 2 min parado, tentava destravar e, na terceira vez em 10 min, recarregava a página no meio da pesca (aviso "ARC: recarregando o jogo · travou 3 vezes em 10 min"). Agora a pesca mostra a fase atual (lançando, aguardando mordida, fisgando, puxando), e Pescaria, Aguardando favorito, Favorito nasceu e Somente World Boss contam como estados normais. Uma lista de chefes realmente presa continua sendo detectada.
+- Chefes 2.12.1. Sem mudanças em builds, tiers, pontos, gastos de ouro ou iscas. Atualize o Bot Completo e recarregue o jogo.
+
 ## 3.28.5
 
 - **O painel não depende mais da aba CAPTCHA para abrir.** Antes, se o Observador demorasse mais de 10 s ou falhasse, Modo, Rotina, comandos pelo celular e Chat não eram montados. Agora o painel espera até 60 s e a aba CAPTCHA entra quando ficar pronta.

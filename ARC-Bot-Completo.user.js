@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.28.5
+// @version      3.28.6
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -857,7 +857,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
     // ficam na página de verdade (unsafeWindow). Sem isso o bot não enxergava a categoria e não vendia nada.
     const JOGO = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
 
-    const VERSAO = '2.12.0';
+    const VERSAO = '2.12.1';
     const RT = globalThis.ARCCompletoRuntime;
     const TITULO_ORIG = document.title;
     // ===================== AJUSTES =====================
@@ -1463,7 +1463,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
 
     // ===================== v1.4: DESTRAVAR SOZINHO =====================
     // estados normais (podem durar muito): esperando chefe nascer, lutando, parado, sorteio, captcha
-    const NORMAL = /^(aguardando um chefe|lutando|parado|na arena|poções repostas|comprando|poções acabando|vendendo|cuidando dos ovos|entrada em chefes desligada|captcha|Mineração)/;
+    const NORMAL = /^(aguardando um chefe|lutando|parado|na arena|poções repostas|comprando|poções acabando|vendendo|cuidando dos ovos|entrada em chefes desligada|captcha|Mineração|Pescaria|Aguardando favorito|Favorito nasceu|Somente World Boss)/;
     let statusDesde = Date.now(), sorteioDesde = 0, destravadas = [];
     function destravar(motivo) {
         status('destravando: ' + motivo);
@@ -9463,6 +9463,11 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
                 preparado = true; return;
             }
             const agora = now();
+            // 3.28.6: informa a fase no painel. Sem isso o status ficava parado no último texto do motor
+            // de chefes ("abrindo a lista de chefes") e o detector de travamento recarregava o jogo.
+            const nomePesqueiro = pesqueiros[indice]?.nome || 'Enseada';
+            runtime.status('Pescaria · ' + nomePesqueiro + ' · ' + (/FISGAR/.test(acao) ? 'fisgando' : /PUXAR/.test(acao) ? 'puxando'
+                : acao.includes('Lançar') ? 'lançando' : 'aguardando mordida'));
             if (acao.includes('Lançar') && !garantirIsca()) { runtime.status('Pescaria: selecionando iscas'); return; }
             if (acao.includes('FISGAR')) {
                 if (faseAnterior !== 'mordida') { mapa().acao(); fisgouEm = agora; faseAnterior = 'mordida'; }
@@ -11050,7 +11055,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.28.5';
+    const VERSAO = '3.28.6';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',

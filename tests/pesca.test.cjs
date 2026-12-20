@@ -81,3 +81,20 @@ test('pausa interrompe a pesca nativa e impede novas ações', () => {
     const antes = h.acoes.length; h.motor.tick();
     assert.equal(h.acoes.length, antes);
 });
+
+test('pesca informa a fase no painel para o detector de travamento não recarregar o jogo', () => {
+    const h = ambiente(); const status = [];
+    h.runtime.status = (m) => status.push(m);
+    h.motor.tick();
+    h.setAcao('Aguardando mordida…'); h.motor.tick();
+    assert.match(status.at(-1), /^Pescaria · [AB] · aguardando mordida$/);
+    h.setAcao('FISGAR! (Espaço)'); h.motor.tick();
+    assert.match(status.at(-1), /^Pescaria · [AB] · fisgando$/);
+    h.setAcao('PUXAR! (Espaço)'); h.motor.tick();
+    assert.match(status.at(-1), /^Pescaria · [AB] · puxando$/);
+    const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'ARC-Bot-de-Chefes.user.js'), 'utf8');
+    const NORMAL = new RegExp(src.match(/const NORMAL = \/(.+)\/;/)[1]);
+    for (const st of status.concat(['Aguardando favorito · Golem', 'Favorito nasceu · conferindo entrada', 'Somente World Boss · Sem minhocas']))
+        assert.ok(NORMAL.test(st), st);
+    assert.ok(!NORMAL.test('abrindo a lista de chefes'), 'continua detectando a lista presa');
+});
