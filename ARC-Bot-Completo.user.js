@@ -1437,12 +1437,6 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         return !!c && c !== c.ownerDocument.documentElement && c !== c.ownerDocument.body;
     }
 
-    function textoProprio(e) {
-        let s = '';
-        for (const n of e.childNodes) if (n.nodeType === 3) s += n.nodeValue;
-        return s;
-    }
-
     // ===================== LEITURA DO JOGO =====================
     // porcentagem das barras do herói (canto superior esquerdo)
     function porcentagem(classeBarra) {
@@ -1895,7 +1889,6 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                 entradaXPAte = Date.now() + 7000;
             }
             clicar(entrar);
-            entradas++;
             if (varrendo) {
                 const entrada = registrarEntradaBaixaVida(entrar);
                 buscaBaixaVida = null;
@@ -2073,7 +2066,8 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         const agora = Date.now();
         // v1.5: ignora o chat (alguém escrevendo "desconectado" não pode fazer recarregar) e o próprio painel do bot.
         // Testa o texto primeiro (barato) e só depois se está visível.
-        const aviso = Array.from(document.querySelectorAll('div,span,p,h1,h2,h3,b')).find((e) => {
+        // 3.38.0: sem a frase em lugar nenhum da página, pula a varredura elemento por elemento.
+        const aviso = RE_QUEDA.test(document.body?.textContent || '') && Array.from(document.querySelectorAll('div,span,p,h1,h2,h3,b')).find((e) => {
             if (e.children.length >= 3) return false;
             const tx = e.textContent || '';
             if (tx.length > 140 || !RE_QUEDA.test(tx)) return false;
@@ -2740,12 +2734,16 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     // (h2, p, span...) ou quebrado em pedaços, e a busca sobe na página até achar imagem + campo juntos.
     const CAP_TITULO = /Confirme que (é |e )?voc[eê]/i;
     const CAP_INSTR = /digite os n[uú]meros/i;
-    let captchaDesde = 0, captchaAvisado = 0;
+    let captchaDesde = 0;
 
     function acharJanelaCaptcha() {
         const docs = [document];
         for (const f of document.querySelectorAll('iframe')) { try { if (f.contentDocument) docs.push(f.contentDocument); } catch (e) {} }
         for (const d of docs) {
+            // 3.38.0: o texto de qualquer elemento é um trecho do texto da página. Se a página inteira não tem as
+            // frases do captcha, nenhum elemento tem, e a varredura elemento por elemento (pesada) é pulada.
+            const tudo = (d.body?.textContent || '').replace(/\s+/g, ' ');
+            if (!CAP_TITULO.test(tudo) && !CAP_INSTR.test(tudo)) continue;
             for (const e of d.querySelectorAll('body *')) {
                 if (e.children.length > 3) continue;
                 const tx = (e.textContent || '').replace(/\s+/g, ' ');
@@ -2781,7 +2779,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         const c = acharJanelaCaptcha();
         if (!c) {
             if (captchaDesde) {
-                captchaDesde = 0; captchaAvisado = 0;
+                captchaDesde = 0;
                 bannerCaptcha(false);
                 evento('captcha resolvido: voltando ao normal');
             }
@@ -2798,7 +2796,6 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     }
 
     // ===================== LAÇO PRINCIPAL =====================
-    let entradas = 0;
     let ultimoEvento = '';     // v1.6.1: último evento (o painel mostra a lista)
     // Modos em que a Caçada fica sempre ligada (a chave do painel aparece travada).
     function cacadaObrigatoria() {
@@ -3372,7 +3369,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         entradaBaixaVida: () => entradaBaixaVida,
         presasHoje,
         captcha: () => !!captchaDesde,
-        liberarCaptcha() { captchaDesde = 0; captchaAvisado = 0; bannerCaptcha(false); },
+        liberarCaptcha() { captchaDesde = 0; bannerCaptcha(false); },
         emEncontro: naArena,
         bloqueado: () => !!captchaDesde || comprando,
         buildAtiva() { return buildAtual; },
@@ -5500,9 +5497,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         if(!base()||!visivel(skill)||visivel(q('#ricOverlay')))return aplicou;
         const chave=[cl,nv,modo,txt(attr),txt(skill)].join('|');
         if(reserva?.chave===chave&&Date.now()-reserva.em<180000)return aplicou;
-        const abrir=visivel(skill)?skill:q('.rtp-hab');
-        if(!visivel(abrir))return false;
-        abrir.click();habAbertaPeloFarm=true;
+        skill.click();habAbertaPeloFarm=true;
         try {
             await espera(650);
             const t=fichaFarm()?.heroTier?.()??tier(),plano=rotaBuild(cl,t,b);
@@ -5993,20 +5988,11 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             int: n(/Inteligência\s*(\d+)/),
         };
     }
-    function buildDeUp() {
-        return RT.config.presetFarm !== 'manual' && RT.canAct('upar') && RT.buildNecessaria() === 1 && RT.core.buildAtiva() === 1;
-    }
-    function pontosPermitidos() {
-        if (!RT) return true;
-        if (RT.config.presetFarm !== 'original') return false;
-        const abas = Array.from(document.querySelectorAll('.rhb-aba'));
-        return buildDeUp() && !!classeCache && !!PERFIS[classeCache] &&
-            document.querySelector('.rhb-build.is-on')?.dataset.i === '0' &&
-            abas.length >= 3 && txt(abas[0]) === 'I' && txt(abas[1]) === 'II' &&
-            !abas[0].classList.contains('is-lock') && abas[2].classList.contains('is-lock') &&
-            tier() <= 2;
-    }
+    // 3.38.0: no Completo quem gasta pontos é o farm (unificado/farm.js). O antigo preset 'original',
+    // único caso em que o Upar gastava pontos com o runtime, não existe mais, e os ramos foram removidos.
+    function pontosPermitidos() { return !RT; }
     async function distribuirAtributos() {
+        if (RT) return false;
         const st = document.getElementById('panelStatus');
         if (!st) return false;
         let s = lerStatus();
@@ -6014,7 +6000,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         const tr = tier();
         let gastos = 0;
         while (s.pontos > 0 && gastos < 50) {
-            if (!pontosPermitidos() || (RT && tr === 2 && !perfil().magico && !s.fisico)) break;
+            if (!pontosPermitidos()) break;
             let attr = 'forca';
             if (perfil().magico) attr = 'inteligencia';          // v0.20: Mágico e Sacerdotisa: dano vem da Inteligência
             else if (tr >= 2 && s.fisico >= LIMITE_FISICO[tr] && s.int < 95) attr = 'inteligencia';
@@ -6044,7 +6030,6 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         ['Arcanista', 'a_barreira', 2],
         ['Arcanista', 'a_tempestade', 1],
     ];
-    const CUSTO_MAESTRIA = [0, 1, 2, 4, 6, 9];     // pontos acumulados até o rank N (1,1,2,2,3)
     const PTS_RANK_MAESTRIA = [1, 1, 2, 2, 3];      // pontos de cada rank (1º ao 5º)
     const OURO_RANK_MAESTRIA = [150, 250, 400, 600, 900];   // ouro de cada rank (1º ao 5º)
     let custoOuroHab = 50;                          // estimativa do ouro de 1 rank de habilidade (vai se ajustando)
@@ -6068,27 +6053,15 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         // v0.7.1: com a janela fechada o jogo NÃO mostra os pontos (fica vazio) — antes o bot achava que eram 0
         // e nunca abria a janela. Agora ele abre quando o nível ou o ouro mudam, ou a cada 5 min.
         const chave = `${nivel()}|${Math.floor(ouro() / 200)}`;
-        if (!(RT && lerStatus().pontos > 0) && chave === ultimaTentativaHab && !pode('hab-forcado', 300000)) return false;
+        if (chave === ultimaTentativaHab && !pode('hab-forcado', 300000)) return false;
         const ov = document.getElementById('rhbOverlay');
         const abriu = !ov || !visivel(ov);
-        if (RT && !abriu) return false;
         if (abriu) {
             const hab = () => [...document.querySelectorAll('.rtp-hab')].find(visivel);
-            if (RT && !hab()) { clicar(document.querySelector('.rtp-menu')); await espera(250); }
             clicar(hab()); await espera(700);
         }
         let compras = 0;
         try {
-            if (RT) {
-                await abrirAba(/^I$/);
-                classeCache = '';
-                classe();
-                if (!pontosPermitidos()) {
-                    if (pode('log-pontos', 120000)) log('Pontos · aguardando Build 1, classe e Tier I/II confirmados');
-                    return false;
-                }
-                if (lerStatus().pontos > 0 && !visivel(document.querySelector('.ric-ok'))) await distribuirAtributos();
-            }
             if (pontosHab() <= 0) { ultimaTentativaHab = `${nivel()}|${Math.floor(ouro() / 200)}`; return false; }
             const nv = nivel();
             // PRIORIDADE (v0.7, combinado com o jogador):
@@ -6781,7 +6754,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         const chefe = /^Chefe\s*—/.test(t) && !!desistir;
         return { ativa: !!parar || chefe, chefe, parar, desistir, texto: t.slice(0, 120), dif: m ? m[1] : '', onda: m ? +m[2] : 0 };
     }
-    let cacadaLiberaNv = 0, chefePainel = { texto: '', desde: 0 };
+    let cacadaLiberaNv = 0;
     // v0.12: LUTA DE CHEFE NO PAINEL ("Chefe — Nome … Desistir"). Antes o bot seguia fazendo outras coisas
     // (fechava a janela, abria mapa, tentava teleportar) e a luta congelava. Agora, enquanto ela durar:
     // a janela fica aberta, nada de mapa/spot/grupo/missão/ovo, Automático e habilidades ligados.
@@ -10903,7 +10876,6 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         }
         const mapa = () => getMapa();
         const vt = () => getVT();
-        const hud = () => doc.querySelector('#pescaHud');
         const nota = () => doc.querySelector('#pescaHud .ph-nota')?.textContent || '';
         const acaoTexto = () => doc.querySelector('#pescaHud .ph-acao')?.textContent || '';
         function garantirIsca() {
@@ -12111,7 +12083,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         return vazio;
     }
     function criar(runtime,{ler,agora=Date.now,bloqueado=()=>false}){
-        let dono=null,retentarEm=0,erroEm=-Infinity,autoPendente=null;
+        let dono=null,retentarEm=0,erroEm=-Infinity,autoPendente=null,foraAte=0;
         // pendente: a perseguição desligou o automático e foi interrompida (captcha, janela, morte, erro)
         // com o bot ainda ligado. O automático volta assim que der, mesmo com o herói já perto do chefe.
         function liberar(atual,retomar,pendente=false){
@@ -12128,8 +12100,11 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             const ligado=!!cfg?.ligado && modo;
             if(!dono && (!ligado || !cfg.perseguirChefes))return;
             let c;
+            // 3.38.0: fora da arena, lê a página a cada 500 ms em vez de 100 ms (o minimapa força recálculo de layout).
+            if(!dono && !autoPendente && agora()<foraAte)return;
             try{
                 c=ler();
+                foraAte=c ? 0 : agora()+500;
                 const suspenso=!runtime.canAct(MODOS) || bloqueado();
                 const vivo=ponto(c?.heroi) && !c.heroi.stats?.dead && c.heroi.stats?.hp>0;
                 const hp=c?.chefe?.stats?.hp ?? c?.chefe?.hp;

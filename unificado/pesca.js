@@ -171,7 +171,6 @@
         }
         const mapa = () => getMapa();
         const vt = () => getVT();
-        const hud = () => doc.querySelector('#pescaHud');
         const nota = () => doc.querySelector('#pescaHud .ph-nota')?.textContent || '';
         const acaoTexto = () => doc.querySelector('#pescaHud .ph-acao')?.textContent || '';
         function garantirIsca() {

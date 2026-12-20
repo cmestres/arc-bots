@@ -32,7 +32,7 @@
         return vazio;
     }
     function criar(runtime,{ler,agora=Date.now,bloqueado=()=>false}){
-        let dono=null,retentarEm=0,erroEm=-Infinity,autoPendente=null;
+        let dono=null,retentarEm=0,erroEm=-Infinity,autoPendente=null,foraAte=0;
         // pendente: a perseguição desligou o automático e foi interrompida (captcha, janela, morte, erro)
         // com o bot ainda ligado. O automático volta assim que der, mesmo com o herói já perto do chefe.
         function liberar(atual,retomar,pendente=false){
@@ -49,8 +49,11 @@
             const ligado=!!cfg?.ligado && modo;
             if(!dono && (!ligado || !cfg.perseguirChefes))return;
             let c;
+            // 3.38.0: fora da arena, lê a página a cada 500 ms em vez de 100 ms (o minimapa força recálculo de layout).
+            if(!dono && !autoPendente && agora()<foraAte)return;
             try{
                 c=ler();
+                foraAte=c ? 0 : agora()+500;
                 const suspenso=!runtime.canAct(MODOS) || bloqueado();
                 const vivo=ponto(c?.heroi) && !c.heroi.stats?.dead && c.heroi.stats?.hp>0;
                 const hp=c?.chefe?.stats?.hp ?? c?.chefe?.hp;

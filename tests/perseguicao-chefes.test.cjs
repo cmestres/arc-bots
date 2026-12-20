@@ -126,3 +126,13 @@ test('3.38.0: bot desligado no meio da perseguição não religa o automático s
     for(let i=0;i<10;i++)h.tick();
     assert.deepEqual(h.autos,[false]);
 });
+
+test('3.38.0: fora da arena lê a página a cada 500 ms e começa a perseguir logo que entra',()=>{
+    const h=sim();h.leitura(null);
+    for(let i=0;i<10;i++)h.tick();
+    assert.equal(h.leituras(),2,'1 s fora da arena: duas leituras em vez de dez');
+    h.leitura(h.c);
+    for(let i=0;i<5;i++)h.tick();
+    assert.equal(h.m.aproximando(),true);
+    assert.equal(h.moves.length,1);
+});

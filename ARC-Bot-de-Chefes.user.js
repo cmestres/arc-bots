@@ -143,12 +143,6 @@
         return !!c && c !== c.ownerDocument.documentElement && c !== c.ownerDocument.body;
     }
 
-    function textoProprio(e) {
-        let s = '';
-        for (const n of e.childNodes) if (n.nodeType === 3) s += n.nodeValue;
-        return s;
-    }
-
     // ===================== LEITURA DO JOGO =====================
     // porcentagem das barras do herói (canto superior esquerdo)
     function porcentagem(classeBarra) {
@@ -601,7 +595,6 @@
                 entradaXPAte = Date.now() + 7000;
             }
             clicar(entrar);
-            entradas++;
             if (varrendo) {
                 const entrada = registrarEntradaBaixaVida(entrar);
                 buscaBaixaVida = null;
@@ -779,7 +772,8 @@
         const agora = Date.now();
         // v1.5: ignora o chat (alguém escrevendo "desconectado" não pode fazer recarregar) e o próprio painel do bot.
         // Testa o texto primeiro (barato) e só depois se está visível.
-        const aviso = Array.from(document.querySelectorAll('div,span,p,h1,h2,h3,b')).find((e) => {
+        // 3.38.0: sem a frase em lugar nenhum da página, pula a varredura elemento por elemento.
+        const aviso = RE_QUEDA.test(document.body?.textContent || '') && Array.from(document.querySelectorAll('div,span,p,h1,h2,h3,b')).find((e) => {
             if (e.children.length >= 3) return false;
             const tx = e.textContent || '';
             if (tx.length > 140 || !RE_QUEDA.test(tx)) return false;
@@ -1446,12 +1440,16 @@
     // (h2, p, span...) ou quebrado em pedaços, e a busca sobe na página até achar imagem + campo juntos.
     const CAP_TITULO = /Confirme que (é |e )?voc[eê]/i;
     const CAP_INSTR = /digite os n[uú]meros/i;
-    let captchaDesde = 0, captchaAvisado = 0;
+    let captchaDesde = 0;
 
     function acharJanelaCaptcha() {
         const docs = [document];
         for (const f of document.querySelectorAll('iframe')) { try { if (f.contentDocument) docs.push(f.contentDocument); } catch (e) {} }
         for (const d of docs) {
+            // 3.38.0: o texto de qualquer elemento é um trecho do texto da página. Se a página inteira não tem as
+            // frases do captcha, nenhum elemento tem, e a varredura elemento por elemento (pesada) é pulada.
+            const tudo = (d.body?.textContent || '').replace(/\s+/g, ' ');
+            if (!CAP_TITULO.test(tudo) && !CAP_INSTR.test(tudo)) continue;
             for (const e of d.querySelectorAll('body *')) {
                 if (e.children.length > 3) continue;
                 const tx = (e.textContent || '').replace(/\s+/g, ' ');
@@ -1487,7 +1485,7 @@
         const c = acharJanelaCaptcha();
         if (!c) {
             if (captchaDesde) {
-                captchaDesde = 0; captchaAvisado = 0;
+                captchaDesde = 0;
                 bannerCaptcha(false);
                 evento('captcha resolvido: voltando ao normal');
             }
@@ -1504,7 +1502,6 @@
     }
 
     // ===================== LAÇO PRINCIPAL =====================
-    let entradas = 0;
     let ultimoEvento = '';     // v1.6.1: último evento (o painel mostra a lista)
     // Modos em que a Caçada fica sempre ligada (a chave do painel aparece travada).
     function cacadaObrigatoria() {
@@ -2078,7 +2075,7 @@
         entradaBaixaVida: () => entradaBaixaVida,
         presasHoje,
         captcha: () => !!captchaDesde,
-        liberarCaptcha() { captchaDesde = 0; captchaAvisado = 0; bannerCaptcha(false); },
+        liberarCaptcha() { captchaDesde = 0; bannerCaptcha(false); },
         emEncontro: naArena,
         bloqueado: () => !!captchaDesde || comprando,
         buildAtiva() { return buildAtual; },

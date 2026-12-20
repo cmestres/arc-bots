@@ -249,20 +249,11 @@
             int: n(/Inteligência\s*(\d+)/),
         };
     }
-    function buildDeUp() {
-        return RT.config.presetFarm !== 'manual' && RT.canAct('upar') && RT.buildNecessaria() === 1 && RT.core.buildAtiva() === 1;
-    }
-    function pontosPermitidos() {
-        if (!RT) return true;
-        if (RT.config.presetFarm !== 'original') return false;
-        const abas = Array.from(document.querySelectorAll('.rhb-aba'));
-        return buildDeUp() && !!classeCache && !!PERFIS[classeCache] &&
-            document.querySelector('.rhb-build.is-on')?.dataset.i === '0' &&
-            abas.length >= 3 && txt(abas[0]) === 'I' && txt(abas[1]) === 'II' &&
-            !abas[0].classList.contains('is-lock') && abas[2].classList.contains('is-lock') &&
-            tier() <= 2;
-    }
+    // 3.38.0: no Completo quem gasta pontos é o farm (unificado/farm.js). O antigo preset 'original',
+    // único caso em que o Upar gastava pontos com o runtime, não existe mais, e os ramos foram removidos.
+    function pontosPermitidos() { return !RT; }
     async function distribuirAtributos() {
+        if (RT) return false;
         const st = document.getElementById('panelStatus');
         if (!st) return false;
         let s = lerStatus();
@@ -270,7 +261,7 @@
         const tr = tier();
         let gastos = 0;
         while (s.pontos > 0 && gastos < 50) {
-            if (!pontosPermitidos() || (RT && tr === 2 && !perfil().magico && !s.fisico)) break;
+            if (!pontosPermitidos()) break;
             let attr = 'forca';
             if (perfil().magico) attr = 'inteligencia';          // v0.20: Mágico e Sacerdotisa: dano vem da Inteligência
             else if (tr >= 2 && s.fisico >= LIMITE_FISICO[tr] && s.int < 95) attr = 'inteligencia';
@@ -300,7 +291,6 @@
         ['Arcanista', 'a_barreira', 2],
         ['Arcanista', 'a_tempestade', 1],
     ];
-    const CUSTO_MAESTRIA = [0, 1, 2, 4, 6, 9];     // pontos acumulados até o rank N (1,1,2,2,3)
     const PTS_RANK_MAESTRIA = [1, 1, 2, 2, 3];      // pontos de cada rank (1º ao 5º)
     const OURO_RANK_MAESTRIA = [150, 250, 400, 600, 900];   // ouro de cada rank (1º ao 5º)
     let custoOuroHab = 50;                          // estimativa do ouro de 1 rank de habilidade (vai se ajustando)
@@ -320,27 +310,15 @@
         // v0.7.1: com a janela fechada o jogo NÃO mostra os pontos (fica vazio) — antes o bot achava que eram 0
         // e nunca abria a janela. Agora ele abre quando o nível ou o ouro mudam, ou a cada 5 min.
         const chave = `${nivel()}|${Math.floor(ouro() / 200)}`;
-        if (!(RT && lerStatus().pontos > 0) && chave === ultimaTentativaHab && !pode('hab-forcado', 300000)) return false;
+        if (chave === ultimaTentativaHab && !pode('hab-forcado', 300000)) return false;
         const ov = document.getElementById('rhbOverlay');
         const abriu = !ov || !visivel(ov);
-        if (RT && !abriu) return false;
         if (abriu) {
             const hab = () => [...document.querySelectorAll('.rtp-hab')].find(visivel);
-            if (RT && !hab()) { clicar(document.querySelector('.rtp-menu')); await espera(250); }
             clicar(hab()); await espera(700);
         }
         let compras = 0;
         try {
-            if (RT) {
-                await abrirAba(/^I$/);
-                classeCache = '';
-                classe();
-                if (!pontosPermitidos()) {
-                    if (pode('log-pontos', 120000)) log('Pontos · aguardando Build 1, classe e Tier I/II confirmados');
-                    return false;
-                }
-                if (lerStatus().pontos > 0 && !visivel(document.querySelector('.ric-ok'))) await distribuirAtributos();
-            }
             if (pontosHab() <= 0) { ultimaTentativaHab = `${nivel()}|${Math.floor(ouro() / 200)}`; return false; }
             const nv = nivel();
             // PRIORIDADE (v0.7, combinado com o jogador):
@@ -1033,7 +1011,7 @@
         const chefe = /^Chefe\s*—/.test(t) && !!desistir;
         return { ativa: !!parar || chefe, chefe, parar, desistir, texto: t.slice(0, 120), dif: m ? m[1] : '', onda: m ? +m[2] : 0 };
     }
-    let cacadaLiberaNv = 0, chefePainel = { texto: '', desde: 0 };
+    let cacadaLiberaNv = 0;
     // v0.12: LUTA DE CHEFE NO PAINEL ("Chefe — Nome … Desistir"). Antes o bot seguia fazendo outras coisas
     // (fechava a janela, abria mapa, tentava teleportar) e a luta congelava. Agora, enquanto ela durar:
     // a janela fica aberta, nada de mapa/spot/grupo/missão/ovo, Automático e habilidades ligados.

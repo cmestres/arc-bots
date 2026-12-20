@@ -2061,9 +2061,7 @@
         if(!base()||!visivel(skill)||visivel(q('#ricOverlay')))return aplicou;
         const chave=[cl,nv,modo,txt(attr),txt(skill)].join('|');
         if(reserva?.chave===chave&&Date.now()-reserva.em<180000)return aplicou;
-        const abrir=visivel(skill)?skill:q('.rtp-hab');
-        if(!visivel(abrir))return false;
-        abrir.click();habAbertaPeloFarm=true;
+        skill.click();habAbertaPeloFarm=true;
         try {
             await espera(650);
             const t=fichaFarm()?.heroTier?.()??tier(),plano=rotaBuild(cl,t,b);
