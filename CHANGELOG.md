@@ -6,6 +6,12 @@
 
 - **OCR no Windows** — [Como verificar a tarefa ARC-OCR após o login](README.md#ocr-encerrado-após-o-login). Documentado o ajuste local para executar a tarefa sem console usando `pythonw.exe` quando houver interrupção com `0xC000013A`. O instalador ainda registra `python.exe`. Cada PC afetado precisa conferir a ação no Agendador. Nenhuma mudança no userscript, no leitor OCR ou no Linux.
 
+## 3.24.1
+
+- O Bot Completo verifica o OCR local a cada 10 segundos. Se o serviço voltar ou a sessão estiver encerrada com o bot ligado, ele inicia uma sessão automática sem precisar desligar e ligar o bot.
+- A verificação preserva sessões ativas e pausadas, respeita o botão Desligado e não inicia em Sobrevivência. O serviço do Windows continua separado.
+- Atualize o Completo no Tampermonkey e recarregue o jogo. Sem mudanças em builds, tiers, pontos ou gastos de ouro.
+
 ## 3.24.0
 
 - Atualize somente o Completo, recarregue e ligue Chefes + Mineração. A agenda em memória registra os prazos absolutos exibidos pelo jogo para cada favorito e interrompe a coleta **dez segundos antes do próximo**. Mantém a lista aberta na espera final e relembra os horários após luta/sorteio. Próximo favorito e horário aparecem no painel/log. Chefes 2.12.0 mantém o controlador ativo sem abrir janelas a cada segundo e aguarda a lista ainda carregando sem reabri-la.

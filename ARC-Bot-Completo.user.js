@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.24.0
+// @version      3.24.1
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -10055,8 +10055,8 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
             if (++tentativas < 40) setTimeout(iniciar, 250);
             return;
         }
-        api.monitorarOCR(document);
         const runtime = globalThis.ARCCompletoRuntime;
+        api.monitorarOCR(document, runtime);
         if (runtime?.core) {
             runtime.aoTrocarAgenda = (atividade) => {
                 const retomar = !!runtime.core.cfg.ligado;
@@ -10080,11 +10080,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
         const iniciarOCR = () => {
             if (api.aplicarModoPendente(document, globalThis.ARCCompletoRuntime)) return;
             if (runtime?.config.modo === 'sobrevivencia') return;
-            api.verificarOCR(document).then((pronto) => {
-                if (pronto && document.querySelector('#arcbot-liga')?.classList.contains('on')) {
-                    api.iniciarAutomaticoSeNecessario(document);
-                }
-            });
+            api.verificarERetomarOCR(document, runtime);
         };
         if (globalThis.ARCCompletoRuntime) {
             globalThis.ARCCompletoRuntime.aoLigar = iniciarOCR;
@@ -10098,7 +10094,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.24.0';
+    const VERSAO = '3.24.1';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',
@@ -10269,9 +10265,18 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
         return true;
     }
 
-    function monitorarOCR(doc = document) {
+    async function verificarERetomarOCR(doc = document, runtime = globalThis.ARCCompletoRuntime, storage = localStorage) {
+        if (!await verificarOCR(doc)) return false;
+        // Releia após a resposta. O usuário pode ter desligado ou trocado de atividade.
+        if (!doc.querySelector('#arcbot-liga')?.classList.contains('on')) return false;
+        if (runtime && !runtime.core?.cfg?.ligado) return false;
+        if (runtime?.config?.modo === 'sobrevivencia' || runtime?.atividadeAtual?.() === 'sobrevivencia') return false;
+        return iniciarAutomaticoSeNecessario(doc, storage);
+    }
+
+    function monitorarOCR(doc = document, runtime = globalThis.ARCCompletoRuntime) {
         verificarOCR(doc);
-        setInterval(() => verificarOCR(doc), 10000);
+        return setInterval(() => verificarERetomarOCR(doc, runtime), 10000);
     }
 
     // Estilo do Alerta de Chat quando ele mora dentro do painel principal.
@@ -10730,6 +10735,6 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
         setInterval(() => verificarComandos(doc), INTERVALO_COMANDOS);
     }
 
-    return { VERSAO, controleGrupo, iniciarGrupo, integrarPainel, integrarChat, integrarComandos, iniciarComandos, responderComando, entenderComando, botoes, avaliarSaude, monitorarAtividade, montarStatus, montarRelatorio, verificarComandos, verificarOCR, atualizarSaude, integrarFarmPocoes, aplicarModoPendente, iniciarAutomaticoSeNecessario, monitorarOCR };
+    return { VERSAO, controleGrupo, iniciarGrupo, integrarPainel, integrarChat, integrarComandos, iniciarComandos, responderComando, entenderComando, botoes, avaliarSaude, monitorarAtividade, montarStatus, montarRelatorio, verificarComandos, verificarOCR, atualizarSaude, integrarFarmPocoes, aplicarModoPendente, iniciarAutomaticoSeNecessario, verificarERetomarOCR, monitorarOCR };
 });
 }

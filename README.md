@@ -305,6 +305,10 @@ No Windows, use `py -3.12 unificado\build.py`. A versão unificada fica somente 
 
 Os arquivos modulares continuam disponíveis para manutenção e rollback, mas a execução normal usa apenas o userscript completo.
 
+### Retomada automática da sessão no Completo · 3.24.1
+
+Com o bot ligado, a verificação de 10 segundos também inicia a sessão automática se ela estiver ausente ou encerrada e o OCR estiver pronto. Isso cobre o caso em que o serviço demora a iniciar após o login. Sessões ativas ou pausadas são preservadas. O botão Desligado e o modo Sobrevivência impedem a retomada. Se o processo do OCR estiver parado no Windows, ainda será preciso iniciar o serviço.
+
 ### Iniciar o OCR manualmente
 
 Windows, depois de preparar `.venv-audit`:
