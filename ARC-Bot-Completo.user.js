@@ -1316,7 +1316,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     // ficam na página de verdade (unsafeWindow). Sem isso o bot não enxergava a categoria e não vendia nada.
     const JOGO = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
 
-    const VERSAO = '2.16.2';
+    const VERSAO = '2.16.3';
     const RT = globalThis.ARCCompletoRuntime;
     const TITULO_ORIG = document.title;
     // ===================== AJUSTES =====================
@@ -1334,7 +1334,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         avisarEssencia: true,
         mochilaAviso: 90,        // v1.4: avisa no celular quando a mochila passar desse %
         entrarChefes: true,      // v2.0: chaves liga/desliga de cada função (aba Funções do painel)
-        entrarBaixaVida: false,   // T3/Evento com HP ≤70%, mesmo sem favorito
+        entrarBaixaVida: false,   // T3/Evento com HP <80%, mesmo sem favorito
         usarSkills: true,
         perseguirChefes: false,
         usarPocoes: true,
@@ -1833,14 +1833,14 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     function botaoBaixaVida() {
         for (const linha of todos('#wbRows .wb-row.alive')) {
             const hp = parseInt(txt(linha.querySelector('.wb-pct')), 10), botao = linha.querySelector('.wb-join');
-            if (Number.isFinite(hp) && hp <= 70 && visivel(botao) && !botao.disabled && !chefeIgnorado(botao)) return botao;
+            if (Number.isFinite(hp) && hp < 80 && visivel(botao) && !botao.disabled && !chefeIgnorado(botao)) return botao;
         }
         return null;
     }
     function iniciarBuscaBaixaVida() {
         if (!cfg.entrarBaixaVida || Date.now() < proximaBaixaVida) return false;
         buscaBaixaVida = 't3'; clicar(document.querySelector('.wb-tab-t3'));
-        status('procurando T3/Evento com HP ≤ 70%'); return true;
+        status('procurando T3/Evento com HP < 80%'); return true;
     }
     function continuarBuscaBaixaVida() {
         if (!buscaBaixaVida) return null;
@@ -1889,6 +1889,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                 entradaXPAte = Date.now() + 7000;
             }
             clicar(entrar);
+            entradas++;
             if (varrendo) {
                 const entrada = registrarEntradaBaixaVida(entrar);
                 buscaBaixaVida = null;
@@ -1931,10 +1932,12 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
 
     // ===================== v1.4: RELATÓRIO DA SESSÃO =====================
     const PRECO_POCAO = { pocao_hp: 5, pocao_mp: 3, pocao_st: 2 };   // ouro por unidade (visto na loja)
+    const HISTORICO_CHEFES_MAX = 50;
     const relNovo = () => ({ inicio: Date.now(), chefesTotal: 0, chefes: [], premios: [], pocoes: { vida: 0, mana: 0, resistencia: 0 }, ouro: 0, lotes: 0, vendas: { leilao: 0, ferreiro: 0, lista: [] } });
     let rel = relNovo();
     try { const r = JSON.parse(localStorage.getItem('arcBotRel') || 'null'); if (r && r.inicio) rel = Object.assign(relNovo(), r); if (!rel.vendas || !rel.vendas.lista) rel.vendas = { leilao: 0, ferreiro: 0, lista: [] }; } catch (e) {}
     rel.chefesTotal = Math.max(rel.chefes.length, Number.isSafeInteger(rel.chefesTotal) && rel.chefesTotal >= 0 ? rel.chefesTotal : 0);
+    rel.chefes = rel.chefes.slice(-HISTORICO_CHEFES_MAX);
     const salvarRel = () => { try { localStorage.setItem('arcBotRel', JSON.stringify(rel)); } catch (e) {} };
 
     // luta em andamento (nome do chefe, meu dano, minha posição, prêmio)
@@ -1964,7 +1967,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         if (!lutaAtual) return;
         rel.chefesTotal++;
         rel.chefes.push(lutaAtual);
-        if (rel.chefes.length > 200) rel.chefes.shift();
+        if (rel.chefes.length > HISTORICO_CHEFES_MAX) rel.chefes.shift();
         salvarRel();
         lutaAtual = null;
     }
@@ -2796,6 +2799,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     }
 
     // ===================== LAÇO PRINCIPAL =====================
+    let entradas = 0;          // contador de entradas pedidas (conferido pelos testes)
     let ultimoEvento = '';     // v1.6.1: último evento (o painel mostra a lista)
     // Modos em que a Caçada fica sempre ligada (a chave do painel aparece travada).
     function cacadaObrigatoria() {
@@ -3255,7 +3259,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         const porRar = {};
         rel.premios.forEach((p) => { porRar[p.rar || '?'] = (porRar[p.rar || '?'] || 0) + 1; });
         const rars = RARIDADES.filter((r) => porRar[r]).map((r) => `${porRar[r]} ${r.toLowerCase()}`).join(' · ') || 'nenhum ainda';
-        const linhas = ch.slice(-10).reverse().map((c) =>
+        const linhas = ch.slice(-HISTORICO_CHEFES_MAX).reverse().map((c) =>
             `<tr><td>${hora(c.hora)}</td><td>${esc(c.nome)}</td><td style="text-align:right">${c.pct ? c.pct.toFixed(1) + '%' : '–'}</td>` +
             `<td style="text-align:center">${c.pos ? c.pos + 'º' : '–'}</td><td>${c.premio ? esc(c.premio) : '<span style="opacity:.5">–</span>'}</td></tr>`).join('');
         const vendas = (rel.vendas.lista || []).slice(-8).reverse().map((v) =>
@@ -3267,10 +3271,14 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             `<div class="lin"><span>Poções usadas</span><span>${num(rel.pocoes.vida)} / ${num(rel.pocoes.mana)} / ${num(rel.pocoes.resistencia)}</span></div>` +
             `<div class="lin"><span>Compras no Magnus</span><span>${rel.lotes} lote(s) · ${num(rel.ouro)} ouro</span></div>` +
             `<div class="lin"><span>Vendas</span><span>${rel.vendas.leilao} no Valtor · ${rel.vendas.ferreiro} no Ferreiro</span></div>` +
-            (linhas ? `<div class="sec">Últimos chefes</div><table>${linhas}</table>` : '') +
-            (vendas ? `<div class="sec">Últimos anúncios</div><table>${vendas}</table>` : '') +
-            `<div style="margin-top:8px"><button class="bt sec" id="arcbot-zerar">Zerar relatório</button></div>`;
-        elRel.querySelector('#arcbot-zerar').onclick = () => { if (confirm('Zerar o relatório da sessão?')) { rel = relNovo(); salvarRel(); desenharRelatorio(); } };
+            `<div class="sec" style="display:flex;align-items:center;justify-content:space-between">Últimos chefes <button class="bt sec" id="arcbot-zerar" style="margin:0;padding:2px 6px;font-size:10px" title="Zerar todas as informações do relatório">Zerar</button></div>` +
+            (linhas ? `<table>${linhas}</table>` : '<p>Nenhuma luta registrada.</p>') +
+            (vendas ? `<div class="sec">Últimos anúncios</div><table>${vendas}</table>` : '');
+        elRel.querySelector('#arcbot-zerar').onclick = zerarRelatorio;
+    }
+    function zerarRelatorio() {
+        if (!confirm('Zerar todas as informações do relatório da sessão?')) return;
+        rel = relNovo(); salvarRel(); desenharRelatorio(); atualizarPainel();
     }
     setInterval(() => { if (elRel.parentElement && elRel.classList.contains('on')) desenharRelatorio(); salvarRel(); }, 5000);
 
@@ -8674,37 +8682,34 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
       const xx = Math.floor((x+dx)/S), yy = Math.floor((y+dy)/S);
       return xx >= 0 && yy >= 0 && xx < W && yy < H && !g[yy*W+xx];
     });
-    // Cada nova tentativa troca de lado: direções já tentadas ficam para o fim.
-    const dirUsada = new Set(usados.map(u => u.dir));
-    const candidatos = apoiosQuebra(C, alvo).filter(p => !usados.some(u => Math.hypot(u.x-p.x,u.y-p.y) < 20));
-    candidatos.sort((a,b) => (b.dica ? 1 : 0)-(a.dica ? 1 : 0) || (a.d >= 1000 ? 1 : 0)-(b.d >= 1000 ? 1 : 0) ||
-      (dirUsada.has(a.dir) ? 1 : 0)-(dirUsada.has(b.dir) ? 1 : 0) ||
-      a.d-b.d || Math.hypot(a.x-C.px,a.y-C.py)-Math.hypot(b.x-C.px,b.y-C.py));
+    // O ponto livre e alcançável mais perto do quebrável vence; cada nova tentativa fica a 20 px ou mais das anteriores.
+    const candidatos = apoiosQuebra(C, alvo).filter(p => !usados.some(u => Math.hypot(u.x-p.x,u.y-p.y) < 20) &&
+      livre(p.x,p.y) && G.zonas[Math.floor(p.y/S)*W+Math.floor(p.x/S)] === zona);
+    candidatos.sort((a,b) => (b.dica ? 1 : 0)-(a.dica ? 1 : 0) || a.d-b.d || Math.hypot(a.x-C.px,a.y-C.py)-Math.hypot(b.x-C.px,b.y-C.py));
+    let testados = 0;
     for (const p of candidatos) {
-      if (!livre(p.x,p.y) || G.zonas[Math.floor(p.y/S)*W+Math.floor(p.x/S)] !== zona) continue;
+      if (++testados > 12) break;
       const rota = caminho(C.M,ab,C.px,C.py,p.x,p.y,perigos(C,alvo.id));
-      if (rota) return {x:p.x,y:p.y,dir:p.dir,custo:rota.custo,dica:!!p.dica};
+      if (rota && Math.hypot(rota.pts.at(-1).x-p.x, rota.pts.at(-1).y-p.y) < 16) return {x:p.x,y:p.y,dir:p.dir,custo:rota.custo,dica:!!p.dica,d:p.d};
     }
     return null;
   }
   // Seta que vira o personagem do ponto (x,y) para o alvo.
   const setaPara = (x, y, ax, ay) => Math.abs(ax-x) >= Math.abs(ay-y) ? (ax > x ? 'ArrowRight' : 'ArrowLeft') : (ay > y ? 'ArrowDown' : 'ArrowUp');
-  // Onde ficar para acertar um quebrável. O alvo do golpe é o próprio quebrável (q.x, q.y), que numa
-  // parede comprida fica numa ponta (Q1 da Tumba fica na base da coluna), não o meio da parede.
-  // 1) onde você estava quando ele quebrou na gravação; 2) alinhado a ele num eixo, colado, para que a
-  // seta de mira aponte exatamente para ele (antes eram 8 pontos a 64–128 px, inclusive diagonais).
+  // Onde ficar para acertar um quebrável: o ponto livre mais perto do próprio quebrável (q.x, q.y).
+  // No jogo (20/12, Tumba), a Q1 fica no meio de uma coluna e o único lado alcançável no início fica a
+  // ~96 px dela; ali o personagem a destruiu. Pontos fixos (eixos a 24–80 px, anel diagonal) não
+  // achavam esse lugar. Antes de tudo vem a posição gravada, quando a rota tem a quebra registrada.
+  const ALCANCE_QUEBRA = 112;
   function apoiosQuebra(C, q) {
     const lista = [];
     const dica = dicaModelo(C, 'quebra', q.id);
     if (dica && Math.hypot(dica.x-q.x, dica.y-q.y) <= 140)
       lista.push({ x: dica.x, y: dica.y, dir: setaPara(dica.x, dica.y, q.x, q.y), d: 0, dica: true });
-    for (const d of [24, 32, 44, 60, 80]) lista.push(
-      { x: q.x-d, y: q.y, dir: 'ArrowRight', d }, { x: q.x+d, y: q.y, dir: 'ArrowLeft', d },
-      { x: q.x, y: q.y-d, dir: 'ArrowDown', d }, { x: q.x, y: q.y+d, dir: 'ArrowUp', d });
-    // Último recurso: anel mais largo (o quebrável pode ficar no meio de uma coluna de parede).
-    for (const r of [96, 128, 160]) for (let i = 0; i < 16; i++) {
-      const x = q.x + Math.cos(i*Math.PI/8)*r, y = q.y + Math.sin(i*Math.PI/8)*r;
-      lista.push({ x, y, dir: setaPara(x, y, q.x, q.y), d: 1000 + r });
+    for (let dx = -ALCANCE_QUEBRA; dx <= ALCANCE_QUEBRA; dx += 8) for (let dy = -ALCANCE_QUEBRA; dy <= ALCANCE_QUEBRA; dy += 8) {
+      const d = Math.hypot(dx, dy);
+      if (d < 16 || d > ALCANCE_QUEBRA) continue;
+      lista.push({ x: q.x+dx, y: q.y+dy, dir: setaPara(q.x+dx, q.y+dy, q.x, q.y), d });
     }
     return lista;
   }
@@ -9079,9 +9084,9 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     if (!D.marcos) D.marcos = new Set();
     if (D.marcos.has(chave)) return false;
     D.marcos.add(chave);
-    for (const k of [...(D.tentativas?.keys() || [])]) if (!k.startsWith('quebra:') && !k.startsWith('peso:')) D.tentativas.delete(k);
-    for (const k of [...(D.desistidos || [])]) if (!k.startsWith('quebra:') && !k.startsWith('peso:')) D.desistidos.delete(k);
-    for (const k of [...D.ignora.keys()]) if (!k.startsWith('quebra:') && !k.startsWith('peso:')) D.ignora.delete(k);
+    // Uma passagem nova pode dar acesso a um lado melhor da parede ou da estátua: tudo volta à fila.
+    // No jogo, a Q1 só ficou ao alcance depois de outras alavancas; desistir dela para sempre perdia a câmara.
+    D.tentativas?.clear(); D.desistidos?.clear(); D.ignora.clear();
     D.semAlvoT = 0; D.rota = null; gradeCache = null;
     return true;
   }
@@ -9090,6 +9095,22 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     for (const a of C.arm) if (a.ativa && a.id != null && !Object.hasOwn(falsas, a.id) &&
         (a.t === 'alavanca' || a.t === 'peso') && !D.marcos?.has(a.t+':'+a.id)) {
       if (D.marcos) marco(C, a.t+':'+a.id); else (D.marcos = new Set()).add(a.t+':'+a.id);
+    }
+  }
+  // O HUD só diz quantas câmaras secretas faltam. Quando o número cai, a câmara feita é a que contém
+  // o personagem. No jogo (20/12), a s2 foi feita de passagem ao pegar o baú B9, e o bot ficou 80 s
+  // tentando "confirmar" a s2 enquanto a câmara que faltava era outra.
+  function observarCamaras(C) {
+    const n = camarasPendentes();
+    if (n == null) return;
+    if (D.camarasN == null || n > D.camarasN) { D.camarasN = n; return; }
+    let feitas = D.camarasN - n; D.camarasN = n;
+    if (feitas <= 0) return;
+    const zonas = (C.dg.secretas || []).filter(z => Number.isFinite(z[0]) && Number.isFinite(z[1]) && !D.feitos.has('secreta:'+z[3]))
+      .map(z => ({ id: z[3], d: Math.hypot(z[0]-C.px, z[1]-C.py) - (z[2] || 80) })).filter(z => z.d <= 48).sort((a, b) => a.d - b.d);
+    for (const z of zonas) {
+      if (feitas-- <= 0) break;
+      D.feitos.add('secreta:'+z.id); log('câmara secreta confirmada ' + z.id + ' (contador do HUD)');
     }
   }
   // O contador "Baús N/T" é global. Um aumento só confirma o baú que está ao lado do personagem,
@@ -9169,7 +9190,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
       status = '100% — saindo'; return;
     }
     if (entradaDaDungeon(C)) return;
-    observarQuebras(C); observarMarcos(C); observarBaus(C);
+    observarQuebras(C); observarMarcos(C); observarBaus(C); observarCamaras(C);
     if (D.entrandoChefe && entrarCamaraChefe(C, chefe)) return;
     if (!D.alvo && !D.pendente && (!DUNGEONS[cfg.dungeon]?.objetos || D.reproFim || camaraChefe(C)?.dentro ||
         (chefe && naLutaChefe && caminho(C.M,gruposAbertos(C),C.px,C.py,chefe.x*C.k,chefe.y*C.k,[]))) &&
@@ -12339,7 +12360,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             <label class="lin">Pontos<select id="arc-farm-plano" style="max-width:70%"></select></label>
             <p id="arc-farm-aviso"></p>
             <div id="arc-chefesxp-baixa-vida-op">
-              <label class="lin"><span>Entrar em T3/Evento com HP ≤ 70% (mesmo sem favorito)</span><input type="checkbox" id="arc-chefesxp-baixa-vida"></label>
+              <label class="lin"><span>Entrar em T3/Evento com HP < 80% (mesmo sem favorito)</span><input type="checkbox" id="arc-chefesxp-baixa-vida"></label>
               <p id="arc-chefesxp-baixa-vida-resultado"></p>
             </div>
           </div>

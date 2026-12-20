@@ -107,7 +107,7 @@
             <label class="lin">Pontos<select id="arc-farm-plano" style="max-width:70%"></select></label>
             <p id="arc-farm-aviso"></p>
             <div id="arc-chefesxp-baixa-vida-op">
-              <label class="lin"><span>Entrar em T3/Evento com HP ≤ 70% (mesmo sem favorito)</span><input type="checkbox" id="arc-chefesxp-baixa-vida"></label>
+              <label class="lin"><span>Entrar em T3/Evento com HP < 80% (mesmo sem favorito)</span><input type="checkbox" id="arc-chefesxp-baixa-vida"></label>
               <p id="arc-chefesxp-baixa-vida-resultado"></p>
             </div>
           </div>

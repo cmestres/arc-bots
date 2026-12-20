@@ -106,13 +106,13 @@ function bot({ config = {}, sorteio = false, busy = false, hp = 30, mp = 100, re
             prontas.forEach((a) => a.acao()); fn();
         },
         localStorage: { getItem: (k) => storage.get(k) || null, setItem: (k, v) => storage.set(k, v), removeItem: (k) => storage.delete(k) },
-        GM_xmlhttpRequest: (req) => s.requests.push(req),
+        GM_xmlhttpRequest: (req) => s.requests.push(req), confirm: () => true,
     };
     const source = fs.readFileSync(path.join(__dirname, '../ARC-Bot-de-Chefes.user.js'), 'utf8');
     vm.runInNewContext(source.replace(/\}\)\(\);\s*$/, `
       globalThis.api = { cfg, tick, procurarChefe, usarPocoes, usarHabilidades, lerChat, cuidarDosOvos, ligarCac, reporPocoes, rodarOvos,
         registrarEntradaBaixaVida, confirmarEntradaBaixaVida, entradaBaixaVida: () => entradaBaixaVida,
-        acompanharLuta, fecharLuta, atualizarPainel, rel: () => rel,
+        acompanharLuta, fecharLuta, atualizarPainel, desenharRelatorio, rel: () => rel,
         isBusy: () => comprando, setBusy: (v) => { comprando = v; }, setSearch: (fn) => { procurarChefe = fn; }, TICK_MS, SKILL_GAP_MS, POCAO_CD_MS };
     })();`), context);
     context.api.setBusy(busy);
@@ -269,10 +269,11 @@ test('histórico grande não é reconstruído repetidamente nem duplica prêmios
     assert.equal(h.s.requests.length, 1);
 });
 
-test('total de chefes continua aumentando quando o histórico descarta registros acima de 200', () => {
+test('total de chefes continua aumentando com histórico de 50 e o botão pequeno zera o relatório', () => {
     const chefes = Array.from({ length: 200 }, (_, i) => ({ nome: 'Antigo ' + i, hora: i + 1 }));
     const h = bot({ relatorio: { inicio: 1, chefes } });
     assert.equal(h.api.rel().chefesTotal, 200, 'relatório antigo migra sem inventar lutas anteriores');
+    assert.equal(h.api.rel().chefes.length, 50, 'a migração já reduz o extrato antigo');
     const consulta = h.document.querySelector, mini = h.el('mini', 'Chefe · Teste');
     h.document.querySelector = sel => sel === '.rmp-mini' ? mini : consulta(sel);
     for (let i = 200; i < 203; i++) {
@@ -280,13 +281,21 @@ test('total de chefes continua aumentando quando o histórico descarta registros
         h.api.acompanharLuta(); h.api.fecharLuta();
     }
     assert.equal(h.api.rel().chefesTotal, 203);
-    assert.equal(h.api.rel().chefes.length, 200);
-    assert.equal(h.api.rel().chefes[0].nome, 'Antigo 3');
+    assert.equal(h.api.rel().chefes.length, 50);
+    assert.equal(h.api.rel().chefes[0].nome, 'Antigo 153');
     assert.equal(h.api.rel().chefes.at(-1).nome, 'Novo 202');
     h.api.atualizarPainel();
     assert.equal(h.ids.get('#c-ent').textContent, '203');
-    const salvo = JSON.parse(h.storage.get('arcBotRel'));
-    assert.equal(salvo.chefesTotal, 203); assert.equal(salvo.chefes.length, 200);
+    let salvo = JSON.parse(h.storage.get('arcBotRel'));
+    assert.equal(salvo.chefesTotal, 203); assert.equal(salvo.chefes.length, 50);
+
+    const zerar = h.el('zerar'), caixa = h.ids.get('#arcbot-relbox');
+    caixa.querySelector = sel => sel === '#arcbot-zerar' ? zerar : null;
+    h.api.desenharRelatorio(); zerar.onclick();
+    assert.equal(h.api.rel().chefesTotal, 0); assert.equal(h.api.rel().chefes.length, 0);
+    assert.equal(h.ids.get('#c-ent').textContent, '0');
+    salvo = JSON.parse(h.storage.get('arcBotRel'));
+    assert.equal(salvo.chefesTotal, 0); assert.equal(salvo.chefes.length, 0);
 });
 
 test('pausar o bot, desativar poções ou estar morto impede a tentativa de cura', () => {
@@ -719,7 +728,7 @@ test('Fox respeita a opção e o intervalo nos modos de coleta, sobrevivência, 
     }
 });
 
-test('T3 e Evento entram sem favorito até 70%, após priorizar favoritos e sem alternar em loop', () => {
+test('T3 e Evento entram sem favorito abaixo de 80%, após priorizar favoritos e sem alternar em loop', () => {
     function ambiente() {
         const h = bot({ config: { entrarChefes: true, entrarBaixaVida: true, comprarPocoes: false, ovos: false } });
         const fav = h.el('fav'), t3 = h.el('t3'), ev = h.el('ev'); fav.classList.add('on');
@@ -747,12 +756,12 @@ test('T3 e Evento entram sem favorito até 70%, após priorizar favoritos e sem 
     a.linhas.fav = [a.linha('Favorito', 50)]; a.avanca();
     assert.ok(a.h.s.clicks.includes('join-Favorito')); assert.ok(!a.h.s.clicks.includes('aba-t3'));
 
-    a = ambiente(); a.linhas.t3 = [a.linha('T3 setenta', 70)]; a.avanca(); a.avanca();
-    assert.ok(a.h.s.clicks.includes('join-T3 setenta'));
-    assert.deepEqual(JSON.parse(a.h.storage.get('arcBotEntradaBaixaVida')), { nome: 'T3 setenta', hp: 70, estado: 'solicitada', solicitadaEm: a.h.s.now });
+    a = ambiente(); a.linhas.t3 = [a.linha('T3 79', 79)]; a.avanca(); a.avanca();
+    assert.ok(a.h.s.clicks.includes('join-T3 79'));
+    assert.deepEqual(JSON.parse(a.h.storage.get('arcBotEntradaBaixaVida')), { nome: 'T3 79', hp: 79, estado: 'solicitada', solicitadaEm: a.h.s.now });
 
-    a = ambiente(); a.linhas.t3 = [a.linha('Acima', 71), a.linha('Ignorado', 60, { ignorado: true }), a.linha('Bloqueado', 65, { disabled: true })];
-    a.linhas.ev = [a.linha('Evento', 70)]; a.avanca(); a.avanca(); a.avanca();
+    a = ambiente(); a.linhas.t3 = [a.linha('Acima', 80), a.linha('Ignorado', 60, { ignorado: true }), a.linha('Bloqueado', 65, { disabled: true })];
+    a.linhas.ev = [a.linha('Evento', 79)]; a.avanca(); a.avanca(); a.avanca();
     assert.ok(a.h.s.clicks.includes('aba-ev')); assert.ok(a.h.s.clicks.includes('join-Evento'));
     assert.ok(!a.h.s.clicks.includes('join-Acima')); assert.ok(!a.h.s.clicks.includes('join-Ignorado')); assert.ok(!a.h.s.clicks.includes('join-Bloqueado'));
 

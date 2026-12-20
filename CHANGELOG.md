@@ -16,7 +16,23 @@
 - **Dungeon · mapear:** um salto de mais de 400 px na gravação (teleporte, morte) não quebra mais o modelo. Salvo o modelo, fechar a aba não deixa as outras abas presas no gravador. Um erro no salvamento automático fica visível.
 - **Painel:** a Dungeon salva continua escolhida enquanto a lista do jogo não carrega, e Aplicar não a troca mais pela primeira da lista. **Manter a Caçada ligada** aparece travada nos modos em que o bot a religa sozinho.
 - **Menores:** botões de fechar funcionam com o bot desligado, para Magnus, Fox e Valtor não ficarem abertos. **Vender a cada** respeita o mínimo de 3 min em todos os caminhos. Relatórios e o registro do observador de captcha têm teto para não lotar o armazenamento do navegador. A confirmação de compra em Preparar build espera até 1,2 s. Um erro 5xx do OCR conta como erro do serviço.
-- Inclui a 3.37.1 (total de chefes). Chefes 2.16.2, Upar 0.32.2, Observador de captcha 0.4.2, Alerta de Chat 1.1.1. Testes: 323 em tests/ e os test-*.js passam, com testes novos para cada falha corrigida. Validado só em simulação: confira no jogo a banca, o farm de pontos com os presets e a perseguição.
+- **Mais leve:** a busca por captcha (a cada 1 s) e por queda de conexão (a cada 5 s) só varre a página elemento por elemento quando a frase aparece em algum lugar dela. A perseguição de chefes lê o minimapa a cada 500 ms fora da arena, em vez de 100 ms. Sem mudança no que o bot detecta.
+- **Código morto removido:** os ramos antigos de pontos do Upar, que não rodavam no Completo (quem gasta pontos é o farm), e variáveis sem uso.
+- Inclui as versões 3.37.1 a 3.37.3. Chefes 2.16.3, Upar 0.32.2, Observador de captcha 0.4.2, Alerta de Chat 1.1.1. Testes: 331 em tests/ e os test-*.js passam, com testes novos para cada falha corrigida. Validado só em simulação: confira no jogo a banca, o farm de pontos com os presets e a perseguição.
+## 3.37.3
+
+- **O extrato de chefes passa de 200 para 50 lutas.** Relatórios antigos são reduzidos ao carregar, sem alterar o total acumulado. A tabela pode mostrar os 50 registros; antes exibia apenas 10.
+- O botão grande **Zerar relatório** foi substituído por um botão pequeno **Zerar** ao lado de **Últimos chefes**. Com confirmação, ele zera todas as informações do relatório e atualiza o cartão imediatamente.
+- **Chefes + Upar:** a entrada opcional em T3/Evento sem favorito agora exige **HP < 80%**. Com 79% entra; com 80% não entra. Favoritos continuam primeiro, a opção continua desmarcada por padrão e o indicador de confirmação permanece.
+- Atualize o Completo, recarregue e ligue o bot. Inclui os ajustes da Tumba da 3.37.2 e Chefes 2.16.2. Sem mudanças em builds, tiers, pontos ou ouro.
+
+## 3.37.2
+
+- **Tumba testada no jogo com a 3.37.0 (20/12, HITMAKER):** 100% em 9,5 min. O bot fez a sequência de alavancas em 35 s, empurrou as 3 estátuas, derrotou o chefe e pegou todas as moedas e baús. Antes, a Tumba ficava parada em 29% por 35 min. Este ajuste corrige as duas falhas que apareceram nessa partida.
+- **Quebrável que só fica ao alcance mais tarde:** a Q1 fica no meio de uma coluna, e no começo da partida o bot desistiu dela em 25 s. Agora, quando uma passagem nova abre (alavanca, placa ou parede), quebráveis e estátuas abandonados voltam à fila, assim como baús e moedas. A posição de ataque passa a ser o ponto livre alcançável mais perto do quebrável, até 112 px. No jogo, a Q1 quebrou com o personagem a cerca de 96 px dela.
+- **Câmara secreta feita de passagem:** quando o número de câmaras no HUD cai, o bot marca a câmara em que o personagem está. Antes, ele tentou 4 vezes, por 80 s, confirmar uma câmara já feita, enquanto a que faltava era outra.
+- Dungeons 1.9.1. Atualize o Bot Completo e recarregue. Sem mudanças em builds, tiers, pontos, ouro ou configuração.
+
 ## 3.37.1
 
 - **O cartão Chefes não fica mais travado em 200.** O painel e o monitor de atividade usam um total acumulado separado; a aba Relatório continua guardando somente as últimas 200 lutas detalhadas para limitar o armazenamento.
