@@ -34,7 +34,7 @@ function palco(){
  const x={D,cfg:{dungeon:'tumba'},C,log(){},segura(){},agora:()=>x.t,t:0,
    RT:{pausar:msg=>x.pausa=msg},status:'',hudTxt:()=> 'Tumba do Faraó Esquecido — 29% Moedas 3/8 · Baús 4/10 · Falta: 3 quebráveis, 2 câmaras secretas (há um objeto escondido perto de uma parede) Você',
    gruposAbertos:()=>new Set(),andaAte:()=>true,controlarPeso:()=>true,controlarQuebra:()=>true};
- vm.runInNewContext(trecho('  const DUNGEONS =','  const SUPORTADAS')+
+ vm.runInNewContext(trecho('  const DUNGEONS =','  const MOD =')+trecho('  function chefeVivo','  function camaraChefe')+
    trecho('  function pct()', '  function hpMax')+trecho('  const idInimigo','  function gruposAbertos')+
    trecho('  function listaAlvos','  function rotaQuebra')+trecho('  function bausHud','  function andaAte')+
    trecho('  function pausarDg','  function passoDg')+trecho('  function confirmado','  const APOIO_MS'),x);
@@ -43,10 +43,16 @@ function palco(){
 test('Tumba 29%: reconhece texto do HUD, baús e câmaras',()=>{
  const x=palco(); assert.equal(x.pct(),29); assert.equal(x.bausHud().n,4); assert.equal(x.camarasPendentes(),2);
 });
-test('baú sem confirmação sai da fila após duas tentativas, sem marcar como feito',()=>{
+test('baú sem confirmação: 4 tentativas com intervalo, depois sai da fila até um marco real',()=>{
  const x=palco(),a={t:'bau',id:'B',x:10,y:40,k:'B@10,40'};x.C.arm=[a];
- x.falhaPremio(a);x.t=13000;assert.equal(x.listaAlvos(x.C).length,1);
- x.falhaPremio(a);x.t+=600000;assert.equal(x.listaAlvos(x.C).length,0);assert.equal(x.D.feitos.size,0);
+ Object.assign(x.D,{tentativas:new Map(),desistidos:new Set(),marcos:new Set()});
+ for(let i=1;i<=3;i++){x.falhaObjetivo(a);assert.equal(x.listaAlvos(x.C).length,0,'em espera após a tentativa '+i);
+   x.t+=16000;assert.equal(x.listaAlvos(x.C).length,1,'volta depois da espera '+i);}
+ x.falhaObjetivo(a);x.t+=600000;assert.equal(x.listaAlvos(x.C).length,0);assert.equal(x.D.feitos.size,0);
+ // Sala que abre e fecha não devolve o baú; um marco real (alavanca verdadeira) devolve uma vez.
+ x.C.arm.push({t:'alavanca',id:'A1',x:500,y:500,ativa:true});x.gradeCache=null;
+ x.observarMarcos(x.C);assert.ok(x.listaAlvos(x.C).some(b=>b.id==='B'));
+ x.observarMarcos(x.C);x.falhaObjetivo(a);assert.equal(x.D.tentativas.get(a.k),1,'o mesmo marco não zera de novo');
 });
 test('parede só libera quando a colisão desaparece',()=>{
  const x=palco(),C=x.C;C.base.blocks=[{grupo:'Q'}];C.M.blocks=C.base.blocks;C.arm=[{id:'Q',t:'quebra',x:60,y:40}];
@@ -58,10 +64,17 @@ test('modelo antigo: detecta alavanca no segmento e ignora falsa',()=>{
  assert.equal(x.objetivoDaRota(C,pos(80)),true);assert.equal(x.D.pendente.obj.id,'A');
  C.arm[1].ativa=true;assert.equal(x.objetivoDaRota(C,pos(80)),false);
 });
-test('andar em círculo não reinicia o tempo de progresso, dano efetivo sim',()=>{
- const x=palco(),C=x.C;let hp=50; C.V._inim=()=>[{id:2,stats:{hp}}];
- for(let i=0;i<120;i++){x.t=i*1000; C.px=i%2*100;assert.ok(!x.vigiarRun(C));}
- hp=40;x.t=120000;assert.ok(!x.vigiarRun(C));hp=50;x.t=240000;assert.ok(x.vigiarRun(C));assert.match(x.pausa,/120 s/);
+test('vigia: andar em círculo e bater em monstro comum não são progresso; dano em quebrável é',()=>{
+ const x=palco(),C=x.C;let hp=50,hq=100; C.V._inim=()=>[{id:2,stats:{hp}},{id:'q:Q',objeto:true,stats:{hp:hq}}];
+ for(let i=0;i<150;i++){x.t=i*1000; C.px=i%2*100; hp=50-i%7; assert.ok(!x.vigiarRun(C));}
+ hq=90;x.t=150000;assert.ok(!x.vigiarRun(C),'dano no quebrável renova o prazo');
+ x.t=299000;assert.ok(!x.vigiarRun(C));x.t=300500;assert.ok(x.vigiarRun(C));assert.match(x.pausa,/sem progresso há 150 s/);
+});
+test('vigia: nenhuma partida passa de 20 minutos, mesmo com progresso',()=>{
+ const x=palco(),C=x.C;let pct=0;x.hudTxt=()=>'Tumba — '+pct+'% Moedas 0/8 · Baús 0/10 · Falta: 3 quebráveis Você';
+ x.D.entrouT=0;
+ for(let i=0;i<=20*60;i+=60){x.t=i*1000;pct=Math.floor(i/60);assert.ok(!x.vigiarRun(C),'minuto '+i/60);}
+ x.t=20*60000+1;pct=99;assert.ok(x.vigiarRun(C));assert.match(x.pausa,/passou de 20 min/);
 });
 
 test('Tumba: pesos só entram em ação quando o trajeto se aproxima da estátua',()=>{
@@ -70,13 +83,20 @@ test('Tumba: pesos só entram em ação quando o trajeto se aproxima da estátua
  assert.equal(x.objetivoDaRota(x.C,pos(1065,2946)),true);
  assert.equal(x.D.alvo.id,'W1');
 });
-test('quebrável sem dano: muda o ângulo e interrompe após três posições',()=>{
- const x=palco(); x.C.arm=[{t:'quebra',id:'Q',x:45,y:40}];x.C.d.auto=true;
- let n=0,ataques=0;Object.assign(x,{rotaQuebra:()=>{n++;return {x:10,y:40}},setTimeout:fn=>fn()});
+test('quebrável sem dano: mira, ataca, troca de posição e desiste após três posições sem pausar o bot',()=>{
+ const x=palco(); x.C.arm=[{t:'quebra',id:'Q',x:45,y:40}];x.C.d.auto=true;x.D.desistidos=new Set();
+ const teclas=[];let n=0,ataques=0;
+ Object.assign(x,{rotaQuebra:()=>{n++;return {x:10,y:40,dir:'ArrowRight'}},setTimeout:()=>{},segura:k=>teclas.push(k.join())});
  x.C.V.auto=v=>x.C.d.auto=v;x.RT.atacar=()=>ataques++;
- vm.runInNewContext(trecho('  function controlarQuebra','  function segmentoPeso'),x);
- for(let i=0;i<3;i++){x.controlarQuebra(x.C,{id:'Q'});x.t+=7100;x.controlarQuebra(x.C,{id:'Q'});}
- assert.equal(n,3); assert.equal(ataques,3);assert.match(x.pausa,/intacto/);
+ vm.runInNewContext(trecho('  const setaPara','  function apoiosQuebra')+trecho('  function controlarQuebra','  function segmentoPeso')+
+   trecho('  function desistirObjetivo','  // Marco:'),x);
+ x.controlarQuebra(x.C,{id:'Q'});assert.equal(teclas.at(-1),'ArrowRight','mira antes do primeiro ataque');assert.equal(ataques,0);
+ for(let i=0;i<3;i++){
+   x.controlarQuebra(x.C,{id:'Q'});assert.equal(ataques,i+1);assert.equal(teclas.at(-1),'','solta a seta ao atacar');
+   x.t+=7100;x.controlarQuebra(x.C,{id:'Q'});
+   if(i<2)assert.equal(teclas.at(-1),'ArrowRight','na posição nova, mira de novo');
+ }
+ assert.equal(n,3);assert.equal(x.pausa,undefined);assert.ok(x.D.desistidos.has('quebra:Q'));assert.equal(x.D.quebra,null);
 });
 
 test('rota sem quebráveis continua sem mapa de paredes',()=>{

@@ -184,9 +184,24 @@
         const passos = modelo.passos;
         let i = 0, desde = agora(), falhas = 0, esperaAte = 0, feito = false, ultimaPos = null, movidoEm = agora();
         function avancar() { i++; falhas = 0; desde = agora(); esperaAte = 0; feito = false; movidoEm = agora(); }
-        // Cruzar um trecho futuro não prova que o objetivo atual foi cumprido.
-        function ressincronizar() {
+        // Depois do apoio, retoma no ponto mais próximo do personagem, mas nunca passa por cima de um
+        // objetivo ainda não confirmado (alavanca, quebrável) nem de um botão/clique ainda não feito:
+        // cruzar um trecho futuro não prova que o objetivo atual foi cumprido.
+        function ressincronizar(C, confirmado) {
             desde = movidoEm = agora(); ultimaPos = null;
+            if (!C || i >= passos.length) return i;
+            const atual = passos[i];
+            if ((atual.b || atual.c) && !feito) return i;
+            let melhor = i, menor = Infinity;
+            for (let j = i; j < passos.length; j++) {
+                const p = passos[j];
+                if (p.m !== C.M.nome) break;
+                const pendente = p.obj ? !confirmado?.(p.obj) : false;
+                const d = Math.hypot(p.x - C.px, p.y - C.py);
+                if (d < menor) { menor = d; melhor = j; }
+                if (pendente || (j > i && (p.b || p.c))) break;
+            }
+            if (melhor !== i) { i = melhor; falhas = 0; esperaAte = 0; feito = false; }
             return i;
         }
         function passo(C, api) {
