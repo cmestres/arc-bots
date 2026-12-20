@@ -2,6 +2,11 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## 3.28.3
+
+- **World Boss + Pescaria** agora aparece como **Chefes + Pescaria** no painel e na Rotina. As configurações salvas, a prioridade dos favoritos e os avisos ntfy continuam iguais.
+- Atualize o Bot Completo e recarregue o jogo. Não é preciso selecionar o modo novamente.
+
 ## 3.28.2
 
 - Corrigida a primeira leitura de um membro em sala desconhecida, como uma arena. A revisão do grupo continua para os demais jogadores e reconhece o retorno ao campo. Vale em Upar, Chefes + Upar e nas atividades equivalentes da Rotina.

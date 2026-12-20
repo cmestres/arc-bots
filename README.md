@@ -8,11 +8,11 @@ Clique em **–** para recolher o painel. O botão flutuante verde com ▶ indic
 
 O bot só distribui durante a atividade de campo. O favorito tem prioridade, e gastos já enviados ao jogo não podem ser desfeitos. Atributos compartilhados só mudam com **Farm · INT → VIT + habilidades** da Build 1. Maestrias podem gastar ouro e ranks máximos podem exigir Pedra para reverter. Nenhuma compra automática de pontos foi acrescentada aos outros modos. A aba Builds mantém sua preparação explícita.
 
-## World Boss + Pescaria · 3.28.0
+## Chefes + Pescaria · 3.28.0
 
 1. Atualize o Bot Completo, recarregue o jogo e marque os chefes favoritos no jogo.
 2. Em **Funções**, habilite a entrada nos favoritos e **Avisos no celular (ntfy)**. Confira seu tópico ntfy em Ajustes.
-3. Em **Modo → World Boss + Pescaria**, selecione a build, aplique e ligue o bot. Também é possível escolher esse modo na Rotina. O padrão é a Build 1. A build escolhida permanece ativa nas duas atividades para evitar atrasar a entrada no chefe.
+3. Em **Modo → Chefes + Pescaria**, selecione a build, aplique e ligue o bot. Também é possível escolher esse modo na Rotina. O padrão é a Build 1. A build escolhida permanece ativa nas duas atividades para evitar atrasar a entrada no chefe.
 
 O bot consulta os favoritos antes de sair para a Enseada. Na espera, pausa a Caçada para pescar. Se surgir um favorito, pode abandonar a linha atual e perder a isca já lançada. Para reduzir esse risco, reserva os 10 segundos anteriores a cada nascimento conhecido. Após a luta e o sorteio, confere os favoritos novamente antes de voltar a pescar.
 
