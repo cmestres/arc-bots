@@ -5,12 +5,21 @@
         return;
     }
     api.iniciarGrupo(globalThis.ARCCompletoRuntime);
-    let tentativas = 0;
+    let tentativas = 0, tentativasCaptcha = 0;
+    // 3.28.5: o painel principal não depende mais da aba CAPTCHA. Antes, se o Observador
+    // demorasse ou falhasse, Modo, Rotina, comandos e chat nunca eram montados (limite de 10 s).
+    function integrarCaptchaQuandoPronto() {
+        if (!api.integrarPainel(document) && ++tentativasCaptcha < 240) setTimeout(integrarCaptchaQuandoPronto, 250);
+    }
     function iniciar() {
-        if (!api.integrarPainel(document)) {
-            if (++tentativas < 40) setTimeout(iniciar, 250);
+        const bot = document.querySelector('#arcbot');
+        if (!bot?.querySelector('.abas') || !bot.querySelector('.corpo')) {
+            if (++tentativas < 240) setTimeout(iniciar, 250);
+            else console.error('[ARC Completo] painel principal não apareceu em 60 s; recarregue a página.');
             return;
         }
+        api.marcarVersao(document);
+        integrarCaptchaQuandoPronto();
         const runtime = globalThis.ARCCompletoRuntime;
         api.monitorarOCR(document, runtime);
         if (runtime?.core) {
@@ -33,6 +42,7 @@
         api.integrarComandos(document);
         api.iniciarComandos(document);
         api.monitorarAtividade(document);
+        api.iniciarVigia(document, runtime);
         const iniciarOCR = () => {
             if (api.aplicarModoPendente(document, globalThis.ARCCompletoRuntime)) return;
             if (runtime?.config.modo === 'sobrevivencia') return;
@@ -50,7 +60,7 @@
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.28.4';
+    const VERSAO = '3.28.5';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',
@@ -85,6 +95,13 @@
         });
     }
 
+    function marcarVersao(doc = document) {
+        const bot = doc.querySelector('#arcbot');
+        const titulo = bot?.querySelector('.tit'), versao = bot?.querySelector('.ver');
+        if (titulo) titulo.textContent = 'ARC Bot Completo';
+        if (versao) versao.textContent = 'v' + VERSAO;
+    }
+
     function integrarPainel(doc = document) {
         if (doc.querySelector('#arc-captcha-unificado')) return true;
         const bot = doc.querySelector('#arcbot');
@@ -94,10 +111,7 @@
         const corpo = bot.querySelector('.corpo');
         if (!abas || !corpo) return false;
 
-        const titulo = bot.querySelector('.tit');
-        const versao = bot.querySelector('.ver');
-        if (titulo) titulo.textContent = 'ARC Bot Completo';
-        if (versao) versao.textContent = 'v' + VERSAO;
+        marcarVersao(doc);
 
         const aba = doc.createElement('button');
         aba.className = 'aba';
@@ -340,6 +354,11 @@
     function topicoAvisos(storage = localStorage) {
         return String((lerJSON(storage, 'arcBotCfg', {}) || {}).ntfy || '').trim();
     }
+    // Os tópicos do ntfy.sh são públicos. O nome é a única proteção do controle remoto.
+    function topicoSeguro(topico) {
+        const t = String(topico || '');
+        return t.length >= 16 && /[a-z]/i.test(t) && /\d/.test(t);
+    }
     const topicoComandos = (storage = localStorage) => (topicoAvisos(storage) ? topicoAvisos(storage) + '-cmd' : '');
 
 
@@ -401,6 +420,48 @@
                 if (destino) publicar(destino, 'ARC · voltei do F5', 'Página recarregada.\n' + montarStatus(doc), topicoComandos());
             }, 45000);
         }
+    }
+
+    // ---------- 3.28.5: vigia de autorrecuperação ----------
+    // Ligado e PARADO por 15 min (nada mudou no painel) recarrega a página uma vez. O bot volta
+    // ligado porque o estado fica salvo. Não age com CAPTCHA, em luta/dungeon ou em espera legítima.
+    // No máximo 1 recarga a cada 30 min e 3 a cada 6 h; depois disso só avisa no celular.
+    const VIGIA_KEY = 'arcCompletoVigiaV1', VIGIA_PARADO_MS = 15 * 60000;
+    function vigiaLigada() { return gmLer('vigiaLigada', true) !== false; }
+    function decidirVigia({ ligado, saude, estado, emEncontro, historico = [], agora = Date.now(), a = atividade }) {
+        if (!ligado || saude.rotulo !== 'PARADO') return { acao: 'nada' };
+        if (agora - a.ultimaMudanca < VIGIA_PARADO_MS || agora - a.carregadoEm < VIGIA_PARADO_MS) return { acao: 'nada' };
+        if (a.capDesde || emEncontro) return { acao: 'nada' };
+        if (/aguardando|esperando|pr[oó]ximo|sorteio|lutando|na arena/i.test(estado || '')) return { acao: 'nada' };
+        const recentes = historico.filter(t => agora - t < 6 * 3600000);
+        if (recentes.some(t => agora - t < 30 * 60000)) return { acao: 'nada' };
+        if (recentes.length >= 3) return { acao: 'avisar', recentes };
+        return { acao: 'recarregar', recentes };
+    }
+    function iniciarVigia(doc = document, runtime = globalThis.ARCCompletoRuntime, storage = localStorage) {
+        let avisadoEm = 0;
+        return setInterval(() => {
+            if (!vigiaLigada()) return;
+            let historico = [];
+            try { historico = JSON.parse(storage.getItem(VIGIA_KEY) || '[]'); } catch (_) {}
+            if (!Array.isArray(historico)) historico = [];
+            let emEncontro = false;
+            try { emEncontro = !!runtime?.emEncontro?.(); } catch (_) {}
+            const estado = txtEl(doc, '#arcbot-st');
+            const d = decidirVigia({ ligado: !!doc.querySelector('#arcbot-liga')?.classList.contains('on'), saude: saudeAtual(doc), estado, emEncontro, historico });
+            const destino = topicoAvisos(storage);
+            if (d.acao === 'avisar' && Date.now() - avisadoEm > 3600000) {
+                avisadoEm = Date.now();
+                runtime?.log?.('Vigia · parado de novo; limite de recargas atingido. Confira o jogo.');
+                if (destino) publicar(destino, 'ARC · parado', 'O bot está ligado mas parado e já recarreguei 3 vezes em 6 h. Confira o jogo.\n' + montarStatus(doc, storage), topicoComandos(storage), true);
+            }
+            if (d.acao !== 'recarregar') return;
+            storage.setItem(VIGIA_KEY, JSON.stringify([...d.recentes, Date.now()]));
+            runtime?.log?.('Vigia · 15 min sem atividade. Recarregando a página.');
+            gmGravar('cmdRefreshPend', Date.now());
+            if (destino) publicar(destino, 'ARC · recarregando sozinho', 'Ligado e sem atividade há 15 min. Recarreguei a página.\nÚltimo estado: ' + (estado || '–'), topicoComandos(storage), true);
+            setTimeout(() => (doc.defaultView || window).location.reload(), 3000);
+        }, 60000);
     }
 
     function montarStatus(doc = document, storage = localStorage) {
@@ -507,7 +568,7 @@
                 const ordem=String(m?.text||'').trim().toLowerCase();
                 if(!comandos.has(ordem)||!d.membros.some(x=>x.nick===m.nick))continue;
                 const key='arcGrupoOrdem:'+d.chave+ordem;
-                const prev=JSON.parse(storage.getItem(key)||'null');
+                let prev=null;try{prev=JSON.parse(storage.getItem(key)||'null');}catch(_){}
                 const seq=Number(m.seq);
                 if(prev&&(agora()-prev.em<10000||seq>0&&seq===prev.seq))continue;
                 storage.setItem(key,JSON.stringify({em:agora(),seq}));
@@ -541,8 +602,22 @@
         }
         return {conferir,enviar};
     }
+    // Remove marcas de ordens com mais de um dia. Sem isso, cada grupo deixava chaves para sempre.
+    function limparOrdensGrupo(storage, agora=Date.now()) {
+        let removidas=0;
+        try{
+            for(let i=storage.length-1;i>=0;i--){
+                const k=storage.key(i);
+                if(!k||!k.startsWith('arcGrupoOrdem:'))continue;
+                let em=0;try{em=+JSON.parse(storage.getItem(k)||'null')?.em||0;}catch(_){}
+                if(!(agora-em<86400000)){storage.removeItem(k);removidas++;}
+            }
+        }catch(_){}
+        return removidas;
+    }
     function iniciarGrupo(rt) {
         if(!rt||rt.ordensGrupo)return;
+        limparOrdensGrupo(localStorage);
         const pagina=typeof unsafeWindow==='undefined'?window:unsafeWindow;
         const ctrl=rt.ordensGrupo=controleGrupo(rt,pagina,localStorage,()=>setTimeout(()=>location.reload(),1200));
         const ler=()=>{try{ctrl.conferir();}catch(e){rt.log('Grupo · '+e.message);}};
@@ -671,10 +746,12 @@
         sec.id = 'arc-cmd-sec';
         sec.innerHTML = '<div class="sec">Comandos pelo celular</div>' +
             '<label class="tg" id="arc-cmd-tg"><span>Responder comandos<small>/vem e /f5 no Grupo, /reload local, /follow, status, resumo, chat, desligar e ligar — escreva ou use os botões</small></span><i class="sw"></i></label>' +
+            '<label class="tg" id="arc-vigia-tg"><span>Recarregar sozinho se parar<small>ligado e sem atividade por 15 min · máx. 3 recargas em 6 h · ignora CAPTCHA, lutas e esperas</small></span><i class="sw"></i></label>' +
             '<div class="lin"><span>Mande no tópico</span><span id="arc-cmd-topico" style="user-select:text">–</span></div>';
         ajustes.appendChild(sec);
         const desenhar = () => {
-            sec.querySelector('.sw').classList.toggle('on', comandosLigados());
+            sec.querySelector('#arc-cmd-tg .sw').classList.toggle('on', comandosLigados());
+            sec.querySelector('#arc-vigia-tg .sw').classList.toggle('on', vigiaLigada());
             sec.querySelector('#arc-cmd-topico').textContent = topicoComandos() || 'defina o tópico ntfy acima';
         };
         sec.querySelector('#arc-cmd-tg').addEventListener('click', (e) => {
@@ -682,6 +759,11 @@
             gmGravar('cmdLigado', !comandosLigados());
             gmGravar('cmdSessao', Number(gmLer('cmdSessao', 0)) + 1);
             gmGravar('cmdBase', '');
+            desenhar();
+        });
+        sec.querySelector('#arc-vigia-tg').addEventListener('click', (e) => {
+            e.preventDefault();
+            gmGravar('vigiaLigada', !vigiaLigada());
             desenhar();
         });
         desenhar();
@@ -694,5 +776,5 @@
         setInterval(() => verificarComandos(doc), INTERVALO_COMANDOS);
     }
 
-    return { VERSAO, controleGrupo, iniciarGrupo, integrarPainel, integrarChat, integrarComandos, iniciarComandos, responderComando, entenderComando, botoes, avaliarSaude, monitorarAtividade, montarStatus, montarRelatorio, verificarComandos, verificarOCR, atualizarSaude, integrarFarmPocoes, aplicarModoPendente, iniciarAutomaticoSeNecessario, verificarERetomarOCR, monitorarOCR };
+    return { VERSAO, marcarVersao, decidirVigia, iniciarVigia, topicoSeguro, limparOrdensGrupo, controleGrupo, iniciarGrupo, integrarPainel, integrarChat, integrarComandos, iniciarComandos, responderComando, entenderComando, botoes, avaliarSaude, monitorarAtividade, montarStatus, montarRelatorio, verificarComandos, verificarOCR, atualizarSaude, integrarFarmPocoes, aplicarModoPendente, iniciarAutomaticoSeNecessario, verificarERetomarOCR, monitorarOCR };
 });

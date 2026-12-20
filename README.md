@@ -1,5 +1,9 @@
 # ARC Bot Completo
 
+## Autorrecuperação · 3.28.5
+
+Em **Ajustes → Comandos pelo celular**, **Recarregar sozinho se parar** vem ligado. Se o bot estiver ligado e nada mudar no painel por 15 minutos, a página é recarregada e o bot volta ligado. CAPTCHA na tela, lutas, dungeons, sorteios e esperas por chefe não disparam a recarga. São no máximo uma recarga a cada 30 minutos e três a cada 6 horas; depois disso o bot só avisa no ntfy.
+
 ## Cura em Lichmor e Vulkaris · 3.28.4
 
 Em **Ajustes → Poções → Vida T3 · Lichmor e Vulkaris (%)**, o padrão de 85% antecipa o uso de poção de vida enquanto o minimapa mostra uma dessas duas arenas e há mais de 50 poções de vida. O valor efetivo é o maior entre Vida e Vida T3. Para voltar ao comportamento anterior, defina Vida T3 como 0. Vida em 0 continua desativando a cura e desmarcar Tomar poções impede a antecipação.
