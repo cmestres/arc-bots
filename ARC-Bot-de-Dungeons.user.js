@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot de Dungeons
 // @namespace    arc-bot-dungeons
-// @version      1.7.0
+// @version      1.8.0
 // @description  Faz as dungeons sozinho: pega moedas, baús, alavancas (na ordem certa), runas, câmara secreta e chefe; entra de novo até acabar as chaves e avisa no ntfy.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -208,12 +208,13 @@
   }
   function observarQuebras(C) {
     if (!DUNGEONS[cfg.dungeon]?.objetos) return [];
+
     if (!D.quebras) D.quebras = new Map();
     const mimicos = new Set((C.dg.mimicos || []).map(m => m.id));
     const registros = new Map(C.arm.filter(a => a.t === 'quebra').map(a => [a.id,{id:a.id,x:a.x,y:a.y}]));
     for (const q of C.dg.quebras || []) registros.set(q.id,{id:q.id,x:q.x,y:q.y});
     const inimigos = C.V._inim();
-    for (const m of inimigos) if (m.objeto) {
+    for (const m of inimigos) if (m.objeto && idInimigo(m)!=null) {
       const id = String(idInimigo(m) || '').replace(/^q:/,'');
       registros.set(id,{id,x:m.x*C.k,y:m.y*C.k});
     }
@@ -223,7 +224,7 @@
       D.quebras.set(id,Object.assign(anterior || {},q));
     }
     for (const q of D.quebras.values()) {
-      const m = inimigos.find(m => String(idInimigo(m)) === 'q:'+q.id);
+      const m = inimigos.find(m => String(idInimigo(m)) === 'q:'+q.id || (m.objeto && idInimigo(m) === q.id));
       if (m) { q.hp = m.stats?.hp; q.morto = !!(m.morto || m.stats?.dead || q.hp <= 0); }
       const parede = C.base.blocks.some(b => b.grupo === q.id);
       const aberta = parede && C.mini && C.M !== C.base && !C.M.blocks.some(b => b.grupo === q.id);
@@ -231,6 +232,7 @@
       const confirmado = parede ? aberta && (morreu || !m) : !!morreu;
       if (confirmado && !q.confirmado) {
         log('quebrável confirmado '+q.id+(parede ? ' — passagem aberta' : ''));
+        D.esgotados?.clear(); D.falhasPremio?.clear();
         for (const a of C.arm) if (a.t === 'bau' || a.t === 'moeda') {
           const k = a.id+'@'+a.x+','+a.y;
           D.ignora.delete(k);
@@ -238,9 +240,10 @@
         }
         D.semAlvoT = 0; D.rota = null; gradeCache = null;
       }
-      q.confirmado = !!confirmado;
+      // Não reabrir uma parede já confirmada se o minimapa perder o marcador.
+      q.confirmado = !!confirmado || (q.confirmado && (!parede || aberta));
     }
-    return [...D.quebras.values()];
+    return [...(D.quebras?.values() || [])];
   }
 
   function gruposAbertos(C) {
@@ -322,7 +325,12 @@
     const bh = bausHud(); const bausCompletos = bh && bh.n >= bh.t;
     const chefeOk = /chefe ✓/i.test(hudTxt());
     const vitoria = new Set(M.armadilhas.filter(a => a.t === 'bau' && a.grupo === 'vitoria').map(a => a.id));
-    const ig = k => D.feitos.has(k) || (D.ignora.get(k) || 0) > agora();
+    const portas = gruposAbertos(C);
+    if (D.portas && [...portas].some(id=>!D.portas.has(id))) {
+      D.esgotados?.clear(); D.falhasPremio?.clear();
+    }
+    D.portas = portas;
+    const ig = k => D.esgotados?.has(k) || D.feitos.has(k) || (D.ignora.get(k) || 0) > agora();
     for (const a of arm) {
       const k = a.id + '@' + a.x + ',' + a.y; if (a.ativa || pontoDoMapa(C,a.t,a.x,a.y)?.feito || ig(k)) continue;
       if (a.t === 'moeda') L.push({ k, id: a.id, t: 'moeda', x: a.x, y: a.y, pri: 1 });
@@ -353,14 +361,14 @@
         if (placa && !placa.ativa && objeto && !ig('peso:' + peso.id))
           L.push({ k: 'peso:' + peso.id, id: peso.id, t: 'peso', x: objeto.x, y: objeto.y, peso, pri: 0 });
       }
-      for (const q of quebras) if (!q.confirmado)
-        L.push({ k: 'quebra:'+q.id, id:q.id, t:'quebra', x:q.x, y:q.y, pri:0 });
       if (/c[âa]mara[s]? secreta/i.test(fal)) for (const zona of dg.secretas || []) {
         const [x,y,r,id] = zona;
         if (Number.isFinite(x) && Number.isFinite(y) && !ig('secreta:' + id))
           L.push({ k: 'secreta:' + id, id, t: 'secreta', x, y, raio: r, pri: 1 });
       }
     }
+    for (const q of quebras) if (!q.confirmado && !ig('quebra:'+q.id))
+      L.push({ k:'quebra:'+q.id, id:q.id, t:'quebra', x:q.x, y:q.y, pri:0 });
     return L;
   }
 
@@ -409,7 +417,7 @@
     if (!q) { segura([]); if (RT) RT.pausar('Quebrável '+alvo.id+' sem confirmação do jogo'); else terminar('Quebrável sem confirmação do jogo'); return true; }
     if (!D.quebra || D.quebra.id !== q.id) D.quebra = {id:q.id,hp:q.hp,progresso:agora(),tentativa:0,usados:[],hx:C.px,hy:C.py};
     const P = D.quebra;
-    if (q.hp < P.hp) { P.progresso = agora(); P.tentativa = 0; }
+    if (q.hp < P.hp) { P.progresso = agora(); P.tentativa = 0; P.mirou = 0; }
     P.hp = q.hp;
     if (q.morto) {
       segura([]); if (C.d.auto) C.V.auto(false);
@@ -421,21 +429,32 @@
     if (!P.apoio) P.apoio = rotaQuebra(C,q,P.usados);
     if (!P.apoio) {
       segura([]); if (C.d.auto) C.V.auto(false); status = 'buscando acesso ao quebrável '+q.id;
-      if (agora()-P.progresso > 15000) { if (RT) RT.pausar('Sem acesso para destruir '+q.id); else terminar('Sem acesso ao quebrável '+q.id); }
+      if (agora()-P.progresso > 7000) { if (RT) RT.pausar('Sem acesso para destruir '+q.id); else terminar('Sem acesso ao quebrável '+q.id); }
       return true;
     }
     if (Math.hypot(C.px-P.apoio.x,C.py-P.apoio.y) > 26) {
-      if (Math.hypot(C.px-P.hx,C.py-P.hy) > 3) { P.hx = C.px; P.hy = C.py; P.progresso = agora(); }
+      const distancia = Math.hypot(C.px-P.apoio.x,C.py-P.apoio.y);
+      if (distancia < (P.melhor ?? Infinity)-4) { P.melhor = distancia; P.progresso = agora(); }
       if (C.d.auto) C.V.auto(false);
       if (!andaAte(C,P.apoio,'quebra:'+q.id+':'+P.tentativa)) P.apoio = null;
       status = 'aproximando para destruir '+q.id;
     } else {
-      segura([]); if (!C.d.auto) C.V.auto(true); if (RT) RT.atacar();
+      segura([]);
+      if (P.mirou !== P.tentativa) {
+        P.mirou = P.tentativa;
+        if (C.d.auto) C.V.auto(false);
+        const dx=q.x-C.px, dy=q.y-C.py;
+        segura([Math.abs(dx)>Math.abs(dy) ? (dx>0?'ArrowRight':'ArrowLeft') : (dy>0?'ArrowDown':'ArrowUp')]);
+        const run=D;
+        setTimeout(()=>{ if (D===run && D.quebra===P) segura([]); },45);
+        return true;
+      }
+      if (!C.d.auto) C.V.auto(true); if (RT) RT.atacar();
       else if (agora()-(P.skillT || 0) >= 350) { const sk = cfg.skillsChefe.split(',').map(k => k.trim()).filter(Boolean); P.skillI = ((P.skillI || 0)+1)%Math.max(1,sk.length); if (sk.length) tecla(sk[P.skillI]); P.skillT = agora(); }
       status = 'destruindo '+q.id+' — aguardando confirmação';
     }
-    if (agora()-P.progresso > 15000) {
-      segura([]); if (C.d.auto) C.V.auto(false); P.tentativa++; if (P.apoio) P.usados.push(P.apoio); P.apoio = null; D.rota = null; D.ultPos = null; P.progresso = agora();
+    if (agora()-P.progresso > 7000) {
+      segura([]); if (C.d.auto) C.V.auto(false); P.tentativa++; P.melhor = Infinity; if (P.apoio) P.usados.push(P.apoio); P.apoio = null; D.rota = null; D.ultPos = null; P.progresso = agora();
       if (P.tentativa >= 3) { if (RT) RT.pausar('Quebrável '+q.id+' continua intacto após reposicionar; não foi considerado concluído'); else terminar('Quebrável '+q.id+' não confirmou destruição'); }
       else log('quebrável '+q.id+' ainda vivo — reposicionando para tentar novamente');
     }
@@ -527,7 +546,7 @@
   function chefeVivo(C) {
     // o chefe é o de maior vida máxima, bem acima do segundo
     const mh = m => (m.stats && m.stats.base && m.stats.base.maxHP) || 0;
-    const vs = vivos(C).sort((a, b) => mh(b) - mh(a)); if (!vs.length) return null;
+    const vs = vivos(C).filter(m=>!m.objeto && !String(idInimigo(m)).startsWith('q:')).sort((a, b) => mh(b) - mh(a)); if (!vs.length) return null;
     return mh(vs[0]) >= 50000 && (!vs[1] || mh(vs[0]) > 3 * mh(vs[1])) ? vs[0] : null;
   }
   function camaraChefe(C) {
@@ -591,7 +610,7 @@
     if (Math.abs(dy) > 6 && Math.abs(dy) >= Math.abs(dx) * 0.4) ks.push(dy > 0 ? 'ArrowDown' : 'ArrowUp');
     if (preciso && ks.length) {
       const token = {}; preciso.pulso = token; segura(ks);
-      setTimeout(() => { if (D?.peso === preciso && preciso.pulso === token) segura([]); }, Math.max(8,Math.min(50,Math.hypot(dx,dy)/.65)));
+      setTimeout(() => { if ((D?.peso === preciso || D?.pendente === preciso) && preciso.pulso === token) segura([]); }, Math.max(8,Math.min(50,Math.hypot(dx,dy)/.65)));
     } else segura(ks);
     return true;
   }
@@ -639,9 +658,51 @@
   function clicaDestravar() { const b = [...doc.querySelectorAll('.vt-chefe-hud button')].find(b => /Destravar/i.test(b.textContent)); if (b && !b.disabled) { b.click(); return true; } return false; }
 
   let status = '';
+  function pausarDg(C, motivo) {
+    segura([]); if (C.d.auto) C.V.auto(false);
+    status = motivo; log(motivo);
+    if (RT) RT.pausar(motivo); else terminar(motivo);
+    D.controle = null;
+    return true;
+  }
+  function vigiarRun(C) {
+    const t = agora();
+    const v = D.controle ||= {t, pct:-1, baus:-1, vistos:new Set(), hp:new Map(), passo:-1};
+    const b = bausHud()?.n ?? -1, p = pct(), i = D.repro?.indice() ?? -1;
+    if (p > v.pct || b > v.baus || i > v.passo) v.t = t;
+    v.pct = Math.max(v.pct,p); v.baus = Math.max(v.baus,b); v.passo = Math.max(v.passo,i);
+    const registrar = k => { if (!v.vistos.has(k)) { v.vistos.add(k); v.t=t; } };
+    for (const a of C.arm) if (a.ativa && ['alavanca','bau','moeda','peso'].includes(a.t)) registrar(a.t+':'+a.id);
+    for (const q of D.quebras?.values() || []) if (q.confirmado) registrar('q:'+q.id);
+    for (const m of C.V._inim()) {
+      const id=idInimigo(m), hp=m.stats?.hp;
+      if (id==null || !Number.isFinite(hp)) continue;
+      const min=v.hp.get(id);
+      if (min!=null && hp<min) v.t=t;
+      if (min==null || hp<min) v.hp.set(id,hp);
+    }
+    if (t-v.t < 120000) return false;
+    return pausarDg(C,'Dungeon sem progresso há 120 s · '+C.M.nome+' · passo '+(i+1)+' · '+(D.alvo?.id || status)+' · '+falta().slice(0,120));
+  }
+  function camarasPendentes() {
+    const m=falta().match(/(\d+)\s+c[âa]maras? secretas?/i);
+    return m ? +m[1] : null;
+  }
+  function falhaPremio(a) {
+    if (!['bau','moeda','secreta'].includes(a.t)) return false;
+    const falhas = D.falhasPremio ||= new Map();
+    const n = (falhas.get(a.k)||0)+1;
+    falhas.set(a.k,n);
+    if (n>=2) {
+      (D.esgotados ||= new Set()).add(a.k);
+      log(a.t+' '+a.id+' sem confirmação após duas tentativas; aguardo abertura de passagem');
+    } else D.ignora.set(a.k,agora()+12000);
+    return true;
+  }
   function passoDg() {
     const C = ctx(); if (!C || !C.M.dungeon) return;
     if (DUNGEONS[cfg.dungeon]?.objetos && (!C.mini || C.M === C.base)) { segura([]); RT?.pausar('Tumba: leitura do mapa ao vivo indisponível'); return; }
+    if (vigiarRun(C)) return;
     if (C.d.morto) { D.ultPos = null; D.quebra = null; segura([]); if (!D.morreuT) { D.morreuT = agora(); log('morri — esperando voltar'); } status = 'morto'; return; }
     D.morreuT = 0;
     const chefe = chefeVivo(C);
@@ -651,19 +712,24 @@
     // terminou?
     if (pct() >= 100) {
       segura([]); if (C.d.auto) C.V.auto(false);
+      D.venceu = true;
       if (agora() - D.fimClicado > 3000) { if (clicaFim()) { D.fimClicado = agora(); log('dungeon 100% — saindo com o prêmio'); } }
       status = '100% — saindo'; return;
     }
     if (entradaDaDungeon(C)) return;
     observarQuebras(C);
-    if (entrarCamaraChefe(C, chefe)) return;
+    if (!D.alvo && !D.pendente && (!DUNGEONS[cfg.dungeon]?.objetos || D.reproFim || camaraChefe(C)?.dentro ||
+        (chefe && naLutaChefe && caminho(C.M,gruposAbertos(C),C.px,C.py,chefe.x*C.k,chefe.y*C.k,[]))) &&
+        entrarCamaraChefe(C, chefe)) return;
+    if (D.alvo?.t === 'chefe' && entrarCamaraChefe(C, chefe)) return;
     if (D.alvo?.t === 'quebra') return controlarQuebra(C,D.alvo);
 
     // luta: inimigo perto -> automático do jogo
     const mimicos = new Set(cfg.dungeon === 'tumba' ? (C.dg.mimicos || []).map(m => 'q:' + m.id) : []);
-    const vs = vivos(C).filter(m => !mimicos.has(String(idInimigo(m))) && !(DUNGEONS[cfg.dungeon]?.objetos && m.objeto)); let perto = null, pd = 1e9;
+    const vs = vivos(C).filter(m => !mimicos.has(String(idInimigo(m))) && !m.objeto && !String(idInimigo(m)).startsWith('q:')); let perto = null, pd = 1e9;
     for (const m of vs) { const dd = Math.hypot(m.x - C.d.x, m.y - C.d.y); if (dd < pd) { pd = dd; perto = m; } }
-    if (perto && pd < 220) {
+    if (perto && pd < 220 && (!DUNGEONS[cfg.dungeon]?.objetos ||
+        (caminho(C.M,gruposAbertos(C),C.px,C.py,perto.x*C.k,perto.y*C.k,[])?.custo ?? Infinity)<520)) {
       segura([]); if (D.peso) D.peso.fase = 'aproximar'; if (!C.d.auto) C.V.auto(true); D.lutaAte = agora() + 1200; status = 'lutando: ' + (perto.name || perto.kind); D.ultPos = null;
       if (RT) RT.atacar();
       if (!RT && naLutaChefe) { // reforço no chefe: skills + buffs
@@ -676,32 +742,39 @@
     }
     if (agora() < D.lutaAte) { status = 'pegando drops'; return; } // deixa o automático pegar o que caiu
     if (C.d.auto) C.V.auto(false);
-    if (seguirModelo(C)) return;
     if (D.alvo?.t === 'peso') return controlarPeso(C, D.alvo);
+    if (seguirModelo(C)) return;
 
     // chegou em cima do alvo. Baú não muda "ativa": confere pelo contador "Baús N/8" do HUD
     if (D.alvo && Math.hypot(D.alvo.x - C.px, D.alvo.y - C.py) < 26) {
-      if (!D.alvo.chegou) { D.alvo.chegou = agora(); const b = bausHud(); D.alvo.bauAntes = b ? b.n : -1; }
+      if (!D.alvo.chegou) { D.alvo.chegou = agora(); const b = bausHud(); D.alvo.bauAntes ??= b ? b.n : -1; }
       else if (agora() - D.alvo.chegou > (D.alvo.t === 'bau' ? 1500 : 4000)) {
         if (D.alvo.t === 'bau') {
           const b = bausHud();
           const ponto = pontoDoMapa(C,'bau',D.alvo.x,D.alvo.y);
-          if (ponto ? ponto.feito : b && b.n > D.alvo.bauAntes) { D.feitos.add(D.alvo.k); log('baú confirmado ' + D.alvo.id); }
-          else { D.ignora.set(D.alvo.k, agora() + 20000); log('baú ' + D.alvo.id + ' ainda sem confirmação — continua pendente'); }
-        } else if (D.alvo.t === 'secreta') { D.feitos.add(D.alvo.k); log('câmara visitada ' + D.alvo.id); }
+          if (ponto?.feito || (b && D.alvo.bauAntes >= 0 && b.n > D.alvo.bauAntes)) { D.feitos.add(D.alvo.k); log('baú confirmado ' + D.alvo.id); }
+          else falhaPremio(D.alvo);
+        } else if (D.alvo.t === 'moeda') { falhaPremio(D.alvo); }
+        else if (D.alvo.t === 'secreta') {
+          const n=camarasPendentes();
+          if (pontoDoMapa(C,'secreta',D.alvo.x,D.alvo.y)?.feito ||
+              (n!==null && n<D.alvo.camarasAntes)) D.feitos.add(D.alvo.k);
+          else falhaPremio(D.alvo);
+        }
         else { D.ignora.set(D.alvo.k, agora() + (D.alvo.t === 'chefe' ? 8000 : 60000)); log('nada em ' + D.alvo.id); }
         D.alvo = null; D.rota = null;
       }
     }
 
-    const L = listaAlvos(C);
+    const L = listaAlvos(C).filter(a=>!D.reproApoioAte || a.pri===0);
     if (D.alvo && D.alvo.t !== 'chefe' && !L.find(a => a.k === D.alvo.k)) { log('ok: ' + D.alvo.t + ' ' + D.alvo.id); D.alvo = null; D.rota = null; }
-    if (D.alvo && agora() - D.alvoT > 40000) { log('demorou, pulando ' + D.alvo.t + ' ' + D.alvo.id); D.ignora.set(D.alvo.k, agora() + 45000); D.alvo = null; D.rota = null; }
+    if (D.alvo && agora() - D.alvoT > (['moeda','bau'].includes(D.alvo.t) ? 16000 : 40000)) { log('demorou, pulando ' + D.alvo.t + ' ' + D.alvo.id); if (!falhaPremio(D.alvo)) D.ignora.set(D.alvo.k, agora() + 45000); D.alvo = null; D.rota = null; }
 
     if (!D.alvo) {
       const ab = gruposAbertos(C); let best = null, bc = Infinity;
-      for (const a of L) { const r = a.t === 'quebra' ? rotaQuebra(C,a) : caminho(C.M, ab, C.px, C.py, a.x, a.y, perigos(C, a.id)); if (!r) continue; const c = r.custo + (r.custo < PERTO_CUSTO ? 0 : a.pri * 300); if (c < bc) { bc = c; best = a; } }
-      if (!best && (/chefe/.test(falta()) || chefe)) {
+      const exigeQuebra = /quebráve/i.test(falta());
+      for (const a of L) { const r = a.t === 'quebra' ? rotaQuebra(C,a) : caminho(C.M, ab, C.px, C.py, a.x, a.y, perigos(C, a.id)); if (!r) continue; const c = r.custo + (exigeQuebra && a.pri>0 ? 100000 : r.custo < PERTO_CUSTO ? 0 : a.pri * 300); if (c < bc) { bc = c; best = a; } }
+      if (!best && !D.reproApoioAte && (/chefe/.test(falta()) || chefe)) {
         const cp = C.M.chefePos || [0, 0]; const ch = chefe;
         const x = ch ? ch.x * C.k : cp[0], y = ch ? ch.y * C.k : cp[1];
         if (caminho(C.M, ab, C.px, C.py, x, y, [])) best = { k: 'chefe', id: 'chefe', t: 'chefe', x, y };
@@ -710,19 +783,19 @@
         segura([]); status = 'sem alvo alcançável';
         if (!D.semAlvoT) D.semAlvoT = agora();
         if (agora() - D.semAlvoT > 90000) {
-          if (cfg.dungeon === 'tumba' && RT) RT.pausar('Tumba: objetivos restantes sem rota; confira a partida antes de gastar outra chave');
+          if (RT) return pausarDg(C,'Dungeon sem rota por 90 s · '+falta().slice(0,120));
           else { log('nada mais alcançável há 90 s — saindo da dungeon'); sairDg(); }
         }
         return;
       }
-      D.semAlvoT = 0; D.ultPos = null; D.alvo = best; D.alvoT = agora(); D.rota = null; log('indo: ' + best.t + ' ' + best.id);
+      D.semAlvoT = 0; D.ultPos = null; D.alvo = best; if (best.t==='secreta') best.camarasAntes=camarasPendentes(); if (best.t === 'bau') best.bauAntes = bausHud()?.n; D.alvoT = agora(); D.rota = null; log('indo: ' + best.t + ' ' + best.id);
     }
     if (D.alvo.t === 'chefe') { const ch = chefeVivo(C); if (ch) { D.alvo.x = ch.x * C.k; D.alvo.y = ch.y * C.k; } }
     if (D.alvo.t === 'peso') return controlarPeso(C, D.alvo);
     if (D.alvo.t === 'quebra') return controlarQuebra(C,D.alvo);
 
     const ok = andaAte(C, D.alvo, D.alvo.k);
-    if (!ok) { log('sem caminho p/ ' + D.alvo.t + ' ' + D.alvo.id); D.ignora.set(D.alvo.k, agora() + 30000); D.alvo = null; segura([]); return; }
+    if (!ok) { log('sem caminho p/ ' + D.alvo.t + ' ' + D.alvo.id); if (!falhaPremio(D.alvo)) D.ignora.set(D.alvo.k, agora() + 30000); D.alvo = null; segura([]); return; }
 
     // travado de verdade: tenta destravar
     if (agora() - D.paradoT >= 9000 && agora() - D.destravT >= 30000 &&
@@ -756,12 +829,85 @@
       cv.dispatchEvent(t.startsWith('pointer') ? new W.PointerEvent(t, o) : new W.MouseEvent(t, o));
     return true;
   }
-  const APOIO_MS = 20000;   // tempo que o automático tem para resolver um obstáculo da rota
+  function confirmado(C,obj) {
+    if (obj.t==='quebra') return [...(D.quebras?.values() || [])].some(q=>String(q.id)===obj.id && q.confirmado);
+    return C.arm.some(a=>a.t===obj.t && String(a.id)===obj.id &&
+      (a.ativa || pontoDoMapa(C,a.t,a.x,a.y)?.feito));
+  }
+  function objetivoDaRota(C,p) {
+    if (!p || p.m!==C.M.nome) return false;
+    const i=D.repro.indice();
+    if (D.pendente && confirmado(C,D.pendente.obj)) {
+      log('rota · confirmado '+D.pendente.obj.id);
+      D.pendente=null; D.rota=null; D.ultPos=null;
+    }
+    if (!D.pendente) {
+      if (p.obj && confirmado(C,p.obj)) return false;
+      let obj=p.obj;
+      if (!obj) {
+        // Modelos antigos só têm coordenadas. Reconhecer uma alavanca no trecho
+        // percorrido pelo jogador, sem escolher outra só porque fica perto.
+        const ant=D.modelo.passos[i-1];
+        const a=ant?.m===p.m ? ant : p;
+        const dx=p.x-a.x,dy=p.y-a.y;
+        const proxima=C.arm.filter(x=>x.t==='alavanca' && !x.ativa && x.id!=null &&
+          !Object.hasOwn(C.dg.falsas || {},x.id) &&
+          (!C.dg.seq?.includes(x.id) || x.id===C.dg.seq.find(id=>!C.arm.some(b=>b.id===id && b.ativa))) && !pontoDoMapa(C,x.t,x.x,x.y)?.feito).map(x=>{
+            const u=Math.max(0,Math.min(1,((x.x-a.x)*dx+(x.y-a.y)*dy)/(dx*dx+dy*dy||1)));
+            return {x,u,dist:Math.hypot(x.x-a.x-u*dx,x.y-a.y-u*dy)};
+          }).filter(z=>z.dist<=22 && Math.hypot(z.x.x-C.px,z.x.y-C.py)<110)
+          .sort((a,b)=>a.u-b.u)[0];
+        if (proxima) obj={t:'alavanca',id:String(proxima.x.id)};
+        else {
+          const plano=DUNGEONS[cfg.dungeon]?.pesos?.find(w=>{
+            const placa=C.arm.find(a=>a.id===w.id), bloco=C.arm.find(a=>a.id===w.objeto);
+            return placa && !placa.ativa && bloco && Math.hypot(bloco.x-p.x,bloco.y-p.y)<52 &&
+              Math.hypot(bloco.x-C.px,bloco.y-C.py)<120;
+          });
+          if (plano) {
+            D.alvo={k:'peso:'+plano.id,t:'peso',id:plano.id,peso:plano}; D.alvoT=agora();
+            return controlarPeso(C,D.alvo);
+          }
+          const parede=[...(D.quebras?.values() || [])].find(q=>!q.confirmado &&
+            Math.hypot(q.x-C.px,q.y-C.py)<180 && Math.hypot(q.x-p.x,q.y-p.y)<95 &&
+            C.base.blocks.some(b=>b.grupo===q.id));
+          if (!parede) return false;
+          obj={t:'quebra',id:String(parede.id)};
+        }
+      }
+      D.pendente={obj,t:agora(),tentativas:0};
+      log('rota · passo '+(i+1)+' aguarda '+obj.t+' '+obj.id);
+    }
+    const pend=D.pendente, obj=pend.obj;
+    const alvo=listaAlvos(C).find(a=>a.t===obj.t && String(a.id)===obj.id);
+    if (alvo?.t==='quebra') { D.alvo=alvo; D.alvoT=agora(); return controlarQuebra(C,alvo); }
+    if (agora()-pend.t>12000) {
+      if (++pend.tentativas>=3) return pausarDg(C,'Rota · passo '+(i+1)+' sem confirmação de '+obj.t+' '+obj.id);
+      D.rota=null; D.ultPos=null; gradeCache=null; pend.t=agora(); segura([]);
+      log('rota · recalculando acesso a '+obj.id);
+    }
+    if (!alvo) { segura([]); status='aguardando '+obj.t+' '+obj.id; return 'bloqueado'; }
+    const d=Math.hypot(alvo.x-C.px,alvo.y-C.py);
+    if (d<=10) {
+      segura([]); status='confirmando alavanca '+obj.id;
+      if (pend.chegou==null) pend.chegou=agora();
+      if (agora()-pend.chegou>1800 && pend.tentativas<2) {
+        pend.voltar=true; pend.chegou=null; pend.tentativas++; D.rota=null;
+      }
+    }
+    if (pend.voltar && d>=32) { pend.voltar=false; D.rota=null; }
+    if (pend.voltar) {
+      const ref=D.modelo.passos.slice(Math.max(0,i-12),i).reverse().find(r=>r.m===p.m && Math.hypot(r.x-alvo.x,r.y-alvo.y)>=38);
+      if (!ref || !andaAte(C,ref,'recuar:'+obj.id)) pend.voltar=false;
+    } else if (d>10 && !andaAte(C,alvo,'acionar:'+obj.id,pend)) { segura([]); return 'bloqueado'; }
+    return true;
+  }
+  const APOIO_MS = 12000;   // tempo que o automático tem para resolver um obstáculo da rota
   function seguirModelo(C) {
     if (!MOD || !modelos?.usar() || D.reproFim) return false;
-    // Durante o apoio o automático age (quebráveis, alavancas, estátuas). Depois a rota continua do ponto mais próximo.
+    // Durante o apoio o automático age (quebráveis, alavancas, estátuas). Depois a rota repete o mesmo passo.
     if (D.reproApoioAte) {
-      const resolvido = D.reproApoioFeitos != null && D.feitos.size > D.reproApoioFeitos && !D.alvo;
+      const resolvido = (D.pendente && confirmado(C,D.pendente.obj)) || (D.reproApoioFeitos != null && D.feitos.size > D.reproApoioFeitos && !D.alvo);
       if (agora() < D.reproApoioAte && !resolvido) return false;
       D.reproApoioAte = 0; D.alvo = null; D.rota = null; D.ultPos = null; segura([]);
       const j = D.repro.ressincronizar(C);
@@ -770,15 +916,17 @@
     if (!D.repro) {
       const m = modelos.porMapa(C.M.nome) || modeloDe(cfg.dungeon);
       if (!m) { D.reproFim = 'sem'; return false; }
-      D.repro = MOD.criarReprodutor(m); D.reproNome = m.nome;
+      D.modelo = m; D.repro = MOD.criarReprodutor(m); D.reproNome = m.nome;
       log('seguindo a rota gravada de ' + m.nome + ' (' + m.passos.length + ' passos' + (m.origem === 'embutido' ? ', modelo compartilhado' : '') + ')');
     }
-    const r = D.repro.passo(C, { andaAte, segura, log, destravar: clicaDestravar, botao: botaoHud, clique: (u, v) => cliqueCampo(C, u, v) });
+    const alvoRota = objetivoDaRota(C,D.repro.atual());
+    if (alvoRota===true) return true;
+    const r = alvoRota==='bloqueado' ? 'travado' : D.repro.passo(C, { confirmado: obj=>confirmado(C,obj), andaAte, segura, log, destravar: clicaDestravar, botao: botaoHud, clique: (u, v) => cliqueCampo(C, u, v) });
     if (r === 'travado') {
       const i = D.repro.indice();
       D.reproTravas = D.reproTravas || {};
       D.reproTravas[i] = (D.reproTravas[i] || 0) + 1;
-      if (D.reproTravas[i] > 3) { D.reproFim = 'falhou'; log('rota gravada presa no ponto ' + (i + 1) + '; o automático termina a partida'); return false; }
+      if (D.reproTravas[i] > 3) return pausarDg(C,'Rota presa no passo '+(i+1)+' · '+(D.pendente?.obj.id || falta().slice(0,120)));
       D.reproApoioAte = agora() + APOIO_MS; D.reproApoioFeitos = D.feitos.size; D.rota = null; D.ultPos = null; segura([]);
       log('rota gravada parada no ponto ' + (i + 1) + '; o automático resolve o obstáculo');
       return false;
@@ -842,7 +990,7 @@
   async function ciclo() {
     if (RT) {
       est.ligado = RT.canAct('dungeon');
-      if (!est.ligado) { if (D) D.ultPos = null; segura([]); return; }
+      if (!est.ligado) { if (D) { D.ultPos = null; D.controle = null; } segura([]); return; }
       if (!naDungeon() && (!RT.prepararColeta() || !RT.prepararModo())) { est.ligado = false; return; }
       if (!est.inicio) { est.inicio = agora(); salvaEst(); }
       if (!naDungeon() && !ocupado && RT.manutencao()) return;

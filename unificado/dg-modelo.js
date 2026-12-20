@@ -31,7 +31,7 @@
     // Remove pontos intermediários de trechos quase retos (Douglas-Peucker, 12 px).
     // Pontos com ação, espera, troca de andar e extremos são sempre mantidos.
     function simplificar(passos, tolerancia = 12) {
-        const fixo = (p) => p.e || p.b || p.c;
+        const fixo = (p) => p.e || p.b || p.c || p.obj;
         const saida = [];
         let trecho = [];
         const fechar = () => {
@@ -44,7 +44,10 @@
                 const A = trecho[a], B = trecho[b], L = Math.hypot(B.x - A.x, B.y - A.y) || 1;
                 let maior = -1, idx = -1;
                 for (let i = a + 1; i < b; i++) {
-                    const d = Math.abs((B.y - A.y) * trecho[i].x - (B.x - A.x) * trecho[i].y + B.x * A.y - B.y * A.x) / L;
+                    // Distância ao segmento, inclusive em retornos A → B → A.
+                    const dx = B.x-A.x, dy = B.y-A.y;
+                    const u = Math.max(0, Math.min(1, ((trecho[i].x-A.x)*dx+(trecho[i].y-A.y)*dy)/(L*L)));
+                    const d = Math.hypot(trecho[i].x-A.x-u*dx, trecho[i].y-A.y-u*dy);
                     if (d > maior) { maior = d; idx = i; }
                 }
                 if (maior > tolerancia || Math.hypot(B.x - A.x, B.y - A.y) > 400) { manter[idx] = true; pilha.push([a, idx], [idx, b]); }
@@ -53,7 +56,8 @@
             trecho = [];
         };
         for (const p of passos) {
-            if (fixo(p) || (trecho.length && trecho.at(-1).m !== p.m)) { trecho.push(p); fechar(); if (fixo(p)) continue; }
+            if (trecho.length && trecho.at(-1).m !== p.m) fechar();
+            if (fixo(p)) { trecho.push(p); fechar(); continue; }
             trecho.push(p);
         }
         fechar();
@@ -69,19 +73,27 @@
         if (rota.length < 2) throw new Error('A gravação não tem trajeto dentro da Dungeon.');
         const eventos = (Array.isArray(run.eventos) ? run.eventos : []).filter(e => ehDg[e?.mapa]);
         const passos = [];
-        const add = (p) => { if (passos.length < MAX_PASSOS) passos.push(p); };
+        const add = (p) => { passos.push(p); };
         let ultimo = null;
         for (let i = 0; i < rota.length; i++) {
             const [ms, mi, x, y] = rota[i];
             const prox = rota[i + 1];
             const parado = prox && prox[1] === mi ? prox[0] - ms : 0;
-            const nesta = eventos.filter(e => e.ms >= ms && (!prox || e.ms < prox[0]));
+            const nesta = eventos.filter(e => e.mapa === mi && e.ms >= ms && (!prox || e.ms < prox[0]));
             const acoes = nesta.filter(e => e.tipo === 'botao_hud' || e.tipo === 'clique_canvas');
+            const metas = [];
+            for (const e of nesta) {
+                if (e.tipo !== 'estado') continue;
+                for (const [,a] of e.objetosAlterados || []) {
+                    if (a?.t === 'alavanca' && a.ativa && a.id != null) metas.push({t:a.t,id:String(a.id)});
+                }
+                for (const id of e.quebrasFeitas || []) metas.push({t:'quebra',id:String(id)});
+            }
             const mudouMapa = parado >= PARADA_MIN && nesta.some(e => e.tipo === 'estado' &&
                 Object.keys(e).some(k => /^(portas|objetos|passagens|regras)/.test(k)));
             const longe = !ultimo || ultimo.m !== nomes[mi] || Math.hypot(x - ultimo.x, y - ultimo.y) >= DIST_MIN;
             const fim = i === rota.length - 1 || !prox || prox[1] !== mi;
-            if (!(longe || acoes.length || mudouMapa || fim)) continue;
+            if (!(longe || metas.length || acoes.length || mudouMapa || fim)) continue;
             const p = { m: nomes[mi], x: Math.round(x), y: Math.round(y) };
             if (mudouMapa) p.e = Math.min(ESPERA_MAX, Math.round(parado));
             add(p); ultimo = p;
@@ -90,6 +102,7 @@
                 if (a.tipo === 'clique_canvas' && Number.isFinite(a.u) && Number.isFinite(a.v))
                     add({ m: p.m, x: p.x, y: p.y, c: [Math.round(a.u * 1000) / 1000, Math.round(a.v * 1000) / 1000] });
             }
+            for (const obj of metas) add({m:p.m,x:p.x,y:p.y,obj});
         }
         const mapa = nomes[rota[0][1]];
         const info = run.mapas[rota[0][1]] || {};
@@ -117,6 +130,10 @@
             if (Number.isFinite(+p.e) && +p.e > 0) s.e = Math.min(ESPERA_MAX, Math.round(+p.e));
             if (p.b != null && texto(p.b, 60)) s.b = texto(p.b, 60);
             if (Array.isArray(p.c) && p.c.length === 2 && p.c.every(v => Number.isFinite(+v) && +v >= 0 && +v <= 1)) s.c = p.c.map(v => +v);
+            if (p.obj) {
+                if (!['alavanca','quebra'].includes(p.obj.t) || !texto(p.obj.id,80)) throw new Error('Objetivo inválido.');
+                s.obj = {t:p.obj.t,id:texto(p.obj.id,80)};
+            }
             return s;
         });
         return { formato: FORMATO, mapa, chave, nome: texto(obj.nome || chave, 60), w: num(obj.w) || 0, h: num(obj.h) || 0,
@@ -165,28 +182,24 @@
     const TRAVADO_MS = 5000;
     function criarReprodutor(modelo, agora = Date.now) {
         const passos = modelo.passos;
-        let i = 0, desde = agora(), pulados = 0, esperaAte = 0, feito = false, ultimaPos = null, movidoEm = agora();
-        function avancar() { i++; desde = agora(); esperaAte = 0; feito = false; movidoEm = agora(); }
-        // Volta ao ponto da rota mais próximo da posição atual, olhando um pouco para trás e bem para frente.
-        function ressincronizar(C) {
-            let melhor = -1, menor = Infinity;
-            for (let k = Math.max(0, i - 10); k < Math.min(passos.length, i + 150); k++) {
-                const p = passos[k];
-                if (p.m !== C.M.nome) continue;
-                const d = Math.hypot(p.x - C.px, p.y - C.py) + (k < i ? 60 : 0);
-                if (d < menor) { menor = d; melhor = k; }
-            }
-            if (melhor >= 0) i = melhor;
-            desde = movidoEm = agora(); feito = false; esperaAte = 0; ultimaPos = null;
+        let i = 0, desde = agora(), falhas = 0, esperaAte = 0, feito = false, ultimaPos = null, movidoEm = agora();
+        function avancar() { i++; falhas = 0; desde = agora(); esperaAte = 0; feito = false; movidoEm = agora(); }
+        // Cruzar um trecho futuro não prova que o objetivo atual foi cumprido.
+        function ressincronizar() {
+            desde = movidoEm = agora(); ultimaPos = null;
             return i;
         }
         function passo(C, api) {
             if (i >= passos.length) return 'fim';
             let p = passos[i];
             if (p.m !== C.M.nome) {
-                const j = passos.findIndex((q, k) => k > i && q.m === C.M.nome);
-                if (j < 0) { api.segura([]); return 'mapa'; }
-                i = j; desde = agora(); p = passos[i];
+                api.segura([]);
+                return agora()-desde >= 8000 ? 'travado' : 'mapa';
+            }
+            if (p.obj) {
+                api.segura([]);
+                if (!api.confirmado?.(p.obj)) return 'objetivo';
+                avancar(); return i >= passos.length ? 'fim' : 'andando';
             }
             const dist = Math.hypot(p.x - C.px, p.y - C.py);
             if (!ultimaPos || Math.hypot(C.px - ultimaPos.x, C.py - ultimaPos.y) >= 4) { ultimaPos = { x: C.px, y: C.py }; movidoEm = agora(); }
@@ -198,24 +211,29 @@
                     movidoEm = agora();
                     return 'travado';
                 }
-                if (agora() - desde > 30000) {
-                    if (agora() - desde > 45000) { if (++pulados > 8) return 'falhou'; api.log('rota: ponto ' + (i + 1) + ' inalcançável, seguindo'); avancar(); }
-                    else api.destravar?.();
-                }
+                if (agora()-desde > 20000) return 'travado';
                 return 'andando';
             }
             api.segura([]);
             if (!feito) {
+                if (p.b || p.c) {
+                    if (agora() < esperaAte) return 'esperando';
+                    const ok = p.b ? api.botao(p.b) : api.clique(...p.c);
+                    esperaAte = agora() + 700;
+                    if (ok === false) {
+                        if (++falhas >= 4) return 'travado';
+                        return 'esperando';
+                    }
+                    feito = true; return 'acao';
+                }
                 feito = true;
-                if (p.b) { if (!api.botao(p.b)) api.log('rota: botão "' + p.b + '" não apareceu'); esperaAte = agora() + 700; return 'acao'; }
-                if (p.c) { api.clique(p.c[0], p.c[1]); esperaAte = agora() + 600; return 'acao'; }
                 if (p.e) { esperaAte = agora() + p.e; return 'esperando'; }
             }
             if (agora() < esperaAte) return 'esperando';
             avancar();
             return i >= passos.length ? 'fim' : 'andando';
         }
-        return { passo, ressincronizar, indice: () => i, total: passos.length, progresso: () => Math.round(100 * Math.min(i, passos.length) / passos.length) };
+        return { passo, atual: () => passos[i], ressincronizar, indice: () => i, total: passos.length, progresso: () => Math.round(100 * Math.min(i, passos.length) / passos.length) };
     }
     return { FORMATO, CHAVE, PREF, chaveDoMapa, criarModelo, validar, importar, exportar, embutidos, armazem, criarReprodutor };
 });

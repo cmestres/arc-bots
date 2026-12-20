@@ -2,6 +2,13 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## 3.34.0
+
+- **Dungeon e Chefes + Dungeon** retomam o mesmo passo após um bloqueio. Novas gravações preservam retornos em linha reta e registram alavancas ativadas e quebráveis destruídos quando o jogo informa a mudança. Rotas antigas continuam disponíveis.
+- **Tumba do Faraó Esquecido** reconhece alavancas no trajeto e verifica as placas das estátuas. O bot se vira para o quebrável e tenta até três posições se não causar dano. Para uma parede, exige a abertura da passagem.
+- Baús, moedas e câmaras sem confirmação saem da fila após duas tentativas até uma abertura no mapa. Travamentos persistentes pausam o bot dentro da partida. Andar em círculos não reinicia o limite de 120 segundos sem progresso. Consulte o log antes de retomar.
+- Atualize o Bot Completo e recarregue. Dungeons 1.8.0. Sem mudanças nas builds, tiers, pontos ou compras. Validação simulada com 12 testes e reprodução de uma rota de 466 passos em quatro velocidades. A conclusão da Tumba no jogo ainda precisa de validação.
+
 ## 3.33.1
 
 - **Chefes + Pescaria e Pescaria** reconhecem o botão Parar na barra compacta da Caçada. O bot aguarda o fim das ondas antes de entrar na Enseada e evita repetir o clique a cada 40 ms. A prioridade dos chefes e o limite de 200 minhocas para retomar após esgotar as iscas continuam iguais.

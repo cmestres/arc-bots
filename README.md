@@ -12,11 +12,15 @@ Em **Funções**, ative **Comprar poções no Magnus** para repor vida, mana e r
 
 Em **Modo → Chefes + Dungeon**, escolha a Dungeon e aplique. O bot confere os favoritos: com algum vivo ou nascendo em até 3 minutos, espera e entra no chefe. Sem isso, faz uma Dungeon inteira e, ao sair, confere de novo. Quando as chaves acabam, segue só nos chefes globais até o dia seguinte.
 
-## Dungeon com rota gravada · 3.30.0
+## Dungeon com rota gravada · 3.34.0
 
 1. **Modo → Dungeon**, escolha a Dungeon e clique em **Mapear esta Dungeon** (ou **Apagar e remapear**, se já houver rota). O jogo recarrega no Aprendizado.
 2. Entre na Dungeon (a gravação começa sozinha, ● Gravando) e faça a partida inteira manualmente, até os 100% e o baú. Saia da Dungeon antes de salvar. Grave uma partida só por modelo. Em **Ajuda durante a gravação**, escolha se o bot toma poções, solta skills e liga o Automático nas lutas enquanto você anda. No fim, clique em **Salvar como modelo da Dungeon** e em **Voltar ao bot**.
-3. Aplique o modo Dungeon e ligue o bot. Ele refaz o trajeto e luta quando houver monstros; se travar, o automático termina.
+3. Aplique o modo Dungeon e ligue o bot. Ele refaz o trajeto e luta quando houver monstros. Se o caminho fechar, tenta resolver o obstáculo e repete o passo pendente. Ao terminar o trajeto, procura os objetivos que faltarem. Só o indicador de 100% do jogo conta como vitória.
+
+Em Dungeon e Chefes + Dungeon, novos modelos guardam as ativações de alavancas e as destruições observadas pelo gravador. Os modelos anteriores continuam válidos. O bot procura alavancas junto ao trecho gravado e usa os objetos do mapa na Tumba. Se precisar remapear, exporte primeiro uma cópia da rota atual.
+
+Após duas tentativas sem confirmação, o bot deixa a recompensa pendente até detectar uma abertura no mapa. Se não houver progresso por 120 segundos, ele pausa dentro da partida e registra o motivo. Confira o objetivo indicado antes de religar. A pausa também interrompe a busca de chefes globais enquanto a partida estiver bloqueada.
 
 Use **Exportar modelo** para compartilhar e **Importar modelo** para usar o mapeamento de outro jogador. Modelos na pasta `modelos-dg/` do repositório vêm embutidos no script.
 

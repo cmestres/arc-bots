@@ -68,11 +68,17 @@
             .map(a => selecionar(a));
         const passagens = lista(M.blocks).filter(b => b.grupo != null)
             .map(b => selecionar(b, ['grupo','x','y','aberta','ativa','bloqueada']));
-        const inimigos = lista(V._inim?.()).filter(m => !m.morto && !m.stats?.dead && m.stats?.hp !== 0);
+        const entidades = lista(V._inim?.());
+        const destruidas = [], vivas = [];
+        for (const m of entidades) if (m.objeto) {
+            const id = m.cacaId ?? m.mpId ?? m.id;
+            if (String(id).startsWith('q:')) (m.morto || m.stats?.dead || m.stats?.hp <= 0 ? destruidas : vivas).push(String(id).slice(2));
+        }
+        const inimigos = entidades.filter(m => !m.morto && !m.stats?.dead && m.stats?.hp !== 0);
         const chefe = inimigos.filter(m => m.boss || m.chefe || m.stats?.base?.maxHP >= 50000)
             .map(m => ({ ...selecionar(m, ['id','kind','name']), maxHP: m.stats?.base?.maxHP }));
         return { M, escala, x: Math.round(d.x * escala), y: Math.round(d.y * escala),
-            estado: { hud, objetos, portas, passagens, regras: lerRegras(M), morto: !!d.morto, automatico: !!d.auto, inimigos: inimigos.length, chefe } };
+            estado: { hud, vivas, destruidas, objetos, portas, passagens, regras: lerRegras(M), morto: !!d.morto, automatico: !!d.auto, inimigos: inimigos.length, chefe } };
     }
     function criar(dados, agora = Date.now) {
         const run = dados || { formato: 'arc-dungeon-v1', inicio: agora(), ativo: true, mapas: [],
@@ -107,6 +113,10 @@
             }
             atual.x = x; atual.y = y;
             const mudancas = {};
+            if (ultimo.vivas && estado.destruidas) {
+                const ids = estado.destruidas.filter(id => ultimo.vivas.includes(id));
+                if (ids.length) mudancas.quebrasFeitas = ids;
+            }
             for (const [k, valor] of Object.entries(estado)) {
                 const sig = JSON.stringify(valor);
                 if (sig === assinaturas[k]) continue;
