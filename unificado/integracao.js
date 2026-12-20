@@ -60,7 +60,7 @@
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.31.0';
+    const VERSAO = '3.31.1';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',

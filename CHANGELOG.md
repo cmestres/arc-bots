@@ -2,6 +2,11 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## 3.31.1
+
+- **Rota gravada não abandona mais o trajeto quando o caminho está fechado.** Antes, sem caminho até o próximo ponto (quebrável ou porta ainda fechados), o bot pulava pontos e, após nove pulos, largava a rota de vez. Na Tumba isso aconteceu logo após o primeiro minuto. Agora caminho fechado aciona o apoio do automático (até 20 s) e a rota é retomada no ponto mais próximo. Só desiste depois de 3 travas no mesmo ponto.
+- Dungeons 1.6.1. Atualize o Bot Completo e recarregue.
+
 ## 3.31.0
 
 - **Rota gravada com apoio do automático.** A gravação guarda o trajeto, mas não o ataque a quebráveis, alavancas e estátuas. Antes, o bot ficava parado diante do obstáculo por até 45 s e pulava o ponto. Agora, parado 5 s longe do próximo ponto, ele passa a vez ao modo automático por até 20 s para resolver o obstáculo e depois retoma a rota no ponto mais próximo. Se travar mais de 3 vezes no mesmo ponto, o automático termina a partida.

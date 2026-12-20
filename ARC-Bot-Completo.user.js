@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.31.0
+// @version      3.31.1
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -212,9 +212,10 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             if (dist > 28 && agora() - movidoEm >= TRAVADO_MS) { movidoEm = agora(); return 'travado'; }
             if (dist > 28) {
                 if (!api.andaAte(C, { x: p.x, y: p.y, id: 'rota' + i }, 'rota:' + i)) {
-                    // Sem caminho até este ponto: tenta o próximo. Muitos pulos devolvem o controle ao automático.
-                    if (++pulados > 8) return 'falhou';
-                    avancar(); return 'andando';
+                    // 3.31.1: caminho fechado quase sempre é um obstáculo que você abriu na gravação
+                    // (quebrável, porta, estátua). Pede apoio ao automático em vez de pular pontos.
+                    movidoEm = agora();
+                    return 'travado';
                 }
                 if (agora() - desde > 30000) {
                     if (agora() - desde > 45000) { if (++pulados > 8) return 'falhou'; api.log('rota: ponto ' + (i + 1) + ' inalcançável, seguindo'); avancar(); }
@@ -7993,9 +7994,10 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             if (dist > 28 && agora() - movidoEm >= TRAVADO_MS) { movidoEm = agora(); return 'travado'; }
             if (dist > 28) {
                 if (!api.andaAte(C, { x: p.x, y: p.y, id: 'rota' + i }, 'rota:' + i)) {
-                    // Sem caminho até este ponto: tenta o próximo. Muitos pulos devolvem o controle ao automático.
-                    if (++pulados > 8) return 'falhou';
-                    avancar(); return 'andando';
+                    // 3.31.1: caminho fechado quase sempre é um obstáculo que você abriu na gravação
+                    // (quebrável, porta, estátua). Pede apoio ao automático em vez de pular pontos.
+                    movidoEm = agora();
+                    return 'travado';
                 }
                 if (agora() - desde > 30000) {
                     if (agora() - desde > 45000) { if (++pulados > 8) return 'falhou'; api.log('rota: ponto ' + (i + 1) + ' inalcançável, seguindo'); avancar(); }
@@ -12018,7 +12020,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.31.0';
+    const VERSAO = '3.31.1';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',

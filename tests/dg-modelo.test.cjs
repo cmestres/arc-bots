@@ -103,18 +103,19 @@ test('reprodução segue os pontos, executa ações e espera o tempo gravado', (
     assert.equal(s.r.progresso(), 100);
 });
 
-test('reprodução pula ponto sem caminho, troca de andar e devolve ao automático quando trava', () => {
+test('caminho fechado pede apoio sem pular pontos; troca de andar espera o próximo mapa', () => {
     const passos = [{ m: 'a1', x: 0, y: 0 }, { m: 'a1', x: 500, y: 0 }, { m: 'a2', x: 10, y: 10 }, { m: 'a2', x: 90, y: 10 }];
     const s = cena(MOD.validar({ formato: MOD.FORMATO, mapa: 'a1', chave: 'x', passos }));
     s.api.andaAte = () => false;
     s.passo(); assert.equal(s.r.indice(), 1);
-    s.passo(); assert.equal(s.r.indice(), 2, 'sem caminho: segue para o próximo');
+    for (let k = 0; k < 12; k++) assert.equal(s.passo(), 'travado');
+    assert.equal(s.r.indice(), 1, 'nunca pula o ponto por falta de caminho');
+    s.api.andaAte = (c, alvo) => { s.C.px = alvo.x; s.C.py = alvo.y; return true; };
+    s.passo(); s.passo();
+    assert.equal(s.r.indice(), 2);
     assert.equal(s.passo(), 'mapa', 'espera o próximo andar');
-    s.C.M.nome = 'a2';
-    const travado = cena(MOD.validar({ formato: MOD.FORMATO, mapa: 'a', chave: 'y', passos: Array.from({ length: 12 }, (_, i) => ({ m: 'a', x: i * 100 + 100, y: 0 })) }));
-    travado.api.andaAte = () => false;
-    let r; for (let i = 0; i < 12 && r !== 'falhou'; i++) r = travado.passo();
-    assert.equal(r, 'falhou');
+    s.C.M.nome = 'a2'; s.C.px = 10; s.C.py = 10;
+    assert.notEqual(s.passo(), 'mapa');
 });
 
 test('bot de Dungeon segue o modelo depois do combate e aceita Dungeons só com rota gravada', () => {
