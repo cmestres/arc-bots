@@ -1,5 +1,9 @@
 # ARC Bot Completo
 
+## Total de chefes · 3.37.1
+
+O cartão **Chefes** mostra o total acumulado de lutas do relatório, sem parar em 200. A aba **Relatório** detalha somente as últimas 200 lutas para limitar o armazenamento e informa o total separadamente. Relatórios antigos começam o total pela quantidade ainda presente no histórico; lutas descartadas antes da correção não são recuperáveis. **Zerar relatório** também zera o total.
+
 ## Poções, ovos e picareta · 3.33.0
 
 Em **Funções**, ative **Comprar poções no Magnus** para repor vida, mana e resistência separadamente. Com menos de 200 de um tipo, o bot tenta comprar lotes de 50 até chegar perto de 500, conforme o ouro disponível. Com 199, chega a 499. Com 200, não compra. A reserva de 50 para a cura antecipada em chefes T3+ continua igual. Durante o farm forçado por falta de ouro, o bot aguarda o fim do farm para voltar a comprar.

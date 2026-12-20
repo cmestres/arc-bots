@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot de Chefes
 // @namespace    arc-bot-chefes
-// @version      2.16.0
+// @version      2.16.1
 // @description  Entra nos chefes favoritos (prioridade total), usa buffs e poções, mantém a Caçada, choca ovos, vende itens no Valtor e no Ferreiro, e pausa e avisa no celular quando aparece captcha.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -22,7 +22,7 @@
     // ficam na página de verdade (unsafeWindow). Sem isso o bot não enxergava a categoria e não vendia nada.
     const JOGO = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
 
-    const VERSAO = '2.16.0';
+    const VERSAO = '2.16.1';
     const RT = globalThis.ARCCompletoRuntime;
     const TITULO_ORIG = document.title;
     // ===================== AJUSTES =====================
@@ -643,9 +643,10 @@
 
     // ===================== v1.4: RELATÓRIO DA SESSÃO =====================
     const PRECO_POCAO = { pocao_hp: 5, pocao_mp: 3, pocao_st: 2 };   // ouro por unidade (visto na loja)
-    const relNovo = () => ({ inicio: Date.now(), chefes: [], premios: [], pocoes: { vida: 0, mana: 0, resistencia: 0 }, ouro: 0, lotes: 0, vendas: { leilao: 0, ferreiro: 0, lista: [] } });
+    const relNovo = () => ({ inicio: Date.now(), chefesTotal: 0, chefes: [], premios: [], pocoes: { vida: 0, mana: 0, resistencia: 0 }, ouro: 0, lotes: 0, vendas: { leilao: 0, ferreiro: 0, lista: [] } });
     let rel = relNovo();
     try { const r = JSON.parse(localStorage.getItem('arcBotRel') || 'null'); if (r && r.inicio) rel = Object.assign(relNovo(), r); if (!rel.vendas || !rel.vendas.lista) rel.vendas = { leilao: 0, ferreiro: 0, lista: [] }; } catch (e) {}
+    rel.chefesTotal = Math.max(rel.chefes.length, Number.isSafeInteger(rel.chefesTotal) && rel.chefesTotal >= 0 ? rel.chefesTotal : 0);
     const salvarRel = () => { try { localStorage.setItem('arcBotRel', JSON.stringify(rel)); } catch (e) {} };
 
     // luta em andamento (nome do chefe, meu dano, minha posição, prêmio)
@@ -673,6 +674,7 @@
     }
     function fecharLuta() {
         if (!lutaAtual) return;
+        rel.chefesTotal++;
         rel.chefes.push(lutaAtual);
         if (rel.chefes.length > 200) rel.chefes.shift();
         salvarRel();
@@ -1960,7 +1962,7 @@
             `<tr><td>${hora(v.hora)}</td><td>${esc(v.nome)}</td><td>${esc((RAR_NOME[v.rar] || v.rar) + ' ' + v.cat)}</td><td style="text-align:right">${num(v.preco)}</td></tr>`).join('');
         elRel.innerHTML =
             `<div class="lin"><span>Sessão</span><span>desde ${hora(rel.inicio)} (${dur} min)</span></div>` +
-            `<div class="lin"><span>Chefes</span><span>${ch.length} · dano médio ${media}% · ${primeiro}x em 1º</span></div>` +
+            `<div class="lin"><span>Chefes</span><span>${num(rel.chefesTotal)} no total · últimos ${ch.length} · dano médio ${media}% · ${primeiro}x em 1º</span></div>` +
             `<div class="lin"><span>Prêmios</span><span>${rel.premios.length} (${rars})</span></div>` +
             `<div class="lin"><span>Poções usadas</span><span>${num(rel.pocoes.vida)} / ${num(rel.pocoes.mana)} / ${num(rel.pocoes.resistencia)}</span></div>` +
             `<div class="lin"><span>Compras no Magnus</span><span>${rel.lotes} lote(s) · ${num(rel.ouro)} ouro</span></div>` +
@@ -1981,7 +1983,7 @@
     function atualizarPainel() {
         elLiga.textContent = cfg.ligado ? 'LIGADO' : 'DESLIGADO';
         elLiga.className = 'mestre ' + (cfg.ligado ? 'on' : 'off');
-        $('c-ent').textContent = num(rel.chefes.length);
+        $('c-ent').textContent = num(rel.chefesTotal);
         $('c-pre').textContent = num(rel.premios.length);
         $('c-anu').textContent = num(rel.vendas.leilao);
         $('c-fer').textContent = num(rel.vendas.ferreiro);

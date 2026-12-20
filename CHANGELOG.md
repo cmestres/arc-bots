@@ -2,6 +2,12 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## 3.37.1
+
+- **O cartão Chefes não fica mais travado em 200.** O painel e o monitor de atividade usam um total acumulado separado; a aba Relatório continua guardando somente as últimas 200 lutas detalhadas para limitar o armazenamento.
+- Relatórios antigos migram a partir da quantidade de lutas ainda presente no histórico. Lutas que já foram descartadas antes desta versão não podem ser recuperadas. **Zerar relatório** reinicia também o total.
+- Atualize o Completo e recarregue. Inclui as melhorias de Dungeons da 3.37.0 e Chefes 2.16.1. Sem mudanças em builds, tiers, pontos, ouro ou na entrada de chefes.
+
 ## 3.37.0
 
 - **Dungeon e Chefes + Dungeon: planejador de objetivos na Tumba, Galeria e Fornalha.** A rota gravada deixa de conduzir essas Dungeons e vira dica: a posição de onde você quebrou cada parede passa a ser o primeiro ponto de ataque. As outras Dungeons continuam seguindo a rota gravada. Essa troca corrige três falhas. O bot pulava alavancas porque seguia o trajeto gravado e desistia em 4 s. Ignorava quebráveis fora do trajeto. E ficava em loop atrás de recompensas: a Tumba ficou 35 min parada em 29%.
