@@ -110,5 +110,5 @@ test('Upar usa mapa e meta do farm forçado', () => {
 test('pesca combinada retoma com minhocas e expõe linha ocupada', () => {
     const pesca = fs.readFileSync(path.join(__dirname, '..', 'unificado', 'pesca.js'), 'utf8');
     assert.match(pesca, /ocupado: \(\) =>/);
-    assert.match(pesca, /MINHOCAS_RETOMAR = 20/);
+    assert.match(pesca, /MINHOCAS_RETOMAR = 200/);
 });

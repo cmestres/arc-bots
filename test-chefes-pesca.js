@@ -108,9 +108,9 @@ test('retoma a pesca no mesmo dia quando as minhocas voltam, sem repetir o aviso
     s.passo(2600); s.passo(2600);
     assert.equal(s.m.somenteChefes(), true);
     const avisosFim = s.avisos.length;
-    s.iscas = 5; s.t += 61000; assert.equal(s.m.somenteChefes(), true, 'poucas minhocas: segue só nos chefes');
-    s.iscas = 25; s.t += 61000; assert.equal(s.m.somenteChefes(), false, 'com 20+ minhocas volta a pescar');
-    assert.ok(s.mensagens.some(m => /Pescaria retomada · 25 minhocas/.test(m)));
+    s.iscas = 199; s.t += 61000; assert.equal(s.m.somenteChefes(), true, 'menos de 200 minhocas: segue só nos chefes');
+    s.iscas = 200; s.t += 61000; assert.equal(s.m.somenteChefes(), false, 'com 200 minhocas volta a pescar');
+    assert.ok(s.mensagens.some(m => /Pescaria retomada · 200 minhocas/.test(m)));
     s.alvo = s.t + 600000; s.iscas = 0; s.abrir(); s.passo(2600); s.passo(2600);
     assert.equal(s.m.somenteChefes(), true);
     assert.equal(s.avisos.length, avisosFim, 'o segundo encerramento não manda outro aviso');

@@ -2,6 +2,10 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## 3.29.1
+
+- **Chefes + Pescaria** só volta a pescar no mesmo dia depois de juntar **200 minhocas** na Caçada (antes 20). Atualize o Bot Completo e recarregue o jogo. Sem outras mudanças.
+
 ## 3.29.0
 
 - **Valtor anunciava itens pelo preço em Denário.** O formulário de venda abre em Denário e o bot lia a média antes de a troca para Ouro valer. Resultado: anúncios como Arco Veloz Épico por 94 de ouro (média 2.740) e Talismã Celeste por 158 (média 12.539). Agora o bot confere que Ouro está marcado e que a média foi atualizada antes de ler; se não confirmar, pula o item. Também nunca anuncia abaixo de 30% da tabela da categoria.

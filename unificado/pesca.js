@@ -52,7 +52,7 @@
     }
 
     // O motor de chefes concede uma janela de pesca e a renova a cada consulta.
-    const MINHOCAS_RETOMAR = 20;
+    const MINHOCAS_RETOMAR = 200;
     const semIscas = (motivo) => /minhoca|isca/i.test(motivo || '') && !/limite/i.test(motivo || '');
     function criarEsperaPesca(runtime, motor, diario, now = Date.now, contarIscas = () => undefined) {
         let livre = null, consulta = 0, controle = 0, limite = 0, conferirIscas = 0;

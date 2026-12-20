@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.29.0
+// @version      3.29.1
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -9464,7 +9464,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
     }
 
     // O motor de chefes concede uma janela de pesca e a renova a cada consulta.
-    const MINHOCAS_RETOMAR = 20;
+    const MINHOCAS_RETOMAR = 200;
     const semIscas = (motivo) => /minhoca|isca/i.test(motivo || '') && !/limite/i.test(motivo || '');
     function criarEsperaPesca(runtime, motor, diario, now = Date.now, contarIscas = () => undefined) {
         let livre = null, consulta = 0, controle = 0, limite = 0, conferirIscas = 0;
@@ -11273,7 +11273,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.29.0';
+    const VERSAO = '3.29.1';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',
