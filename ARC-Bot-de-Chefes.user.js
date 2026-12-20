@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot de Chefes
 // @namespace    arc-bot-chefes
-// @version      2.16.3
+// @version      2.16.4
 // @description  Entra nos chefes favoritos (prioridade total), usa buffs e poções, mantém a Caçada, choca ovos, vende itens no Valtor e no Ferreiro, e pausa e avisa no celular quando aparece captcha.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -22,7 +22,7 @@
     // ficam na página de verdade (unsafeWindow). Sem isso o bot não enxergava a categoria e não vendia nada.
     const JOGO = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
 
-    const VERSAO = '2.16.3';
+    const VERSAO = '2.16.4';
     const RT = globalThis.ARCCompletoRuntime;
     const TITULO_ORIG = document.title;
     // ===================== AJUSTES =====================
@@ -1209,6 +1209,13 @@
             };
         });
     }
+    // 3.38.1: anúncios cancelados nesta rodada; voltam à venda antes dos outros itens da mochila.
+    let canceladosAgora = [];
+    // O nome na banca é o do item com a raridade no fim ("Cajado Sombrio Épico").
+    function ehCancelado(nomes, it) {
+        const rar = RAR_NOME[it.rar] || '';
+        return nomes.some((n) => n === it.nome || (rar && n === it.nome + ' ' + rar));
+    }
     // Decide o que fazer com cada anúncio. Função pura para testes.
     function planejarBanca(itens, { max = 20, dias = 2, limite = 3, mochilaCheia = false } = {}) {
         const cancelar = [], renovar = [];
@@ -1265,6 +1272,7 @@
             memoria['n|' + x.nome] = Date.now();
             try { localStorage.setItem('arcBotBancaCancelados', JSON.stringify(memoria)); } catch (_) {}
             evento(`Valtor: cancelei ${x.nome} (${num(x.preco)} ouro · ${x.motivo}); volta a ser anunciado pelo preço atual`);
+            canceladosAgora.push(x.nome);
             feitos++;
         }
         for (const x of plano.renovar) {
@@ -1354,9 +1362,15 @@
         try { await cuidarDaBanca(p); } catch (e) { if (e.name === 'ArcPausa') throw e; evento('Valtor: manutenção da banca parou · ' + e.message); }
         let anunciados = 0;
         let resultado = 'ok';
-        for (const rar of ['LENDÁRIO', 'ÉPICO', 'RARO']) {
+        // 3.38.1: primeiro os itens que a manutenção acabou de cancelar, para a vaga liberada não ir para outro item.
+        const prioritarios = canceladosAgora.splice(0);
+        const passadas = [];
+        for (const rar of ['LENDÁRIO', 'ÉPICO', 'RARO']) if (prioritarios.some((n) => n.endsWith(' ' + RAR_NOME[rar]))) passadas.push({ rar, so: prioritarios });
+        for (const rar of ['LENDÁRIO', 'ÉPICO', 'RARO']) passadas.push({ rar, so: null });
+        for (const { rar, so } of passadas) {
             resultado = await percorrerMochila(p, async (el, it) => {
                 if (!it.equip || it.rar !== rar || !/^[AB]$/.test(it.cat) || it.noSell || pulados.has(el.dataset.pbid)) return false;
+                if (so && !ehCancelado(so, it)) return false;
                 if (ehExcecao(it)) { pulados.add(el.dataset.pbid); return false; }
                 if (melhorQueEquipado(el.dataset.pbid, it)) return guardar(el, it, 'da sua classe e melhor que o equipado');
                 const [n, max] = banca();

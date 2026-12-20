@@ -112,3 +112,17 @@ test('pesca combinada retoma com minhocas e expõe linha ocupada', () => {
     assert.match(pesca, /ocupado: \(\) =>/);
     assert.match(pesca, /MINHOCAS_RETOMAR = 200/);
 });
+
+test('3.38.1: item cancelado na banca é reconhecido na mochila e volta à venda antes dos outros', () => {
+    const c = { RAR_NOME: { RARO: 'Raro', 'ÉPICO': 'Épico', 'LENDÁRIO': 'Lendário' } };
+    vm.runInNewContext(trecho('    function ehCancelado(', '    // Decide o que fazer com cada anúncio.') + ';this.ehCancelado=ehCancelado;', c);
+    const nomes = ['Cajado Sombrio Épico', 'Foice Adunca Raro'];
+    assert.equal(c.ehCancelado(nomes, { nome: 'Cajado Sombrio', rar: 'ÉPICO' }), true);
+    assert.equal(c.ehCancelado(nomes, { nome: 'Foice Adunca', rar: 'RARO' }), true);
+    assert.equal(c.ehCancelado(nomes, { nome: 'Cajado Sombrio', rar: 'RARO' }), false, 'outra raridade do mesmo item não conta');
+    assert.equal(c.ehCancelado(nomes, { nome: 'Talismã Celeste', rar: 'ÉPICO' }), false);
+    const anunciar = trecho('    async function anunciarNoValtor()', '    // v2.2: antes de vender');
+    assert.match(anunciar, /canceladosAgora\.splice\(0\)/);
+    assert.ok(anunciar.indexOf('so: prioritarios') < anunciar.indexOf('so: null'), 'passada dos cancelados vem antes');
+    assert.match(src, /canceladosAgora\.push\(x\.nome\)/);
+});
