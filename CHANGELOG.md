@@ -2,6 +2,10 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## 3.30.4
+
+- Passo a passo de mapeamento no painel. Em **Modo → Dungeon → Como mapear**: clique em **Mapear esta Dungeon** fora da Dungeon, entre nela (a gravação começa sozinha), faça a partida inteira até os 100% e o baú, saia e clique em **Salvar como modelo da Dungeon** e em **Voltar ao bot**. O painel de gravação mostra em que etapa você está. Grave uma partida só por modelo. Atualize o Bot Completo e recarregue.
+
 ## 3.30.3
 
 - **Aprendizado de Dungeon** saiu do menu de Modo. A gravação fica em **Modo → Dungeon → Mapear esta Dungeon** (ou **Apagar e remapear**), que abre o mesmo gravador com a ajuda de poções, skills e Automático. Gravação de rotina continua no menu. Atualize o Bot Completo e recarregue.

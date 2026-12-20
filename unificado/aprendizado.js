@@ -225,7 +225,7 @@
         </style>
         <section><header>ARC · Aprendizado <button id="min" title="Recolher ou expandir">−</button></header>
           <strong id="estado"></strong><div id="detalhes"><small id="contagem"></small>
-          <p>Jogue manualmente. Marque um momento se quiser destacar uma interação.</p>
+          <p>1. Entre na Dungeon: a gravação começa sozinha.<br>2. Jogue a partida inteira, até os 100% e o baú.<br>3. Saia e clique em Salvar como modelo da Dungeon, depois em Voltar ao bot.<br>Grave uma partida só; para recomeçar, use Nova gravação.</p>
           <nav><button id="pausa">Pausar</button><button id="marcar">Marcar</button></nav>
           <fieldset id="ajuda"><legend>Ajuda durante a gravação</legend>
             <label><input type="checkbox" id="aj-pocoes"> Poções (sobrevivência)</label>
@@ -254,8 +254,8 @@
         desenharAjuda();
         function mostrar() {
             const { run } = gravador;
-            $('estado').textContent = !run.ativo ? 'Pausado' : gravador.emCampo() ? '● Gravando · ' + gravador.nome()
-                : run.mapas.length ? 'Fora da Dungeon · dados mantidos' : 'Aguardando entrada na Dungeon';
+            $('estado').textContent = !run.ativo ? 'Pausado' : gravador.emCampo() ? '● Gravando · ' + gravador.nome() + ' · jogue até os 100% e o baú'
+                : run.mapas.length ? 'Fora da Dungeon · clique em Salvar como modelo da Dungeon' : 'Pronto · entre na Dungeon para começar a gravar';
             $('contagem').textContent = run.rota.length + ' posições · ' + run.eventos.length + ' eventos';
             $('pausa').textContent = run.ativo ? 'Pausar' : 'Retomar';
             $('marcar').disabled = !gravador.emCampo();

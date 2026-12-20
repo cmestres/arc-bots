@@ -3,7 +3,7 @@
 ## Dungeon com rota gravada · 3.30.0
 
 1. **Modo → Dungeon**, escolha a Dungeon e clique em **Mapear esta Dungeon** (ou **Apagar e remapear**, se já houver rota). O jogo recarrega no Aprendizado.
-2. Entre na Dungeon e faça a partida inteira manualmente. Em **Ajuda durante a gravação**, escolha se o bot toma poções, solta skills e liga o Automático nas lutas enquanto você anda. No fim, clique em **Salvar como modelo da Dungeon** e em **Voltar ao bot**.
+2. Entre na Dungeon (a gravação começa sozinha, ● Gravando) e faça a partida inteira manualmente, até os 100% e o baú. Saia da Dungeon antes de salvar. Grave uma partida só por modelo. Em **Ajuda durante a gravação**, escolha se o bot toma poções, solta skills e liga o Automático nas lutas enquanto você anda. No fim, clique em **Salvar como modelo da Dungeon** e em **Voltar ao bot**.
 3. Aplique o modo Dungeon e ligue o bot. Ele refaz o trajeto e luta quando houver monstros; se travar, o automático termina.
 
 Use **Exportar modelo** para compartilhar e **Importar modelo** para usar o mapeamento de outro jogador. Modelos na pasta `modelos-dg/` do repositório vêm embutidos no script.

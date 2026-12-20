@@ -126,6 +126,11 @@
                 <button class="bt" id="arc-dg-apagar">Apagar e remapear</button>
               </div>
               <input type="file" id="arc-dg-arquivo" accept=".json,application/json" hidden>
+              <div class="sec">Como mapear</div>
+              <p>1. Fora da Dungeon, clique em Mapear esta Dungeon. O jogo recarrega com o painel de gravação.<br>
+                 2. Entre na Dungeon. A gravação começa sozinha (● Gravando). Faça a partida inteira, até os 100% e o baú.<br>
+                 3. Saia da Dungeon e clique em Salvar como modelo da Dungeon, depois em Voltar ao bot.<br>
+                 Grave uma partida só. Entrar de novo junta as duas rotas; use Nova gravação para recomeçar.</p>
               <div class="sec">Ajuda ao mapear (gravação manual)</div>
               <label><input type="checkbox" id="arc-aj-pocoes"> Poções (sobrevivência)</label>
               <label><input type="checkbox" id="arc-aj-skills"> Skills e buffs com inimigo perto</label>

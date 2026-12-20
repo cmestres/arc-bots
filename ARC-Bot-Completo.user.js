@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.30.3
+// @version      3.30.4
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -447,7 +447,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         </style>
         <section><header>ARC · Aprendizado <button id="min" title="Recolher ou expandir">−</button></header>
           <strong id="estado"></strong><div id="detalhes"><small id="contagem"></small>
-          <p>Jogue manualmente. Marque um momento se quiser destacar uma interação.</p>
+          <p>1. Entre na Dungeon: a gravação começa sozinha.<br>2. Jogue a partida inteira, até os 100% e o baú.<br>3. Saia e clique em Salvar como modelo da Dungeon, depois em Voltar ao bot.<br>Grave uma partida só; para recomeçar, use Nova gravação.</p>
           <nav><button id="pausa">Pausar</button><button id="marcar">Marcar</button></nav>
           <fieldset id="ajuda"><legend>Ajuda durante a gravação</legend>
             <label><input type="checkbox" id="aj-pocoes"> Poções (sobrevivência)</label>
@@ -476,8 +476,8 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         desenharAjuda();
         function mostrar() {
             const { run } = gravador;
-            $('estado').textContent = !run.ativo ? 'Pausado' : gravador.emCampo() ? '● Gravando · ' + gravador.nome()
-                : run.mapas.length ? 'Fora da Dungeon · dados mantidos' : 'Aguardando entrada na Dungeon';
+            $('estado').textContent = !run.ativo ? 'Pausado' : gravador.emCampo() ? '● Gravando · ' + gravador.nome() + ' · jogue até os 100% e o baú'
+                : run.mapas.length ? 'Fora da Dungeon · clique em Salvar como modelo da Dungeon' : 'Pronto · entre na Dungeon para começar a gravar';
             $('contagem').textContent = run.rota.length + ' posições · ' + run.eventos.length + ' eventos';
             $('pausa').textContent = run.ativo ? 'Pausar' : 'Retomar';
             $('marcar').disabled = !gravador.emCampo();
@@ -11556,6 +11556,11 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                 <button class="bt" id="arc-dg-apagar">Apagar e remapear</button>
               </div>
               <input type="file" id="arc-dg-arquivo" accept=".json,application/json" hidden>
+              <div class="sec">Como mapear</div>
+              <p>1. Fora da Dungeon, clique em Mapear esta Dungeon. O jogo recarrega com o painel de gravação.<br>
+                 2. Entre na Dungeon. A gravação começa sozinha (● Gravando). Faça a partida inteira, até os 100% e o baú.<br>
+                 3. Saia da Dungeon e clique em Salvar como modelo da Dungeon, depois em Voltar ao bot.<br>
+                 Grave uma partida só. Entrar de novo junta as duas rotas; use Nova gravação para recomeçar.</p>
               <div class="sec">Ajuda ao mapear (gravação manual)</div>
               <label><input type="checkbox" id="arc-aj-pocoes"> Poções (sobrevivência)</label>
               <label><input type="checkbox" id="arc-aj-skills"> Skills e buffs com inimigo perto</label>
@@ -11922,7 +11927,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.30.3';
+    const VERSAO = '3.30.4';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',
