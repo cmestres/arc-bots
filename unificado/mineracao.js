@@ -8,6 +8,50 @@
     const ferro = [[35,31],[40,26],[45,28.5],[48,19],[58.5,29.5],[31,40],[16.5,39],[23,46],[37.5,47]];
     // Jade e Granada no mesmo salão, habilitadas só com a profissão no Nv 2.
     const gemas = [[31,25.5,'Jade'],[28,31,'Jade'],[24.5,27.5,'Granada']];
+    const osric=[20,12],inicio=[20,22],fim=[185,116];
+    const distancia=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+    // A entrada fica junto à borda. Deixa margem para as rochas ao redor dos extremos.
+    function naRegiao(pos,r){
+        if(!r.c?.clientWidth || !r.c?.clientHeight)return true;
+        if(r.x<24 || r.y-10<24 || r.x>r.c.clientWidth-24 || r.y-10>r.c.clientHeight-24)return false;
+        const escala=19.2*(Number(r.c.ownerDocument?.defaultView?.VT_MAPA?.ks)||1.3);
+        const x=Math.max(0,pos[0]-r.c.clientWidth/(2*escala))+r.x/escala;
+        const y=Math.max(0,pos[1]-r.c.clientHeight/(2*escala))+r.y/escala;
+        return x>=inicio[0]-8 && x<=fim[0]+6 && y>=osric[1] && y<=fim[1]+6;
+    }
+    // Amostras de cobertura dos salões e do corredor. Não são destinos obrigatórios.
+    // Cada leitura sem alvos elimina de uma vez toda a parte visível.
+    function varredura(){
+        const area=[];
+        for(let x=inicio[0];x<=fim[0];x+=5){
+            const sul=x<130?42:x<160?62:fim[1];
+            for(let y=inicio[1];y<sul;y+=5)area.push([x,y]);
+            area.push([x,sul]);
+        }
+        let pendentes=area.slice(),evitar=[];
+        function proximo(pos,alcance=[18,10]){
+            const [rx,ry]=alcance;
+            const cobre=(a,b)=>Math.abs(a[0]-b[0])<=rx && Math.abs(a[1]-b[1])<=ry;
+            pendentes=pendentes.filter(p=>!cobre(pos,p));
+            if(!pendentes.length)return null;
+            // Prefere cobrir mais área nova num deslocamento curto. A posição pós-coleta
+            // determina a próxima busca, mesmo se o personagem atravessou o salão.
+            let melhor=null,nota=-1;
+            for(const p of area){
+                if(cobre(pos,p) && distancia(pos,p)<5)continue;
+                if(evitar.some(b=>distancia(b,p)<6))continue;
+                const d=distancia(pos,p);
+                const ganho=pendentes.reduce((n,q)=>n+Number(cobre(p,q)),0);
+                if(!ganho)continue;
+                const valor=ganho/((8+d)**1.35);
+                if(valor>nota){melhor=p;nota=valor;}
+            }
+            if(!melhor){evitar=[];return pendentes[0];}
+            return melhor;
+        }
+        return {proximo,bloquear(p){evitar.push(p);},reiniciar(){pendentes=area.slice();evitar=[];},
+            progresso:()=>Math.round(100*(1-pendentes.length/area.length))};
+    }
     const norm = s => String(s || '').replace(/\s+/g,' ').trim();
     function ficha(t) {
         const d = t.match(/Durabilidade\s*:?\s*(\d+)\s*\/\s*(\d+)/i);
@@ -116,18 +160,25 @@
                 melhor=nome.nota+nivel.nota;
                 modelos.diag=nome.nome+Math.round(nome.nota*100)+' N'+nivel.nome+' '+Math.round(nivel.nota*100);
             }
-            const req={Ferro:1,Granada:2,Jade:2}[nome.nome];
-            if(!req || nome.nota<.44 || nivel.nota<.41)continue;
-            // No salão inicial o ferro é Nv 1. O aviso vermelho dos níveis altos é mais longo.
-            if(req!==nivel.nome)continue;
+            let req={Ferro:1,Granada:2,Jade:2}[nome.nome],rotulo='Jazida de '+nome.nome;
+            if(nivel.nome>=3 && nivel.nome<=5 && nivel.nota>=.57 && modelos.prefixos){
+                // Nas salas seguintes a gravação não traz os nomes dos minérios.
+                // Confere o prefixo Jazida e o nível em vez de assumir que são Ferro.
+                const prefixo=modelos.prefixos.some(m=>{
+                    const width=Math.round(m.width*titulo.height/m.height);
+                    return width<titulo.width && comparar({...titulo,width},[m]).nota>=.62;
+                });
+                if(!prefixo)continue;
+                req=nivel.nome;rotulo='Jazida Nv '+req;
+            }else if(!req || nome.nota<.44 || nivel.nota<.41 || req!==nivel.nome)continue;
             const x=(nv.l+nv.r)/2,y=nv.d+Math.round(39*Math.min(1.3,Math.max(1,nv.width/21)));
-            resultado.push({c,x,y,s:'Jazida de '+nome.nome,nv:req,ocr:true,t:Date.now(),dist:Math.hypot(x-w/2,y-h/2)});
+            resultado.push({c,x,y,s:rotulo,nv:req,ocr:true,t:Date.now(),dist:Math.hypot(x-w/2,y-h/2)});
         }
         return resultado;
     }
     function criarLeitorVisual(doc){
         const tela=doc.createElement('canvas'),ctx=tela.getContext('2d',{willReadFrequently:true});
-        const modelos={nomes:[],niveis:[],osric:[],ferreiro:[]};
+        const modelos={nomes:[],niveis:[],prefixos:[],osric:[],ferreiro:[]};
         function modelo(destino,nome,texto,fonte){
             ctx.clearRect(0,0,160,28);ctx.font=fonte;ctx.fillStyle='white';ctx.fillText(texto,2,20);
             const a=ctx.getImageData(0,0,160,28).data;
@@ -146,6 +197,7 @@
             if(!c || !c.clientWidth || !c.clientHeight)return [];
             if(!modelos.nomes.length){
                 for(const f of ['Georgia','Arial','serif','Verdana'])for(const tam of [10,11,12,13,14,15,16,17]){
+                    modelo(modelos.prefixos,'Jazida','Jazida','bold '+tam+'px '+f);
                     modelo(modelos.osric,'Osric','Osric','bold '+tam+'px '+f);
                     modelo(modelos.ferreiro,'Ferreiro','Ferreiro',tam+'px '+f);
                 }
@@ -222,7 +274,7 @@
                 l.s==='Ferreiro' && l.c===n.c && Math.abs(l.t-n.t)<30 && Math.abs(l.x-n.x)<6 && l.y-n.y>=8 && l.y-n.y<=26));
             return nome ? {...nome,y:nome.y+55} : leitor?.ler(true)[0];
         }
-        return {ler,limpar,osric,diag:()=>leitor?.diag(),ocupado:()=>Date.now()-minerando<280};
+        return {ler,limpar,osric,disponivel:()=>!!ctx?.canvas?.isConnected || !!doc.querySelector('#vtCampo')?.contentDocument?.querySelector('canvas')?.clientWidth,diag:()=>leitor?.diag(),ocupado:()=>Date.now()-minerando<280};
     }
     function criarOportunista(rt,ui,radar,now=Date.now){
         let ate=0,proxima=0,leitura=0,info=null,alvo=null,mapa='',tentativas=0;
@@ -268,7 +320,7 @@
         return {tentar,parar};
     }
     function motivoPausa(avisos,bolsa,mina){
-        const risco=/picareta (?:está )?quebrada|limite (?:de mineração|por hora|horário)|sem durabilidade/i.exec(avisos);
+        const risco=/picareta (?:está |foi |se )?(?:quebrada|quebrou)|limite (?:de mineração|por hora|horário)|sem durabilidade/i.exec(avisos);
         if(risco)return risco[0];
         const vagas=bolsa.match(/(\d+)\s+de\s+(\d+)\s+vagas/i);
         if(vagas && +vagas[2]>0 && +vagas[1]>=+vagas[2])return 'Mochila cheia';
@@ -347,14 +399,29 @@
             if (!x) return false;
             x.click(); return true;
         }
-        function campo(pos,p,rotulo) {
+        function campo(pos,p,rotulo,falar=false) {
             const f = doc.querySelector('#vtCampo') || [...doc.querySelectorAll('iframe')].find(e=>vis(e)&&/valterra/.test(e.src));
             const w=f?.contentWindow;
             if (!w || !vis(f)) return false;
             const c=[...w.document.querySelectorAll('canvas')].filter(vis).sort((a,b)=>b.clientWidth*b.clientHeight-a.clientWidth*a.clientHeight)[0];
             if(!c) return false;
             const r=c.getBoundingClientRect();
-            // O jogo segue o herói no centro. A escala observada no primeiro salão é ~22,6 px/casa.
+            const k=Number(w.VT_MAPA?.ks)||1.3;
+            const ponto=p===osric?[389,235]:p?.map(v=>(v+0.5)*19.2);
+            if(ponto && !falar && w.VT_MAPA?.nome==='minas_profundas' && typeof w.VT_MP?.vaiPara==='function'){
+                if(w.VT_MP.vaiPara(ponto[0]*k,ponto[1]*k)!==false)return true;
+            }
+            // Na borda superior esquerda a câmera para de seguir o herói.
+            if(!rotulo && ponto && w.VT_MAPA?.nome==='minas_profundas'){
+                const d=w.VT_MP?._dbg?.();
+                if(Number.isFinite(d?.x) && Number.isFinite(d?.y)){
+                    const destino=falar?[394,187]:ponto;
+                    const x=destino[0]*k-Math.max(0,d.x*k-r.width/2);
+                    const y=destino[1]*k-Math.max(0,d.y*k-r.height/2);
+                    if(falar || (x>=24 && y>=24 && x<=r.width-24 && y<=r.height-24))rotulo={c,x,y};
+                }
+            }
+            if(falar && !rotulo)return false;
             if(rotulo && (rotulo.c.ownerDocument!==w.document || rotulo.c.isConnected===false ||
                 rotulo.c.clientWidth!==c.clientWidth || rotulo.c.clientHeight!==c.clientHeight))return false;
             const escala=rotulo?1:Math.min(1,(r.width/2-32)/(22.6*Math.abs(p[0]-pos[0])||1),(r.height/2-32)/(22.6*Math.abs(p[1]-pos[1])||1));
@@ -371,7 +438,62 @@
             }
             return true;
         }
+        // Uma ação por ciclo permite interromper a troca se um chefe aparecer.
+        let troca=null;
+        function cancelarTroca(){
+            if(!troca)return;
+            const nao=doc.querySelector('#srvConf .srv-nao');
+            if(vis(nao))nao.click();
+            const x=doc.querySelector('.srv-win .srv-x');
+            if(vis(x))x.click();
+            troca=null;
+        }
+        function trocarServidor(){
+            const api=jogo?.ARC_SERVIDORES;
+            const srv=api?.atual?.();
+            const atual=/^\d+$/.test(String(srv))?Number(srv):NaN;
+            const fim=resultado=>{cancelarTroca();return resultado;};
+            if(troca?.enviada && atual===troca.destino)return fim('confirmada');
+            if(!api?.abrir || !Number.isInteger(atual) || atual<0 || jogo.ARC_PK?.emLuta?.() ||
+                (jogo.ARC_PARTY?.inGroup ? jogo.ARC_PARTY.inGroup() : doc.querySelector('.rgp-box:not(.sem-grupo)')) ||
+                vis(doc.querySelector('#cfmBox')))return fim('indisponivel');
+            if(!troca){
+                if(vis(doc.querySelector('.srv-win')))return 'indisponivel';
+                troca={origem:atual,desde:agora()};api.abrir();return 'aguardando';
+            }
+            if(agora()-troca.desde>14000 || atual!==troca.origem)return fim('indisponivel');
+            if(troca.enviada)return 'aguardando';
+            const itens=[...doc.querySelectorAll('.srv-it[data-srv]')].filter(b=>vis(b) && !b.disabled &&
+                !b.classList.contains('atual') && b.getAttribute('aria-disabled')!=='true' &&
+                /^\d+$/.test(b.dataset.srv) && +b.dataset.srv!==atual);
+            if(!itens.length)return 'aguardando';
+            if(troca.destino===undefined){
+                itens.sort((a,b)=>+a.dataset.srv-+b.dataset.srv);
+                const item=itens.find(b=>+b.dataset.srv>atual)||itens[0];
+                troca.destino=+item.dataset.srv;item.click();return 'aguardando';
+            }
+            const item=itens.find(b=>+b.dataset.srv===troca.destino);
+            if(!item?.classList.contains('sel'))return 'aguardando';
+            if(!troca.entrou){
+                const entrar=doc.querySelector('.srv-win .srv-entrar');
+                if(vis(entrar) && !entrar.disabled){troca.entrou=true;entrar.click();}
+                return 'aguardando';
+            }
+            const sim=doc.querySelector('#srvConf .srv-sim');
+            if(!vis(sim) || sim.disabled)return 'aguardando';
+            if(texto(sim)!=='Trocar' || texto(doc.querySelector('#srvConf .srv-h'))!=='Trocar de servidor')
+                return fim('indisponivel');
+            troca.enviada=true;sim.click();return 'aguardando';
+        }
         return {
+            trocarServidor,cancelarTroca,
+            alcance(){
+                const w=doc.querySelector('#vtCampo')?.contentWindow;
+                const c=w?.document.querySelector('canvas#game') || w?.document.querySelector('canvas');
+                if(!c?.clientWidth || !c.clientHeight)return [18,10];
+                const escala=19.2*(Number(w.VT_MAPA?.ks)||1.3);
+                return [Math.max(3,(c.clientWidth/2-100)/escala),Math.max(3,(c.clientHeight/2-105)/escala)];
+            },
             ler(emRota=false){
                 const m=texto(doc.querySelector('.rmp-mini')), xy=m.match(/(\d+)\s*,\s*(\d+)/);
                 const el=emRota?null:painel(), t=texto(el);
@@ -412,7 +534,7 @@
             favoritosAtuais(){
                 try{const v=JSON.parse(jogo?.localStorage?.getItem('arc_wb_fav')||'null');return Array.isArray(v)?v.filter(k=>typeof k==='string').sort():null;}catch{return null;}
             },
-            fechar, campo, ferreiro,
+            fechar, campo, ferreiro, falarOsric:pos=>campo(pos,osric,null,true),
             fecharChefes(){
                 let el=doc.querySelector('.wb-tab-fav');
                 if(!vis(el))return true;
@@ -471,18 +593,34 @@
         const raio=Math.min(30,20+5*passos), f=Math.min(Math.max(0,dist-1),raio)/(dist||1);
         return [pos[0]+dx*f,pos[1]+dy*f];
     }
-    function criar(runtime, ui, agora=Date.now, radar=null, {modo='mineracao',permitido=()=>true,aoPausar=null}={}) {
+    function criar(runtime, ui, agora=Date.now, radar=null, {modo='mineracao',permitido=()=>true,aoPausar=null,podeTrocar=()=>true,podeCacar=()=>true,aposTroca=()=>{}}={}) {
+        const rota=varredura();
+        let trocando=false,proximaTroca=0,fimDesde=null,semClique=0;
+        function rodarTroca(t){
+            if(runtime.config.alternarMina===false){
+                ui.cancelarTroca?.();trocando=false;return;
+            }
+            const resultado=ui.trocarServidor();
+            if(resultado==='aguardando'){dizer('trocando servidor após a varredura');espera=t+350;return;}
+            trocando=false;proximaTroca=resultado==='confirmada'?0:t+60000;
+            rota.reiniciar();parar();espera=t+2500;
+            if(resultado==='confirmada'){
+                runtime.log('Mineração · servidor alterado. Conferindo mapa, ferramenta e favoritos.');
+                aposTroca();
+            }else runtime.log('Mineração · troca indisponível. Nova varredura neste servidor.');
+        }
         let origemBusca="",travado=0;
         let viuBarra=false,premioAnterior=null,semAlvoDesde=0,podeLog=0,deslocamento=null, inicioRadar=null, ultimoAlvo='', ignorarAte=0, passos=0;
         let ritmo=estimador();
         let espera=0, etapa='', desde=0, tentativas=0, anterior=null, alvo=null, total=0, falhas=0, estado='aguardando', compra=false, verificada=false;
+        let preferenciaOndas;
         let lote=0, partida=0, parado=0, posicao='', coletaPronta=false, estavelDesde=null;
         const ate=new Map();
         function dizer(m){if(m!==estado){estado=m;runtime.status('Mineração · '+m);}}
         function pausa(m){dizer(m);if(aoPausar)aoPausar(m);else runtime.pausar('Mineração · '+m);}
-        const automatico=()=>modo==='chefesMineracao' && runtime.config.consertarPicareta===true &&
+        const automatico=()=>runtime.config.consertarPicareta===true &&
             Number.isSafeInteger(runtime.config.tetoConserto) && runtime.config.tetoConserto>0;
-        const precisa=d=>d.dur===0 || (d.max>0 && d.dur!==null && d.dur*20<=d.max);
+        const precisa=d=>d.dur===0;
         let buscando=false,pendente=null,procuras=0;
         function reparar(s,t,loja){
             if(pendente){
@@ -520,16 +658,18 @@
             if(!s.mina)return passo('Menu → Profissões',1000,ui.abrir,12);
             const npc=radar?.osric?.();
             if(npc)return passo('falando com Osric',3500,()=>ui.campo(s.pos,null,npc),3);
-            // Procura pelo nome no salão inicial, sem presumir a posição exata do NPC.
-            const rota=[gemas[0],ferro[0],gemas[1],ferro[1]];
-            if(procuras>=12)return pausa('Osric não localizado. Aproxime-se do Ferreiro.');
-            const alvoBusca=rota[Math.floor(procuras++/3)];
-            dizer('procurando Osric');espera=t+1800;
-            if(Math.hypot(s.pos[0]-alvoBusca[0],s.pos[1]-alvoBusca[1])>3)
-                ui.campo(s.pos,[alvoBusca[0]+2,alvoBusca[1]]);
+            // O navegador do campo calcula o retorno sem apagar as áreas já examinadas.
+            if(++procuras>55)return pausa('Osric não localizado. Aproxime-se do Ferreiro.');
+            const perto=distancia(s.pos,osric)<=4;
+            dizer('voltando ao Osric · 20,12');espera=t+1400;
+            if(!perto)ui.campo(s.pos,osric);
+            else return passo('localizando Osric',1800,()=>ui.falarOsric?.(s.pos),3);
         }
         // Um chefe pode interromper a conferência, mas não autoriza outro pagamento.
-        function parar(){buscando=false;procuras=0;travado=0;viuBarra=false;premioAnterior=null;semAlvoDesde=0;radar?.limpar();inicioRadar=null;deslocamento=null;passos=0;ignorarAte=0;ritmo=estimador();lote=0;coletaPronta=false;estavelDesde=null;ate.clear();espera=0;etapa='';anterior=null;alvo=null;verificada=false;falhas=0;estado='pausado';}
+        function parar(){
+            if(trocando)ui.cancelarTroca?.();
+            trocando=false;fimDesde=null;semClique=0;posicao='';parado=0;
+            buscando=false;procuras=0;travado=0;viuBarra=false;premioAnterior=null;semAlvoDesde=0;radar?.limpar();inicioRadar=null;deslocamento=null;passos=0;ignorarAte=0;ritmo=estimador();lote=0;coletaPronta=false;estavelDesde=null;ate.clear();espera=0;etapa='';anterior=null;alvo=null;verificada=false;falhas=0;estado='pausado';}
         function passo(nome, ms, acao, max=4){
             const t=agora();
             if(etapa!==nome){etapa=nome;desde=t;tentativas=0;}
@@ -540,27 +680,32 @@
         function tick(){
             if(!runtime.canAct(modo) || !permitido() || agora()<espera) return;
             try {
+                if(trocando)return rodarTroca(agora());
                 const s=ui.ler(!!alvo), t=agora();
+                const manterOndas=runtime.core?.cfg?.cacada;
+                if(preferenciaOndas!==manterOndas){
+                    preferenciaOndas=manterOndas;coletaPronta=false;estavelDesde=null;
+                }
                 if(!s.mina || !coletaPronta){
                     if(!s.pos){estavelDesde=null;return passo('aguardando mapa',1500,()=>{},20);}
                     if(!runtime.prepararColeta()){
                         coletaPronta=false;estavelDesde=null;
-                        return passo('aguardando o fim da Caçada',1250,()=>{},30);
+                        return passo('preparando Caçada para a coleta',1250,()=>{},30);
                     }
                     if(estavelDesde===null)estavelDesde=t;
-                    if(t-estavelDesde<1500){dizer('confirmando fim da Caçada');return;}
-                    if(!coletaPronta)runtime.log('Mineração · Caçada inativa, preparando rota');
+                    if(t-estavelDesde<1500){dizer('confirmando mapa e Caçada');return;}
+                    if(!coletaPronta)runtime.log('Mineração · preparando busca com manutenção da Caçada '+(manterOndas?'ligada':'desligada'));
                     coletaPronta=true;
                 }
                 const repararAtivo=automatico();
-                const quebra=repararAtivo && /picareta (?:está )?quebrada|sem durabilidade/i.test(s.stop||'');
+                const quebra=repararAtivo && /picareta (?:está |foi |se )?(?:quebrada|quebrou)|sem durabilidade/i.test(s.stop||'');
                 if(s.stop && !quebra) return pausa(s.stop);
                 if(!radar && s.mina && (s.pos?.[0]>65 || s.pos?.[1]>55))return pausa('Volte ao salão inicial das Minas Profundas.');
                 if(s.mina && /(?:andar\s*[2-5]|[2-5]º?\s*andar)/i.test(s.mapa||''))return pausa('Rota disponível apenas no primeiro andar.');
                 if(!s.pos) return passo('aguardando mapa',2000,()=>{},15);
                 if(repararAtivo){
                     const loja=s.mina && (!verificada || buscando || pendente || quebra) ? ui.ferreiro?.() : null;
-                    if(quebra || loja || pendente || buscando || (s.info && !s.info.sem && precisa(s.info))){
+                    if(quebra || pendente || buscando || (loja && precisa(loja)) || (s.info && !s.info.sem && precisa(s.info))){
                         if(!buscando){
                             buscando=true;alvo=deslocamento=anterior=null;verificada=false;
                             lote=falhas=0;ritmo=estimador();viuBarra=false;
@@ -569,7 +714,7 @@
                     }
                 }
                 if(!s.mina && (alvo || lote))return pausa('Saiu das Minas durante a coleta.');
-                const visiveis=radar && s.mina ? radar.ler(!alvo && !s.el) : [];
+                const visiveis=radar && s.mina ? radar.ler(!alvo && !s.el).filter(r=>naRegiao(s.pos,r)) : [];
                 if(visiveis.length && radar && !alvo && !deslocamento && podeLog<t){
                     runtime.log('Mineração · '+(visiveis[0].ocr?'OCR':'Texto')+' · '+visiveis.length+' visíveis · '+visiveis[0].s+' Nv '+visiveis[0].nv);
                     podeLog=t+15000;
@@ -581,8 +726,9 @@
                     if(!avistou && t-partida<18000 && t-parado<(origemBusca===posicao?1050:420))return;
                     if(avistou)parado=t-300;
                     travado=!avistou && origemBusca===posicao ? travado+1 : 0;
+                    if(travado)rota.bloquear(deslocamento);
                     if(travado>=5)return pausa('Personagem imóvel após cinco tentativas. Confira o caminho.');
-                    ate.set(deslocamento,t+13000);deslocamento=null;
+                    deslocamento=null;
                 }
                 if(alvo){
                     if(posicao!==s.pos.join(',')){posicao=s.pos.join(',');parado=t;}
@@ -631,7 +777,7 @@
                         runtime.log('Mineração · '+lote+' tentativa(s) · '+(ok?'ganho de XP confirmado':'sem ganho de XP')+' · XP '+d.xp+ritmo.resumo(d,0));
                         lote=0;
                     }
-                    anterior=d;
+                    anterior={...d};
                     if(falhas>=4)return pausa(falhas+' tentativas sem XP. Confira as jazidas, a mochila e o limite por hora.');
                     if(!ui.fechar(s.el))return pausa('Feche o painel Profissões para continuar.');
                     verificada=true;etapa='';espera=t+350;return;
@@ -642,12 +788,15 @@
                     etapa='indo ao Grumbar';espera=t+12000;return;
                 }
                 if(etapa==='indo ao Grumbar' && !s.el)return pausa('Abra Profissões com o Grumbar na Praça (114,42).');
-                const p=s.mina && verificada ? (radar?setorBusca(s.pos,ate,t,anterior?.nv,passos):escolher(s.pos,ate,t,anterior?.nv)) : null;
-                if(!s.mina || !verificada || ritmo.conferir(anterior,lote,t,!p,repararAtivo?Math.max(1,Math.ceil(anterior.max/20)):1))
+                const p=s.mina && verificada && !radar ? escolher(s.pos,ate,t,anterior?.nv) : null;
+                if(!s.mina || !verificada || ritmo.conferir(anterior,lote,t,!radar && !p,0))
                     return passo('Menu → Profissões',1000,ui.abrir,12);
                 if(!runtime.prepararModo())return passo('preparando build',800,()=>{},12);
+                // Aqui não há painel de profissão, reparo, servidor ou coleta em andamento.
+                if(manterOndas && !s.ocupado && !radar?.ocupado() && podeCacar() && runtime.core.manterOndasNaColeta?.())return;
                 if(radar){
-                    if(t-inicioRadar<900 || radar.ocupado())return;
+                    if(t-inicioRadar<900 || radar.ocupado() || s.ocupado)return;
+                    if(!anterior.nv)return pausa('Nível de mineração indisponível. Confira Profissões.');
                     if(deslocamento===null && posicao && posicao!==s.pos.join(',')){posicao=s.pos.join(',');parado=t;return;}
                     if(t-parado<250)return;
                     const candidatas=visiveis.filter(r=>r.nv<=anterior.nv && !(r.s===ultimoAlvo && t<ignorarAte && r.dist<110))
@@ -655,17 +804,42 @@
                     for(const r of candidatas){
                         // O centro da rocha fica cerca de 45 px abaixo da linha do nome.
                         if(!ui.campo(s.pos,null,{...r,y:r.y-10}))continue;
+                        fimDesde=null;semClique=0;
                         premioAnterior=s.premio;viuBarra=false;semAlvoDesde=0;
                         ritmo.iniciar(t);alvo=r;passos=0;etapa='';partida=parado=t;posicao=s.pos.join(',');espera=t+210;
                         dizer((r.ocr?'OCR · ':'')+r.s+' Nv '+r.nv+' · alvo visível · tentativa '+(lote+1));return;
                     }
+                    if(candidatas.length){
+                        fimDesde=null;
+                        if(++semClique>=8)return pausa('Jazida visível sem acesso. Confira se há janelas sobre o mapa.');
+                        espera=t+400;return;
+                    }
                     if(!semAlvoDesde)semAlvoDesde=t;
                     if(t<ignorarAte || t-semAlvoDesde<300)return;
-                    if(!p){dizer('aguardando jazida visível · '+(radar.diag?.()||''));espera=t+550;return;}
-                    const destino=passoBusca(s.pos,p,passos);
-                    if(!ui.campo(s.pos,destino)){ate.set(p,t+6000);return;}
-                    origemBusca=s.pos.join(',');deslocamento=p;passos++;partida=parado=t;posicao=s.pos.join(',');espera=t+360;
-                    dizer('busca até '+Math.min(30,15+5*passos)+' casas · passo '+passos+' · '+visiveis.length+' visível(is) · '+(radar.diag?.()||''));return;
+                    if(radar.disponivel && !radar.disponivel()){fimDesde=null;dizer('aguardando leitura do campo');return;}
+                    if(fimDesde===null)fimDesde=t;
+                    // Não confundir um intervalo entre leituras do canvas com uma região esgotada.
+                    if(t-fimDesde<400 && passos>0)return;
+                    const destino=rota.proximo(s.pos,ui.alcance?.());
+                    if(!destino){
+                        if(lote)return passo('conferindo XP após varredura',1000,ui.abrir,12);
+                        if(t-fimDesde<2200)return;
+                        if(runtime.config.alternarMina!==false && ui.trocarServidor){
+                            if(t<proximaTroca){dizer('área examinada · aguardando troca de servidor');return;}
+                            if(!podeTrocar()){dizer('área examinada · aguardando favorito');return;}
+                            trocando=true;return rodarTroca(t);
+                        }
+                        rota.reiniciar();fimDesde=null;espera=t+1000;
+                        dizer('área examinada · reiniciando busca');return;
+                    }
+                    origemBusca=s.pos.join(',');
+                    if(!ui.campo(s.pos,destino)){
+                        if(++semClique>=8)return pausa('Sem acesso ao percurso. Confira a janela do jogo.');
+                        espera=t+500;return;
+                    }
+                    semClique=0;fimDesde=null;semAlvoDesde=0;
+                    deslocamento=destino;passos++;partida=parado=t;posicao=origemBusca;espera=t+360;
+                    dizer('área examinada '+rota.progresso()+'% · destino '+destino.join(','));return;
                 }
                 if(!p){dizer('aguardando reaparecimento das jazidas');espera=t+5000;return;}
                 if(!ui.campo(s.pos,p)){
@@ -677,7 +851,10 @@
                 dizer('tentando '+(p[2]||'Ferro')+' em '+p.slice(0,2).join(',')+' · tentativa '+(lote+1));
             } catch(e){pausa('Erro de leitura: '+e.message);}
         }
-        return {tick,parar,resumo:()=>estado+' · '+total+(total===1?' lote com XP':' lotes com XP')+(anterior?ritmo.resumo(anterior,lote):'')};
+        function cancelarTroca(){
+            if(trocando){ui.cancelarTroca?.();trocando=false;fimDesde=null;}
+        }
+        return {tick,parar,cancelarTroca,resumo:()=>estado+' · '+total+(total===1?' lote com XP':' lotes com XP')+(anterior?ritmo.resumo(anterior,lote):'')};
     }
     function criarEsperaChefes(runtime,ui,agora=Date.now,radar=null){
         const TEMPO_CONTROLE=3000;
@@ -688,6 +865,9 @@
         const permitido=()=>!suspensa && !consultando && !!livre && agora()<controleAte && agora()<proximaConsulta &&
             runtime.canAct('chefesMineracao') && !runtime.emEncontro() && livre();
         const motor=criar(runtime,ui,agora,radar,{modo:'chefesMineracao',permitido,
+            podeCacar:()=>permitido() && proximaConsulta-agora()>6000 && !agenda?.chefes?.some(c=>c.vivo),
+            podeTrocar:()=>permitido() && proximaConsulta-agora()>5000 && (!agenda?.chefes?.some(c=>c.vivo)),
+            aposTroca:()=>interromper(),
             aoPausar(motivo){
                 suspensa=motivo;interromper();
                 runtime.log('Mineração suspensa · '+motivo+' · continuando os chefes globais. Pause e ligue para tentar novamente.');
@@ -712,6 +892,10 @@
         }
         function tick(){
             if(!livre)return;
+            // A manutenção bloqueia cliques temporariamente. Preserve a coleta e a agenda.
+            if(runtime.core?.cuidandoOndas?.() && agora()<proximaConsulta && !runtime.emEncontro()){
+                controleAte=agora()+TEMPO_CONTROLE;return;
+            }
             if(agora()>=controleAte || agora()>=proximaConsulta || !runtime.canAct('chefesMineracao') || runtime.emEncontro()){
                 interromper();return;
             }
@@ -724,7 +908,7 @@
             tick,interromper,permitido,navegando:()=>false,
             acompanhar,
             podeConsultar(listaVisivel=false){return listaVisivel || consultando || agora()>=proximaConsulta;},
-            consultar(){acompanhar();consultando=true;},
+            consultar(){acompanhar();motor.cancelarTroca();consultando=true;},
             avisarNascimento(key){
                 if(!favoritos.has(key))return;
                 if(runtime.canAct('chefesMineracao'))interromper();
@@ -774,5 +958,5 @@
         if(typeof jogo?.ARC_NET?.on==='function')jogo.ARC_NET.on('boss.event',e=>{if(e?.type==='spawn')misto.avisarNascimento(e.key);});
         setInterval(motor.tick,210);setInterval(misto.tick,210);
     }
-    return {setorBusca,passoBusca,nasMinas,lerImagem,motivoPausa,estimador,criarOportunista,criarEsperaChefes,lerAgendaChefes,planejarAgenda,lerRotulos,escolherRara,criar,iniciar,ficha,ganho,escolher,ferro,gemas,interfaceJogo};
+    return {varredura,naRegiao,setorBusca,passoBusca,nasMinas,lerImagem,motivoPausa,estimador,criarOportunista,criarEsperaChefes,lerAgendaChefes,planejarAgenda,lerRotulos,escolherRara,criar,iniciar,ficha,ganho,escolher,ferro,gemas,interfaceJogo};
 });

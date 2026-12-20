@@ -2,6 +2,13 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## 3.27.0
+
+- Em **Funções → Manter a Caçada ligada**, a preferência passa a valer durante a Mineração, Chefes + Mineração e a coleta no Upar, inclusive na Rotina. O bot inicia as ondas e tenta retomá-las após uma queda quando a opção está ligada. Upar deixa de reativar a preferência desligada. Dungeon e Pescaria continuam interrompendo as ondas.
+- Atualize o Bot Completo e recarregue o jogo. Mineração e Chefes + Mineração escolhem setores ainda não examinados entre 20,22 e 185,116 conforme a posição e a tela, sem seguir cliques gravados. A troca de servidor ao final vem ligada para personagens solo. Desmarque em Modo para permanecer no servidor atual.
+- O retorno ao Osric em 20,12 ocorre só após a quebra. Mesmo com 1 de durabilidade restante é possível continuar minerando. Inclui leitura visual de jazidas de níveis 3 a 5. O conserto opcional, antes restrito a Chefes + Mineração, usa a mesma preferência nos dois modos. Confira o limite por pagamento. Não há mudança no teto, builds, tiers ou pontos.
+- Os extremos da região vieram de uma gravação manual. A coleta, o retorno e a troca de servidor foram simulados, ainda sem validação automática no jogo.
+
 ## 3.26.0
 
 - Atualize o Bot Completo e recarregue a aba. Em **Modo → Gravação de rotina**, aplique o modo para gravar uma demonstração manual com as automações pausadas. Use **Marcar etapa** para notas opcionais e **Finalizar e baixar JSON** antes de fechar a aba.

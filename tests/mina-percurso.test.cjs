@@ -1,0 +1,110 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const {criar,motivoPausa,varredura,naRegiao,interfaceJogo,lerImagem}=require('../unificado/mineracao');
+
+test('seleciona área ainda não vista conforme a posição e o alcance, sem repetir o trajeto manual',()=>{
+    const v=varredura();
+    assert.equal(v.proximo([100,60],[100,65]),null);
+    assert.equal(v.progresso(),100);
+    v.reiniciar();
+    const primeiro=v.proximo([20,22]);
+    assert.ok(primeiro && primeiro[0]<100);
+    v.reiniciar();
+    const ultimo=v.proximo([185,116]);
+    assert.ok(ultimo && ultimo[0]>100);
+    const voltou=v.proximo([20,22]);
+    assert.deepEqual(voltou,primeiro);
+    const c={clientWidth:1914,clientHeight:841};
+    assert.ok(naRegiao([185,116],{c,x:1062,y:361}));
+    assert.ok(!naRegiao([185,116],{c,x:1600,y:600}));
+});
+
+test('o leitor visual aceita jazida desconhecida de Nv 5 somente com prefixo reconhecido',()=>{
+    const pixels=new Uint8ClampedArray(200*140*4);
+    function bloco(x,y,width,height,nome){
+        for(let i=y;i<y+height;i++)for(let j=x;j<x+width;j++)pixels.set([255,235,190,255],(i*200+j)*4);
+        return {nome,width,height,bits:Array(width*height).fill(1)};
+    }
+    const modelos={nomes:[bloco(55,40,90,8,'Ferro')],niveis:[bloco(90,52,20,7,5)],prefixos:[]};
+    assert.equal(lerImagem(pixels,200,140,{},modelos).length,0);
+    modelos.prefixos.push(bloco(55,40,38,8,'Jazida'));
+    assert.equal(lerImagem(pixels,200,140,{},modelos)[0].nv,5);
+});
+
+function simular(config={},inicio=[20,22]){
+    let t=0,trocas=0,coletas=0,loja=false,reparos=0;
+    const destinos=[],logs=[],pausas=[];
+    const s={mina:true,pos:inicio,el:{},info:{nv:5,xp:1,meta:300,dur:89,max:89}};
+    const rt={config,canAct:()=>true,prepararColeta:()=>true,prepararModo:()=>true,status(){},log:m=>logs.push(m),pausar:m=>pausas.push(m)};
+    const ui={ler:()=>s,abrir(){s.el={};},fechar(){s.el=null;loja=false;return true;},
+        ferreiro:()=>loja?{el:{},dur:s.info.dur,max:89,valor:3200,b:{getAttribute(){},click(){reparos++;s.info.dur=89;}}}:null,
+        campo(pos,p,r){
+            if(p){destinos.push(p);s.pos=p;return true;}
+            assert.equal(r.nv,5);coletas++;s.info.xp++;s.info.dur--;s.premio={};return true;
+        },
+        falarOsric(){loja=true;return true;},
+        trocarServidor(){trocas++;return 'confirmada';}};
+    const radar={ocupado:()=>false,limpar(){},ler(){
+        const r={s:'Jazida de teste',nv:5,dist:200,t,x:100,y:100};
+        return Math.abs(s.pos[0]-109)<=18 && coletas<2?[r]:[{...r,nv:6}];
+    }};
+    const m=criar(rt,ui,()=>t,radar);
+    return {s,ui,logs,pausas,destinos,m,get trocas(){return trocas;},get coletas(){return coletas;},get reparos(){return reparos;},
+        ate(f){for(let i=0;i<1500&&!f()&&!pausas.length;i++){t+=420;m.tick();}assert.deepEqual(pausas,[]);assert.ok(f(),m.resumo());}};
+}
+test('esgota alvos compatíveis no caminho e troca somente no fim, inclusive na volta',()=>{
+    const h=simular();
+    h.ate(()=>h.trocas===1);
+    assert.equal(h.coletas,2);
+    assert.ok(h.destinos.some(([x,y])=>x>=167 && y>=106));
+    assert.ok(h.logs.some(m=>m.includes('ganho de XP confirmado')));
+    const n=h.destinos.length;
+    h.ate(()=>h.trocas===2);assert.ok(h.destinos.length>n);
+});
+test('não visita Osric com 1/89, mesmo após duas trocas de servidor',()=>{
+    const h=simular({consertarPicareta:true,tetoConserto:3200});
+    h.s.info.dur=3;
+    h.ate(()=>h.trocas===2);
+    assert.equal(h.s.info.dur,1);assert.equal(h.reparos,0);
+    assert.ok(!h.destinos.some(([x,y])=>x===20 && y===12));
+});
+test('o aviso de quebra inicia retorno e o ferreiro confirma a ferramenta quebrada',()=>{
+    const h=simular({consertarPicareta:true,tetoConserto:3200},[170,87]);
+    h.s.stop=motivoPausa('Sua picareta quebrou!', '',true);
+    h.ate(()=>h.destinos.length>0);assert.deepEqual(h.destinos[0],[20,12]);
+    h.s.stop=null;h.s.info.dur=0;h.ate(()=>h.reparos===1);
+});
+test('o reparo volta do extremo até 20,12 e confirma 89/89',()=>{
+    const h=simular({consertarPicareta:true,tetoConserto:3200},[185,116]);
+    h.s.info.dur=0;h.ate(()=>h.logs.some(m=>m.includes('89/89')));
+    assert.deepEqual(h.destinos.at(-1),[20,12]);assert.equal(h.reparos,1);assert.equal(h.trocas,0);
+});
+test('sem autorização o bot percorre a região de volta no mesmo servidor',()=>{
+    const h=simular({alternarMina:false});
+    h.ate(()=>h.destinos.length>30);assert.equal(h.trocas,0);
+});
+test('interromper uma troca em andamento fecha a janela sem confirmar',()=>{
+    const h=simular();let pedidos=0,cancelou=0;
+    h.ui.trocarServidor=()=>{pedidos++;return 'aguardando';};
+    h.ui.cancelarTroca=()=>cancelou++;
+    h.ate(()=>pedidos===1);h.m.parar();assert.equal(cancelou,1);
+});
+
+function servidores(grupo=false,titulo='Trocar de servidor'){
+    const doc={defaultView:{getComputedStyle:()=>({visibility:'visible'})}};
+    let atual=2,abriu=false,escolha,confirmacoes=0;
+    const botao=(innerText,click)=>({innerText,ownerDocument:doc,click,getAttribute:()=>null,getClientRects:()=>abriu?[1]:[]});
+    const itens=[1,2,3].map(id=>({...botao('',()=>escolha=id),dataset:{srv:String(id)},classList:{contains:c=>c==='sel'?id===escolha:id===atual}}));
+    const els={'.srv-win':botao(''),'.srv-win .srv-entrar':botao('Entrar',()=>{}),'#srvConf .srv-h':botao(titulo),
+        '#srvConf .srv-sim':botao('Trocar',()=>{confirmacoes++;atual=escolha;})};
+    doc.querySelector=s=>els[s];doc.querySelectorAll=()=>itens;
+    const ui=interfaceJogo(doc,{ARC_PARTY:{inGroup:()=>grupo},ARC_SERVIDORES:{atual:()=>atual,abrir(){abriu=true;}}});
+    let resultado;
+    for(let i=0;i<6;i++){resultado=ui.trocarServidor();if(resultado!=='aguardando')break;}
+    return {atual,confirmacoes,resultado};
+}
+test('troca apenas pelo botão da confirmação de servidor e não abandona grupos',()=>{
+    assert.deepEqual(servidores(),{atual:3,confirmacoes:1,resultado:'confirmada'});
+    assert.equal(servidores(true).confirmacoes,0);
+    assert.equal(servidores(false,'Comprar item').confirmacoes,0);
+});

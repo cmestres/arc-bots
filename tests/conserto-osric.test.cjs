@@ -22,14 +22,14 @@ function simular({preco='3.200',ativo=true,dur=0}={}){
     return {pausas,logs,motor,get pago(){return pago;},reparar(){dur=80;},permitir(v){livre=v;},
         rodar(n){for(let i=0;i<n&&!pausas.length;i++){motor.tick();tempo+=2000;}}};
 }
-test('Osric recebe um pagamento a 5% e o bot confirma a recuperação',()=>{
-    const h=simular({dur:4});h.rodar(5);assert.equal(h.pago,1);
+test('Osric recebe um pagamento após a quebra e o bot confirma a recuperação',()=>{
+    const h=simular({dur:0});h.rodar(5);assert.equal(h.pago,1);
     h.reparar();h.rodar(4);
     assert.equal(h.pago,1);assert.deepEqual(h.pausas,[]);
     assert.ok(h.logs.some(m=>m.includes('conserto confirmado')));
 });
-test('acima de 5% ou com a opção desligada o bot não paga',()=>{
-    for(const opts of [{dur:5},{ativo:false}]){
+test('com durabilidade restante ou com a opção desligada o bot não paga',()=>{
+    for(const opts of [{dur:1},{dur:4},{dur:5},{ativo:false}]){
         const h=simular(opts);h.rodar(6);assert.equal(h.pago,0);
         if(opts.ativo===false)assert.match(h.pausas[0],/quebrada/);
         else assert.deepEqual(h.pausas,[]);

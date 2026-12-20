@@ -2035,6 +2035,7 @@
         if (RT && !RT.prepararModo()) return;
         try{observarQueda();}catch(e){if(pode('erro-pk',60000))log('Combate · '+e.message);}
         if (RT?.atividadeAtual()==='upar' && RT.motores.mineracao?.raras && !pausaAuto && !naArenaChefe() && !naLutaPainel()) {
+            if(!coletandoRara && RT.core?.manterOndasNaColeta?.())return;
             const raras=RT.motores.mineracao.raras;
             try {
                 coletandoRara=raras.tentar(mapaAtual(),pctBarra('.rpv-hp'),()=>{

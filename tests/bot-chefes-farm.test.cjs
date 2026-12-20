@@ -531,3 +531,70 @@ test('Dungeon avulsa e na Rotina bloqueiam a Caçada mesmo com a preferência sa
         assert.equal(h.s.huntActive, true);
     }
 });
+
+for (const modo of ['mineracao','chefesMineracao']) {
+    test(modo+' mantém a Caçada, inicia ondas e retoma após queda sem abandonar a coleta', async () => {
+        const {criar,criarEsperaChefes}=require('../unificado/mineracao');
+        const runtime=criarRuntime({storage:{getItem:()=>null,setItem(){}}});
+        runtime.config.modo=modo;
+        const h=bot({runtime,cacada:true,config:{cacada:true,entrarChefes:true}});
+        runtime.prepararModo=()=>true;
+        runtime.esperar=async()=>{};
+        h.s.huntActive=true;
+        assert.equal(runtime.prepararColeta(),true);
+        assert.equal(h.s.huntActive,true);
+        h.s.huntActive=false;
+        let painel=true,cancelamentos=0;
+        const ui={
+            ler:()=>({mina:true,pos:[20,22],el:painel?{}:null,info:{dur:89,max:89,nv:5,xp:10,meta:300}}),
+            fechar(){painel=false;return true;},cancelar(){cancelamentos++;},
+            agendaChefes:()=>({pronta:true,chefes:[]}),campo:()=>true
+        };
+        const radar={ler:()=>[],limpar(){},ocupado:()=>false};
+        const motor=(modo==='mineracao'?criar:criarEsperaChefes)(runtime,ui,()=>h.s.now,radar);
+        runtime.registrar(modo,motor);
+        motor.aguardar?.(()=>true);
+        function passo(ms){
+            h.s.now+=ms;motor.acompanhar?.();motor.tick();
+        }
+        passo(0);passo(1600);passo(500);
+        assert.equal(runtime.core.cuidandoOndas(),true);
+        passo(210);
+        await new Promise(resolve=>setImmediate(resolve));
+        assert.equal(h.s.huntActive,true);
+        assert.equal(cancelamentos,0);
+        assert.equal(h.s.clicks.includes('parar'),false);
+        h.s.huntActive=false;
+        const get=h.document.getElementById;
+        const novamente=h.el('novamente','Caçar de novo');
+        novamente.click=()=>{h.s.clicks.push('retomou');h.s.huntActive=true;};
+        h.document.getElementById=id=>id==='btnHuntAgain'&&!h.s.huntActive?novamente:get(id);
+        passo(13000);
+        await new Promise(resolve=>setImmediate(resolve));
+        assert.ok(h.s.clicks.includes('retomou'));
+        assert.equal(h.s.huntActive,true);
+        assert.equal(cancelamentos,0);
+    });
+}
+test('Upar e mineração respeitam a preferência desligada, inclusive na Rotina',()=>{
+    const runtime=criarRuntime({storage:{getItem:()=>null,setItem(){}}});
+    const h=bot({runtime,cacada:true,config:{cacada:false}});
+    for(const modo of ['upar','mineracao','chefesMineracao','rotina']){
+        Object.assign(runtime.config,{modo,rotinaAtividade:'mineracao'});
+        h.api.tick();
+        assert.equal(runtime.core.cfg.cacada,false);
+        assert.equal(runtime.core.manterOndasNaColeta(),false);
+    }
+    assert.ok(!h.s.clicks.includes('cacar'));
+});
+test('Upar e mineração pela Rotina iniciam Caçada quando a opção está ligada',async()=>{
+    for(const atividade of ['upar','mineracao','chefesMineracao']){
+        const runtime=criarRuntime({storage:{getItem:()=>null,setItem(){}}});
+        Object.assign(runtime.config,{modo:'rotina',rotinaAtividade:atividade});
+        const h=bot({runtime,cacada:true,config:{cacada:true}});
+        runtime.esperar=async()=>{};
+        assert.equal(runtime.core.manterOndasNaColeta(),true);
+        await new Promise(resolve=>setImmediate(resolve));
+        assert.equal(h.s.huntActive,true);
+    }
+});

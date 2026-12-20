@@ -50,7 +50,7 @@
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.26.0';
+    const VERSAO = '3.27.0';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',
@@ -193,7 +193,8 @@
                 || mudou('arc-up-criarGrupo', !!cfg.criarGrupo, marcado)
                 || mudou('arc-up-trocarServidor', !!cfg.trocarServidor, marcado)
                 || mudou('arc-up-combateCampo', !!cfg.combateCampo, marcado)))
-            || (selecionado === 'chefesMineracao' && (mudou('arc-reparo', !!cfg.consertarPicareta, marcado)
+            || (['mineracao','chefesMineracao'].includes(selecionado) && (mudou('arc-min-srv', cfg.alternarMina!==false, marcado)
+                || mudou('arc-reparo', !!cfg.consertarPicareta, marcado)
                 || mudou('arc-teto', cfg.tetoConserto, numero)))
             || mudou('arc-min-ferro', !!cfg.comprarFerro, marcado)
             || mudou('arc-modo-dg', cfg.dungeon)

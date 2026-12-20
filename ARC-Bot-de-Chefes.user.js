@@ -914,10 +914,12 @@
         }
         return false;
     }
+    let cuidandoOndas = false;
     async function rodarCacada() {
-        if (!cacadaHabilitada()) return;
+        if (!cacadaHabilitada() || comprando) return;
+        cuidandoOndas = true;
         comprando = true;               // pausa o laço enquanto mexe na janela da Caçada
-        try { await cuidarDaCacada(); } catch (e) { if (e.name !== 'ArcPausa') console.error('[ARC bot] caçada', e); } finally { comprando = false; }
+        try { await cuidarDaCacada(); } catch (e) { if (e.name !== 'ArcPausa') console.error('[ARC bot] caçada', e); } finally { cuidandoOndas = false; comprando = false; }
     }
 
     // ===================== VENDAS (v2.0) =====================
@@ -1200,7 +1202,7 @@
     let entradas = 0;
     let ultimoEvento = '';     // v1.6.1: último evento (o painel mostra a lista)
     function garantirCacadaSempreQuePossivel() {
-        const bloqueadaPeloModo = RT && ['dungeon', 'pesca', 'mineracao', 'pocoes', 'chefesXP', 'chefesMineracao'].includes(RT.atividadeAtual());
+        const bloqueadaPeloModo = RT && ['dungeon', 'pesca', 'mineracao', 'upar', 'pocoes', 'chefesXP', 'chefesMineracao'].includes(RT.atividadeAtual());
         if (cfg.ligado && !bloqueadaPeloModo && !cfg.cacada) { cfg.cacada = true; salvar(); }
     }
     function tick() {
@@ -1550,6 +1552,7 @@
         const k = tg.dataset.k;
         if (k === 'cacada' && emDungeon()) return;
         cfg[k] = !cfg[k]; salvar(); desenharFuncoes();
+        if (k === 'cacada') delete ultimo['ondas-coleta'];
         if (k === 'avisarEssencia') $('arc-ntfy-essencias').checked = cfg[k];
         if (k === 'farmarPocoes' && !cfg[k]) RT?.concluirFarmPocoes?.('Farm de poções desligado; retomando a atividade anterior.');
         evento(`${FUNCOES.find((f) => f[0] === k)[1]}: ${cfg[k] ? 'ligado' : 'desligado'}`);
@@ -1772,8 +1775,23 @@
         },
         pausar() { if (cfg.ligado) alternar(); },
         retomar() { if (!cfg.ligado) alternar(); },
+        cuidandoOndas: () => cuidandoOndas,
+        manterOndasNaColeta() {
+            if (!['mineracao', 'chefesMineracao', 'upar'].includes(RT.atividadeAtual()) ||
+                !cacadaHabilitada() || comprando || !manutencaoPermitida() || RT.emEncontro()) return false;
+            if (visivel(document.getElementById('cfmBox')) || visivel(document.querySelector('.srv-win'))) return false;
+            if (!pode('ondas-coleta', 3000)) return false;
+            const st = lerCac();
+            // O HUD compacto pode continuar mostrando as ondas com o painel fechado.
+            if (!st.ativa && !st.encerrada && /Caçada em andamento/i.test(document.querySelector('.rtp-pesca')?.title || '')) return false;
+            if (st.ativa && !st.chefe && !pode('cacada', 60000)) return false;
+            if (!st.ativa && !pode('iniciar-ondas-coleta', 12000)) return false;
+            rodarCacada();
+            return true;
+        },
         prepararPesca() {
-            if (['mineracao', 'chefesMineracao'].includes(RT.atividadeAtual())) return pararOndasParaAtividade('Mineração');
+            if (['mineracao', 'chefesMineracao'].includes(RT.atividadeAtual()))
+                return cacadaHabilitada() || pararOndasParaAtividade('Mineração');
             if (RT.atividadeAtual() === 'dungeon') return pararOndasParaAtividade('Dungeon');
             const st = lerCac();
             if (st.chefe) return false;

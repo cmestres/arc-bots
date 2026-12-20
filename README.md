@@ -1,5 +1,15 @@
 # ARC Bot Completo
 
+## Busca nas Minas Profundas · 3.27.0
+
+Em **Funções → Manter a Caçada ligada**, escolha se o bot deve iniciar e retomar as ondas. Mineração, Chefes + Mineração e Upar com coleta de jazidas respeitam essa escolha, inclusive quando acionados pela Rotina. A manutenção usa a dificuldade de **Ajustes** e espera terminar a coleta antes de abrir a Caçada. Em Chefes + Mineração, o bot dá prioridade aos favoritos.
+
+Em **Mineração** e **Chefes + Mineração**, a busca usa a região entre 20,22 e 185,116 no primeiro andar. A cada parada o bot prioriza a jazida compatível mais próxima e escolhe o próximo setor conforme a posição atual e o tamanho da tela. No nível 5, as jazidas reconhecidas dos níveis 1 a 5 são elegíveis. A cobertura é estimada e pode variar com obstáculos e rótulos ocultos. Os chefes favoritos continuam prioritários no modo combinado.
+
+**Trocar servidor após varrer a região (solo)** começa marcada. Quando termina a busca sem encontrar outra jazida compatível, o bot tenta mudar de servidor e reinicia a busca no local em que o personagem aparecer. Em grupo ou com a opção desligada, continua no mesmo servidor. Se a troca falhar, espera pelo menos um minuto para tentar trocar novamente.
+
+O conserto opcional só é solicitado com a picareta quebrada. O bot continua minerando e alternando servidores mesmo com 1 de durabilidade. Ao detectar a quebra por aviso ou durabilidade zero, procura Osric em 20,12 e exige a confirmação de durabilidade zero no Ferreiro antes de pagar. Confira o teto em ouro por pagamento e use **Aplicar modo e recarregar**.
+
 ## Gravação de rotina · 3.26.0
 
 1. Em **Modo**, selecione **Gravação de rotina** e clique em **Aplicar modo e recarregar**. O bot pausa e o gravador inicia nesta aba. Se houver uma gravação pausada, use **Retomar** ou **Nova gravação**.
@@ -12,9 +22,9 @@ Os dados ficam no armazenamento de sessão desta aba, separados do aprendizado d
 
 ## Conserto com Osric · 3.25.0
 
-Em **Modo → Chefes + Mineração**, marque **Consertar picareta com Osric**, defina o máximo de ouro por conserto e clique em **Aplicar modo e recarregar**. A opção começa desligada. O teto sugerido de 3.200 vale para cada pagamento e não limita o gasto acumulado.
+Em **Mineração** ou **Chefes + Mineração**, marque **Consertar com Osric só quando a picareta quebrar**, defina o máximo de ouro por conserto e clique em **Aplicar modo e recarregar**. A opção começa desligada. O teto sugerido de 3.200 vale para cada pagamento e não limita o gasto acumulado.
 
-Ao ler 5% de durabilidade ou menos, o bot procura Osric no primeiro salão das Minas e verifica o preço de **Consertar**. Não usa **Forjar**. Após o clique, confere se a durabilidade aumentou. Os favoritos continuam prioritários. Se o preço exceder o teto, o NPC não for encontrado ou o conserto não for confirmado, confira a mensagem no painel. Só a mineração fica suspensa. Antes de recarregar, confira qualquer pagamento pendente no jogo.
+Ao detectar a quebra, o bot procura Osric no primeiro salão das Minas e verifica o preço de **Consertar**. Não usa **Forjar**. Após o clique, confere se a durabilidade aumentou. Os favoritos continuam prioritários. Se o preço exceder o teto, o NPC não for encontrado ou o conserto não for confirmado, confira a mensagem no painel. Só a mineração fica suspensa. Antes de recarregar, confira qualquer pagamento pendente no jogo.
 
 [Como escolher a distribuição de pontos no Upar](#pontos-no-modo-upar) · [Histórico de mudanças](CHANGELOG.md)
 
@@ -44,7 +54,7 @@ O movimento usa o caminho nativo do jogo. Paredes, colisões e habilidades do ch
 
 Atualize **ARC-Bot-Completo.user.js**, recarregue e escolha **Modo → Função → Chefes + Mineração**. Selecione seus favoritos no jogo e mantenha **Entrar nos chefes favoritos** ligado em Funções. Clique em **Aplicar modo e recarregar** e ligue o bot. Play/F8 também aplica uma seleção pendente antes de iniciar.
 
-Sem favorito disponível, usa o mesmo motor do modo Mineração: para a Caçada, abre **Menu → Profissões → Minas Profundas**, confere a picareta e minera no primeiro andar. Ferro exige profissão Nv 1; Jade e Granada, Nv 2. Ao aparecer um favorito, interrompe a coleta antes de entrar. Não minera durante a luta, o sorteio ou um desafio na tela. Depois retoma pelas Minas, relendo XP e durabilidade.
+Sem favorito disponível, usa o motor do modo Mineração, respeita a opção de Caçada, abre **Menu → Profissões → Minas Profundas**, confere a picareta e minera no primeiro andar. Ferro exige profissão Nv 1; Jade e Granada, Nv 2. Ao aparecer um favorito, interrompe a coleta antes de entrar. Não minera durante a luta, o sorteio ou um desafio na tela. Depois retoma pelas Minas, relendo XP e durabilidade.
 
 Na 3.22.0, a lista era reaberta a cada segundo e podia fechar Menu/Profissões antes de concluir a viagem. A 3.23.0 introduziu um intervalo de cinco segundos. A **3.24.0 substitui esse intervalo pela agenda memorizada descrita acima**, com interrupção dez segundos antes do próximo favorito. Uma falha ao fechar a janela aparece com o motivo no painel/log.
 
@@ -149,7 +159,7 @@ O Alerta de Chat usa palavras-chave configuráveis, envia pelo ntfy a conversa d
 - **Notificações:** venda concluída no leilão e essência coletada têm filtros próprios e só disparam para o seu personagem (“Você” ou o nick exato). Anunciar um item não conta como venda; mensagens de terceiros são ignoradas. Se o jogo emitir “Você ganhou… no sorteio” e “Rodada…: seu nick ganhou…” para a mesma essência, somente um aviso é enviado; a deduplicação considera minuto, nome e quantidade.
 - **Builds:** Upar, Chefes globais e Chefes de mapa usam Build 1 por padrão; Dungeon e Pescaria usam Build 2. Cada modo pode usar Build 1, 2 ou 3 (VIP). O painel informa a build exigida e a troca é confirmada em Menu → Habilidades antes de agir.
 - **Caçada:** Dungeon e Pescaria só iniciam depois de confirmar que a Caçada parou; a troca de build também é confirmada pela seleção ativa.
-- **Caçada contínua:** a hunt continua após **80.000 presas no dia** para manter o farm de drops, inclusive ovos. O painel mostra o contador do servidor apenas como informação. Com o bot ligado, ela religa automaticamente sempre que o modo permitir. Dungeon e Pescaria apenas pausam a caça em andamento, sem apagar a preferência; ao sair desses modos, ela volta sozinha.
+- **Caçada contínua:** a hunt continua após **80.000 presas no dia** para manter o farm de drops, inclusive ovos. O painel mostra o contador do servidor apenas como informação. Em Mineração, Chefes + Mineração e Upar, ela religa se a opção estiver marcada. Dungeon e Pescaria apenas pausam a caça em andamento, sem apagar a preferência; ao sair desses modos, ela volta sozinha.
 - **Equipamentos:** novas instalações usam somente `LENDÁRIO` no filtro de avisos. Preferências já salvas, inclusive `ALL`, são preservadas.
 - **CAPTCHA:** Upar e Pescaria retomam após o desafio sem exigir arena. Cancelamento dentro de Dungeon não incrementa entradas liberadas. Uma sessão encerrada não desliga um novo Play enquanto o OCR é verificado.
 

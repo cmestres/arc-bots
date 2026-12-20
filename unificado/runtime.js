@@ -46,6 +46,7 @@
             combateCampo: valor.combateCampo !== false,
             consertarPicareta: valor.consertarPicareta === true && Number.isSafeInteger(valor.tetoConserto) && valor.tetoConserto>0,
             tetoConserto: Number.isSafeInteger(valor.tetoConserto) && valor.tetoConserto>0 ? valor.tetoConserto : 3200,
+            alternarMina: valor.alternarMina !== false,
             comprarFerro: valor.comprarFerro === true,
             agendaAtiva: valor.agendaAtiva === true,
             agendaInicio: /^([01]\d|2[0-3]):[0-5]\d$/.test(valor.agendaInicio || '') ? valor.agendaInicio : '12:00',

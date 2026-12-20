@@ -74,6 +74,9 @@ test('Chefes + Mineração mostra compra opcional e salva modo e build sem troca
         h.$('arc-modos').listeners.change({ target: h.$('arc-modo-escolha') });
         assert.equal(h.$('arc-min-op').hidden, false);
         assert.equal(h.$('arc-min-ferro').checked, false);
+        assert.equal(h.$('arc-min-srv-op').hidden,false);
+        assert.equal(h.$('arc-min-srv').checked,true);
+        h.$('arc-min-srv').checked=false;
         assert.equal(h.$('arc-reparo-op').hidden, false);
         assert.equal(h.$('arc-reparo').checked, false);
         assert.equal(h.$('arc-teto').value, '3200');
@@ -85,6 +88,7 @@ test('Chefes + Mineração mostra compra opcional e salva modo e build sem troca
         assert.match(h.$('arc-modo-descricao').textContent, /continua buscando chefes/);
         h.$('arc-modo-build').value = '2'; h.$('arc-modo-aplicar').click();
         const salvo = JSON.parse(h.valores.get(CHAVE));
+        assert.equal(salvo.alternarMina,false);
         assert.equal(salvo.consertarPicareta,true);
         assert.equal(salvo.tetoConserto,3100);
         assert.equal(salvo.modo, 'chefesMineracao'); assert.equal(salvo.builds.chefesMineracao, 2);
