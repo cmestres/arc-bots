@@ -2,6 +2,11 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## 3.38.1
+
+- **Banca do Valtor:** o item que a manutenção da banca cancela volta à venda antes dos outros itens da mochila, pela média menos 5%. Antes, a vaga liberada era ocupada pelo primeiro item da mochila e o item cancelado ficava esperando outra vaga. Visto no jogo com a 3.38.0: o Cajado Sombrio foi cancelado e o Talismã Celeste ocupou a vaga.
+- Chefes 2.16.4. Atualize o Bot Completo e recarregue. Sem mudanças em builds, tiers, pontos ou na regra de quais anúncios são cancelados.
+
 ## 3.38.0
 
 - **Revisão geral do Bot Completo.** Corrige as falhas abaixo, encontradas lendo todos os módulos. Atualize o Bot Completo e recarregue o jogo. Sem mudanças em builds, tiers, rotas de pontos ou padrões de gasto de ouro.
