@@ -4,6 +4,14 @@
     else globalThis.ARCCompletoModos = api;
 })(function () {
     'use strict';
+    function textoEntradaBaixaVida(entrada) {
+        if (!entrada) return 'Nenhuma entrada em T3/Evento registrada.';
+        const hp = Number.isFinite(entrada.hp) ? ' · HP ' + entrada.hp + '%' : '';
+        const hora = (t) => new Date(t).toLocaleTimeString('pt-BR');
+        if (entrada.estado === 'confirmada') return 'Entrada confirmada na arena: ' + entrada.nome + hp + ' · ' + hora(entrada.confirmadaEm) + '.';
+        if (entrada.estado === 'nao_confirmada') return 'Entrada não confirmada em 30 s: ' + entrada.nome + hp + ' · clique às ' + hora(entrada.solicitadaEm) + '.';
+        return 'Entrada solicitada; aguardando arena: ' + entrada.nome + hp + ' · ' + hora(entrada.solicitadaEm) + '.';
+    }
     function montarBuilds(doc,bot,abas,corpo,runtime){
         const aba=doc.createElement('button');
         aba.className='aba';aba.dataset.p='builds';aba.textContent='Builds';abas.appendChild(aba);
@@ -98,7 +106,10 @@
           <div id="arc-farm-op">
             <label class="lin">Pontos<select id="arc-farm-plano" style="max-width:70%"></select></label>
             <p id="arc-farm-aviso"></p>
-            <label class="lin" id="arc-chefesxp-baixa-vida-op"><span>Entrar em T3/Evento com HP ≤ 70% (mesmo sem favorito)</span><input type="checkbox" id="arc-chefesxp-baixa-vida"></label>
+            <div id="arc-chefesxp-baixa-vida-op">
+              <label class="lin"><span>Entrar em T3/Evento com HP ≤ 70% (mesmo sem favorito)</span><input type="checkbox" id="arc-chefesxp-baixa-vida"></label>
+              <p id="arc-chefesxp-baixa-vida-resultado"></p>
+            </div>
           </div>
           <div id="arc-campo-op">
             <label class="lin">Mapa de caça <select id="arc-campo-modo"></select></label>
@@ -433,6 +444,7 @@
             $('arc-modo-alvo-atual').textContent = 'Alvo salvo: ' + (alvo ? 'Chefe de ' + alvo[1] : 'aguardando nível/mapa válido');
             $('arc-modo-diario').textContent = `Hoje em Brasília: ${runtime.chefesMapaHoje()}/${cfg.limiteMapa || '∞'} chefes de mapa · reset 00:00`;
             $('arc-agenda-resumo').textContent = 'Agenda: ' + runtime.resumoAgenda();
+            $('arc-chefesxp-baixa-vida-resultado').textContent = textoEntradaBaixaVida(runtime.core.entradaBaixaVida?.());
         }
         // Mostra a escolha de função logo ao abrir o painel.
         bot.querySelectorAll('.aba').forEach(el => el.classList.toggle('on', el === aba));
@@ -448,5 +460,5 @@
         setInterval(tickAgenda, 15000);
         setTimeout(tickAgenda, 2000);
     }
-    return { montar };
+    return { montar, textoEntradaBaixaVida };
 });

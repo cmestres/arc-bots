@@ -2,6 +2,13 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## 3.36.0
+
+- **Chefes + Upar mostra o resultado da entrada opcional em T3/Evento** ao lado do checkbox. O indicador persistente informa nome, HP e horário e diferencia **entrada solicitada**, **confirmada na arena correta** e **não confirmada em 30 segundos**. Um clique não é mais apresentado como confirmação.
+- A confirmação compara o nome do chefe com o minimapa, sem aceitar outra arena. Ao confirmar, envia aviso ntfy se os avisos estiverem habilitados. O histórico fica no navegador e continua disponível após recarregar.
+- A regra de 70% e a prioridade dos favoritos não mudaram. Validação real: a varredura percorreu T3 → Evento → Favoritos e, quando Abyssor chegou a 50% sem favorito, clicou em Entrar e iniciou o combate. Testes cobrem solicitação, confirmação, arena errada e timeout.
+- Atualize o Completo e recarregue. Chefes 2.16.0 incluído. Se marcar a opção, clique em **Aplicar modo e recarregar** ou use Play/F8 para aplicar antes de esperar as entradas.
+
 ## 3.35.0
 
 - Atualize o Completo e recarregue. Inclui as novidades da main até 3.34.0. Em **Modo → Chefes + Upar**, o novo checkbox **Entrar em T3/Evento com HP ≤ 70%** permite entrar em chefes de T3 e da aba Evento com 70% ou menos de vida **mesmo sem favorito**. Fica **desmarcado (false) por padrão**.

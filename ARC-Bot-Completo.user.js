@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.35.0
+// @version      3.36.0
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -1291,7 +1291,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     // ficam na página de verdade (unsafeWindow). Sem isso o bot não enxergava a categoria e não vendia nada.
     const JOGO = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
 
-    const VERSAO = '2.15.0';
+    const VERSAO = '2.16.0';
     const RT = globalThis.ARCCompletoRuntime;
     const TITULO_ORIG = document.title;
     // ===================== AJUSTES =====================
@@ -1778,6 +1778,38 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         return RT.dgIniciar(d.motivo);
     }
     let buscaBaixaVida = null, proximaBaixaVida = 0;
+    const ENTRADA_BAIXA_VIDA_KEY = 'arcBotEntradaBaixaVida';
+    let entradaBaixaVida = null;
+    try { entradaBaixaVida = JSON.parse(localStorage.getItem(ENTRADA_BAIXA_VIDA_KEY) || 'null'); } catch (e) {}
+    function salvarEntradaBaixaVida(dados) {
+        entradaBaixaVida = dados;
+        try { localStorage.setItem(ENTRADA_BAIXA_VIDA_KEY, JSON.stringify(dados)); } catch (e) {}
+        return dados;
+    }
+    function registrarEntradaBaixaVida(botao) {
+        const chefe = identificarChefe(botao), linha = botao.closest('.wb-row, [data-boss-id], [data-boss], [data-bossid]');
+        const hp = parseInt(txt(linha?.querySelector('.wb-pct')), 10);
+        return salvarEntradaBaixaVida({ nome: chefe?.nome || 'Chefe T3/Evento', hp: Number.isFinite(hp) ? hp : null,
+            estado: 'solicitada', solicitadaEm: Date.now() });
+    }
+    function nomeArenaChefe() {
+        return txt(document.querySelector('.rmp-mini')).match(/(?:Chefe|Boss)\s*·\s*(.+)$/i)?.[1] || '';
+    }
+    function confirmarEntradaBaixaVida() {
+        const entrada = entradaBaixaVida;
+        if (!entrada || entrada.estado !== 'solicitada') return entrada;
+        const agora = Date.now(), arena = nomeArenaChefe();
+        const normal = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+        if (arena && normal(arena) === normal(entrada.nome)) {
+            salvarEntradaBaixaVida({ ...entrada, estado: 'confirmada', confirmadaEm: agora });
+            avisar('ARC · entrada T3/Evento confirmada', entrada.nome + (Number.isFinite(entrada.hp) ? ' · HP ' + entrada.hp + '%' : ''));
+            status('entrada T3/Evento confirmada: ' + entrada.nome);
+        } else if (agora - entrada.solicitadaEm >= 30000) {
+            salvarEntradaBaixaVida({ ...entrada, estado: 'nao_confirmada', encerradaEm: agora });
+            evento('T3/Evento · entrada em ' + entrada.nome + ' não confirmada em 30 s');
+        }
+        return entradaBaixaVida;
+    }
     function botaoBaixaVida() {
         for (const linha of todos('#wbRows .wb-row.alive')) {
             const hp = parseInt(txt(linha.querySelector('.wb-pct')), 10), botao = linha.querySelector('.wb-join');
@@ -1838,8 +1870,11 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             }
             clicar(entrar);
             entradas++;
-            if (varrendo) buscaBaixaVida = null;
-            status(varrendo ? 'chefe T3/Evento com HP ≤ 70%: entrando' : 'chefe favorito no campo: entrando');
+            if (varrendo) {
+                const entrada = registrarEntradaBaixaVida(entrar);
+                buscaBaixaVida = null;
+                status('entrada solicitada: ' + entrada.nome + ' · aguardando arena');
+            } else status('chefe favorito no campo: entrando');
         } else {
             if (!varrendo && iniciarBuscaBaixaVida()) return;
             if (xp) {
@@ -2743,6 +2778,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     function tick() {
         try { if (pode('ler-chat', 1000)) lerChat(); } catch (e) {}
         if (!cfg.ligado) return;
+        confirmarEntradaBaixaVida();
         const sobrevivencia = RT?.atividadeAtual() === 'sobrevivencia';
         if (!sobrevivencia) garantirCacadaSempreQuePossivel();
         try { if (conferirCaptcha()) { status('CAPTCHA na tela: aguardando você'); return; } } catch (e) { console.error('[ARC bot] captcha', e); }
@@ -3295,6 +3331,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     }
     if (RT) RT.registrarCore({
         cfg, salvarConfig: salvar, status, log: evento, atacar: usarHabilidades, curar: usarPocoes, notificar: avisar,
+        entradaBaixaVida: () => entradaBaixaVida,
         presasHoje,
         captcha: () => !!captchaDesde,
         liberarCaptcha() { captchaDesde = 0; captchaAvisado = 0; bannerCaptcha(false); },
@@ -11890,6 +11927,14 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     else globalThis.ARCCompletoModos = api;
 })(function () {
     'use strict';
+    function textoEntradaBaixaVida(entrada) {
+        if (!entrada) return 'Nenhuma entrada em T3/Evento registrada.';
+        const hp = Number.isFinite(entrada.hp) ? ' · HP ' + entrada.hp + '%' : '';
+        const hora = (t) => new Date(t).toLocaleTimeString('pt-BR');
+        if (entrada.estado === 'confirmada') return 'Entrada confirmada na arena: ' + entrada.nome + hp + ' · ' + hora(entrada.confirmadaEm) + '.';
+        if (entrada.estado === 'nao_confirmada') return 'Entrada não confirmada em 30 s: ' + entrada.nome + hp + ' · clique às ' + hora(entrada.solicitadaEm) + '.';
+        return 'Entrada solicitada; aguardando arena: ' + entrada.nome + hp + ' · ' + hora(entrada.solicitadaEm) + '.';
+    }
     function montarBuilds(doc,bot,abas,corpo,runtime){
         const aba=doc.createElement('button');
         aba.className='aba';aba.dataset.p='builds';aba.textContent='Builds';abas.appendChild(aba);
@@ -11984,7 +12029,10 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
           <div id="arc-farm-op">
             <label class="lin">Pontos<select id="arc-farm-plano" style="max-width:70%"></select></label>
             <p id="arc-farm-aviso"></p>
-            <label class="lin" id="arc-chefesxp-baixa-vida-op"><span>Entrar em T3/Evento com HP ≤ 70% (mesmo sem favorito)</span><input type="checkbox" id="arc-chefesxp-baixa-vida"></label>
+            <div id="arc-chefesxp-baixa-vida-op">
+              <label class="lin"><span>Entrar em T3/Evento com HP ≤ 70% (mesmo sem favorito)</span><input type="checkbox" id="arc-chefesxp-baixa-vida"></label>
+              <p id="arc-chefesxp-baixa-vida-resultado"></p>
+            </div>
           </div>
           <div id="arc-campo-op">
             <label class="lin">Mapa de caça <select id="arc-campo-modo"></select></label>
@@ -12319,6 +12367,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             $('arc-modo-alvo-atual').textContent = 'Alvo salvo: ' + (alvo ? 'Chefe de ' + alvo[1] : 'aguardando nível/mapa válido');
             $('arc-modo-diario').textContent = `Hoje em Brasília: ${runtime.chefesMapaHoje()}/${cfg.limiteMapa || '∞'} chefes de mapa · reset 00:00`;
             $('arc-agenda-resumo').textContent = 'Agenda: ' + runtime.resumoAgenda();
+            $('arc-chefesxp-baixa-vida-resultado').textContent = textoEntradaBaixaVida(runtime.core.entradaBaixaVida?.());
         }
         // Mostra a escolha de função logo ao abrir o painel.
         bot.querySelectorAll('.aba').forEach(el => el.classList.toggle('on', el === aba));
@@ -12334,7 +12383,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         setInterval(tickAgenda, 15000);
         setTimeout(tickAgenda, 2000);
     }
-    return { montar };
+    return { montar, textoEntradaBaixaVida };
 });
 
 (function (factory) {
@@ -12399,7 +12448,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.35.0';
+    const VERSAO = '3.36.0';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',

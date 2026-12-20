@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot de Chefes
 // @namespace    arc-bot-chefes
-// @version      2.15.0
+// @version      2.16.0
 // @description  Entra nos chefes favoritos (prioridade total), usa buffs e poções, mantém a Caçada, choca ovos, vende itens no Valtor e no Ferreiro, e pausa e avisa no celular quando aparece captcha.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -22,7 +22,7 @@
     // ficam na página de verdade (unsafeWindow). Sem isso o bot não enxergava a categoria e não vendia nada.
     const JOGO = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
 
-    const VERSAO = '2.15.0';
+    const VERSAO = '2.16.0';
     const RT = globalThis.ARCCompletoRuntime;
     const TITULO_ORIG = document.title;
     // ===================== AJUSTES =====================
@@ -509,6 +509,38 @@
         return RT.dgIniciar(d.motivo);
     }
     let buscaBaixaVida = null, proximaBaixaVida = 0;
+    const ENTRADA_BAIXA_VIDA_KEY = 'arcBotEntradaBaixaVida';
+    let entradaBaixaVida = null;
+    try { entradaBaixaVida = JSON.parse(localStorage.getItem(ENTRADA_BAIXA_VIDA_KEY) || 'null'); } catch (e) {}
+    function salvarEntradaBaixaVida(dados) {
+        entradaBaixaVida = dados;
+        try { localStorage.setItem(ENTRADA_BAIXA_VIDA_KEY, JSON.stringify(dados)); } catch (e) {}
+        return dados;
+    }
+    function registrarEntradaBaixaVida(botao) {
+        const chefe = identificarChefe(botao), linha = botao.closest('.wb-row, [data-boss-id], [data-boss], [data-bossid]');
+        const hp = parseInt(txt(linha?.querySelector('.wb-pct')), 10);
+        return salvarEntradaBaixaVida({ nome: chefe?.nome || 'Chefe T3/Evento', hp: Number.isFinite(hp) ? hp : null,
+            estado: 'solicitada', solicitadaEm: Date.now() });
+    }
+    function nomeArenaChefe() {
+        return txt(document.querySelector('.rmp-mini')).match(/(?:Chefe|Boss)\s*·\s*(.+)$/i)?.[1] || '';
+    }
+    function confirmarEntradaBaixaVida() {
+        const entrada = entradaBaixaVida;
+        if (!entrada || entrada.estado !== 'solicitada') return entrada;
+        const agora = Date.now(), arena = nomeArenaChefe();
+        const normal = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+        if (arena && normal(arena) === normal(entrada.nome)) {
+            salvarEntradaBaixaVida({ ...entrada, estado: 'confirmada', confirmadaEm: agora });
+            avisar('ARC · entrada T3/Evento confirmada', entrada.nome + (Number.isFinite(entrada.hp) ? ' · HP ' + entrada.hp + '%' : ''));
+            status('entrada T3/Evento confirmada: ' + entrada.nome);
+        } else if (agora - entrada.solicitadaEm >= 30000) {
+            salvarEntradaBaixaVida({ ...entrada, estado: 'nao_confirmada', encerradaEm: agora });
+            evento('T3/Evento · entrada em ' + entrada.nome + ' não confirmada em 30 s');
+        }
+        return entradaBaixaVida;
+    }
     function botaoBaixaVida() {
         for (const linha of todos('#wbRows .wb-row.alive')) {
             const hp = parseInt(txt(linha.querySelector('.wb-pct')), 10), botao = linha.querySelector('.wb-join');
@@ -569,8 +601,11 @@
             }
             clicar(entrar);
             entradas++;
-            if (varrendo) buscaBaixaVida = null;
-            status(varrendo ? 'chefe T3/Evento com HP ≤ 70%: entrando' : 'chefe favorito no campo: entrando');
+            if (varrendo) {
+                const entrada = registrarEntradaBaixaVida(entrar);
+                buscaBaixaVida = null;
+                status('entrada solicitada: ' + entrada.nome + ' · aguardando arena');
+            } else status('chefe favorito no campo: entrando');
         } else {
             if (!varrendo && iniciarBuscaBaixaVida()) return;
             if (xp) {
@@ -1474,6 +1509,7 @@
     function tick() {
         try { if (pode('ler-chat', 1000)) lerChat(); } catch (e) {}
         if (!cfg.ligado) return;
+        confirmarEntradaBaixaVida();
         const sobrevivencia = RT?.atividadeAtual() === 'sobrevivencia';
         if (!sobrevivencia) garantirCacadaSempreQuePossivel();
         try { if (conferirCaptcha()) { status('CAPTCHA na tela: aguardando você'); return; } } catch (e) { console.error('[ARC bot] captcha', e); }
@@ -2026,6 +2062,7 @@
     }
     if (RT) RT.registrarCore({
         cfg, salvarConfig: salvar, status, log: evento, atacar: usarHabilidades, curar: usarPocoes, notificar: avisar,
+        entradaBaixaVida: () => entradaBaixaVida,
         presasHoje,
         captcha: () => !!captchaDesde,
         liberarCaptcha() { captchaDesde = 0; captchaAvisado = 0; bannerCaptcha(false); },
