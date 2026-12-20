@@ -335,8 +335,15 @@
         bot.querySelectorAll('.aba').forEach(el => el.classList.toggle('on', el === aba));
         bot.querySelectorAll('.pag').forEach(el => el.classList.toggle('on', el === pagina));
         atualizarEscolha(); atualizarEstado(); setInterval(atualizarEstado, 2000);
-        setInterval(() => runtime.tickAgenda(), 15000);
-        setTimeout(() => runtime.tickAgenda(), 2000);
+        // 3.28.4: uma falha ao trocar de atividade (ex.: dungeon ainda não carregada) não pode
+        // interromper a agenda em silêncio. Registra no log no máximo uma vez a cada 5 min.
+        let erroAgendaEm = 0;
+        const tickAgenda = () => {
+            try { runtime.tickAgenda(); }
+            catch (e) { if (Date.now() - erroAgendaEm > 300000) { erroAgendaEm = Date.now(); runtime.log('Agenda · troca adiada: ' + e.message); } }
+        };
+        setInterval(tickAgenda, 15000);
+        setTimeout(tickAgenda, 2000);
     }
     return { montar };
 });

@@ -47,7 +47,7 @@ function painel() {
 test('painel abre na escolha de modo e mostra opções específicas sem duplicar a tela', () => {
     const h = painel();
     assert.equal(h.$('arc-modos').className, 'pag on');
-    assert.equal(h.$('arc-modo-escolha').children.length, 12);
+    assert.equal(h.$('arc-modo-escolha').children.length, 13);
     h.$('arc-modo-escolha').value = 'sobrevivencia';
     h.$('arc-modos').listeners.change({ target: h.$('arc-modo-escolha') });
     assert.equal(h.$('arc-modo-build').disabled, true);
@@ -188,7 +188,7 @@ test('mapa de caça aparece nos dois modos e preserva escolhas independentes ao 
         change('arc-campo-modo','fixo');change('arc-campo-fixo','a');
         assert.equal(h.$('arc-campo-fixo-linha').hidden,false);
         change('arc-modo-escolha','chefesXP');
-        assert.equal(h.$('arc-campo-op').hidden,false);assert.equal(h.$('arc-farm-op').hidden,true);
+        assert.equal(h.$('arc-campo-op').hidden,false);assert.equal(h.$('arc-farm-op').hidden,false);
         assert.equal(h.$('arc-campo-modo').value,'automatico');
         change('arc-campo-modo','fixo');change('arc-campo-fixo','b');
         change('arc-modo-escolha','upar');

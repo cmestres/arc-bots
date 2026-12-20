@@ -1,5 +1,9 @@
 # ARC Bot Completo
 
+## Autorrecuperação · 3.28.4
+
+Em **Ajustes → Comandos pelo celular**, **Recarregar sozinho se parar** vem ligado. Se o bot estiver ligado e nada mudar no painel por 15 minutos, a página é recarregada e o bot volta ligado. CAPTCHA na tela, lutas, dungeons, sorteios e esperas por chefe não disparam a recarga. São no máximo uma recarga a cada 30 minutos e três a cada 6 horas; depois disso o bot só avisa no ntfy. Use um tópico ntfy longo e aleatório: o painel avisa quando o nome é fácil de adivinhar.
+
 ## Painel e pontos compartilhados · 3.28.1
 
 Clique em **–** para recolher o painel. O botão flutuante verde com ▶ indica bot ligado. Âmbar com Ⅱ indica bot pausado. Clique para reabrir, arraste para reposicionar e use **Ajustes → Opacidade do botão** para escolher de 25% a 100%. Cada posição é salva separadamente no navegador. O botão principal e F8 continuam controlando a execução.

@@ -214,7 +214,7 @@ test('comandos entendem frases soltas e trazem botões', () => {
     const casos = {
         '/status': 'status', 'tá on?': 'status', 'o bot caiu': 'status', 'Como tá?': 'status', 'tá desligado?': 'status', 'parou?': 'status',
         '/desligar': 'desligar', 'desliga': 'desligar', 'desliga o bot': 'desligar', 'pare': 'desligar',
-        '/ligar': 'ligar', 'liga ai': 'ligar', '/f5': 'f5', 'da um f5': 'f5', 'recarrega a pagina': 'f5',
+        '/ligar': 'ligar', 'liga ai': 'ligar', '/f5': 'grupoF5', '/vem': 'grupoVem', '/reload': 'f5', 'da um f5': 'f5', 'recarrega a pagina': 'f5',
         'manda o resumo para mim': 'relatorio',
         '/rel': 'relatorio', 'manda o resumo': 'relatorio', 'quanto ganhei hoje': 'relatorio', 'dropou algo?': 'relatorio',
         '/chat': 'chat', 'alguém falou de mim?': 'chat', 'teve mensagem': 'chat',
@@ -233,11 +233,11 @@ test('status: consultas e controle remoto separados em grupos de três', () => {
         const consultas = botoes('arc-x-cmd', alerta, 'consultas');
         const controle = botoes('arc-x-cmd', alerta, 'controle');
         assert.deepEqual(consultas.map((x) => x.body), ['/status', '/relatorio', '/chat']);
-        assert.deepEqual(controle.map((x) => x.body), ['/ligar', '/desligar', '/f5']);
+        assert.deepEqual(controle.map((x) => x.body), ['/ligar', '/desligar', '/reload']);
         assert.ok(controle.every((x) => x.method === 'POST' && x.url === 'https://ntfy.sh/arc-x-cmd' && x.clear === false));
     }
-    assert.deepEqual(botoes('arc-x-cmd', true).map((x) => x.body), ['/status', '/f5', '/desligar']);
-    assert.deepEqual(botoes('arc-x-cmd', 'desligado').map((x) => x.body), ['/status', '/ligar', '/f5']);
+    assert.deepEqual(botoes('arc-x-cmd', true).map((x) => x.body), ['/status', '/reload', '/desligar']);
+    assert.deepEqual(botoes('arc-x-cmd', 'desligado').map((x) => x.body), ['/status', '/ligar', '/reload']);
 });
 
 test('saúde: diferencia ligado de trabalhando', () => {
@@ -264,7 +264,7 @@ test('desligar/ligar clicam o botão liga só quando precisa', () => {
     assert.equal(cliques, 1);
     assert.equal(responderComando('/ligar', doc, st).titulo, 'ARC · liguei o bot');
     assert.equal(cliques, 2);
-    assert.equal(responderComando('/f5', doc, st).recarregar, true);
+    assert.equal(responderComando('/reload', doc, st).recarregar, true);
 });
 
 test('Play detecta quando apenas o plano de pontos mudou no Upar', () => {

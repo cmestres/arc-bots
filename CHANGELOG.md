@@ -2,6 +2,16 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## 3.28.4
+
+- **O painel não depende mais da aba CAPTCHA para abrir.** Antes, se o Observador demorasse mais de 10 s ou falhasse, Modo, Rotina, comandos pelo celular e Chat não eram montados. Agora o painel espera até 60 s e a aba CAPTCHA entra quando ficar pronta.
+- **Nova opção Ajustes → Recarregar sozinho se parar** (ligada por padrão). Com o bot ligado e sem nenhuma mudança no painel por 15 min, recarrega a página uma vez e o bot volta ligado. Não age com CAPTCHA na tela, em luta, dungeon, sorteio ou esperas por chefe. No máximo uma recarga a cada 30 min e três a cada 6 h; depois só avisa no ntfy. Desligue em Ajustes se preferir controlar manualmente.
+- **Agenda da Rotina**: uma falha ao trocar de atividade (ex.: dungeon ainda não carregada) passa a aparecer no log em vez de interromper a agenda em silêncio.
+- **Grupo**: marcas de ordens `@vem`/`@f5` com mais de um dia são apagadas ao carregar, e uma marca corrompida não gera mais erro a cada 500 ms.
+- **Comandos pelo celular**: aviso no painel quando o tópico ntfy é curto ou fácil de adivinhar. Os tópicos do ntfy.sh são públicos e quem souber o nome pode ligar, desligar e recarregar o bot.
+- Testes desatualizados ajustados ao comportamento atual (13 funções no seletor, Pontos visível em Chefes + Upar, `/f5` e `/vem` no Grupo e `/reload` local). Validação: **263 de 263 testes JavaScript** e todos os `test-*.js` passaram; build reproduzível conferido.
+- Sem mudanças em builds, tiers, distribuição de pontos, gastos de ouro ou no solver. Atualize o Bot Completo e recarregue.
+
 ## 3.28.3
 
 - **World Boss + Pescaria** agora aparece como **Chefes + Pescaria** no painel e na Rotina. As configurações salvas, a prioridade dos favoritos e os avisos ntfy continuam iguais.
