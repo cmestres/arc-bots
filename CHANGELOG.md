@@ -2,6 +2,10 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## 3.30.2
+
+- As opções de **Ajuda ao mapear** (Poções, Skills e buffs, Automático) agora também aparecem em **Modo → Dungeon**, logo abaixo dos botões de modelo. Antes só existiam dentro do painel do Aprendizado. É a mesma configuração nos dois lugares. Atualize o Bot Completo e recarregue.
+
 ## 3.30.1
 
 - **Ajuda durante a gravação** no painel do Aprendizado de Dungeon, com três opções independentes, todas ligadas por padrão: **Poções (sobrevivência)**, **Skills e buffs com inimigo perto** e **Automático do jogo nas lutas**. Usa os limites de poção e as teclas de skills e buffs de Ajustes. Você continua escolhendo o caminho. Os cliques do bot não viram ações gravadas, mas o deslocamento feito pelo Automático entra no trajeto. A ajuda segue ativa com a gravação pausada e só desliga o Automático que ela mesma ligou.

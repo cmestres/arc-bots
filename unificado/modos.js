@@ -126,6 +126,11 @@
                 <button class="bt" id="arc-dg-apagar">Apagar e remapear</button>
               </div>
               <input type="file" id="arc-dg-arquivo" accept=".json,application/json" hidden>
+              <div class="sec">Ajuda ao mapear (gravação manual)</div>
+              <label><input type="checkbox" id="arc-aj-pocoes"> Poções (sobrevivência)</label>
+              <label><input type="checkbox" id="arc-aj-skills"> Skills e buffs com inimigo perto</label>
+              <label><input type="checkbox" id="arc-aj-auto"> Automático do jogo nas lutas</label>
+              <p>Valem enquanto você grava a partida em Mapear esta Dungeon. Usam os limites e teclas de Ajustes.</p>
             </div>
           </div>
           <div id="arc-modo-mapa">
@@ -185,6 +190,16 @@
                 ? `Rota gravada · ${m.passos.length} passos · ${m.origem === 'embutido' ? 'compartilhada no script' : 'gravada ou importada aqui'}` +
                   (m.criadoEm ? ' · ' + new Date(m.criadoEm).toLocaleDateString('pt-BR') : '')
                 : 'Sem rota gravada. O bot usa o modo automático. Use Mapear esta Dungeon para gravar uma partida manual.');
+        }
+        // Mesma preferência do painel do Aprendizado (arcAprendizadoAjudaV1), tudo ligado por padrão.
+        const AJUDA = 'arcAprendizadoAjudaV1';
+        const lerAjuda = () => { let v = {}; try { v = JSON.parse(localStorage.getItem(AJUDA) || '{}') || {}; } catch (_) {} return { pocoes: v.pocoes !== false, skills: v.skills !== false, auto: v.auto !== false }; };
+        if ($('arc-aj-pocoes')) {
+            const aj = lerAjuda();
+            $('arc-aj-pocoes').checked = aj.pocoes; $('arc-aj-skills').checked = aj.skills; $('arc-aj-auto').checked = aj.auto;
+            for (const id of ['arc-aj-pocoes', 'arc-aj-skills', 'arc-aj-auto']) $(id).addEventListener('change', () => {
+                try { localStorage.setItem(AJUDA, JSON.stringify({ pocoes: $('arc-aj-pocoes').checked, skills: $('arc-aj-skills').checked, auto: $('arc-aj-auto').checked })); } catch (_) {}
+            });
         }
         if (armazemDg && MOD) {
             $('arc-dg-usar').addEventListener('change', () => { armazemDg.definirUso($('arc-dg-usar').checked); desenharModelo(); });
