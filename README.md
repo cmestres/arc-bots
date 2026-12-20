@@ -38,7 +38,7 @@ Use **Exportar modelo** para compartilhar e **Importar modelo** para usar o mape
 
 ## Valtor, manutenção e poções · 3.29.0
 
-**Liberar banca sozinho** (Funções) reprecifica anúncios fora da média, renova o que está para voltar pelo Correio e, com a banca cheia, libera os encalhados. Ajuste em **Ajustes → Banca · dias sem vender** e **Banca · cancelar por rodada**. Os modos combinados param para vendas, ovos e poções. Sem ouro para poções, o bot farma poções no mapa mais fácil até 250 de cada e depois volta aos chefes. **Vida T3+** vale para todos os chefes globais T3 ou acima.
+**Liberar banca sozinho** (Funções) cancela e reanuncia os anúncios 30% ou mais abaixo da média (os acima da média ficam), renova o que está para voltar pelo Correio e, com a banca cheia, libera os encalhados. Ajuste em **Ajustes → Banca · dias sem vender** e **Banca · cancelar por rodada**. Os modos combinados param para vendas, ovos e poções. Sem ouro para poções, o bot farma poções no mapa mais fácil até 250 de cada e depois volta aos chefes. **Vida T3+** vale para todos os chefes globais T3 ou acima.
 
 ## Autorrecuperação · 3.28.5
 

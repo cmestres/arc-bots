@@ -1214,9 +1214,10 @@
         const cancelar = [], renovar = [];
         const vale = (x) => Number.isFinite(x.preco) ? x.preco : 0;
         if (!mochilaCheia) {
-            // 1. Preço errado (muito abaixo da média) ou passado para trás (acima da média).
+            // 1. Preço errado: muito abaixo da média. 3.38.0: anúncios acima da média não são mais cancelados
+            //    por preço (escolha do jogador); só saem como encalhados, com a banca cheia.
             for (const x of itens) {
-                if (Number.isFinite(x.pct) && (x.pct <= -30 || x.pct >= 5)) cancelar.push({ ...x, motivo: x.pct <= -30 ? `${x.pct}% da média` : `+${x.pct}% acima da média` });
+                if (Number.isFinite(x.pct) && x.pct <= -30) cancelar.push({ ...x, motivo: `${x.pct}% da média` });
             }
             // 2. Banca cheia: libera os encalhados há mais de N dias, do menor valor para o maior.
             if (itens.length >= max) {
@@ -1853,7 +1854,7 @@
         ['cacada', 'Manter a Caçada ligada', 'religa se cair e sobe a dificuldade'],
         ['ovos', 'Chocar ovos (Fox)', 'até 6 prontos + 6 novos por visita, a cada 5 min'],
         ['vendaLeilao', 'Anunciar no Valtor', 'Raro/Épico/Lendário · Categoria A e B · por ouro'],
-        ['bancaAuto', 'Liberar banca sozinho', 'reprecifica fora da média, renova perto de expirar e libera encalhados'],
+        ['bancaAuto', 'Liberar banca sozinho', 'reanuncia os muito abaixo da média, renova perto de expirar e libera encalhados'],
         ['vendaFerreiro', 'Vender comuns no Ferreiro', 'equipamentos verdes'],
         ['avisos', 'Avisos no celular (ntfy)', 'drops, mochila cheia, recarga, CAPTCHA'],
         ['avisarVendaLeilao', 'Avisar venda concluída no leilão', 'somente venda confirmada, não anúncio'],
