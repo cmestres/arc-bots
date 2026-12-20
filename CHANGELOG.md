@@ -2,6 +2,12 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## 3.32.0
+
+- **Novo modo Chefes + Dungeon** (Modo e Rotina). Confere os chefes favoritos: se algum estiver vivo ou nascer em até 3 min, espera e entra, como em Chefes globais. Se não, fecha a lista e faz uma Dungeon inteira (a escolhida em Modo, com rota gravada ou automático). Ao sair, confere os favoritos de novo e repete. Quando acabam as chaves, fica só nos chefes globais até a virada do dia de Brasília e então volta a alternar. Erro para entrar na Dungeon pausa só a parte da Dungeon por 30 min.
+- A Dungeon não é interrompida por um chefe que nasça no meio dela, para não perder a chave. Favoritos sem horário conhecido não impedem a Dungeon. A build do modo vale para as duas atividades (padrão Build 1). O farm de poções comum não interrompe o ciclo; o farm automático por falta de ouro continua valendo.
+- Chefes 2.13.0, Dungeons 1.7.0. Atualize o Bot Completo, recarregue, escolha **Modo → Chefes + Dungeon**, selecione a Dungeon e aplique. Testado em simulação; ainda não validado numa sessão real.
+
 ## 3.31.2
 
 - **Modo automático de Dungeon pega o que está perto antes de ir longe.** Moedas, baús e câmaras a até ~250 px de caminho são coletados na hora. Antes, alavancas, quebráveis e estátuas tinham prioridade fixa, e o bot largava uma moeda ao lado para atravessar o mapa e voltar depois. A ordem obrigatória das alavancas da sequência continua respeitada.

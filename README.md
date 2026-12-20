@@ -1,5 +1,9 @@
 # ARC Bot Completo
 
+## Chefes + Dungeon · 3.32.0
+
+Em **Modo → Chefes + Dungeon**, escolha a Dungeon e aplique. O bot confere os favoritos: com algum vivo ou nascendo em até 3 minutos, espera e entra no chefe. Sem isso, faz uma Dungeon inteira e, ao sair, confere de novo. Quando as chaves acabam, segue só nos chefes globais até o dia seguinte.
+
 ## Dungeon com rota gravada · 3.30.0
 
 1. **Modo → Dungeon**, escolha a Dungeon e clique em **Mapear esta Dungeon** (ou **Apagar e remapear**, se já houver rota). O jogo recarrega no Aprendizado.

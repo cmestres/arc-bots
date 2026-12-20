@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.31.2
+// @version      3.32.0
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -827,7 +827,8 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     const CHAVE = 'arcCompletoModosV1';
     const DIA_KEY = 'arcCompletoDiarioV1';
     const FARM_KEY = 'arcCompletoFarmPocoesV1';
-    const MODOS = { globais: 'Chefes globais', chefesXP: 'Chefes + Upar', chefesMineracao: 'Chefes + Mineração', chefesPesca: 'Chefes + Pescaria', upar: 'Upar', sobrevivencia: 'Sobrevivência', pocoes: 'Farmar poções', dungeon: 'Dungeon', mapa: 'Chefes de mapa', pesca: 'Pescaria', mineracao: 'Mineração', rotina: 'Rotina completa' };
+    const DG_KEY = 'arcChefesDungeonV1';
+    const MODOS = { globais: 'Chefes globais', chefesXP: 'Chefes + Upar', chefesMineracao: 'Chefes + Mineração', chefesPesca: 'Chefes + Pescaria', chefesDungeon: 'Chefes + Dungeon', upar: 'Upar', sobrevivencia: 'Sobrevivência', pocoes: 'Farmar poções', dungeon: 'Dungeon', mapa: 'Chefes de mapa', pesca: 'Pescaria', mineracao: 'Mineração', rotina: 'Rotina completa' };
     function diaBrasilia(data = new Date()) {
         const partes = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(data);
         const valor = Object.fromEntries(partes.filter(p => p.type !== 'literal').map(p => [p.type, p.value]));
@@ -906,10 +907,38 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             farmForcado = farmPocoes && salvoFarm?.forcado?.mapa ? salvoFarm.forcado : null;
         } catch (_) {}
         // O farm automático por falta de ouro sobrevive à recarga também nos modos combinados.
-        if (config.modo === 'sobrevivencia' || (!farmForcado && ['chefesXP', 'chefesMineracao', 'chefesPesca'].includes(config.modo === 'rotina' ? config.rotinaAtividade : config.modo))) { farmPocoes = false; farmForcado = null; }
-        const atividade = () => farmPocoes ? 'pocoes' : (config.modo === 'rotina' ? config.rotinaAtividade : config.modo);
+        if (config.modo === 'sobrevivencia' || (!farmForcado && ['chefesXP', 'chefesMineracao', 'chefesPesca', 'chefesDungeon'].includes(config.modo === 'rotina' ? config.rotinaAtividade : config.modo))) { farmPocoes = false; farmForcado = null; }
+        const modoBase = () => config.modo === 'rotina' ? config.rotinaAtividade : config.modo;
+        // Chefes + Dungeon alterna entre as fases 'globais' e 'dungeon'. A fase sobrevive à recarga.
+        let dg = { fase: 'globais', semChaves: '', bloqueioAte: 0 };
+        try { dg = { ...dg, ...(JSON.parse(storage.getItem(DG_KEY) || '{}') || {}) }; } catch (_) {}
+        if (dg.fase !== 'dungeon') dg.fase = 'globais';
+        const salvarDg = () => { try { storage.setItem(DG_KEY, JSON.stringify(dg)); } catch (_) {} };
+        const atividade = () => farmPocoes ? 'pocoes' : modoBase() === 'chefesDungeon' ? dg.fase : modoBase();
         const api = {
-            config, MODOS, motores, atividadeAtual: atividade, diaBrasilia,
+            config, MODOS, motores, atividadeAtual: atividade, modoBase, diaBrasilia,
+            // ---------- Chefes + Dungeon ----------
+            dgFase: () => dg.fase,
+            decidirChefesDungeon: (agenda, t) => decidirChefesDungeon(agenda, t),
+            dgDisponivel(agora = Date.now()) {
+                return modoBase() === 'chefesDungeon' && dg.semChaves !== diaBrasilia() && agora >= (dg.bloqueioAte || 0);
+            },
+            dgIniciar(motivo = '') {
+                if (modoBase() !== 'chefesDungeon' || dg.fase === 'dungeon' || !api.dgDisponivel()) return false;
+                dg.fase = 'dungeon'; geracao++; salvarDg();
+                api.log('Chefes + Dungeon · indo para a Dungeon' + (motivo ? ' · ' + motivo : ''));
+                return true;
+            },
+            // semChaves: só chefes até a virada do dia de Brasília. bloqueioMs: pausa a Dungeon por um tempo.
+            dgConcluir({ semChaves = false, bloqueioMs = 0, motivo = '' } = {}) {
+                if (modoBase() !== 'chefesDungeon') return false;
+                if (semChaves) dg.semChaves = diaBrasilia();
+                if (bloqueioMs > 0) dg.bloqueioAte = Date.now() + bloqueioMs;
+                const mudou = dg.fase !== 'globais';
+                dg.fase = 'globais'; if (mudou) geracao++; salvarDg();
+                api.log('Chefes + Dungeon · conferindo os chefes' + (motivo ? ' · ' + motivo : ''));
+                return true;
+            },
             farmPocoesAtiva: () => farmPocoes,
             farmPocoesForcado: () => farmForcado,
             // forcado: {mapa, nome, alvo}. Usado quando falta ouro para comprar poções.
@@ -917,7 +946,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             iniciarFarmPocoes(opcoes = {}) {
                 const forcado = opcoes.forcado ? { mapa: String(opcoes.mapa || ''), nome: String(opcoes.nome || opcoes.mapa || ''), alvo: Math.max(50, Math.min(500, Math.trunc(Number(opcoes.alvo) || 250))) } : null;
                 if (config.modo === 'sobrevivencia' || !core?.cfg.ligado) return false;
-                if (forcado ? !forcado.mapa : (['chefesXP', 'chefesMineracao', 'chefesPesca'].includes(atividade()) || !core.cfg.farmarPocoes)) return false;
+                if (forcado ? !forcado.mapa : (['chefesXP', 'chefesMineracao', 'chefesPesca'].includes(atividade()) || modoBase() === 'chefesDungeon' || !core.cfg.farmarPocoes)) return false;
                 if (farmPocoes) return true;
                 farmPocoes = true; farmForcado = forcado; geracao++;
                 storage.setItem(FARM_KEY, JSON.stringify({ ativo: true, forcado }));
@@ -975,6 +1004,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                 if (api.emEncontro()) throw new Error('Saia da luta antes de trocar o modo.');
                 api.pausar();
                 farmPocoes = false; farmForcado = null; storage.removeItem?.(FARM_KEY);
+                dg.fase = 'globais'; salvarDg();
                 // O recarregamento descarta rotas e tarefas pendentes do modo anterior.
                 storage.setItem(CHAVE, JSON.stringify(proxima));
                 return proxima;
@@ -987,7 +1017,10 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                 api.log(`Chefe de mapa ${nome || ''}: ${diario.chefesMapa}/${config.limiteMapa || '∞'} hoje`);
                 if (api.limiteMapaAtingido()) api.pausar('Limite diário de chefes de mapa atingido; reinicia à meia-noite de Brasília.');
             },
-            buildNecessaria(modo = atividade()) { return config.builds[modo] || 1; },
+            buildNecessaria(modo = atividade()) {
+                if (modoBase() === 'chefesDungeon' && ['globais', 'dungeon'].includes(modo)) return config.builds.chefesDungeon || 1;
+                return config.builds[modo] || 1;
+            },
             prepararModo() {
                 if (atividade() === 'sobrevivencia' || !core?.garantirBuild) return true;
                 if (core.buildAtiva?.() === api.buildNecessaria()) return true;
@@ -1012,7 +1045,19 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         };
         return api;
     }
-    return { criarRuntime, normalizarConfig, selecionarMapa, diaBrasilia, minutosBrasilia, modoAgenda, CHAVE, DIA_KEY, FARM_KEY, MODOS };
+    // Chefes + Dungeon: 'chefe' espera favorito vivo ou que nasce em até 3 min; senão 'dungeon'.
+    const JANELA_CHEFE_MS = 180000;
+    function decidirChefesDungeon(agenda, t = Date.now()) {
+        if (!agenda?.pronta) return { acao: 'consultar' };
+        const chefes = Array.isArray(agenda.chefes) ? agenda.chefes : [];
+        const vivo = chefes.find(c => c.vivo);
+        if (vivo) return { acao: 'chefe', chefe: vivo, motivo: vivo.nome + ' está vivo' };
+        const proximos = chefes.filter(c => Number.isFinite(c.proximoEm)).sort((a, b) => a.proximoEm - b.proximoEm);
+        const p = proximos[0];
+        if (p && p.proximoEm - t <= JANELA_CHEFE_MS) return { acao: 'chefe', chefe: p, motivo: p.nome + ' nasce em ' + Math.max(0, Math.ceil((p.proximoEm - t) / 60000)) + ' min' };
+        return { acao: 'dungeon', chefe: p || null, motivo: p ? 'próximo favorito ' + p.nome + ' em ' + Math.ceil((p.proximoEm - t) / 60000) + ' min' : 'nenhum favorito com horário' };
+    }
+    return { criarRuntime, normalizarConfig, selecionarMapa, diaBrasilia, minutosBrasilia, modoAgenda, decidirChefesDungeon, JANELA_CHEFE_MS, CHAVE, DIA_KEY, FARM_KEY, DG_KEY, MODOS };
 });
 
 (function(factory) {
@@ -1668,6 +1713,16 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         if ((cfg.vendaLeilao || cfg.vendaFerreiro) && pode('vendas', Math.max(3, cfg.vendaIntervalo) * 60000)) { xp?.interromper(); rodarVendas(); return true; }
         return false;
     }
+    function decidirIrParaDungeon() {
+        const api = RT.agendaFavoritos;
+        if (!api?.ler) return false;
+        let agenda; try { agenda = api.ler(); } catch (_) { return false; }
+        const d = RT.decidirChefesDungeon ? RT.decidirChefesDungeon(agenda, Date.now()) : { acao: 'consultar' };
+        if (d.acao === 'chefe') { status('Chefes + Dungeon · aguardando: ' + d.motivo); return false; }
+        if (d.acao !== 'dungeon') return false;
+        try { api.fechar?.(); } catch (_) {}
+        return RT.dgIniciar(d.motivo);
+    }
     function procurarChefe() {
         if (!pode('busca', BUSCA_MS)) return;
 
@@ -1711,6 +1766,8 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                         !(listaAberta() && (!abaFavoritos()?.classList.contains('on') || botaoEntrar()))));
                 return;
             }
+            // Chefes + Dungeon: sem favorito vivo nem nascendo em até 3 min, vai fazer uma Dungeon inteira.
+            if (RT?.dgDisponivel?.() && RT.atividadeAtual() === 'globais' && decidirIrParaDungeon()) return;
             // sem chefe pra entrar agora: aproveita pra repor poções se alguma estiver abaixo de 50
             const lista = faltando();
             if (cfg.farmarPocoes && lista.length && RT?.iniciarFarmPocoes?.()) return;
@@ -8875,6 +8932,8 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         if (venceu) { est.ok++; } else { est.falhas++; }
         salvaEst();
         log('run terminou ' + (venceu ? '(100%)' : '(incompleta)') + ' — total ' + est.ok + ' ok / ' + est.falhas + ' falhas');
+        // Chefes + Dungeon: uma Dungeon por vez. Ao sair, volta a conferir os favoritos.
+        if (RT?.modoBase?.() === 'chefesDungeon') { RT.dgConcluir({ motivo: 'Dungeon ' + (venceu ? 'concluída' : 'incompleta') }); ocupado = false; return; }
         if (cfg.ntfyCadaRun) ntfy('Dungeon ' + (venceu ? 'concluida' : 'incompleta'), (listaDgs()[cfg.dungeon] || {}).nome + ' — runs: ' + est.ok + ' ok, ' + est.falhas + ' falhas', venceu ? 'white_check_mark' : 'warning');
         await sleep(2500); ocupado = false; return; // próximo tique segue para entrar de novo
       }
@@ -8891,6 +8950,15 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     } catch (e) { ocupado = false; if (e.name !== 'ArcPausa') log('erro: ' + e.message); }
   }
   function terminar(motivo) {
+    // Chefes + Dungeon: o fim da Dungeon não pausa o bot. Sem chaves, segue só nos chefes até amanhã.
+    if (RT?.modoBase?.() === 'chefesDungeon') {
+      segura([]); fase = 'parado';
+      const semChaves = /chave/i.test(motivo);
+      RT.dgConcluir({ semChaves, bloqueioMs: semChaves ? 0 : 30 * 60000, motivo: motivo + (semChaves ? ' · só chefes globais até amanhã' : ' · Dungeon pausada por 30 min') });
+      log('Chefes + Dungeon · ' + motivo);
+      if (semChaves) ntfy('ARC: acabaram as chaves', 'Chefes + Dungeon: ' + est.ok + ' Dungeons concluídas hoje. Seguindo só nos chefes globais.', 'key');
+      return;
+    }
     est.ligado = false; salvaEst(); segura([]); fase = 'parado';
     if (RT) RT.pausar(motivo);
     const nome = (listaDgs()[cfg.dungeon] || {}).nome || cfg.dungeon; const f = podeForjar();
@@ -9013,7 +9081,8 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
       },
       parar() { if (D) { D.ultPos = null; D.peso = null; D.quebra = null; } segura([]); try { const C = ctx(); if (C?.d.auto) C.V.auto(false); } catch (_) {} },
     });
-    if (RT.atividadeAtual() !== 'dungeon') return;
+    // Chefes + Dungeon também precisa do motor: a fase Dungeon começa sem recarregar a página.
+    if (RT.atividadeAtual() !== 'dungeon' && RT.modoBase?.() !== 'chefesDungeon') return;
   }
   start();
 })();
@@ -11834,6 +11903,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         const descricoes = {
             mineracao: 'Menu → Profissões → Minas Profundas. Varre o 1º andar até 185,116. Confere nível, XP e durabilidade. Conserto opcional com Osric e troca de servidor após examinar a região.',
             chefesMineracao: 'Memoriza o horário de cada favorito e interrompe a mineração 10 s antes do próximo. Varre a mina até 185,116 e pode trocar servidor ao final. Eventos aleatórios e horários desconhecidos recebem nova consulta. Uma falha suspende somente a mineração e continua buscando chefes; pause e ligue para tentar novamente. Usa a mesma build nas duas atividades e não distribui pontos.',
+            chefesDungeon: 'Confere os chefes favoritos. Se algum estiver vivo ou nascer em até 3 min, espera e entra. Se não, faz uma Dungeon inteira da lista abaixo e, ao sair, confere os favoritos de novo. Sem chaves, fica só nos chefes globais até o dia seguinte. A build vale para chefes e Dungeon.',
             chefesPesca: 'Prioriza os favoritos. Pesca nas folgas com a build deste modo e para 10 s antes do próximo chefe. Ao acabar a isca, segue só nos chefes. Início e fim pelo ntfy se os avisos estiverem ligados.',
             chefesXP: 'Prioriza os chefes globais favoritos. Na espera, usa o mesmo motor de Upar: mapa automático ou fixo, progressão, grupo, spots, skills, buffs e poções. Distribui pontos pelo plano do Upar na mesma build, fora da luta com o chefe.',
             globais: 'Entra nos favoritos dos chefes globais, com o fluxo já existente.',
@@ -11853,7 +11923,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             mostrarCampo(modo);
             $('arc-reparo-op').hidden = $('arc-teto-op').hidden = $('arc-min-srv-op').hidden = !['mineracao', 'chefesMineracao'].includes(modo);
             $('arc-min-op').hidden = !['mineracao', 'chefesMineracao'].includes(modo);
-            $('arc-modo-dungeon').hidden = modo !== 'dungeon'; $('arc-modo-mapa').hidden = modo !== 'mapa';
+            $('arc-modo-dungeon').hidden = !['dungeon', 'chefesDungeon'].includes(modo); $('arc-modo-mapa').hidden = modo !== 'mapa';
             $('arc-modo-build').value = String(cfg.builds[modo] || 1);
             if(['upar','chefesXP'].includes(modo))preencherPontos();
             const aprender = modo === 'aprendizado' || modo === 'gravacao';
@@ -12023,7 +12093,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.31.2';
+    const VERSAO = '3.32.0';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',

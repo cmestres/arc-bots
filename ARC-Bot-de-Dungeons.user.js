@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot de Dungeons
 // @namespace    arc-bot-dungeons
-// @version      1.6.2
+// @version      1.7.0
 // @description  Faz as dungeons sozinho: pega moedas, baús, alavancas (na ordem certa), runas, câmara secreta e chefe; entra de novo até acabar as chaves e avisa no ntfy.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -865,6 +865,8 @@
         if (venceu) { est.ok++; } else { est.falhas++; }
         salvaEst();
         log('run terminou ' + (venceu ? '(100%)' : '(incompleta)') + ' — total ' + est.ok + ' ok / ' + est.falhas + ' falhas');
+        // Chefes + Dungeon: uma Dungeon por vez. Ao sair, volta a conferir os favoritos.
+        if (RT?.modoBase?.() === 'chefesDungeon') { RT.dgConcluir({ motivo: 'Dungeon ' + (venceu ? 'concluída' : 'incompleta') }); ocupado = false; return; }
         if (cfg.ntfyCadaRun) ntfy('Dungeon ' + (venceu ? 'concluida' : 'incompleta'), (listaDgs()[cfg.dungeon] || {}).nome + ' — runs: ' + est.ok + ' ok, ' + est.falhas + ' falhas', venceu ? 'white_check_mark' : 'warning');
         await sleep(2500); ocupado = false; return; // próximo tique segue para entrar de novo
       }
@@ -881,6 +883,15 @@
     } catch (e) { ocupado = false; if (e.name !== 'ArcPausa') log('erro: ' + e.message); }
   }
   function terminar(motivo) {
+    // Chefes + Dungeon: o fim da Dungeon não pausa o bot. Sem chaves, segue só nos chefes até amanhã.
+    if (RT?.modoBase?.() === 'chefesDungeon') {
+      segura([]); fase = 'parado';
+      const semChaves = /chave/i.test(motivo);
+      RT.dgConcluir({ semChaves, bloqueioMs: semChaves ? 0 : 30 * 60000, motivo: motivo + (semChaves ? ' · só chefes globais até amanhã' : ' · Dungeon pausada por 30 min') });
+      log('Chefes + Dungeon · ' + motivo);
+      if (semChaves) ntfy('ARC: acabaram as chaves', 'Chefes + Dungeon: ' + est.ok + ' Dungeons concluídas hoje. Seguindo só nos chefes globais.', 'key');
+      return;
+    }
     est.ligado = false; salvaEst(); segura([]); fase = 'parado';
     if (RT) RT.pausar(motivo);
     const nome = (listaDgs()[cfg.dungeon] || {}).nome || cfg.dungeon; const f = podeForjar();
@@ -1003,7 +1014,8 @@
       },
       parar() { if (D) { D.ultPos = null; D.peso = null; D.quebra = null; } segura([]); try { const C = ctx(); if (C?.d.auto) C.V.auto(false); } catch (_) {} },
     });
-    if (RT.atividadeAtual() !== 'dungeon') return;
+    // Chefes + Dungeon também precisa do motor: a fase Dungeon começa sem recarregar a página.
+    if (RT.atividadeAtual() !== 'dungeon' && RT.modoBase?.() !== 'chefesDungeon') return;
   }
   start();
 })();

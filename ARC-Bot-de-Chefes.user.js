@@ -471,6 +471,16 @@
         if ((cfg.vendaLeilao || cfg.vendaFerreiro) && pode('vendas', Math.max(3, cfg.vendaIntervalo) * 60000)) { xp?.interromper(); rodarVendas(); return true; }
         return false;
     }
+    function decidirIrParaDungeon() {
+        const api = RT.agendaFavoritos;
+        if (!api?.ler) return false;
+        let agenda; try { agenda = api.ler(); } catch (_) { return false; }
+        const d = RT.decidirChefesDungeon ? RT.decidirChefesDungeon(agenda, Date.now()) : { acao: 'consultar' };
+        if (d.acao === 'chefe') { status('Chefes + Dungeon · aguardando: ' + d.motivo); return false; }
+        if (d.acao !== 'dungeon') return false;
+        try { api.fechar?.(); } catch (_) {}
+        return RT.dgIniciar(d.motivo);
+    }
     function procurarChefe() {
         if (!pode('busca', BUSCA_MS)) return;
 
@@ -514,6 +524,8 @@
                         !(listaAberta() && (!abaFavoritos()?.classList.contains('on') || botaoEntrar()))));
                 return;
             }
+            // Chefes + Dungeon: sem favorito vivo nem nascendo em até 3 min, vai fazer uma Dungeon inteira.
+            if (RT?.dgDisponivel?.() && RT.atividadeAtual() === 'globais' && decidirIrParaDungeon()) return;
             // sem chefe pra entrar agora: aproveita pra repor poções se alguma estiver abaixo de 50
             const lista = faltando();
             if (cfg.farmarPocoes && lista.length && RT?.iniciarFarmPocoes?.()) return;
