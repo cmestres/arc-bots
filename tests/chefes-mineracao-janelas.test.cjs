@@ -28,6 +28,7 @@ function jogo() {
         viajar(){if(modal!=='profissoes')return false;mina=true;modal='';registrar('viajar');return true;},
         campo(){if(modal)return false;registrar('jazida');return true;},
         fecharChefes(){if(modal==='chefes'){modal='';registrar('fechar chefes');}return modal!=='chefes';},
+        agendaChefes:()=>({pronta:true,chefes:[{key:'ignaroth',nome:'Ignaroth',proximoEm:null}]}),
         cancelar(){if(modal==='profissoes')modal='';},
     };
     const motor=criarEsperaChefes(runtime,ui,()=>now);
@@ -41,7 +42,8 @@ function jogo() {
         pode(k,ms){if(now-ultimaBusca<ms)return false;ultimaBusca=now;return true;},
         listaAberta:()=>modal==='chefes',abaFavoritos:()=>aba,botaoEntrar:()=>favorito?'entrar':null,
         naArena:()=>arena,sorteioAberto:()=>false,status(){},
-        document:{querySelector:s=>s==='.wb-abox .wb-x'?'fechar chefes':'abrir chefes'},
+        visivel:Boolean,
+        document:{querySelector:s=>s==='#wbList'?null:s==='.wb-abox .wb-x'?'fechar chefes':'abrir chefes'},
         clicar(b){
             if(b===aba){favoritos=true;registrar('favoritos');}
             else if(b==='abrir chefes'){modal='chefes';favoritos=false;registrar('abrir chefes');}
@@ -58,16 +60,14 @@ function jogo() {
             if(now>=coletaEm){coletaEm=now+210;motor.tick();}
         }
     }
-    return {rodar,acoes,motor,favorito(){favorito=true;return now;}};
+    return {rodar,acoes,motor,favorito(){favorito=true;motor.avisarNascimento('ignaroth');return now;}};
 }
 
 test('janelas que se substituem permitem Menu → Profissões → Minas e coleta antes da próxima consulta',()=>{
     const h=jogo();h.rodar(24000);
     assert.ok(h.acoes.some(a=>a.acao==='viajar'),'precisa concluir a viagem apesar das consultas aos chefes');
     assert.ok(h.acoes.some(a=>a.acao==='jazida'),'precisa sair da preparação e clicar numa jazida');
-    const fechou=h.acoes.findIndex(a=>a.acao==='fechar chefes');
-    const reabriu=h.acoes.slice(fechou+1).find(a=>a.acao==='abrir chefes');
-    assert.ok(reabriu.t-h.acoes[fechou].t>=5000,'reserva um intervalo para a mineração usar os menus');
+    assert.equal(h.acoes.filter(a=>a.acao==='abrir chefes').length,1,'não reabre a janela durante a espera memorizada');
     const nasceu=h.favorito();h.rodar(8000);
     const entrou=h.acoes.find(a=>a.acao==='entrar');
     assert.ok(entrou && entrou.t-nasceu<=8000,'continua consultando e prioriza o favorito no próximo ciclo');

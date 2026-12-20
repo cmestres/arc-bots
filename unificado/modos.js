@@ -210,7 +210,7 @@
 
         const descricoes = {
             mineracao: 'Menu → Profissões → Minas Profundas. 1º andar: Ferro Nv 1, Jade e Granada a partir do Nv 2. Confere XP e durabilidade. Não conserta nem vende itens.',
-            chefesMineracao: 'Prioriza os chefes globais favoritos e minera no primeiro andar das Minas Profundas na espera. Suspende a mineração sem ferramenta, com mochila cheia ou falha de coleta; continua buscando chefes. Pausar e ligar permite tentar a mineração novamente. Usa a mesma build nas duas atividades e não distribui pontos.',
+            chefesMineracao: 'Memoriza o horário de cada favorito e interrompe a mineração 10 s antes do próximo. Já nas Minas, confere a picareta e coleta sem viajar novamente. Eventos aleatórios e horários desconhecidos recebem nova consulta. Uma falha suspende somente a mineração e continua buscando chefes; pause e ligue para tentar novamente. Usa a mesma build nas duas atividades e não distribui pontos.',
             chefesXP: 'Prioriza os chefes globais favoritos. Na espera, usa o mesmo motor de Upar: mapa automático ou fixo, progressão, grupo, spots, skills, buffs e poções. Não distribui pontos neste modo.',
             globais: 'Entra nos favoritos dos chefes globais, com o fluxo já existente.',
             sobrevivencia: 'Só usa poções. Ative Tomar poções em Funções e defina os limites em Ajustes → Poções. Zero desativa o recurso. O automático do jogo continua sob seu controle.',

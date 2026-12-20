@@ -35,7 +35,8 @@ function ambiente({ radar = null, modo = 'chefesMineracao' } = {}) {
         Date: { now: () => t }, pode: () => true, campoXP: () => motor,
         listaAberta: () => lista, abaFavoritos: () => ({ classList: { contains: () => true } }),
         botaoEntrar: () => favorito ? 'entrar' : null, naArena: () => arena, sorteioAberto: () => sorteio,
-        document: { querySelector: sel => sel === '.wb-abox .wb-x' ? 'fechar lista' : 'abrir lista' },
+        visivel:Boolean,
+        document: { querySelector: sel => sel === '#wbList' ? null : sel === '.wb-abox .wb-x' ? 'fechar lista' : 'abrir lista' },
         clicar(b) { acoes.push(b); if (b === 'entrar') arena = true; if (b === 'abrir lista') lista = true; if (b === 'fechar lista') lista = false; }, status() {} };
     vm.runInNewContext(source.slice(start,end) + ';globalThis.procurar=procurarChefe;', ctx);
     function step(ms = 400) {
@@ -108,6 +109,14 @@ test('sem nova consulta aos favoritos expira a autorização e exige reler a pro
     assert.equal(h.campos().length, antes);
     h.advance(1700); h.motor.aguardar(() => true);
     assert.equal(h.acoes.at(-1), 'abrir profissão');
+});
+
+test('a lista de chefes ainda carregando não é reaberta e não libera a coleta sem consultar favoritos',()=>{
+    const h=ambiente();
+    h.ctx.listaAberta=()=>false;
+    h.ctx.document.querySelector=s=>s==='#wbList'?{}:'abrir lista';
+    for(let i=0;i<5;i++){h.advance(1000);h.ctx.procurar();h.motor.tick();}
+    assert.equal(h.acoes.length,0);assert.equal(h.motor.permitido(),false);
 });
 
 test('consultar a lista mantém a coleta pendente sem cliques enquanto Favoritos não está pronto', () => {

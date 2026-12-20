@@ -4,6 +4,18 @@
 
 O Bot Completo reúne as atividades do jogo, a categoria **Rotina completa** e o **Alerta de Chat** em **um userscript e um painel**, incluindo agenda, rotina diária, notificações, Pescaria e comandos via ntfy. A versão atual está na [`main`](https://github.com/cmestres/arc-bots/tree/main), incluindo a integração das gravações da Galeria e da Tumba. As rodadas automáticas completas dessas duas dungeons ainda precisam de validação no jogo.
 
+## Agenda dos chefes e abertura da Mineração · 3.24.0
+
+Atualize somente **ARC-Bot-Completo.user.js**, recarregue e ligue **Chefes + Mineração**. A suspensão antiga é descartada ao recarregar. O solver Python não precisa ser atualizado.
+
+O bot consulta os favoritos uma vez e memoriza o horário de reaparecimento de cada um pelo contador do jogo. Fecha a lista e minera até **dez segundos antes do próximo favorito**; então interrompe a coleta e abre a lista, mantendo-a aberta até liberar a entrada. Depois da luta e do sorteio, consulta os novos horários. O painel e o log mostram o próximo favorito e seu horário. A agenda fica em memória nesta aba e é refeita após recarregar; não assume que um chefe sempre terá o mesmo intervalo.
+
+Avisos de nascimento de um favorito antecipam a consulta, inclusive em eventos aleatórios. Alterar favoritos, voltar após uma longa interrupção ou mudar o relógio para trás invalida a agenda. Sem horário confiável, usa uma reconsulta de até um minuto; lista ainda carregando ou chefe vivo indisponível usam 15 segundos. Uma lista já aberta pode ser conferida antes desses prazos. Durante a espera final não minera.
+
+A abertura de Profissões usa o botão visível correto ou a própria ação de abrir o painel do jogo. Não trata o contêiner `.rtp-menu` como botão, não reabre **Carregando…** e seleciona **Mineração → Início** quando necessário. Espera os dados de XP e durabilidade antes de agir. Se já estiver nas Minas Profundas, identifica o mapa ativo, confere a ferramenta e coleta ali, sem solicitar nova viagem. Só usa **Ir para as Minas Profundas** quando está fora delas.
+
+Mantém a perseguição de chefes da 3.23.0 e os padrões de builds, skills, buffs, tiers, distribuição de pontos e ouro. A compra inicial de picareta permanece opcional e desligada por padrão. Os testes são simulados; ainda falta conferir esta versão numa sessão real.
+
 ## Perseguir chefes · 3.23.0
 
 Atualize **ARC-Bot-Completo.user.js** e recarregue. Em **Funções**, ligue **Aproximar e perseguir chefes** para manter o personagem perto do alvo e aproveitar skills que atingem ao redor do herói. A opção começa desligada, é salva no navegador e pode ser ligada/desligada durante a sessão, sem aplicar outro modo nem recarregar.
@@ -18,7 +30,7 @@ Atualize **ARC-Bot-Completo.user.js**, recarregue e escolha **Modo → Função 
 
 Sem favorito disponível, usa o mesmo motor do modo Mineração: para a Caçada, abre **Menu → Profissões → Minas Profundas**, confere a picareta e minera no primeiro andar. Ferro exige profissão Nv 1; Jade e Granada, Nv 2. Ao aparecer um favorito, interrompe a coleta antes de entrar. Não minera durante a luta, o sorteio ou um desafio na tela. Depois retoma pelas Minas, relendo XP e durabilidade.
 
-Na 3.22.0, a lista era reaberta a cada segundo e podia fechar Menu/Profissões antes de concluir a viagem, deixando o bot preso nas consultas. Agora, depois de confirmar que não há favorito, fecha a lista pelo controle da própria janela e reserva **cinco segundos para minerar** antes da próxima consulta. Durante a consulta não envia cliques de mineração. Se a lista já estiver aberta, pode conferi-la antes desse prazo. A autorização expira em até oito segundos sem renovação; uma falha ao fechar a janela aparece com o motivo no painel/log.
+Na 3.22.0, a lista era reaberta a cada segundo e podia fechar Menu/Profissões antes de concluir a viagem. A 3.23.0 introduziu um intervalo de cinco segundos. A **3.24.0 substitui esse intervalo pela agenda memorizada descrita acima**, com interrupção dez segundos antes do próximo favorito. Uma falha ao fechar a janela aparece com o motivo no painel/log.
 
 Picareta quebrada/ausente, mochila cheia, limite horário e falhas de coleta **suspendem somente a mineração**; os chefes continuam. O motivo aparece no painel e no log. Resolva o problema e pause/ligue o bot para tentar minerar novamente. Não conserta ferramentas nem vende minérios automaticamente. A compra inicial de Picareta de Ferro permanece opcional e desligada por padrão: habilitá-la pode gastar **5.000 de ouro**, com uma única solicitação por sessão.
 

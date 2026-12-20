@@ -2,6 +2,15 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## 3.24.0
+
+- Atualize somente o Completo, recarregue e ligue Chefes + Mineração. A agenda em memória registra os prazos absolutos exibidos pelo jogo para cada favorito e interrompe a coleta **dez segundos antes do próximo**. Mantém a lista aberta na espera final e relembra os horários após luta/sorteio. Próximo favorito e horário aparecem no painel/log. Chefes 2.12.0 mantém o controlador ativo sem abrir janelas a cada segundo e aguarda a lista ainda carregando sem reabri-la.
+- Avisos nativos de nascimento de favoritos antecipam a consulta, inclusive de eventos aleatórios. Mudanças nos favoritos, relógio voltando e retorno após longa interrupção invalidam os horários. Dados ausentes/vencidos usam reconsulta em até um minuto; carregamento e chefe vivo sem entrada disponível usam 15 segundos. Não confunde o prazo de desaparecimento de um chefe vivo com seu próximo nascimento.
+- Corrige abertura de Menu/Profissões: seleciona o botão visível correto em vez do contêiner `.rtp-menu`, com alternativa pela ação nativa de abrir Profissões. Reconhece `#profBox` durante Carregando, sem repetir a abertura, e volta a Mineração/Início quando necessário. Dá tempo para os dados de XP/durabilidade chegarem e inclui o diagnóstico da abertura no erro final.
+- Reconhece Minas Profundas pelo mapa ativo e mantém a coleta no local sem pedir outra viagem. Fora das Minas, usa o botão nativo de viagem após conferir a ferramenta. Reconhece o texto atual de picareta quebrada mesmo sem contador de durabilidade.
+- Mantém a perseguição opcional da 3.23.0, builds, tiers, skills/buffs, pontos e gastos de ouro. Compra inicial de picareta continua opcional, desligada por padrão, por 5.000 de ouro. Solver Python sem alterações. Validação por simulação, sem sessão real no jogo nesta entrega.
+- Validação: **244 de 247 testes JavaScript passaram**, com as mesmas três falhas antigas de comandos remotos `/f5`/`/reload`. Testes novos usam os seletores atuais do painel e cobrem abertura nativa/fallback, Carregando por cinco segundos, já nas Minas sem viagem, troca para Início, agenda longa sem abrir janelas, interrupção dez segundos antes, evento aleatório, favoritos alterados e controlador parado. Sintaxe e build reproduzível conferidos.
+
 ## 3.23.0
 
 - Atualize somente o Completo e recarregue. Nova opção **Funções → Aproximar e perseguir chefes**, desligada por padrão, com preferência salva e alteração imediata. Aproxima da posição atual do chefe e acompanha novos deslocamentos em Chefes globais, Chefes de mapa, Upar, Chefes + Upar e Chefes + Mineração, inclusive pela Rotina. Não persegue mobs comuns nem muda a navegação de Dungeon.

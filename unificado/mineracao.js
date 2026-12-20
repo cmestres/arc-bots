@@ -13,7 +13,7 @@
         const d = t.match(/Durabilidade\s*:?\s*(\d+)\s*\/\s*(\d+)/i);
         const xp = t.match(/([\d.]+)\s*\/\s*([\d.]+)\s*XP/i);
         const nv = t.match(/Mineração\s*[·:-]?\s*Nv\.?\s*(\d+)/i);
-        return { sem:/sem picareta/i.test(t), dur:d ? +d[1] : null, max:d ? +d[2] : null,
+        return { sem:/sem picareta/i.test(t), dur:d ? +d[1] : /Quebrada:\s*conserte/i.test(t) ? 0 : null, max:d ? +d[2] : null,
             meta:xp ? +xp[2].replace(/\./g,'') : null,
             xp:xp ? +xp[1].replace(/\./g,'') : null, nv:nv ? +nv[1] : null };
     }
@@ -255,16 +255,45 @@
         if(!mina && vagas && +vagas[1]<+vagas[2])return;
         if(/mochila cheia|100%\s*cheia/i.test(avisos))return 'Mochila cheia';
     }
-    function nasMinas(m,t,src){
+    function nasMinas(m,t,src,mapaAtivo=''){
+        if(mapaAtivo==='minas_profundas')return true;
         if(/Você está nas Minas Profundas/i.test(t) || /Minas Profund/i.test(m))return true;
         return /Guilda dos Aventureiros/i.test(m) && /[?&]mapa=minas_profundas(?:&|$)/i.test(src);
     }
-    function interfaceJogo(doc) {
+    // data-ends é o prazo absoluto desenhado pelo cliente, não o texto do contador.
+    function lerAgendaChefes(doc,agora=Date.now()){
+        const aba=doc.querySelector('.wb-tab-fav');
+        const corpo=doc.querySelector('#wbRows .wb-tabbody-fav');
+        if(!aba?.classList.contains('on') || !corpo)return {pronta:false,chefes:[]};
+        const chefes=[...corpo.querySelectorAll('.wb-row')].map(linha=>{
+            const key=linha.getAttribute('data-key') || '';
+            const nome=norm(linha.querySelector('.wb-name')?.textContent).replace(/entrada Nv.*$/i,'').replace(/[★☆]/g,'').trim() || key;
+            const vivo=linha.classList.contains('alive');
+            const bruto=Number(linha.querySelector('.wb-t[data-ends]')?.getAttribute('data-ends'));
+            const proximoEm=!vivo && Number.isFinite(bruto) && bruto>0 && bruto>=agora-30000 ? bruto : null;
+            return {key,nome,vivo,proximoEm};
+        });
+        return {pronta:true,chefes};
+    }
+    function planejarAgenda(agenda,t){
+        const chefes=agenda?.pronta && Array.isArray(agenda.chefes)?agenda.chefes:[];
+        const conhecidos=chefes.filter(c=>Number.isFinite(c.proximoEm) && c.proximoEm>=t-30000)
+            .sort((a,b)=>a.proximoEm-b.proximoEm);
+        const proximo=conhecidos[0] || null;
+        const espera=!agenda?.pronta || chefes.some(c=>c.vivo)?15000:
+            !chefes.length || conhecidos.length!==chefes.length?60000:Infinity;
+        return {proximo,janela:!!proximo && proximo.proximoEm-10000<=t,
+            consultarEm:Math.min(proximo?proximo.proximoEm-10000:Infinity,t+espera)};
+    }
+    function interfaceJogo(doc,jogo=doc.defaultView,agora=Date.now) {
         const texto = e => norm(e?.innerText || e?.textContent);
-        const vis = e => !!e && e.getClientRects().length && e.ownerDocument.defaultView.getComputedStyle(e).visibility!=='hidden';
+        const vis = e => !!e && !e.hidden && e.getClientRects().length && e.ownerDocument.defaultView.getComputedStyle(e).visibility!=='hidden';
         const botoes = (r=doc) => [...r.querySelectorAll('button,[role="button"],.rtp-it')].filter(e=>!e.closest('#arcbot') && vis(e));
         const botao = (re,r) => botoes(r).find(e=>[texto(e),e.title,e.getAttribute('aria-label')].some(t=>re.test(norm(t))));
+        let abertura='aguardando Profissões',abriuEm=-Infinity;
         function painel(){
+            const atual=doc.querySelector('#profBox');
+            if(vis(atual))return atual;
             let el = botao(/^(Mineração\s*(Nv|$)|Ir para as Minas Profundas|Guia da Mineração na Wiki|Abrir o guia da Mineração)/i);
             while(el && el!==doc.body && el!==doc.documentElement) {
                 const t = texto(el);
@@ -310,11 +339,39 @@
                 const avisos=avisosTela.map(texto).join(' ');
                 const premio=avisosTela.find(e=>/\+\d+\s+Minério .{1,45}\+\d+ de experiência/i.test(texto(e)));
                 const bolsa=doc.querySelector('.rtp-mochila')?.title || '';
-                const mina=nasMinas(m,t,doc.querySelector('#vtCampo')?.src||'');
+                const frame=doc.querySelector('#vtCampo');let mapaAtivo='';
+                try{if(vis(frame))mapaAtivo=frame.contentWindow?.VT_MAPA?.nome || '';}catch{}
+                const mina=nasMinas(m,t,frame?.src||'',mapaAtivo);
                 const stop=motivoPausa(avisos,bolsa,mina);
                 return {el,t,premio,ocupado:/minerando|extraindo minério/i.test(avisos),mapa:m,info:el?ficha(t):null,pos:xy?[+xy[1],+xy[2]]:null,mina,praca:/Praça/i.test(m),stop};
             },
-            abrir(){ const e=botao(/^Profissões$/i) || doc.querySelector('.rtp-menu') || botao(/^Menu \(Esc\)$/i); if(e&&vis(e)) e.click(); },
+            abrir(){
+                if(painel()){abertura='painel Profissões aberto; aguardando dados';return;}
+                if(agora()-abriuEm<1500)return;
+                const profissao=[...doc.querySelectorAll('button.rtp-prof')].find(vis) || botao(/^Profissões$/i);
+                if(profissao && !profissao.disabled){profissao.click();abriuEm=agora();abertura='aguardando painel Profissões';return;}
+                const menu=[...doc.querySelectorAll('button.rtp-menu')].find(vis) || botao(/^Menu(?: \(Esc\))?$/i);
+                if(typeof jogo?.ARC_PROF?.abrir==='function'){
+                    const caixa=doc.querySelector('#rtpMenu');
+                    if(vis(caixa) && !caixa.classList.contains('rml-sai') && menu)menu.click();
+                    jogo.ARC_PROF.abrir('min');abriuEm=agora();abertura='aguardando dados da Mineração';return;
+                }
+                if(vis(doc.querySelector('#rtpMenu'))){abertura='menu aberto, mas Profissões não está disponível';return;}
+                if(menu && !menu.disabled){menu.click();abriuEm=agora();abertura='aguardando botão Profissões no menu';return;}
+                abertura='não encontrei o botão Menu nem a abertura de Profissões';
+            },
+            diagnosticoAbertura:()=>abertura,
+            prepararPainel(el){
+                const min=[...el.querySelectorAll('button.fx')].find(b=>/^Mineração(?:\s|Nv|$)/i.test(texto(b.querySelector('.fx-top b')||b)));
+                if(vis(min) && !min.classList.contains('on')){min.click();return false;}
+                const inicio=el.querySelector('.pr-aba[data-sub="inicio"]');
+                if(vis(inicio) && !inicio.classList.contains('on')){inicio.click();return false;}
+                return true;
+            },
+            agendaChefes:()=>lerAgendaChefes(doc,agora()),
+            favoritosAtuais(){
+                try{const v=JSON.parse(jogo?.localStorage?.getItem('arc_wb_fav')||'null');return Array.isArray(v)?v.filter(k=>typeof k==='string').sort():null;}catch{return null;}
+            },
             fechar, campo,
             fecharChefes(){
                 let el=doc.querySelector('.wb-tab-fav');
@@ -384,7 +441,8 @@
         function passo(nome, ms, acao, max=4){
             const t=agora();
             if(etapa!==nome){etapa=nome;desde=t;tentativas=0;}
-            if(++tentativas>max || t-desde>45000) return pausa('Sem resposta em '+nome+'. Confira o jogo.');
+            if(++tentativas>max || t-desde>45000) return pausa('Sem resposta em '+nome+
+                (nome==='Menu → Profissões' && ui.diagnosticoAbertura?' ('+ui.diagnosticoAbertura()+')':'')+'. Confira o jogo.');
             dizer(nome);espera=t+ms;acao();
         }
         function tick(){
@@ -441,6 +499,7 @@
                     alvo=null;lote++;
                 }
                 if(s.el){
+                    if(ui.prepararPainel?.(s.el)===false){dizer('abrindo Mineração → Início');espera=t+600;return;}
                     const d=s.info;
                     if(d.sem) {
                         if(compra) return pausa('Compra não confirmada. Não vou repetir.');
@@ -454,8 +513,8 @@
                         if(!ui.fechar(s.el))return pausa('Abra Profissões diretamente com Grumbar, na Praça (114,42).');
                         espera=t+1000;etapa='grumbar';return;
                     }
-                    if(d.dur===null || d.xp===null) return passo('lendo ferramenta e XP',1000,()=>{});
                     if(d.dur===0)return pausa('Picareta quebrada. Conserte com Osric.');
+                    if(d.dur===null || d.xp===null) return passo('lendo ferramenta e XP',1000,()=>{},15);
                     if(!s.mina) {
                         if(!s.praca && !/Ir para as Minas Profundas/i.test(s.t))return pausa('Volte à Praça.');
                         return passo('viajando para as Minas Profundas',6000,()=>ui.viajar(s.el),2);
@@ -481,7 +540,7 @@
                 if(etapa==='indo ao Grumbar' && !s.el)return pausa('Abra Profissões com o Grumbar na Praça (114,42).');
                 const p=s.mina && verificada ? (radar?setorBusca(s.pos,ate,t,anterior?.nv,passos):escolher(s.pos,ate,t,anterior?.nv)) : null;
                 if(!s.mina || !verificada || ritmo.conferir(anterior,lote,t,!p))
-                    return passo('Menu → Profissões',350,ui.abrir,7);
+                    return passo('Menu → Profissões',1000,ui.abrir,12);
                 if(!runtime.prepararModo())return passo('preparando build',800,()=>{},12);
                 if(radar){
                     if(t-inicioRadar<900 || radar.ocupado())return;
@@ -517,11 +576,12 @@
         return {tick,parar,resumo:()=>estado+' · '+total+(total===1?' lote com XP':' lotes com XP')+(anterior?ritmo.resumo(anterior,lote):'')};
     }
     function criarEsperaChefes(runtime,ui,agora=Date.now,radar=null){
-        const INTERVALO_CONSULTA=5000,TEMPO_CONSULTA=3000;
-        let livre=null,autorizadoAte=0,suspensa='',consultando=false,proximaConsulta=0;
-        // A busca dos favoritos renova esta autorização. Se parar de responder,
-        // o coletor não pode continuar indefinidamente com uma decisão antiga.
-        const permitido=()=>!suspensa && !consultando && !!livre && agora()<autorizadoAte &&
+        const TEMPO_CONTROLE=3000;
+        let livre=null,controleAte=0,suspensa='',consultando=false,proximaConsulta=0;
+        let agenda=null,ultimoControle=null,preferencia=null,favoritos=new Set();
+        // O controlador continua ativo sem abrir janelas. Sua autorização e
+        // o prazo memorizado do próximo chefe são independentes.
+        const permitido=()=>!suspensa && !consultando && !!livre && agora()<controleAte && agora()<proximaConsulta &&
             runtime.canAct('chefesMineracao') && !runtime.emEncontro() && livre();
         const motor=criar(runtime,ui,agora,radar,{modo:'chefesMineracao',permitido,
             aoPausar(motivo){
@@ -529,13 +589,26 @@
                 runtime.log('Mineração suspensa · '+motivo+' · continuando os chefes globais. Pause e ligue para tentar novamente.');
             }});
         function interromper(){
-            if(!livre && !consultando)return;
-            livre=null;autorizadoAte=0;consultando=false;proximaConsulta=0;motor.parar();
+            const ativo=!!livre || consultando;
+            livre=null;controleAte=0;consultando=false;proximaConsulta=0;agenda=null;
+            if(!ativo)return;
+            motor.parar();
             try{ui.cancelar?.();}catch(e){runtime.log('Mineração · não consegui fechar Profissões: '+e.message);}
+        }
+        function acompanhar(){
+            const t=agora();
+            if(ultimoControle!==null && (t<ultimoControle || t-ultimoControle>60000))interromper();
+            ultimoControle=t;controleAte=t+TEMPO_CONTROLE;
+            const atuais=ui.favoritosAtuais?.();
+            if(Array.isArray(atuais)){
+                const chave=JSON.stringify([...atuais].sort());
+                if(preferencia!==null && chave!==preferencia){interromper();controleAte=t+TEMPO_CONTROLE;}
+                preferencia=chave;favoritos=new Set(atuais);
+            }
         }
         function tick(){
             if(!livre)return;
-            if(agora()>=autorizadoAte || !runtime.canAct('chefesMineracao') || runtime.emEncontro()){
+            if(agora()>=controleAte || agora()>=proximaConsulta || !runtime.canAct('chefesMineracao') || runtime.emEncontro()){
                 interromper();return;
             }
             // Abrir a lista ou mudar para Favoritos suspende os cliques por um
@@ -545,28 +618,57 @@
         }
         return {
             tick,interromper,permitido,navegando:()=>false,
+            acompanhar,
             podeConsultar(listaVisivel=false){return listaVisivel || consultando || agora()>=proximaConsulta;},
-            consultar(){consultando=true;if(livre && !suspensa)autorizadoAte=agora()+TEMPO_CONSULTA;},
+            consultar(){acompanhar();consultando=true;},
+            avisarNascimento(key){
+                if(!favoritos.has(key))return;
+                if(runtime.canAct('chefesMineracao'))interromper();
+                agenda=null;proximaConsulta=0;
+            },
             aguardar(valido){
-                consultando=false;proximaConsulta=agora()+INTERVALO_CONSULTA;
-                if(suspensa){runtime.status('Mineração suspensa · '+suspensa+' · aguardando chefe favorito');return;}
+                const t=agora();
+                agenda=ui.agendaChefes?.() || {pronta:false,chefes:[]};
+                if(agenda.pronta){
+                    favoritos=new Set(agenda.chefes.map(c=>c.key).filter(Boolean));
+                    if(preferencia===null)preferencia=JSON.stringify([...favoritos].sort());
+                }
+                const plano=planejarAgenda(agenda,t);
+                if(plano.janela){
+                    const capturada=agenda;
+                    interromper();agenda=capturada;consultando=true;controleAte=t+TEMPO_CONTROLE;
+                    runtime.status('Aguardando favorito · '+plano.proximo.nome+' · '+Math.max(0,Math.ceil((plano.proximo.proximoEm-t)/1000))+' s');
+                    return;
+                }
+                consultando=false;proximaConsulta=plano.consultarEm;controleAte=t+TEMPO_CONTROLE;
                 if(ui.fecharChefes && !ui.fecharChefes()){
                     suspensa='Não consegui fechar a lista de chefes. Feche a janela e pause/ligue para tentar novamente.';
                     interromper();runtime.log('Mineração suspensa · '+suspensa);runtime.status('Mineração suspensa · '+suspensa);return;
                 }
-                livre=valido;autorizadoAte=agora()+INTERVALO_CONSULTA+TEMPO_CONSULTA;tick();
+                if(suspensa){runtime.status('Mineração suspensa · '+suspensa+' · aguardando chefe favorito');return;}
+                if(!livre && plano.proximo){
+                    runtime.log('Agenda de chefes · próximo: '+plano.proximo.nome+' às '+new Date(plano.proximo.proximoEm).toLocaleTimeString('pt-BR')+' · mineração até 10 s antes.');
+                }
+                livre=valido;tick();
             },
-            parar(){interromper();motor.parar();suspensa='';consultando=false;proximaConsulta=0;},
-            resumo:()=>suspensa?'suspensa: '+suspensa+' · chefes ativos':motor.resumo(),
+            parar(){interromper();motor.parar();suspensa='';ultimoControle=null;},
+            resumo(){
+                if(suspensa)return 'suspensa: '+suspensa+' · chefes ativos';
+                const p=planejarAgenda(agenda,agora()).proximo;
+                if(consultando)return p?'aguardando '+p.nome+' · mineração interrompida':'consultando favoritos · mineração aguardando';
+                return motor.resumo()+(p?' · próximo: '+p.nome+' às '+new Date(p.proximoEm).toLocaleTimeString('pt-BR'):'');
+            },
         };
     }
     function iniciar(doc,runtime){
         if(!runtime?.core || runtime.motores.mineracao)return;
-        const ui=interfaceJogo(doc),radar=criarRadar(typeof unsafeWindow!=='undefined'?unsafeWindow.document:doc,true),motor=criar(runtime,ui,Date.now,radar);
+        const jogo=typeof unsafeWindow!=='undefined'?unsafeWindow:doc.defaultView;
+        const ui=interfaceJogo(doc,jogo),radar=criarRadar(jogo?.document||doc,true),motor=criar(runtime,ui,Date.now,radar);
         motor.raras=criarOportunista(runtime,ui,criarRadar(doc));
         const misto=criarEsperaChefes(runtime,ui,Date.now,radar);
         runtime.registrar('mineracao',motor);runtime.registrar('chefesMineracao',misto);
+        if(typeof jogo?.ARC_NET?.on==='function')jogo.ARC_NET.on('boss.event',e=>{if(e?.type==='spawn')misto.avisarNascimento(e.key);});
         setInterval(motor.tick,210);setInterval(misto.tick,210);
     }
-    return {setorBusca,passoBusca,nasMinas,lerImagem,motivoPausa,estimador,criarOportunista,criarEsperaChefes,lerRotulos,escolherRara,criar,iniciar,ficha,ganho,escolher,ferro,gemas,interfaceJogo};
+    return {setorBusca,passoBusca,nasMinas,lerImagem,motivoPausa,estimador,criarOportunista,criarEsperaChefes,lerAgendaChefes,planejarAgenda,lerRotulos,escolherRara,criar,iniciar,ficha,ganho,escolher,ferro,gemas,interfaceJogo};
 });

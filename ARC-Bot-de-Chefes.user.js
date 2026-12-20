@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot de Chefes
 // @namespace    arc-bot-chefes
-// @version      2.11.0
+// @version      2.12.0
 // @description  Entra nos chefes favoritos (prioridade total), usa buffs e poções, mantém a Caçada, choca ovos, vende itens no Valtor e no Ferreiro, e pausa e avisa no celular quando aparece captcha.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -22,7 +22,7 @@
     // ficam na página de verdade (unsafeWindow). Sem isso o bot não enxergava a categoria e não vendia nada.
     const JOGO = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
 
-    const VERSAO = '2.11.0';
+    const VERSAO = '2.12.0';
     const RT = globalThis.ARCCompletoRuntime;
     const TITULO_ORIG = document.title;
     // ===================== AJUSTES =====================
@@ -392,10 +392,12 @@
         if (!pode('busca', BUSCA_MS)) return;
 
         const xp = campoXP();
+        xp?.acompanhar?.();
         if (xp?.podeConsultar && !xp.podeConsultar(listaAberta())) return;
         xp?.consultar?.();
         if (xp && Date.now() < entradaXPAte) return;
         if (!listaAberta()) {
+            if (visivel(document.querySelector('#wbList'))) { status('carregando a lista de chefes'); return; }
             if (xp?.navegando()) return;
             // CORRIGIDO (v1.1): existem dois botões "Abrir" com a classe mg-open;
             // o primeiro é o do Mercado de Valtor (Casa de Trocas). Agora pega só o do Chefe.
