@@ -5,7 +5,7 @@
         typeof unsafeWindow!=='undefined'?unsafeWindow:window),0);
 })(function(){
     'use strict';
-    const MODOS=['globais','mapa','upar','chefesXP','chefesMineracao'];
+    const MODOS=['globais','mapa','upar','chefesXP','chefesMineracao','chefesPesca'];
     const ponto=p=>p && Number.isFinite(p.x) && Number.isFinite(p.y);
     function lerContexto(doc,jogo){
         const mini=doc.querySelector('.rmp-mini');

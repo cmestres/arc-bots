@@ -218,6 +218,7 @@
         const descricoes = {
             mineracao: 'Menu → Profissões → Minas Profundas. Varre o 1º andar até 185,116. Confere nível, XP e durabilidade. Conserto opcional com Osric e troca de servidor após examinar a região.',
             chefesMineracao: 'Memoriza o horário de cada favorito e interrompe a mineração 10 s antes do próximo. Varre a mina até 185,116 e pode trocar servidor ao final. Eventos aleatórios e horários desconhecidos recebem nova consulta. Uma falha suspende somente a mineração e continua buscando chefes; pause e ligue para tentar novamente. Usa a mesma build nas duas atividades e não distribui pontos.',
+            chefesPesca: 'Prioriza os favoritos. Pesca nas folgas com a build deste modo e para 10 s antes do próximo chefe. Ao acabar a isca, segue só nos chefes. Início e fim pelo ntfy se os avisos estiverem ligados.',
             chefesXP: 'Prioriza os chefes globais favoritos. Na espera, usa o mesmo motor de Upar: mapa automático ou fixo, progressão, grupo, spots, skills, buffs e poções. Não distribui pontos neste modo.',
             globais: 'Entra nos favoritos dos chefes globais, com o fluxo já existente.',
             sobrevivencia: 'Só usa poções. Ative Tomar poções em Funções e defina os limites em Ajustes → Poções. Zero desativa o recurso. O automático do jogo continua sob seu controle.',

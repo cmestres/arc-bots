@@ -2,6 +2,13 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## 3.28.0
+
+- **World Boss + Pescaria** chega à aba Modo e à Rotina. O bot verifica os favoritos antes de pescar, interrompe a pesca 10 segundos antes de um nascimento previsto ou ao receber o aviso de nascimento de um favorito e só volta após conferir a lista novamente. A build do modo vale para as duas atividades, com Build 1 por padrão.
+- **Pescaria e modo combinado** usam lotes menores quando restam poucas iscas. O modo combinado mantém os chefes ativos ao esgotar as minhocas, atingir o limite ou acabar os pesqueiros. Mochila cheia, bloqueio ou 90 segundos sem progresso suspendem a pesca sem anunciar uma conclusão.
+- **ntfy** avisa no primeiro lançamento e no encerramento por personagem e dia de Brasília. Pausas para chefes não repetem os avisos. Use o tópico existente e habilite Avisos no celular.
+- Atualize o Completo e recarregue. Em Funções, habilite a entrada nos favoritos. Não há compra de iscas, redistribuição de pontos ou mudança de tier.
+
 ## 3.27.0
 
 - Em **Funções → Manter a Caçada ligada**, a preferência passa a valer durante a Mineração, Chefes + Mineração e a coleta no Upar, inclusive na Rotina. O bot inicia as ondas e tenta retomá-las após uma queda quando a opção está ligada. Upar deixa de reativar a preferência desligada. Dungeon e Pescaria continuam interrompendo as ondas.

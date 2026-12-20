@@ -7,15 +7,146 @@
     function dentroDaZona(leitura) {
         return !!leitura && Array.isArray(leitura.zona) && leitura.agulha >= leitura.zona[0] && leitura.agulha <= leitura.zona[0] + leitura.zona[1];
     }
-    function criarPesca({ runtime, doc, getMapa, getVT, getSala, getMinhocas = () => undefined, now = () => Date.now() }) {
+    function diarioPesca(runtime, doc, storage) {
+        const memoria = new Map();
+        function registro() {
+            const nome = doc.querySelector('.rpv-nome, .hud-nome, #pNome')?.textContent?.trim() || '';
+            const chave = 'arcPescaDia:' + (nome || 'local');
+            const dia = runtime.diaBrasilia();
+            let dados = memoria.get(chave);
+            try { dados = JSON.parse(storage?.getItem(chave) || 'null') || dados; } catch {}
+            if (dados?.dia !== dia) dados = { dia };
+            return { nome, chave, dados };
+        }
+        function marcar(fim, motivo) {
+            const { nome, chave, dados } = registro();
+            if (dados.fim || (fim ? !dados.inicio : dados.inicio)) return;
+            if (fim) dados.fim = motivo;
+            else dados.inicio = true;
+            memoria.set(chave, dados);
+            try { storage?.setItem(chave, JSON.stringify(dados)); } catch {}
+            const titulo = fim ? 'Pescaria do dia concluída' : 'Pescaria iniciada';
+            const detalhe = (nome ? nome + ' · ' : '') + motivo;
+            runtime.log(titulo + ' · ' + detalhe);
+            runtime.core.notificar?.('ARC: ' + titulo, detalhe, 'fishing_pole_and_fish', 3);
+        }
+        return {
+            dia: () => runtime.diaBrasilia(),
+            inicio: motivo => marcar(false, motivo),
+            fim: motivo => marcar(true, motivo),
+            concluida: () => registro().dados.fim || '',
+        };
+    }
+
+    // O motor de chefes concede uma janela de pesca e a renova a cada consulta.
+    function criarEsperaPesca(runtime, motor, diario, now = Date.now) {
+        let livre = null, consulta = 0, controle = 0, limite = 0;
+        let favoritos = new Set(), preferencia = null, suspensa = '', dia = '', revisar = 0;
+        let consultando = false, proximo = '', nasceuAte = 0;
+        function interromper() {
+            const ativa = !!livre;
+            livre = null; consulta = controle = limite = 0; consultando = false;
+            if (ativa) {
+                try { motor.parar(); } catch (e) { runtime.log('Erro ao parar a pesca: ' + e.message); }
+            }
+        }
+        function suspender(motivo) {
+            interromper();
+            suspensa = motivo;
+            dia = diario.dia();
+            runtime.log('Somente World Boss · ' + motivo);
+            runtime.status('Somente World Boss · ' + motivo);
+        }
+        function somenteChefes() {
+            if (now() >= revisar) {
+                revisar = now() + 1000;
+                if (dia !== diario.dia()) { dia = diario.dia(); suspensa = ''; motor.reiniciar(); }
+                if (!suspensa) {
+                    const fim = diario.concluida();
+                    if (fim) suspender(fim);
+                }
+            }
+            return !!suspensa;
+        }
+        function acompanhar() {
+            const atuais = runtime.agendaFavoritos?.atuais();
+            if (Array.isArray(atuais)) {
+                const valor = JSON.stringify(atuais);
+                if (preferencia !== null && preferencia !== valor) interromper();
+                preferencia = valor;
+                favoritos = new Set(atuais);
+            }
+            controle = now() + 3500;
+        }
+        function tick() {
+            if (!livre) return;
+            const t = now();
+            if (t >= controle || t >= limite || !runtime.canAct('chefesPesca') || runtime.emEncontro()) {
+                interromper(); return;
+            }
+            if (consultando && t > consulta + 3500) { interromper(); return; }
+            if (consultando || t >= consulta || !livre()) return;
+            try { motor.tick(); } catch (e) { suspender('Erro na pescaria · ' + e.message); }
+        }
+        return {
+            tick, interromper, acompanhar, somenteChefes, suspender,
+            navegando: () => false,
+            podeConsultar: aberta => aberta || consultando || now() >= consulta,
+            consultar() { if (!consultando) consulta = now(); consultando = true; },
+            avisarNascimento(key) {
+                if (!livre || (key && favoritos.size && !favoritos.has(key))) return;
+                nasceuAte = now() + 5000;
+                interromper();
+                runtime.status('Favorito nasceu · conferindo entrada');
+            },
+            aguardar(valido) {
+                const t = now(), api = runtime.agendaFavoritos;
+                if (!api || somenteChefes()) return;
+                const agenda = api.ler();
+                if (!agenda.pronta || t < nasceuAte) { interromper(); return; }
+                favoritos = new Set(agenda.chefes.map(c => c.key).filter(Boolean));
+                const plano = api.planejar(agenda, t);
+                proximo = plano.proximo?.nome || '';
+                if (plano.janela) {
+                    interromper(); runtime.status('Aguardando favorito · ' + proximo); return;
+                }
+                if (!api.fechar()) { suspender('Feche a lista de chefes e pause/ligue para tentar novamente.'); return; }
+                // A reconsulta de segurança só suspende os cliques, sem descartar a linha.
+                limite = plano.proximo ? plano.proximo.proximoEm - 10000 : Infinity;
+                consulta = Math.min(plano.consultarEm, t + (agenda.chefes.some(c => !c.proximoEm) ? 5000 : 30000));
+                controle = t + 3500;
+                consultando = false;
+                livre = valido;
+                tick();
+            },
+            parar() { interromper(); suspensa = ''; revisar = nasceuAte = 0; motor.reiniciar(); },
+            resumo() {
+                if (suspensa) return 'Somente World Boss · ' + suspensa;
+                if (!livre) return 'Prioridade World Boss';
+                return 'Pesca · ' + motor.resumo() + (proximo ? ' · próximo: ' + proximo : '');
+            },
+        };
+    }
+    function criarPesca({ runtime, doc, diario, modo = 'pesca', aoParar, getMapa, getVT, getSala, getMinhocas = () => undefined, now = () => Date.now() }) {
         let leitura = null, indice = 1, preparado = false, ultimaEntrada = 0, ultimaAcao = 0, ultimaTrocaIsca = 0, fisgouEm = 0, faseAnterior = '';
+        const vazios = new Set();
+        let ultimoLance = 0;
+        let ultimoProgresso = null, ultimaFase = '', zeroDesde = null, checarIscas = 0, quantidade;
+        let lancou = false;
+        function concluir(motivo, fim = false) {
+            if (fim) diario?.fim(motivo);
+            if (aoParar) aoParar(motivo);
+            else { runtime.pausar(motivo); parar(); }
+        }
         const mapa = () => getMapa();
         const vt = () => getVT();
         const hud = () => doc.querySelector('#pescaHud');
         const nota = () => doc.querySelector('#pescaHud .ph-nota')?.textContent || '';
         const acaoTexto = () => doc.querySelector('#pescaHud .ph-acao')?.textContent || '';
-        function garantirIsca10x() {
-            const botao = doc.querySelector('#pescaHud .ph-isca[data-n="10"]');
+        function garantirIsca() {
+            const botoes = [10, 5, 1].filter(n => quantidade == null || n <= quantidade)
+                .map(n => doc.querySelector('#pescaHud .ph-isca[data-n="' + n + '"]'));
+            const botao = botoes.find(b => b && (!b.disabled || b.classList.contains('on')));
             if (!botao) return false;
             if (botao.classList.contains('on')) return true;
             const agora = now();
@@ -27,7 +158,7 @@
             if (!p || p.__arcCompletoHook) return;
             const original = p.barra;
             p.__arcCompletoHook = true;
-            p.barra = function (valor) { leitura = valor; return original(valor); };
+            p.barra = function (valor) { leitura = valor; return original.call(this, valor); };
         }
         function entrar() {
             const sim = doc.querySelector('#cfmYes');
@@ -37,48 +168,82 @@
             else pesca?.click();
         }
         function parar() {
+            if (modo === 'chefesPesca' && doc.querySelector('#cfmNo')?.offsetParent &&
+                /Enseada dos Pescadores/i.test(doc.querySelector('.mkt-confirm-txt')?.textContent || '')) doc.querySelector('#cfmNo').click();
             if (mapa()?.ativa()) mapa().para('pausado');
+            if (modo === 'pesca') vazios.clear();
+            ultimoProgresso = zeroDesde = null; lancou = false; checarIscas = 0; ultimaFase = '';
             preparado = false; faseAnterior = ''; leitura = null;
         }
         function tick() {
-            if (!runtime.canAct('pesca')) { if (mapa()?.ativa()) parar(); return; }
+            if (!runtime.canAct(modo)) { if (mapa()?.ativa()) parar(); return; }
+            const t = now();
+            if (ultimoProgresso === null) ultimoProgresso = t;
+            if (modo === 'chefesPesca' && t - ultimoProgresso > 90000) {
+                concluir('Sem progresso por 90 s. Pause e ligue para tentar outra vez.'); return;
+            }
             const sala = getSala(), vtAtual = vt();
             if (!vtAtual) return;
-            const aviso = nota();
-            if (/mochila cheia|sem minhocas|pesca foi bloqueada/i.test(aviso)) {
-                runtime.pausar(aviso); parar(); return;
+            const naEnseada = doc.querySelector('#vtCampo')?.contentWindow?.VT_MAPA?.nome === 'pescaria';
+            const aviso = naEnseada ? nota() : '';
+            const acao = naEnseada ? acaoTexto() : '';
+            if (t >= checarIscas || (acao !== ultimaFase && acao.includes('Lançar'))) {
+                checarIscas = t + 500;
+                try { quantidade = getMinhocas(); } catch { quantidade = undefined; }
+                if (!Number.isFinite(quantidade)) quantidade = undefined;
             }
+            if (acao !== ultimaFase) {
+                if (/FISGAR|PUXAR|Lançar/.test(acao)) ultimoProgresso = t;
+                ultimaFase = acao;
+            }
+            const emCurso = naEnseada && mapa()?.ativa() &&
+                (/FISGAR|PUXAR/.test(acao) || (lancou && /aguard|esper|mord|…|\.\.\./i.test(acao)));
+            if (/mochila cheia|pesca foi bloqueada/i.test(aviso)) { concluir(aviso); return; }
+            if (lancou && !/FISGAR|PUXAR/.test(acao) && t - ultimoLance < 1800 && quantidade === 0) return;
+            if (!/FISGAR|PUXAR/.test(acao) && /sem (?:minhocas|iscas)|limite (?:diário|de (?:iscas|pescaria|pesca))|(?:minhocas|iscas) (?:acabaram|esgotadas)/i.test(aviso)) {
+                concluir(aviso, true); return;
+            }
+            // O jogo pode debitar a última isca ao lançar. Termine a fisgada antes de sair.
+            if (!emCurso && quantidade !== undefined && quantidade <= 0) {
+                if (zeroDesde === null) zeroDesde = t;
+                if (t - zeroDesde >= 1500) concluir('Sem minhocas para pescar.', true);
+                return;
+            }
+            zeroDesde = null;
             doc.querySelector('#cupBox .cup-x')?.click();
             if (!preparado) {
                 if (!runtime.prepararColeta()) { runtime.status('Confirmando que a Caçada parou'); return; }
                 if (!runtime.prepararModo()) { runtime.status(`Trocando para Build ${runtime.buildNecessaria()}`); return; }
                 preparado = true;
             }
-            if (doc.querySelector('#vtCampo')?.contentWindow?.VT_MAPA?.nome !== 'pescaria') {
+            if (!naEnseada) {
                 const agora = now();
                 if (agora - ultimaEntrada > 2000) { ultimaEntrada = agora; runtime.status('Abrindo Menu → Pescaria'); entrar(); }
                 return;
             }
             if (!sala) { runtime.status('Carregando os pesqueiros da Enseada'); return; }
-            try {
-                const minhocas = getMinhocas();
-                if (typeof minhocas === 'number' && minhocas <= 0) { runtime.pausar('Sem minhocas para pescar.'); parar(); return; }
-            } catch (_) {}
             instalarHook();
             const pesqueiros = sala.pesqueiros || [];
-            if (!pesqueiros.length) { runtime.pausar('Nenhum pesqueiro disponível.'); return; }
+            if (!pesqueiros.length) {
+                if (modo === 'pesca') concluir('Nenhum pesqueiro disponível.');
+                return;
+            }
             indice = ((indice % pesqueiros.length) + pesqueiros.length) % pesqueiros.length;
             if (!mapa()?.ativa()) {
                 const alvo = pesqueiros[indice];
                 if (!mapa()?.comeca(indice, alvo.nome)) return;
-                leitura = null; faseAnterior = ''; ultimaAcao = now();
+                leitura = null; faseAnterior = ''; ultimaAcao = now(); lancou = false;
                 runtime.status('Pescaria: ' + alvo.nome); return;
             }
             if (/Você já pescou os peixes daqui/i.test(aviso)) {
-                mapa().para('ponto_vazio'); indice = (indice + 1) % pesqueiros.length; preparado = true; return;
+                vazios.add(indice);
+                mapa().para('ponto_vazio');
+                if (vazios.size >= pesqueiros.length) { concluir('Todos os pesqueiros esgotados.', true); return; }
+                do { indice = (indice + 1) % pesqueiros.length; } while (vazios.has(indice));
+                preparado = true; return;
             }
-            const acao = acaoTexto(), agora = now();
-            if (acao.includes('Lançar') && !garantirIsca10x()) { runtime.status('Pescaria: selecionando isca 10x'); return; }
+            const agora = now();
+            if (acao.includes('Lançar') && !garantirIsca()) { runtime.status('Pescaria: selecionando iscas'); return; }
             if (acao.includes('FISGAR')) {
                 if (faseAnterior !== 'mordida') { mapa().acao(); fisgouEm = agora; faseAnterior = 'mordida'; }
                 return;
@@ -92,12 +257,16 @@
             }
             const esperaRetry = /Calma/i.test(aviso) ? 30000 : 2500;
             if (acao.includes('Lançar') && agora - ultimaAcao > esperaRetry) {
-                ultimaAcao = agora; faseAnterior = ''; mapa().acao(); return;
+                ultimaAcao = ultimoLance = agora; faseAnterior = ''; lancou = true;
+                if (mapa().acao() !== false) diario?.inicio('Primeiro lançamento · ' + pesqueiros[indice].nome);
+                else lancou = false;
+                return;
             }
             faseAnterior = acao.includes('…') ? faseAnterior : '';
         }
         return {
             tick, parar,
+            reiniciar() { vazios.clear(); },
             emEncontro() { return !!mapa()?.ativa() && !acaoTexto().includes('Lançar'); },
             resumo() { return doc.querySelector('#pescaHud .ph-tally')?.textContent || nota() || 'aguardando'; },
         };
@@ -105,14 +274,22 @@
     function iniciar(doc, runtime) {
         if (!runtime?.core || runtime.motores.pesca) return;
         const jogo = typeof unsafeWindow !== 'undefined' ? unsafeWindow : globalThis;
-        const motor = criarPesca({ runtime, doc,
+        const diario = diarioPesca(runtime, doc, jogo.localStorage);
+        const opcoes = { runtime, doc, diario,
             getMapa: () => jogo.ARC_PESCA_MAPA,
             getVT: () => doc.querySelector('#vtCampo')?.contentWindow?.VT_MP,
             getSala: () => jogo.ARC_PESCARIA,
             getMinhocas: () => jogo.ArcChar?.countItems?.('minhoca'),
-        });
+        };
+        const motor = criarPesca(opcoes);
+        const combinado = criarPesca({ ...opcoes, modo: 'chefesPesca', aoParar: motivo => misto.suspender(motivo) });
+        const misto = criarEsperaPesca(runtime, combinado, diario);
         runtime.registrar('pesca', motor);
-        setInterval(motor.tick, 40);
+        runtime.registrar('chefesPesca', misto);
+        setInterval(() => {
+            if (runtime.atividadeAtual() === 'chefesPesca') misto.tick();
+            else if (runtime.atividadeAtual() === 'pesca') motor.tick();
+        }, 40);
     }
-    return { criarPesca, dentroDaZona, iniciar };
+    return { diarioPesca, criarEsperaPesca, criarPesca, dentroDaZona, iniciar };
 });

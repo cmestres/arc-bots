@@ -241,7 +241,7 @@
     function usarCartaPronta() {
         const agora = Date.now();
         if (agora < aguardarInvocacao || !cfg.ligado || !cfg.usarSkills || captchaDesde || comprando) return false;
-        if (RT && !['upar', 'chefesXP', 'chefesMineracao', 'globais', 'mapa'].includes(RT.atividadeAtual())) return false;
+        if (RT && !['upar', 'chefesXP', 'chefesMineracao', 'chefesPesca', 'globais', 'mapa'].includes(RT.atividadeAtual())) return false;
         const inv = JOGO.ARC_INVOCA;
         if (!inv?.estado || !inv.ativo || !JOGO.arcCartasLib?.() || inv.ativo()) return false;
         const sala = JOGO.ARC_PLAZA?.room?.() || '';
@@ -378,8 +378,15 @@
         if (janelaChefeAberta() && pode('fechar', 1500)) clicar(document.querySelector('.wb-abox .wb-x'));
     }
 
-    const modoGlobal = () => !RT || ['globais', 'chefesXP', 'chefesMineracao'].includes(RT.atividadeAtual());
-    const campoXP = () => ['chefesXP', 'chefesMineracao'].includes(RT?.atividadeAtual()) ? RT.motores[RT.atividadeAtual()] : null;
+    const modoGlobal = () => !RT || ['globais', 'chefesXP', 'chefesMineracao', 'chefesPesca'].includes(RT.atividadeAtual());
+    function campoXP() {
+        const modo = RT?.atividadeAtual();
+        if (modo === 'chefesPesca') {
+            const pesca = RT.motores.chefesPesca;
+            return pesca?.somenteChefes() ? null : pesca;
+        }
+        return ['chefesXP', 'chefesMineracao'].includes(modo) ? RT.motores[modo] : null;
+    }
     let entradaXPAte = 0;
     function concluirProgressaoCampo() {
         const xp = campoXP();
@@ -427,7 +434,7 @@
         } else {
             if (xp) {
                 xp.aguardar(() => cfg.entrarChefes && !naArena() && !sorteioAberto() && !captchaDesde &&
-                    (RT?.atividadeAtual() === 'chefesMineracao' ? !listaAberta() :
+                    (['chefesMineracao','chefesPesca'].includes(RT?.atividadeAtual()) ? !listaAberta() :
                         !(listaAberta() && (!abaFavoritos()?.classList.contains('on') || botaoEntrar()))));
                 return;
             }
@@ -1202,7 +1209,7 @@
     let entradas = 0;
     let ultimoEvento = '';     // v1.6.1: último evento (o painel mostra a lista)
     function garantirCacadaSempreQuePossivel() {
-        const bloqueadaPeloModo = RT && ['dungeon', 'pesca', 'mineracao', 'upar', 'pocoes', 'chefesXP', 'chefesMineracao'].includes(RT.atividadeAtual());
+        const bloqueadaPeloModo = RT && ['dungeon', 'pesca', 'mineracao', 'upar', 'pocoes', 'chefesXP', 'chefesMineracao', 'chefesPesca'].includes(RT.atividadeAtual());
         if (cfg.ligado && !bloqueadaPeloModo && !cfg.cacada) { cfg.cacada = true; salvar(); }
     }
     function tick() {
@@ -1249,8 +1256,8 @@
             }
             fecharLuta();                      // saiu da arena: guarda o resultado no relatório
             autoLigadoNestaArena = false;      // saiu da arena: na próxima entrada liga de novo
-            if (['chefesXP', 'chefesMineracao'].includes(RT?.atividadeAtual())) {
-                if (!cfg.entrarChefes) { status('entrada em chefes desligada · ative em Funções'); return; }
+            if (['chefesXP', 'chefesMineracao'].includes(RT?.atividadeAtual()) || (RT?.atividadeAtual() === 'chefesPesca' && campoXP())) {
+                if (!cfg.entrarChefes) { campoXP()?.interromper(); status('entrada em chefes desligada · ative em Funções'); return; }
                 procurarChefe();
                 return;
             }

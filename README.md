@@ -1,5 +1,17 @@
 # ARC Bot Completo
 
+## World Boss + Pescaria · 3.28.0
+
+1. Atualize o Bot Completo, recarregue o jogo e marque os chefes favoritos no jogo.
+2. Em **Funções**, habilite a entrada nos favoritos e **Avisos no celular (ntfy)**. Confira seu tópico ntfy em Ajustes.
+3. Em **Modo → World Boss + Pescaria**, selecione a build, aplique e ligue o bot. Também é possível escolher esse modo na Rotina. O padrão é a Build 1. A build escolhida permanece ativa nas duas atividades para evitar atrasar a entrada no chefe.
+
+O bot consulta os favoritos antes de sair para a Enseada. Na espera, pausa a Caçada para pescar. Se surgir um favorito, pode abandonar a linha atual e perder a isca já lançada. Para reduzir esse risco, reserva os 10 segundos anteriores a cada nascimento conhecido. Após a luta e o sorteio, confere os favoritos novamente antes de voltar a pescar.
+
+Sem iscas, no limite diário ou com todos os pesqueiros esgotados, o painel indica **Somente World Boss**. O modo combinado continua selecionado para o dia seguinte. Com a mochila cheia, bloqueio ou 90 segundos sem progresso, resolva a causa e desligue e ligue o bot para tentar novamente. O bot não compra iscas.
+
+Na Pescaria simples e no modo combinado, o ntfy usa o tópico existente. O primeiro lançamento e o encerramento após começar geram um aviso cada, por personagem e dia de Brasília, salvo no navegador. Pausas, recargas da página e lutas não geram novos avisos de início. Sem iscas desde o começo, não há aviso de uma pescaria que não aconteceu.
+
 ## Busca nas Minas Profundas · 3.27.0
 
 Em **Funções → Manter a Caçada ligada**, escolha se o bot deve iniciar e retomar as ondas. Mineração, Chefes + Mineração e Upar com coleta de jazidas respeitam essa escolha, inclusive quando acionados pela Rotina. A manutenção usa a dificuldade de **Ajustes** e espera terminar a coleta antes de abrir a Caçada. Em Chefes + Mineração, o bot dá prioridade aos favoritos.

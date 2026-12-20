@@ -952,10 +952,15 @@
         if(!runtime?.core || runtime.motores.mineracao)return;
         const jogo=typeof unsafeWindow!=='undefined'?unsafeWindow:doc.defaultView;
         const ui=interfaceJogo(doc,jogo),radar=criarRadar(jogo?.document||doc,true),motor=criar(runtime,ui,Date.now,radar);
+        // Compartilha a leitura da lista e um único ouvinte de nascimentos.
+        runtime.agendaFavoritos={ler:ui.agendaChefes,fechar:ui.fecharChefes,atuais:ui.favoritosAtuais,planejar:planejarAgenda};
         motor.raras=criarOportunista(runtime,ui,criarRadar(doc));
         const misto=criarEsperaChefes(runtime,ui,Date.now,radar);
         runtime.registrar('mineracao',motor);runtime.registrar('chefesMineracao',misto);
-        if(typeof jogo?.ARC_NET?.on==='function')jogo.ARC_NET.on('boss.event',e=>{if(e?.type==='spawn')misto.avisarNascimento(e.key);});
+        if(typeof jogo?.ARC_NET?.on==='function')jogo.ARC_NET.on('boss.event',e=>{if(e?.type==='spawn'){
+            misto.avisarNascimento(e.key);
+            runtime.motores.chefesPesca?.avisarNascimento(e.key);
+        }});
         setInterval(motor.tick,210);setInterval(misto.tick,210);
     }
     return {varredura,naRegiao,setorBusca,passoBusca,nasMinas,lerImagem,motivoPausa,estimador,criarOportunista,criarEsperaChefes,lerAgendaChefes,planejarAgenda,lerRotulos,escolherRara,criar,iniciar,ficha,ganho,escolher,ferro,gemas,interfaceJogo};
