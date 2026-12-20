@@ -254,6 +254,8 @@
                 runtime.pausar();
                 runtime.encerrarAuditoria?.();
                 sessionStorage.setItem('arcAprendizadoAtivo', '1');
+                // Gravação nova, guardada fora da aba: trocar ou recarregar a aba não perde o mapeamento.
+                try { localStorage.setItem('arcDgMapeandoV1', '1'); localStorage.removeItem('arcAprendizadoDadosV1'); } catch (_) {}
                 location.reload();
             });
         }

@@ -2,6 +2,12 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## 3.30.6
+
+- **A gravação de Dungeon não se perde mais ao trocar ou recarregar a aba.** Antes ela ficava só na aba atual: fechar, reabrir ou abrir o jogo em outra aba apagava a partida gravada. Agora fica salva no navegador, e o modo de gravação continua ativo até você clicar em **Voltar ao bot**.
+- **O modelo é salvo sozinho** ao sair da Dungeon depois que o HUD mostra 100%. A gravação para nesse momento, então uma segunda entrada não se mistura com a primeira. **Salvar como modelo da Dungeon** continua disponível para salvar antes.
+- **Mapear esta Dungeon** sempre começa uma gravação nova. **Voltar ao bot** avisa se a gravação ainda não virou modelo. Atualize o Bot Completo e recarregue.
+
 ## 3.30.5
 
 - **Todas as Dungeons do jogo** aparecem em **Modo → Dungeon**, lidas da lista do próprio jogo (Cripta, Galeria, Castelo, Fornalha, Marés, Tumba, Gruta, Necrópole, Raízes e Bosque). Cada uma mostra a situação: **rota gravada**, **automático** ou **sem rota · mapeie**.

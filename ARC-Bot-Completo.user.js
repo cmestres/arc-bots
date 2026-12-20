@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.30.5
+// @version      3.30.6
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -15,7 +15,7 @@
 // @run-at       document-idle
 // ==/UserScript==
 
-if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
+if (sessionStorage.getItem('arcAprendizadoAtivo') === '1' || localStorage.getItem('arcDgMapeandoV1') === '1') {
 globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
 (function (factory) {
     const api = factory();
@@ -229,6 +229,8 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     'use strict';
     const CHAVE = 'arcAprendizadoDadosV1';
     const ATIVO = 'arcAprendizadoAtivo';
+    // 3.30.6: o mapeamento continua mesmo se a aba for recarregada, fechada ou trocada.
+    const MAPEANDO = 'arcDgMapeandoV1';
     const campos = 'id t tipo kind nome x y w h r grupo ordem ativa ativo aberta aberto acesa aceso fechado fechada bloqueada liberada selada resolvida completa usada coletado estado valor alvo indice cor simbolo sentido direcao orientacao'.split(' ');
     function selecionar(obj, chaves = campos) {
         const saida = {};
@@ -425,9 +427,13 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             return acoes.length ? 'ajudando: ' + acoes.map(a => a.split(':')[0]).filter((v, i, l) => l.indexOf(v) === i).join(', ') : '';
         };
     }
-    function montar(root, doc, storage) {
+    function montar(root, doc, sessao) {
+        // A gravação fica no localStorage: sobrevive a recarregar e a trocar de aba. A cópia antiga da sessão é migrada.
+        const storage = root.localStorage || sessao;
         let dados, aviso = '', erro = '', anterior, ultimoSalvo = 0;
-        try { dados = JSON.parse(storage.getItem(CHAVE)); } catch (_) { aviso = 'Não consegui recuperar a gravação anterior.'; }
+        try {
+            dados = JSON.parse(storage.getItem(CHAVE) || sessao.getItem(CHAVE));
+        } catch (_) { aviso = 'Não consegui recuperar a gravação anterior.'; }
         let gravador = criar(dados?.formato === 'arc-dungeon-v1' ? dados : null);
         const painel = doc.createElement('div');
         painel.id = 'arc-aprendizado';
@@ -476,7 +482,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         desenharAjuda();
         function mostrar() {
             const { run } = gravador;
-            $('estado').textContent = !run.ativo ? 'Pausado' : gravador.emCampo() ? '● Gravando · ' + gravador.nome() + ' · jogue até os 100% e o baú'
+            $('estado').textContent = run.modeloSalvo ? '✓ Modelo salvo · clique em Voltar ao bot' : !run.ativo ? 'Pausado' : gravador.emCampo() ? '● Gravando · ' + gravador.nome() + ' · jogue até os 100% e o baú'
                 : run.mapas.length ? 'Fora da Dungeon · clique em Salvar como modelo da Dungeon' : 'Pronto · entre na Dungeon para começar a gravar';
             $('contagem').textContent = run.rota.length + ' posições · ' + run.eventos.length + ' eventos';
             $('pausa').textContent = run.ativo ? 'Pausar' : 'Retomar';
@@ -485,6 +491,25 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             $('modelo').disabled = !run.rota.length;
             $('exportar').textContent = run.ativo ? 'Finalizar e baixar JSON' : 'Baixar JSON';
             $('erro').textContent = erro || aviso;
+        }
+        // Converte a gravação em modelo e guarda. Automático ao sair da Dungeon depois dos 100%.
+        function salvarModelo(automatico = false) {
+            const MOD = globalThis.ARCDungeonModelo;
+            if (!MOD) { erro = 'Módulo de modelos indisponível nesta versão.'; return false; }
+            try {
+                if (gravador.run.ativo) gravador.alternar();
+                salvar();
+                const modelo = MOD.criarModelo(gravador.run, { lista: root.ARC_DUNGEON?.lista || {} });
+                const armazem = MOD.armazem(root.localStorage);
+                const antigo = armazem.obter(modelo.chave);
+                if (!automatico && antigo?.origem === 'local' && !root.confirm('Substituir o modelo salvo de ' + antigo.nome + '?')) return false;
+                armazem.salvar(modelo);
+                gravador.run.modeloSalvo = modelo.chave; salvar();
+                aviso = (automatico ? '✓ Partida concluída. ' : '✓ ') + 'Modelo de ' + modelo.nome + ' salvo (' + modelo.passos.length +
+                    ' passos). Clique em Voltar ao bot e escolha a Dungeon no modo Dungeon.';
+                erro = '';
+                return true;
+            } catch (e) { erro = e.message; return false; }
         }
         function salvar() {
             ultimoSalvo = Date.now();
@@ -521,6 +546,9 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                     anterior?.addEventListener('pointerdown', clique, true);
                 }
                 gravador.registrar(f ? ler(f, doc) : null);
+                // Marca a partida como concluída quando o HUD chega aos 100%; ao sair, salva o modelo sozinho.
+                if (f && /—\s*100%/.test(doc.querySelector('.vt-chefe-hud')?.innerText || '')) gravador.run.completou = true;
+                if (!f && gravador.run.completou && !gravador.run.modeloSalvo && gravador.run.rota.length) salvarModelo(true);
                 erro = !f && doc.querySelector('.vt-chefe-hud')?.offsetParent ? 'Mapa ainda sem leitura. Aguarde antes de avançar.' : '';
             } catch (_) { erro = 'Leitura indisponível. Tentando novamente…'; }
             if (Date.now() - ultimoSalvo >= 2000) salvar();
@@ -551,33 +579,18 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             mostrar();
         };
         // Converte a gravação em modelo e guarda neste navegador. O bot de Dungeon passa a segui-lo.
-        $('modelo').onclick = () => {
-            tick();
-            const MOD = globalThis.ARCDungeonModelo;
-            if (!MOD) { erro = 'Módulo de modelos indisponível nesta versão.'; mostrar(); return; }
-            try {
-                if (gravador.run.ativo) gravador.alternar();
-                salvar();
-                const modelo = MOD.criarModelo(gravador.run, { lista: root.ARC_DUNGEON?.lista || {} });
-                const armazem = MOD.armazem(root.localStorage);
-                const antigo = armazem.obter(modelo.chave);
-                if (antigo?.origem === 'local' && !root.confirm('Substituir o modelo salvo de ' + antigo.nome + '?')) return;
-                armazem.salvar(modelo);
-                aviso = 'Modelo de ' + modelo.nome + ' salvo (' + modelo.passos.length + ' passos). Use Voltar ao bot e escolha a Dungeon no modo Dungeon.';
-                erro = '';
-            } catch (e) { erro = e.message; }
-            mostrar();
-        };
+        $('modelo').onclick = () => { tick(); salvarModelo(false); mostrar(); };
         $('novo').onclick = () => {
-            if (gravador.run.rota.length && !root.confirm('Substituir a gravação desta aba? Baixe o JSON anterior antes de continuar.')) return;
+            if (gravador.run.rota.length && !gravador.run.modeloSalvo && !root.confirm('Descartar a gravação atual, que ainda não virou modelo?')) return;
             gravador = criar(); aviso = ''; salvar(); tick(); mostrar();
         };
         $('voltar').onclick = () => {
-            if (gravador.run.ativo && gravador.run.rota.length && !root.confirm('Pausar a gravação e recarregar o jogo? Os dados ficam nesta aba.')) return;
+            const semModelo = gravador.run.rota.length && !gravador.run.modeloSalvo;
+            if (semModelo && !root.confirm('A gravação ainda não virou modelo. Sair mesmo assim? Ela fica guardada e reaparece em Mapear esta Dungeon só se você não começar outra.')) return;
             if (gravador.run.ativo) gravador.alternar();
             salvar();
-            if (aviso && gravador.run.rota.length && !root.confirm('A cópia local pode estar incompleta. Já baixou o JSON e deseja sair?')) return;
-            storage.removeItem(ATIVO);
+            sessao.removeItem(ATIVO);
+            try { root.localStorage.removeItem(MAPEANDO); } catch (_) {}
             root.location.reload();
         };
         window.addEventListener('pagehide', salvar);
@@ -585,7 +598,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         // A ajuda roda em ritmo próprio, inclusive com a gravação pausada.
         setInterval(() => { try { const f = campo(root); $('aj-estado').textContent = f ? ajudar(f) : ''; } catch (_) {} }, 100);
     }
-    return { criar, montar, campo, ler, mapa, decidirAjuda, lerAjuda, criarAjuda };
+    return { MAPEANDO, criar, montar, campo, ler, mapa, decidirAjuda, lerAjuda, criarAjuda };
 });
 } else if (sessionStorage.getItem('arcAprendizadoAtivo') === 'rotina') {
 (function(factory){
@@ -11693,6 +11706,8 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                 runtime.pausar();
                 runtime.encerrarAuditoria?.();
                 sessionStorage.setItem('arcAprendizadoAtivo', '1');
+                // Gravação nova, guardada fora da aba: trocar ou recarregar a aba não perde o mapeamento.
+                try { localStorage.setItem('arcDgMapeandoV1', '1'); localStorage.removeItem('arcAprendizadoDadosV1'); } catch (_) {}
                 location.reload();
             });
         }
@@ -11949,7 +11964,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.30.5';
+    const VERSAO = '3.30.6';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',
