@@ -69,6 +69,22 @@ test('o ciclo de habilidades de Upar roda a cada 100 ms e fica inativo em Sobrev
         assert.equal(h.acoes.ataque, modo === 'upar' ? 2 : 0);
     }
 });
+test('Upar preserva a aproximação ao chefe no ciclo e no vigia sem suspender habilidades', () => {
+    const h=ambiente('mapa');let andando=true,ligado=false,cliques=0;
+    h.runtime.perseguicaoChefes={aproximando:()=>andando};
+    const query=h.document.querySelector;
+    h.document.querySelector=sel=>sel==='.rmp-mini'?{innerText:'Arena de Nerûl'}:sel==='button.rcb-auto'?{
+        classList:{contains:()=>ligado},dispatchEvent(){},click(){cliques++;ligado=true;},
+    }:query(sel);
+    carregar(h,'ARC-Bot-de-Upar.user.js',s=>s.replace('    if (RT) {\n        const motor = {',
+        '    globalThis.autoTeste={ligarAuto};\n    if (RT) {\n        const motor = {'));
+    h.context.autoTeste.ligarAuto();
+    h.intervalos.find(i=>i.fn.name==='vigiaRapido').fn();
+    assert.equal(cliques,0);assert.ok(h.acoes.ataque>0);
+    andando=false;h.advance(1600);h.context.autoTeste.ligarAuto();
+    assert.equal(cliques,1);
+});
+
 test('pausa e retomada cancelam a continuação de uma tarefa antiga', async () => {
     const h = ambiente();
     const espera = h.runtime.esperar(500, 'upar');

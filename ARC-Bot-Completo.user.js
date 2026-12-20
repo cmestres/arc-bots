@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.22.0
+// @version      3.23.0
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -462,7 +462,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
     // ficam na página de verdade (unsafeWindow). Sem isso o bot não enxergava a categoria e não vendia nada.
     const JOGO = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
 
-    const VERSAO = '2.10.0';
+    const VERSAO = '2.11.0';
     const RT = globalThis.ARCCompletoRuntime;
     const TITULO_ORIG = document.title;
     // ===================== AJUSTES =====================
@@ -480,6 +480,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
         mochilaAviso: 90,        // v1.4: avisa no celular quando a mochila passar desse %
         entrarChefes: true,      // v2.0: chaves liga/desliga de cada função (aba Funções do painel)
         usarSkills: true,
+        perseguirChefes: false,
         usarPocoes: true,
         comprarPocoes: true,
         farmarPocoes: false,
@@ -801,7 +802,8 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
             b.getAttribute('aria-pressed') === 'true';
     }
     function garantirAutomatico() {
-        if (autoLigadoNestaArena) return;
+        if (RT?.perseguicaoChefes?.aproximando()) return;
+        if (autoLigadoNestaArena && !cfg.perseguirChefes) return;
         const b = botaoAuto();
         if (!b) return;
         if (!autoPareceLigado(b) && pode('auto', 3000)) {
@@ -830,6 +832,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
         if (!pode('busca', BUSCA_MS)) return;
 
         const xp = campoXP();
+        if (xp?.podeConsultar && !xp.podeConsultar(listaAberta())) return;
         xp?.consultar?.();
         if (xp && Date.now() < entradaXPAte) return;
         if (!listaAberta()) {
@@ -861,10 +864,9 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
             status('chefe favorito no campo: entrando');
         } else {
             if (xp) {
-                // A lista de chefes sobre o canvas impediria os cliques nas jazidas.
-                if (RT?.atividadeAtual() === 'chefesMineracao') clicar(document.querySelector('.wb-abox .wb-x'));
                 xp.aguardar(() => cfg.entrarChefes && !naArena() && !sorteioAberto() && !captchaDesde &&
-                    !(listaAberta() && (!abaFavoritos()?.classList.contains('on') || botaoEntrar())));
+                    (RT?.atividadeAtual() === 'chefesMineracao' ? !listaAberta() :
+                        !(listaAberta() && (!abaFavoritos()?.classList.contains('on') || botaoEntrar()))));
                 return;
             }
             // sem chefe pra entrar agora: aproveita pra repor poções se alguma estiver abaixo de 50
@@ -1963,6 +1965,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
     const FUNCOES = [
         ['entrarChefes', 'Entrar nos chefes favoritos', 'abre a lista e entra assim que nascer'],
         ['usarSkills', 'Usar buffs e habilidades', 'inclui cartas do Grimório prontas em combate'],
+        ...(RT ? [['perseguirChefes', 'Aproximar e perseguir chefes', 'fica perto do chefe para skills ao redor · modos simples e mistos']] : []),
         ['usarPocoes', 'Tomar poções', 'vida, mana e resistência'],
         ['comprarPocoes', 'Comprar poções no Magnus', 'repõe abaixo de 50, até 500'],
         ['farmarPocoes', 'Farmar poções até 500', 'função de fundo; usa mapa/spot de Ajustes e retoma a atividade'],
@@ -4521,7 +4524,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
 (function () {
     'use strict';
     if (window.top !== window.self) return;     // só roda na página principal, nunca dentro do iframe do mapa
-    const VERSAO = '0.31.0';
+    const VERSAO = '0.31.1';
     const RT = globalThis.ARCCompletoRuntime;
     const MODOS = ['upar', 'chefesXP', 'mapa', 'pocoes'];
     let campoMisto = null, geracaoCampo = 0, tarefaCampo = null;
@@ -5350,7 +5353,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
     // ===================== COMBATE =====================
     const botaoAuto = () => document.querySelector('button.rcb-auto');
     const autoLigado = () => { const b = botaoAuto(); return !!b && b.classList.contains('is-on'); };
-    function ligarAuto() { if (!autoLigado() && pode('auto', 2500)) clicar(botaoAuto()); }
+    function ligarAuto() { if (!RT?.perseguicaoChefes?.aproximando() && !autoLigado() && pode('auto', 2500)) clicar(botaoAuto()); }
     function usarPocoes() {
         if (RT) return; // vigia compartilhada de 50 ms
         const tipos = [['.rpv-hp', '.rcb-pot.rcb-hp', cfg.hp, 'v'], ['.rpv-mp', '.rcb-pot.rcb-mp', cfg.mp, 'm'], ['.rpv-st', '.rcb-pot.rcb-stp', cfg.res, 'r']];
@@ -6611,7 +6614,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
             usarPocoes();
             // v0.9: habilidades rodam aqui também, sem depender do loop principal (que fica ocupado com janelas)
             if (!pausaAuto && !document.querySelector('#rhbOverlay, #lvmOv, #rmpOverlay') && Date.now() - ultimoXpEm < SEM_XP_MS) usarHabilidades();
-            if (!pausaAuto && !autoLigado() && pode('auto-vigia', 1500)) {
+            if (!pausaAuto && !RT?.perseguicaoChefes?.aproximando() && !autoLigado() && pode('auto-vigia', 1500)) {
                 clicar(botaoAuto());
                 if (pode('log-auto', 60000)) log('o Automático tinha desligado; liguei de novo');
             }
@@ -9201,6 +9204,15 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
             },
             abrir(){ const e=botao(/^Profissões$/i) || doc.querySelector('.rtp-menu') || botao(/^Menu \(Esc\)$/i); if(e&&vis(e)) e.click(); },
             fechar, campo,
+            fecharChefes(){
+                let el=doc.querySelector('.wb-tab-fav');
+                if(!vis(el))return true;
+                // O X da lista pode pertencer ao contêiner externo da aba,
+                // e não ao .wb-abox usado pela janela de combate.
+                for(;el && el!==doc.body && el!==doc.documentElement;el=el.parentElement)
+                    if(fechar(el))return true;
+                return false;
+            },
             cancelar(){const el=painel();if(el)fechar(el);},
             viajar(el){const b=botao(/^Ir para as Minas Profundas$/i,el);if(!b||b.disabled)return false;b.click();return true;},
             comprar(el){const b=botao(/^Comprar picareta$/i,el);if(!b||b.disabled)return false;b.click();return true;}
@@ -9393,10 +9405,11 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
         return {tick,parar,resumo:()=>estado+' · '+total+(total===1?' lote com XP':' lotes com XP')+(anterior?ritmo.resumo(anterior,lote):'')};
     }
     function criarEsperaChefes(runtime,ui,agora=Date.now,radar=null){
-        let livre=null,autorizadoAte=0,suspensa='';
+        const INTERVALO_CONSULTA=5000,TEMPO_CONSULTA=3000;
+        let livre=null,autorizadoAte=0,suspensa='',consultando=false,proximaConsulta=0;
         // A busca dos favoritos renova esta autorização. Se parar de responder,
         // o coletor não pode continuar indefinidamente com uma decisão antiga.
-        const permitido=()=>!suspensa && !!livre && agora()<autorizadoAte &&
+        const permitido=()=>!suspensa && !consultando && !!livre && agora()<autorizadoAte &&
             runtime.canAct('chefesMineracao') && !runtime.emEncontro() && livre();
         const motor=criar(runtime,ui,agora,radar,{modo:'chefesMineracao',permitido,
             aoPausar(motivo){
@@ -9404,8 +9417,8 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
                 runtime.log('Mineração suspensa · '+motivo+' · continuando os chefes globais. Pause e ligue para tentar novamente.');
             }});
         function interromper(){
-            if(!livre)return;
-            livre=null;autorizadoAte=0;motor.parar();
+            if(!livre && !consultando)return;
+            livre=null;autorizadoAte=0;consultando=false;proximaConsulta=0;motor.parar();
             try{ui.cancelar?.();}catch(e){runtime.log('Mineração · não consegui fechar Profissões: '+e.message);}
         }
         function tick(){
@@ -9420,12 +9433,18 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
         }
         return {
             tick,interromper,permitido,navegando:()=>false,
-            consultar(){if(livre && !suspensa)autorizadoAte=agora()+3000;},
+            podeConsultar(listaVisivel=false){return listaVisivel || consultando || agora()>=proximaConsulta;},
+            consultar(){consultando=true;if(livre && !suspensa)autorizadoAte=agora()+TEMPO_CONSULTA;},
             aguardar(valido){
+                consultando=false;proximaConsulta=agora()+INTERVALO_CONSULTA;
                 if(suspensa){runtime.status('Mineração suspensa · '+suspensa+' · aguardando chefe favorito');return;}
-                livre=valido;autorizadoAte=agora()+3000;tick();
+                if(ui.fecharChefes && !ui.fecharChefes()){
+                    suspensa='Não consegui fechar a lista de chefes. Feche a janela e pause/ligue para tentar novamente.';
+                    interromper();runtime.log('Mineração suspensa · '+suspensa);runtime.status('Mineração suspensa · '+suspensa);return;
+                }
+                livre=valido;autorizadoAte=agora()+INTERVALO_CONSULTA+TEMPO_CONSULTA;tick();
             },
-            parar(){interromper();motor.parar();suspensa='';},
+            parar(){interromper();motor.parar();suspensa='';consultando=false;proximaConsulta=0;},
             resumo:()=>suspensa?'suspensa: '+suspensa+' · chefes ativos':motor.resumo(),
         };
     }
@@ -9438,6 +9457,101 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
         setInterval(motor.tick,210);setInterval(misto.tick,210);
     }
     return {setorBusca,passoBusca,nasMinas,lerImagem,motivoPausa,estimador,criarOportunista,criarEsperaChefes,lerRotulos,escolherRara,criar,iniciar,ficha,ganho,escolher,ferro,gemas,interfaceJogo};
+});
+
+(function(factory){
+    const api=factory();
+    if(typeof module==='object' && module.exports)module.exports=api;
+    else setTimeout(()=>api.iniciar(document,globalThis.ARCCompletoRuntime,
+        typeof unsafeWindow!=='undefined'?unsafeWindow:window),0);
+})(function(){
+    'use strict';
+    const MODOS=['globais','mapa','upar','chefesXP','chefesMineracao'];
+    const ponto=p=>p && Number.isFinite(p.x) && Number.isFinite(p.y);
+    function lerContexto(doc,jogo){
+        const mini=doc.querySelector('.rmp-mini');
+        if(!/(?:\bArena\b|(?:Chefe|Boss)\s*[·—])/i.test(mini?.innerText || mini?.textContent || ''))return null;
+        const janelas=[];
+        try{janelas.push(jogo.ARC_VTCACA?.palcoWin?.());}catch{}
+        for(const f of doc.querySelectorAll('iframe')){
+            try{if(f.getClientRects().length)janelas.push(f.contentWindow);}catch{}
+        }
+        let vazio=null;
+        for(const win of new Set(janelas.filter(Boolean))){
+            try{
+                if(win.frameElement && !win.frameElement.getClientRects().length)continue;
+                const C=win.VT_CHEFE,V=win.VT_MP;
+                if(!C || !V?.vaiPara || !V.auto)continue;
+                const chefe=C.mpChefe?.() || C.chefe?.() || C.estado?.(),heroi=C.heroi?.();
+                const k=Number(win.VT_MAPA?.ks) || 1.3;
+                if(!ponto(heroi) || !Number.isFinite(k) || !(k>0))continue;
+                const leitura={win,V,chefe,heroi,k};
+                if(chefe)return leitura;
+                vazio ||= leitura;
+            }catch{}
+        }
+        return vazio;
+    }
+    function criar(runtime,{ler,agora=Date.now,bloqueado=()=>false}){
+        let dono=null,retentarEm=0,erroEm=-Infinity;
+        function liberar(atual,retomar){
+            const anterior=dono;dono=null;
+            // Um iframe anterior pode continuar em memória depois de sair da arena.
+            if(anterior && atual?.win===anterior.win && atual.V===anterior.V)anterior.V.auto(!!retomar);
+        }
+        function tick(){
+            const cfg=runtime.core?.cfg;
+            const modo=MODOS.includes(runtime.atividadeAtual());
+            const ligado=!!cfg?.ligado && modo;
+            if(!dono && (!ligado || !cfg.perseguirChefes))return;
+            let c;
+            try{
+                c=ler();
+                const suspenso=!runtime.canAct(MODOS) || bloqueado();
+                const vivo=ponto(c?.heroi) && !c.heroi.stats?.dead && c.heroi.stats?.hp>0;
+                const hp=c?.chefe?.stats?.hp ?? c?.chefe?.hp;
+                const alvo=ponto(c?.chefe) && !c.chefe.stats?.dead && hp>0;
+                if(!ligado || !cfg.perseguirChefes || suspenso || !vivo || !alvo){
+                    liberar(c,ligado && !suspenso && vivo);retentarEm=0;return;
+                }
+                if(dono && (dono.win!==c.win || dono.V!==c.V)){dono=null;retentarEm=0;}
+                const t=agora();
+                if(t<retentarEm)return;
+                const dx=c.heroi.x-c.chefe.x,dy=c.heroi.y-c.chefe.y,dist=Math.hypot(dx,dy);
+                if(dono && dist<=65){liberar(c,true);return;}
+                if(!dono && dist<=90)return;
+                if(c.heroi.busy>0 || c.heroi.knock || c.heroi.lunge)return;
+                if(!dono)dono={win:c.win,V:c.V,x:c.heroi.x,y:c.heroi.y,progresso:t,enviado:-Infinity};
+                if(Math.hypot(c.heroi.x-dono.x,c.heroi.y-dono.y)>=6){
+                    dono.x=c.heroi.x;dono.y=c.heroi.y;dono.progresso=t;
+                }
+                if(t-dono.progresso>=5000){
+                    liberar(c,true);retentarEm=t+5000;
+                    runtime.log('Perseguir chefe · sem avanço; retomando o combate e aguardando para tentar outra aproximação.');return;
+                }
+                if(t-dono.enviado<500)return;
+                const x=(c.chefe.x+dx/dist*55)*c.k,y=(c.chefe.y+dy/dist*55)*c.k;
+                if(c.V.vaiPara(x,y)===false){
+                    liberar(c,true);retentarEm=t+5000;return;
+                }
+                dono.enviado=t;
+            }catch(e){
+                try{liberar(c,false);}catch{}
+                const t=agora();retentarEm=t+5000;
+                if(t-erroEm>=30000){erroEm=t;runtime.log('Perseguir chefe · falha de leitura: '+e.message);}
+            }
+        }
+        return {tick,aproximando:()=>!!dono};
+    }
+    function iniciar(doc,runtime,jogo){
+        if(!runtime?.core || runtime.perseguicaoChefes)return;
+        const vis=e=>e && e.getClientRects().length;
+        const motor=criar(runtime,{ler:()=>lerContexto(doc,jogo),bloqueado:()=>
+            ['.wbr-in','#wbrRound','.wb-abox','.amf-box','#cfmBox','#vtMorte']
+                .some(s=>vis(doc.querySelector(s)))});
+        runtime.perseguicaoChefes=motor;setInterval(motor.tick,100);
+    }
+    return {criar,lerContexto,iniciar,MODOS};
 });
 
 (function (factory) {
@@ -9880,7 +9994,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.22.0';
+    const VERSAO = '3.23.0';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',

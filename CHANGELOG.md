@@ -2,6 +2,15 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## 3.23.0
+
+- Atualize somente o Completo e recarregue. Nova opção **Funções → Aproximar e perseguir chefes**, desligada por padrão, com preferência salva e alteração imediata. Aproxima da posição atual do chefe e acompanha novos deslocamentos em Chefes globais, Chefes de mapa, Upar, Chefes + Upar e Chefes + Mineração, inclusive pela Rotina. Não persegue mobs comuns nem muda a navegação de Dungeon.
+- Chefes 2.11.0 e Upar 0.31.1 não religam o Automático enquanto o novo motor está aproximando. Ao chegar perto, libera o combate normal. Pausa, morte, sorteio, alvo indisponível e troca de iframe encerram a rota própria; após cinco segundos sem avanço, retoma o combate e espera cinco segundos para tentar outra aproximação. Usa o caminho nativo do jogo; a coleta do baú mantém seu fluxo anterior.
+- Corrige o loop de Chefes + Mineração que podia reabrir a lista a cada segundo e interromper Menu → Profissões antes de viajar às Minas. Fecha pelo controle do contêiner de Favoritos, reserva cinco segundos para a coleta após cada consulta sem favorito e suspende cliques de mineração durante as consultas. Autorização sem renovação expira em até oito segundos; falha de fechamento fica explícita no painel/log.
+- O novo teste com janelas que se substituem e carregam em etapas falhou na versão anterior por não concluir a viagem; com a correção chega às Minas, inicia a coleta e entra no favorito na consulta seguinte. Testes também cobrem controle de fechamento fora da janela de combate, preferência no menu, movimento do chefe, escala, distância, pausa, morte, sorteio, iframe substituído, travamento e convivência com o Automático. Sem sessão real no jogo nesta entrega.
+- Preserva padrões de skills/buffs, builds e tiers, distribuição de pontos e gastos de ouro. No modo misto, a compra inicial de picareta continua opcional, desligada por padrão, por 5.000 de ouro. Solver Python sem alterações.
+- Validação: build reproduzível e sintaxe conferidos; **229 de 232 testes JavaScript passaram**. Permanecem as mesmas três falhas antigas dos comandos remotos `/f5`/`/reload`, sem alteração nesta entrega.
+
 ## 3.22.0
 
 - Novo **Chefes + Mineração**: atualize o Completo, recarregue, escolha o modo e aplique. Usa os favoritos globais existentes; na espera, compartilha o motor de Mineração no primeiro andar das Minas Profundas. Chefes 2.10.0 interrompe a rota antes de entrar e durante luta/sorteio; o coletor só age com autorização recente da busca dos favoritos e relê a profissão após cada interrupção.

@@ -4,11 +4,21 @@
 
 O Bot Completo reúne as atividades do jogo, a categoria **Rotina completa** e o **Alerta de Chat** em **um userscript e um painel**, incluindo agenda, rotina diária, notificações, Pescaria e comandos via ntfy. A versão atual está na [`main`](https://github.com/cmestres/arc-bots/tree/main), incluindo a integração das gravações da Galeria e da Tumba. As rodadas automáticas completas dessas duas dungeons ainda precisam de validação no jogo.
 
-## Chefes + Mineração · 3.22.0
+## Perseguir chefes · 3.23.0
+
+Atualize **ARC-Bot-Completo.user.js** e recarregue. Em **Funções**, ligue **Aproximar e perseguir chefes** para manter o personagem perto do alvo e aproveitar skills que atingem ao redor do herói. A opção começa desligada, é salva no navegador e pode ser ligada/desligada durante a sessão, sem aplicar outro modo nem recarregar.
+
+Vale para chefes globais e de mapa em **Chefes globais, Chefes de mapa, Upar, Chefes + Upar e Chefes + Mineração**, inclusive essas atividades pela Rotina. Usa a posição atual do chefe, se aproxima e retoma o Automático quando chega perto. Se ele se afastar, acompanha novamente. As skills e poções continuam com suas configurações e recargas. Pausa, morte, sorteio e troca de arena interrompem a perseguição. Sem avanço por cinco segundos, volta ao combate normal e aguarda cinco segundos antes de outra tentativa.
+
+O movimento usa o caminho nativo do jogo. Paredes, colisões e habilidades do chefe podem impedir a aproximação; isso não garante sobrevivência nem que toda skill acerte. A navegação própria da Dungeon e a coleta do baú do chefe de mapa permanecem com seus controles existentes. Sem alteração em builds, tiers, pontos ou ouro. O solver Python não precisa ser atualizado.
+
+## Chefes + Mineração · corrigido na 3.23.0
 
 Atualize **ARC-Bot-Completo.user.js**, recarregue e escolha **Modo → Função → Chefes + Mineração**. Selecione seus favoritos no jogo e mantenha **Entrar nos chefes favoritos** ligado em Funções. Clique em **Aplicar modo e recarregar** e ligue o bot. Play/F8 também aplica uma seleção pendente antes de iniciar.
 
-Sem favorito disponível, usa o mesmo motor do modo Mineração: para a Caçada, abre **Menu → Profissões → Minas Profundas**, confere a picareta e minera no primeiro andar. Ferro exige profissão Nv 1; Jade e Granada, Nv 2. Ao aparecer um favorito, interrompe a coleta antes de entrar. Não minera durante a luta, o sorteio ou um desafio na tela. Depois retoma pelas Minas, relendo XP e durabilidade. Se a busca dos favoritos deixar de renovar a autorização por três segundos, o coletor interrompe a rota até uma nova consulta.
+Sem favorito disponível, usa o mesmo motor do modo Mineração: para a Caçada, abre **Menu → Profissões → Minas Profundas**, confere a picareta e minera no primeiro andar. Ferro exige profissão Nv 1; Jade e Granada, Nv 2. Ao aparecer um favorito, interrompe a coleta antes de entrar. Não minera durante a luta, o sorteio ou um desafio na tela. Depois retoma pelas Minas, relendo XP e durabilidade.
+
+Na 3.22.0, a lista era reaberta a cada segundo e podia fechar Menu/Profissões antes de concluir a viagem, deixando o bot preso nas consultas. Agora, depois de confirmar que não há favorito, fecha a lista pelo controle da própria janela e reserva **cinco segundos para minerar** antes da próxima consulta. Durante a consulta não envia cliques de mineração. Se a lista já estiver aberta, pode conferi-la antes desse prazo. A autorização expira em até oito segundos sem renovação; uma falha ao fechar a janela aparece com o motivo no painel/log.
 
 Picareta quebrada/ausente, mochila cheia, limite horário e falhas de coleta **suspendem somente a mineração**; os chefes continuam. O motivo aparece no painel e no log. Resolva o problema e pause/ligue o bot para tentar minerar novamente. Não conserta ferramentas nem vende minérios automaticamente. A compra inicial de Picareta de Ferro permanece opcional e desligada por padrão: habilitá-la pode gastar **5.000 de ouro**, com uma única solicitação por sessão.
 

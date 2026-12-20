@@ -383,6 +383,29 @@ test('Chefes + Mineração busca favoritos e mantém combate e poções sem reli
     assert.equal(h.s.clicks.filter(n => n.startsWith('skill')).length, 1);
 });
 
+test('a aproximação do chefe segura o Automático até liberar o movimento', () => {
+    const runtime=criarRuntime({storage:{getItem:()=>null,setItem(){}}});
+    const h=bot({runtime,config:{perseguirChefes:true}});
+    let andando=true;
+    runtime.perseguicaoChefes={aproximando:()=>andando};runtime.prepararModo=()=>true;
+    const auto=h.el('automatico'),query=h.document.querySelector;
+    h.document.querySelector=sel=>sel==='.rmp-mini'?{innerText:'Chefe · Teste'}:sel==='button.rcb-auto'?auto:query(sel);
+    h.api.tick();assert.equal(h.s.clicks.includes('automatico'),false);
+    andando=false;h.s.now+=1000;h.api.tick();
+    assert.equal(h.s.clicks.filter(x=>x==='automatico').length,1);
+});
+
+test('a opção de perseguir chefes começa desligada e o menu salva e desliga sem reiniciar', () => {
+    const runtime=criarRuntime({storage:{getItem:()=>null,setItem(){}}});
+    const h=bot({runtime});assert.equal(h.api.cfg.perseguirChefes,false);
+    const menu=h.ids.get('#arcbot-func');
+    assert.match(menu.innerHTML,/Aproximar e perseguir chefes/);
+    const clicar=()=>menu.listeners.get('click')({target:{closest:()=>({dataset:{k:'perseguirChefes'}})}});
+    clicar();assert.equal(h.api.cfg.perseguirChefes,true);
+    assert.equal(JSON.parse(h.storage.get('arcBotCfg')).perseguirChefes,true);
+    clicar();assert.equal(h.api.cfg.perseguirChefes,false);assert.equal(h.api.cfg.ligado,true);
+});
+
 test('o sorteio dos chefes interrompe a mineração e não procura outra entrada', () => {
     const runtime = criarRuntime({ storage: { getItem: () => null, setItem() {} } });
     runtime.config.modo = 'chefesMineracao';

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot de Upar (Arqueira)
 // @namespace    arc-bot-upar
-// @version      0.31.0
+// @version      0.31.1
 // @description  Upa qualquer classe sozinho (perfil de cada classe): caça no mapa certo pro nível, distribui atributos e habilidades, troca de mapa, usa poções e habilidades.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -15,7 +15,7 @@
 (function () {
     'use strict';
     if (window.top !== window.self) return;     // só roda na página principal, nunca dentro do iframe do mapa
-    const VERSAO = '0.31.0';
+    const VERSAO = '0.31.1';
     const RT = globalThis.ARCCompletoRuntime;
     const MODOS = ['upar', 'chefesXP', 'mapa', 'pocoes'];
     let campoMisto = null, geracaoCampo = 0, tarefaCampo = null;
@@ -840,7 +840,7 @@
     // ===================== COMBATE =====================
     const botaoAuto = () => document.querySelector('button.rcb-auto');
     const autoLigado = () => { const b = botaoAuto(); return !!b && b.classList.contains('is-on'); };
-    function ligarAuto() { if (!autoLigado() && pode('auto', 2500)) clicar(botaoAuto()); }
+    function ligarAuto() { if (!RT?.perseguicaoChefes?.aproximando() && !autoLigado() && pode('auto', 2500)) clicar(botaoAuto()); }
     function usarPocoes() {
         if (RT) return; // vigia compartilhada de 50 ms
         const tipos = [['.rpv-hp', '.rcb-pot.rcb-hp', cfg.hp, 'v'], ['.rpv-mp', '.rcb-pot.rcb-mp', cfg.mp, 'm'], ['.rpv-st', '.rcb-pot.rcb-stp', cfg.res, 'r']];
@@ -2101,7 +2101,7 @@
             usarPocoes();
             // v0.9: habilidades rodam aqui também, sem depender do loop principal (que fica ocupado com janelas)
             if (!pausaAuto && !document.querySelector('#rhbOverlay, #lvmOv, #rmpOverlay') && Date.now() - ultimoXpEm < SEM_XP_MS) usarHabilidades();
-            if (!pausaAuto && !autoLigado() && pode('auto-vigia', 1500)) {
+            if (!pausaAuto && !RT?.perseguicaoChefes?.aproximando() && !autoLigado() && pode('auto-vigia', 1500)) {
                 clicar(botaoAuto());
                 if (pode('log-auto', 60000)) log('o Automático tinha desligado; liguei de novo');
             }

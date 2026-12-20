@@ -37,6 +37,7 @@ def build() -> str:
     integration = (ROOT / "unificado/integracao.js").read_text(encoding="utf-8").strip()
     fishing = (ROOT / "unificado/pesca.js").read_text(encoding="utf-8").strip()
     mining = (ROOT / "unificado/mineracao.js").read_text(encoding="utf-8").strip()
+    pursuit = (ROOT / "unificado/perseguicao.js").read_text(encoding="utf-8").strip()
     notifications = (ROOT / "unificado/notificacoes.js").read_text(encoding="utf-8").strip()
     match = re.search(r"const VERSAO = '([^']+)'", integration)
     if not match:
@@ -58,7 +59,7 @@ def build() -> str:
 // @connect      127.0.0.1
 // @run-at       document-idle
 // ==/UserScript=="""
-    normal = "\n\n".join([runtime, bot, farm, preparo, leveling, dungeon, observer, chat, fishing, mining, notifications, modes, integration])
+    normal = "\n\n".join([runtime, bot, farm, preparo, leveling, dungeon, observer, chat, fishing, mining, pursuit, notifications, modes, integration])
     # O gravador é exclusivo. Nenhum temporizador do bot roda durante uma partida manual.
     return (metadata + "\n\nif (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {\n"
             + aprendizado + "\n} else {\n" + normal + "\n}\n")

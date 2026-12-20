@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot de Chefes
 // @namespace    arc-bot-chefes
-// @version      2.10.0
+// @version      2.11.0
 // @description  Entra nos chefes favoritos (prioridade total), usa buffs e poções, mantém a Caçada, choca ovos, vende itens no Valtor e no Ferreiro, e pausa e avisa no celular quando aparece captcha.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -22,7 +22,7 @@
     // ficam na página de verdade (unsafeWindow). Sem isso o bot não enxergava a categoria e não vendia nada.
     const JOGO = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
 
-    const VERSAO = '2.10.0';
+    const VERSAO = '2.11.0';
     const RT = globalThis.ARCCompletoRuntime;
     const TITULO_ORIG = document.title;
     // ===================== AJUSTES =====================
@@ -40,6 +40,7 @@
         mochilaAviso: 90,        // v1.4: avisa no celular quando a mochila passar desse %
         entrarChefes: true,      // v2.0: chaves liga/desliga de cada função (aba Funções do painel)
         usarSkills: true,
+        perseguirChefes: false,
         usarPocoes: true,
         comprarPocoes: true,
         farmarPocoes: false,
@@ -361,7 +362,8 @@
             b.getAttribute('aria-pressed') === 'true';
     }
     function garantirAutomatico() {
-        if (autoLigadoNestaArena) return;
+        if (RT?.perseguicaoChefes?.aproximando()) return;
+        if (autoLigadoNestaArena && !cfg.perseguirChefes) return;
         const b = botaoAuto();
         if (!b) return;
         if (!autoPareceLigado(b) && pode('auto', 3000)) {
@@ -390,6 +392,7 @@
         if (!pode('busca', BUSCA_MS)) return;
 
         const xp = campoXP();
+        if (xp?.podeConsultar && !xp.podeConsultar(listaAberta())) return;
         xp?.consultar?.();
         if (xp && Date.now() < entradaXPAte) return;
         if (!listaAberta()) {
@@ -421,10 +424,9 @@
             status('chefe favorito no campo: entrando');
         } else {
             if (xp) {
-                // A lista de chefes sobre o canvas impediria os cliques nas jazidas.
-                if (RT?.atividadeAtual() === 'chefesMineracao') clicar(document.querySelector('.wb-abox .wb-x'));
                 xp.aguardar(() => cfg.entrarChefes && !naArena() && !sorteioAberto() && !captchaDesde &&
-                    !(listaAberta() && (!abaFavoritos()?.classList.contains('on') || botaoEntrar())));
+                    (RT?.atividadeAtual() === 'chefesMineracao' ? !listaAberta() :
+                        !(listaAberta() && (!abaFavoritos()?.classList.contains('on') || botaoEntrar()))));
                 return;
             }
             // sem chefe pra entrar agora: aproveita pra repor poções se alguma estiver abaixo de 50
@@ -1523,6 +1525,7 @@
     const FUNCOES = [
         ['entrarChefes', 'Entrar nos chefes favoritos', 'abre a lista e entra assim que nascer'],
         ['usarSkills', 'Usar buffs e habilidades', 'inclui cartas do Grimório prontas em combate'],
+        ...(RT ? [['perseguirChefes', 'Aproximar e perseguir chefes', 'fica perto do chefe para skills ao redor · modos simples e mistos']] : []),
         ['usarPocoes', 'Tomar poções', 'vida, mana e resistência'],
         ['comprarPocoes', 'Comprar poções no Magnus', 'repõe abaixo de 50, até 500'],
         ['farmarPocoes', 'Farmar poções até 500', 'função de fundo; usa mapa/spot de Ajustes e retoma a atividade'],

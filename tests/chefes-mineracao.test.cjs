@@ -27,6 +27,7 @@ function ambiente({ radar = null, modo = 'chefesMineracao' } = {}) {
         viajar() { acoes.push('viajar às minas'); return true; },
         comprar() { acoes.push('comprar picareta'); return true; },
         campo(pos, p, r) { acoes.push({ campo: true, destino: p, jazida: r }); return true; },
+        fecharChefes() { if(lista){acoes.push('fechar lista');lista=false;}return true; },
         cancelar() { acoes.push('cancelar profissão'); s.el = null; } };
     const motor = criarEsperaChefes(runtime, ui, () => t, radar);
     runtime.registrar('chefesMineracao', motor);
@@ -100,7 +101,7 @@ test('pausa, desafio na tela e desativação da entrada em chefes bloqueiam a mi
 
 test('sem nova consulta aos favoritos expira a autorização e exige reler a profissão', () => {
     const h = ambiente(); h.step(); h.step(1700); h.step();
-    h.advance(3100); h.motor.tick();
+    h.advance(8100); h.motor.tick();
     assert.equal(h.motor.permitido(), false);
     const antes = h.campos().length;
     h.motor.aguardar(() => true);
@@ -143,7 +144,7 @@ test('sem picareta não gasta ouro nem desliga os chefes; compra depende da opç
     assert.equal(h.cfg.ligado, true); assert.match(h.motor.resumo(), /Sem ferramenta/);
     assert.equal(h.acoes.includes('comprar picareta'), false);
     h.runtime.config.comprarFerro = true; h.motor.parar(); h.s.el = {};
-    h.step(); h.step(1700);
+    h.step(); h.step(1700); h.step(1700);
     assert.equal(h.acoes.filter(a => a === 'comprar picareta').length, 1);
     h.advance(5000); h.s.el = {}; h.motor.aguardar(() => true);
     assert.equal(h.acoes.filter(a => a === 'comprar picareta').length, 1);

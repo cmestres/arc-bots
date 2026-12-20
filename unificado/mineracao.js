@@ -316,6 +316,15 @@
             },
             abrir(){ const e=botao(/^Profissões$/i) || doc.querySelector('.rtp-menu') || botao(/^Menu \(Esc\)$/i); if(e&&vis(e)) e.click(); },
             fechar, campo,
+            fecharChefes(){
+                let el=doc.querySelector('.wb-tab-fav');
+                if(!vis(el))return true;
+                // O X da lista pode pertencer ao contêiner externo da aba,
+                // e não ao .wb-abox usado pela janela de combate.
+                for(;el && el!==doc.body && el!==doc.documentElement;el=el.parentElement)
+                    if(fechar(el))return true;
+                return false;
+            },
             cancelar(){const el=painel();if(el)fechar(el);},
             viajar(el){const b=botao(/^Ir para as Minas Profundas$/i,el);if(!b||b.disabled)return false;b.click();return true;},
             comprar(el){const b=botao(/^Comprar picareta$/i,el);if(!b||b.disabled)return false;b.click();return true;}
@@ -508,10 +517,11 @@
         return {tick,parar,resumo:()=>estado+' · '+total+(total===1?' lote com XP':' lotes com XP')+(anterior?ritmo.resumo(anterior,lote):'')};
     }
     function criarEsperaChefes(runtime,ui,agora=Date.now,radar=null){
-        let livre=null,autorizadoAte=0,suspensa='';
+        const INTERVALO_CONSULTA=5000,TEMPO_CONSULTA=3000;
+        let livre=null,autorizadoAte=0,suspensa='',consultando=false,proximaConsulta=0;
         // A busca dos favoritos renova esta autorização. Se parar de responder,
         // o coletor não pode continuar indefinidamente com uma decisão antiga.
-        const permitido=()=>!suspensa && !!livre && agora()<autorizadoAte &&
+        const permitido=()=>!suspensa && !consultando && !!livre && agora()<autorizadoAte &&
             runtime.canAct('chefesMineracao') && !runtime.emEncontro() && livre();
         const motor=criar(runtime,ui,agora,radar,{modo:'chefesMineracao',permitido,
             aoPausar(motivo){
@@ -519,8 +529,8 @@
                 runtime.log('Mineração suspensa · '+motivo+' · continuando os chefes globais. Pause e ligue para tentar novamente.');
             }});
         function interromper(){
-            if(!livre)return;
-            livre=null;autorizadoAte=0;motor.parar();
+            if(!livre && !consultando)return;
+            livre=null;autorizadoAte=0;consultando=false;proximaConsulta=0;motor.parar();
             try{ui.cancelar?.();}catch(e){runtime.log('Mineração · não consegui fechar Profissões: '+e.message);}
         }
         function tick(){
@@ -535,12 +545,18 @@
         }
         return {
             tick,interromper,permitido,navegando:()=>false,
-            consultar(){if(livre && !suspensa)autorizadoAte=agora()+3000;},
+            podeConsultar(listaVisivel=false){return listaVisivel || consultando || agora()>=proximaConsulta;},
+            consultar(){consultando=true;if(livre && !suspensa)autorizadoAte=agora()+TEMPO_CONSULTA;},
             aguardar(valido){
+                consultando=false;proximaConsulta=agora()+INTERVALO_CONSULTA;
                 if(suspensa){runtime.status('Mineração suspensa · '+suspensa+' · aguardando chefe favorito');return;}
-                livre=valido;autorizadoAte=agora()+3000;tick();
+                if(ui.fecharChefes && !ui.fecharChefes()){
+                    suspensa='Não consegui fechar a lista de chefes. Feche a janela e pause/ligue para tentar novamente.';
+                    interromper();runtime.log('Mineração suspensa · '+suspensa);runtime.status('Mineração suspensa · '+suspensa);return;
+                }
+                livre=valido;autorizadoAte=agora()+INTERVALO_CONSULTA+TEMPO_CONSULTA;tick();
             },
-            parar(){interromper();motor.parar();suspensa='';},
+            parar(){interromper();motor.parar();suspensa='';consultando=false;proximaConsulta=0;},
             resumo:()=>suspensa?'suspensa: '+suspensa+' · chefes ativos':motor.resumo(),
         };
     }
