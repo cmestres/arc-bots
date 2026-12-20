@@ -6,11 +6,12 @@ const vm = require('node:vm');
 const { criarRuntime } = require('../unificado/runtime.js');
 
 function bot({ config = {}, sorteio = false, busy = false, hp = 30, mp = 100, res = 100, ovos = false, cacada = false,
-    prontos = 2, vagas = 2, estoque = 20, fecharOvos = false, demoraOvos = 0, individuais = true, todosUm = false, runtime } = {}) {
+    prontos = 2, vagas = 2, estoque = 20, fecharOvos = false, demoraOvos = 0, individuais = true, todosUm = false, runtime, relatorio = null } = {}) {
     const s = { now: 20000, hp, mp, res, clicks: [], requests: [], mensagens: [], prontos, vagas, estoque, huntActive: false,
         ovosAberto: false, abaOvos: false, ovosAte: 0, agenda: [], chefeChamando: false, consultasChat: 0, intervalos: [], presas: 0 };
     const storage = new Map([['arcBotCfg', JSON.stringify({ ligado: true, farmVer: 283,
         ovos: false, cacada: false, entrarChefes: false, vendaLeilao: false, vendaFerreiro: false, ...config })]]);
+    if (relatorio) storage.set('arcBotRel', JSON.stringify(relatorio));
     const el = (nome, text = '') => ({
         innerText: text, textContent: text, value: '', style: {}, title: '', disabled: false, children: [], childNodes: [], listeners: new Map(),
         classList: { values: new Set(), contains(c) { return this.values.has(c); }, add(c) { this.values.add(c); }, remove(c) { this.values.delete(c); }, toggle() {} },
@@ -111,6 +112,7 @@ function bot({ config = {}, sorteio = false, busy = false, hp = 30, mp = 100, re
     vm.runInNewContext(source.replace(/\}\)\(\);\s*$/, `
       globalThis.api = { cfg, tick, procurarChefe, usarPocoes, usarHabilidades, lerChat, cuidarDosOvos, ligarCac, reporPocoes, rodarOvos,
         registrarEntradaBaixaVida, confirmarEntradaBaixaVida, entradaBaixaVida: () => entradaBaixaVida,
+        acompanharLuta, fecharLuta, atualizarPainel, rel: () => rel,
         isBusy: () => comprando, setBusy: (v) => { comprando = v; }, setSearch: (fn) => { procurarChefe = fn; }, TICK_MS, SKILL_GAP_MS, POCAO_CD_MS };
     })();`), context);
     context.api.setBusy(busy);
@@ -265,6 +267,26 @@ test('histórico grande não é reconstruído repetidamente nem duplica prêmios
     h.s.mensagens = h.s.mensagens.map((m) => h.mensagem(m.textContent));
     h.api.lerChat();
     assert.equal(h.s.requests.length, 1);
+});
+
+test('total de chefes continua aumentando quando o histórico descarta registros acima de 200', () => {
+    const chefes = Array.from({ length: 200 }, (_, i) => ({ nome: 'Antigo ' + i, hora: i + 1 }));
+    const h = bot({ relatorio: { inicio: 1, chefes } });
+    assert.equal(h.api.rel().chefesTotal, 200, 'relatório antigo migra sem inventar lutas anteriores');
+    const consulta = h.document.querySelector, mini = h.el('mini', 'Chefe · Teste');
+    h.document.querySelector = sel => sel === '.rmp-mini' ? mini : consulta(sel);
+    for (let i = 200; i < 203; i++) {
+        mini.innerText = 'Chefe · Novo ' + i;
+        h.api.acompanharLuta(); h.api.fecharLuta();
+    }
+    assert.equal(h.api.rel().chefesTotal, 203);
+    assert.equal(h.api.rel().chefes.length, 200);
+    assert.equal(h.api.rel().chefes[0].nome, 'Antigo 3');
+    assert.equal(h.api.rel().chefes.at(-1).nome, 'Novo 202');
+    h.api.atualizarPainel();
+    assert.equal(h.ids.get('#c-ent').textContent, '203');
+    const salvo = JSON.parse(h.storage.get('arcBotRel'));
+    assert.equal(salvo.chefesTotal, 203); assert.equal(salvo.chefes.length, 200);
 });
 
 test('pausar o bot, desativar poções ou estar morto impede a tentativa de cura', () => {

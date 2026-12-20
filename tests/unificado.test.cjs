@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { integrarPainel, integrarChat, integrarFarmPocoes, aplicarModoPendente, iniciarAutomaticoSeNecessario, VERSAO } = require('../unificado/integracao.js');
+const { integrarPainel, integrarChat, integrarFarmPocoes, aplicarModoPendente, iniciarAutomaticoSeNecessario, fotoAtividade, VERSAO } = require('../unificado/integracao.js');
 
 class El {
     constructor(tag, doc) {
@@ -250,6 +250,14 @@ test('saúde: diferencia ligado de trabalhando', () => {
     assert.equal(avaliarSaude(true, 'aguardando', { ...ativo, ultimaMudanca: agora - 11 * 60000, carregadoEm: agora - 60000 }, agora).rotulo, 'TRABALHANDO');
     assert.equal(avaliarSaude(true, 'lutando', { ...ativo, capDesde: agora - 4 * 60000 }, agora).rotulo, 'PRESO NO CAPTCHA');
     assert.equal(avaliarSaude(true, 'travado: sem botão', ativo, agora).rotulo, 'COM PROBLEMA');
+});
+
+test('monitor de atividade usa o total de chefes mesmo com o histórico limitado a 200', () => {
+    const { doc } = documento();
+    const storage = { getItem: k => k === 'arcBotRel' ? JSON.stringify({ chefesTotal: 203, chefes: Array(200).fill({}) }) : null };
+    assert.equal(fotoAtividade(doc, storage).chefes, '203');
+    const antigo = { getItem: k => k === 'arcBotRel' ? JSON.stringify({ chefes: Array(200).fill({}) }) : null };
+    assert.equal(fotoAtividade(doc, antigo).chefes, '200');
 });
 
 test('desligar/ligar clicam o botão liga só quando precisa', () => {

@@ -16,7 +16,12 @@
 - **Dungeon · mapear:** um salto de mais de 400 px na gravação (teleporte, morte) não quebra mais o modelo. Salvo o modelo, fechar a aba não deixa as outras abas presas no gravador. Um erro no salvamento automático fica visível.
 - **Painel:** a Dungeon salva continua escolhida enquanto a lista do jogo não carrega, e Aplicar não a troca mais pela primeira da lista. **Manter a Caçada ligada** aparece travada nos modos em que o bot a religa sozinho.
 - **Menores:** botões de fechar funcionam com o bot desligado, para Magnus, Fox e Valtor não ficarem abertos. **Vender a cada** respeita o mínimo de 3 min em todos os caminhos. Relatórios e o registro do observador de captcha têm teto para não lotar o armazenamento do navegador. A confirmação de compra em Preparar build espera até 1,2 s. Um erro 5xx do OCR conta como erro do serviço.
-- Chefes 2.16.1, Upar 0.32.2, Observador de captcha 0.4.2, Alerta de Chat 1.1.1. Testes: 323 em tests/ e os test-*.js passam, com testes novos para cada falha corrigida. Validado só em simulação: confira no jogo a banca, o farm de pontos com os presets e a perseguição.
+- Inclui a 3.37.1 (total de chefes). Chefes 2.16.2, Upar 0.32.2, Observador de captcha 0.4.2, Alerta de Chat 1.1.1. Testes: 323 em tests/ e os test-*.js passam, com testes novos para cada falha corrigida. Validado só em simulação: confira no jogo a banca, o farm de pontos com os presets e a perseguição.
+## 3.37.1
+
+- **O cartão Chefes não fica mais travado em 200.** O painel e o monitor de atividade usam um total acumulado separado; a aba Relatório continua guardando somente as últimas 200 lutas detalhadas para limitar o armazenamento.
+- Relatórios antigos migram a partir da quantidade de lutas ainda presente no histórico. Lutas que já foram descartadas antes desta versão não podem ser recuperadas. **Zerar relatório** reinicia também o total.
+- Atualize o Completo e recarregue. Inclui as melhorias de Dungeons da 3.37.0 e Chefes 2.16.1. Sem mudanças em builds, tiers, pontos, ouro ou na entrada de chefes.
 
 ## 3.37.0
 
