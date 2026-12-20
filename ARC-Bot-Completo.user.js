@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.37.2
+// @version      3.37.3
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -1306,7 +1306,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     // ficam na página de verdade (unsafeWindow). Sem isso o bot não enxergava a categoria e não vendia nada.
     const JOGO = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
 
-    const VERSAO = '2.16.1';
+    const VERSAO = '2.16.2';
     const RT = globalThis.ARCCompletoRuntime;
     const TITULO_ORIG = document.title;
     // ===================== AJUSTES =====================
@@ -1324,7 +1324,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         avisarEssencia: true,
         mochilaAviso: 90,        // v1.4: avisa no celular quando a mochila passar desse %
         entrarChefes: true,      // v2.0: chaves liga/desliga de cada função (aba Funções do painel)
-        entrarBaixaVida: false,   // T3/Evento com HP ≤70%, mesmo sem favorito
+        entrarBaixaVida: false,   // T3/Evento com HP <80%, mesmo sem favorito
         usarSkills: true,
         perseguirChefes: false,
         usarPocoes: true,
@@ -1828,14 +1828,14 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     function botaoBaixaVida() {
         for (const linha of todos('#wbRows .wb-row.alive')) {
             const hp = parseInt(txt(linha.querySelector('.wb-pct')), 10), botao = linha.querySelector('.wb-join');
-            if (Number.isFinite(hp) && hp <= 70 && visivel(botao) && !botao.disabled && !chefeIgnorado(botao)) return botao;
+            if (Number.isFinite(hp) && hp < 80 && visivel(botao) && !botao.disabled && !chefeIgnorado(botao)) return botao;
         }
         return null;
     }
     function iniciarBuscaBaixaVida() {
         if (!cfg.entrarBaixaVida || Date.now() < proximaBaixaVida) return false;
         buscaBaixaVida = 't3'; clicar(document.querySelector('.wb-tab-t3'));
-        status('procurando T3/Evento com HP ≤ 70%'); return true;
+        status('procurando T3/Evento com HP < 80%'); return true;
     }
     function continuarBuscaBaixaVida() {
         if (!buscaBaixaVida) return null;
@@ -1927,10 +1927,12 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
 
     // ===================== v1.4: RELATÓRIO DA SESSÃO =====================
     const PRECO_POCAO = { pocao_hp: 5, pocao_mp: 3, pocao_st: 2 };   // ouro por unidade (visto na loja)
+    const HISTORICO_CHEFES_MAX = 50;
     const relNovo = () => ({ inicio: Date.now(), chefesTotal: 0, chefes: [], premios: [], pocoes: { vida: 0, mana: 0, resistencia: 0 }, ouro: 0, lotes: 0, vendas: { leilao: 0, ferreiro: 0, lista: [] } });
     let rel = relNovo();
     try { const r = JSON.parse(localStorage.getItem('arcBotRel') || 'null'); if (r && r.inicio) rel = Object.assign(relNovo(), r); if (!rel.vendas || !rel.vendas.lista) rel.vendas = { leilao: 0, ferreiro: 0, lista: [] }; } catch (e) {}
     rel.chefesTotal = Math.max(rel.chefes.length, Number.isSafeInteger(rel.chefesTotal) && rel.chefesTotal >= 0 ? rel.chefesTotal : 0);
+    rel.chefes = rel.chefes.slice(-HISTORICO_CHEFES_MAX);
     const salvarRel = () => { try { localStorage.setItem('arcBotRel', JSON.stringify(rel)); } catch (e) {} };
 
     // luta em andamento (nome do chefe, meu dano, minha posição, prêmio)
@@ -1960,7 +1962,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         if (!lutaAtual) return;
         rel.chefesTotal++;
         rel.chefes.push(lutaAtual);
-        if (rel.chefes.length > 200) rel.chefes.shift();
+        if (rel.chefes.length > HISTORICO_CHEFES_MAX) rel.chefes.shift();
         salvarRel();
         lutaAtual = null;
     }
@@ -3239,7 +3241,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         const porRar = {};
         rel.premios.forEach((p) => { porRar[p.rar || '?'] = (porRar[p.rar || '?'] || 0) + 1; });
         const rars = RARIDADES.filter((r) => porRar[r]).map((r) => `${porRar[r]} ${r.toLowerCase()}`).join(' · ') || 'nenhum ainda';
-        const linhas = ch.slice(-10).reverse().map((c) =>
+        const linhas = ch.slice(-HISTORICO_CHEFES_MAX).reverse().map((c) =>
             `<tr><td>${hora(c.hora)}</td><td>${esc(c.nome)}</td><td style="text-align:right">${c.pct ? c.pct.toFixed(1) + '%' : '–'}</td>` +
             `<td style="text-align:center">${c.pos ? c.pos + 'º' : '–'}</td><td>${c.premio ? esc(c.premio) : '<span style="opacity:.5">–</span>'}</td></tr>`).join('');
         const vendas = (rel.vendas.lista || []).slice(-8).reverse().map((v) =>
@@ -3251,10 +3253,14 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             `<div class="lin"><span>Poções usadas</span><span>${num(rel.pocoes.vida)} / ${num(rel.pocoes.mana)} / ${num(rel.pocoes.resistencia)}</span></div>` +
             `<div class="lin"><span>Compras no Magnus</span><span>${rel.lotes} lote(s) · ${num(rel.ouro)} ouro</span></div>` +
             `<div class="lin"><span>Vendas</span><span>${rel.vendas.leilao} no Valtor · ${rel.vendas.ferreiro} no Ferreiro</span></div>` +
-            (linhas ? `<div class="sec">Últimos chefes</div><table>${linhas}</table>` : '') +
-            (vendas ? `<div class="sec">Últimos anúncios</div><table>${vendas}</table>` : '') +
-            `<div style="margin-top:8px"><button class="bt sec" id="arcbot-zerar">Zerar relatório</button></div>`;
-        elRel.querySelector('#arcbot-zerar').onclick = () => { if (confirm('Zerar o relatório da sessão?')) { rel = relNovo(); salvarRel(); desenharRelatorio(); } };
+            `<div class="sec" style="display:flex;align-items:center;justify-content:space-between">Últimos chefes <button class="bt sec" id="arcbot-zerar" style="margin:0;padding:2px 6px;font-size:10px" title="Zerar todas as informações do relatório">Zerar</button></div>` +
+            (linhas ? `<table>${linhas}</table>` : '<p>Nenhuma luta registrada.</p>') +
+            (vendas ? `<div class="sec">Últimos anúncios</div><table>${vendas}</table>` : '');
+        elRel.querySelector('#arcbot-zerar').onclick = zerarRelatorio;
+    }
+    function zerarRelatorio() {
+        if (!confirm('Zerar todas as informações do relatório da sessão?')) return;
+        rel = relNovo(); salvarRel(); desenharRelatorio(); atualizarPainel();
     }
     setInterval(() => { if (elRel.parentElement && elRel.classList.contains('on')) desenharRelatorio(); salvarRel(); }, 5000);
 
@@ -12275,7 +12281,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             <label class="lin">Pontos<select id="arc-farm-plano" style="max-width:70%"></select></label>
             <p id="arc-farm-aviso"></p>
             <div id="arc-chefesxp-baixa-vida-op">
-              <label class="lin"><span>Entrar em T3/Evento com HP ≤ 70% (mesmo sem favorito)</span><input type="checkbox" id="arc-chefesxp-baixa-vida"></label>
+              <label class="lin"><span>Entrar em T3/Evento com HP < 80% (mesmo sem favorito)</span><input type="checkbox" id="arc-chefesxp-baixa-vida"></label>
               <p id="arc-chefesxp-baixa-vida-resultado"></p>
             </div>
           </div>
@@ -12693,7 +12699,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.37.2';
+    const VERSAO = '3.37.3';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',

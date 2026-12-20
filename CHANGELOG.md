@@ -2,6 +2,13 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## 3.37.3
+
+- **O extrato de chefes passa de 200 para 50 lutas.** Relatórios antigos são reduzidos ao carregar, sem alterar o total acumulado. A tabela pode mostrar os 50 registros; antes exibia apenas 10.
+- O botão grande **Zerar relatório** foi substituído por um botão pequeno **Zerar** ao lado de **Últimos chefes**. Com confirmação, ele zera todas as informações do relatório e atualiza o cartão imediatamente.
+- **Chefes + Upar:** a entrada opcional em T3/Evento sem favorito agora exige **HP < 80%**. Com 79% entra; com 80% não entra. Favoritos continuam primeiro, a opção continua desmarcada por padrão e o indicador de confirmação permanece.
+- Atualize o Completo, recarregue e ligue o bot. Inclui os ajustes da Tumba da 3.37.2 e Chefes 2.16.2. Sem mudanças em builds, tiers, pontos ou ouro.
+
 ## 3.37.2
 
 - **Tumba testada no jogo com a 3.37.0 (20/12, HITMAKER):** 100% em 9,5 min. O bot fez a sequência de alavancas em 35 s, empurrou as 3 estátuas, derrotou o chefe e pegou todas as moedas e baús. Antes, a Tumba ficava parada em 29% por 35 min. Este ajuste corrige as duas falhas que apareceram nessa partida.
