@@ -2,6 +2,11 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## 3.31.0
+
+- **Rota gravada com apoio do automático.** A gravação guarda o trajeto, mas não o ataque a quebráveis, alavancas e estátuas. Antes, o bot ficava parado diante do obstáculo por até 45 s e pulava o ponto. Agora, parado 5 s longe do próximo ponto, ele passa a vez ao modo automático por até 20 s para resolver o obstáculo e depois retoma a rota no ponto mais próximo. Se travar mais de 3 vezes no mesmo ponto, o automático termina a partida.
+- Dungeons 1.6.0. Validado no jogo: na Tumba, a rota gravada parou no primeiro quebrável e o automático abriu a passagem. A retomada da rota após o apoio foi testada em simulação. Atualize o Bot Completo e recarregue.
+
 ## 3.30.6
 
 - **A gravação de Dungeon não se perde mais ao trocar ou recarregar a aba.** Antes ela ficava só na aba atual: fechar, reabrir ou abrir o jogo em outra aba apagava a partida gravada. Agora fica salva no navegador, e o modo de gravação continua ativo até você clicar em **Voltar ao bot**.

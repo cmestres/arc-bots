@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot de Dungeons
 // @namespace    arc-bot-dungeons
-// @version      1.5.1
+// @version      1.6.0
 // @description  Faz as dungeons sozinho: pega moedas, baús, alavancas (na ordem certa), runas, câmara secreta e chefe; entra de novo até acabar as chaves e avisa no ntfy.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -756,8 +756,17 @@
       cv.dispatchEvent(t.startsWith('pointer') ? new W.PointerEvent(t, o) : new W.MouseEvent(t, o));
     return true;
   }
+  const APOIO_MS = 20000;   // tempo que o automático tem para resolver um obstáculo da rota
   function seguirModelo(C) {
     if (!MOD || !modelos?.usar() || D.reproFim) return false;
+    // Durante o apoio o automático age (quebráveis, alavancas, estátuas). Depois a rota continua do ponto mais próximo.
+    if (D.reproApoioAte) {
+      const resolvido = D.reproApoioFeitos != null && D.feitos.size > D.reproApoioFeitos && !D.alvo;
+      if (agora() < D.reproApoioAte && !resolvido) return false;
+      D.reproApoioAte = 0; D.alvo = null; D.rota = null; D.ultPos = null; segura([]);
+      const j = D.repro.ressincronizar(C);
+      log('rota gravada retomada no ponto ' + (j + 1) + (resolvido ? ' (obstáculo resolvido)' : ''));
+    }
     if (!D.repro) {
       const m = modelos.porMapa(C.M.nome) || modeloDe(cfg.dungeon);
       if (!m) { D.reproFim = 'sem'; return false; }
@@ -765,6 +774,15 @@
       log('seguindo a rota gravada de ' + m.nome + ' (' + m.passos.length + ' passos' + (m.origem === 'embutido' ? ', modelo compartilhado' : '') + ')');
     }
     const r = D.repro.passo(C, { andaAte, segura, log, destravar: clicaDestravar, botao: botaoHud, clique: (u, v) => cliqueCampo(C, u, v) });
+    if (r === 'travado') {
+      const i = D.repro.indice();
+      D.reproTravas = D.reproTravas || {};
+      D.reproTravas[i] = (D.reproTravas[i] || 0) + 1;
+      if (D.reproTravas[i] > 3) { D.reproFim = 'falhou'; log('rota gravada presa no ponto ' + (i + 1) + '; o automático termina a partida'); return false; }
+      D.reproApoioAte = agora() + APOIO_MS; D.reproApoioFeitos = D.feitos.size; D.rota = null; D.ultPos = null; segura([]);
+      log('rota gravada parada no ponto ' + (i + 1) + '; o automático resolve o obstáculo');
+      return false;
+    }
     if (r === 'fim' || r === 'falhou') {
       D.reproFim = r; D.rota = null; D.ultPos = null; segura([]);
       log(r === 'fim' ? 'rota gravada concluída; o automático cuida do que faltar' : 'rota gravada travou; voltando ao modo automático');

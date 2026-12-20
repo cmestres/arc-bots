@@ -160,10 +160,26 @@
 
     // Segue a rota do modelo. Devolve 'andando', 'acao', 'esperando', 'mapa', 'fim' ou 'falhou'.
     // As lutas ficam com o bot de Dungeon: ele só chama passo() quando não há monstro perto.
+    // 3.31.0: parado 5 s longe do ponto devolve 'travado'. O bot de Dungeon passa a vez ao automático,
+    // que resolve o obstáculo (quebrável, alavanca, estátua), e depois chama ressincronizar().
+    const TRAVADO_MS = 5000;
     function criarReprodutor(modelo, agora = Date.now) {
         const passos = modelo.passos;
-        let i = 0, desde = agora(), pulados = 0, esperaAte = 0, feito = false;
-        function avancar() { i++; desde = agora(); esperaAte = 0; feito = false; }
+        let i = 0, desde = agora(), pulados = 0, esperaAte = 0, feito = false, ultimaPos = null, movidoEm = agora();
+        function avancar() { i++; desde = agora(); esperaAte = 0; feito = false; movidoEm = agora(); }
+        // Volta ao ponto da rota mais próximo da posição atual, olhando um pouco para trás e bem para frente.
+        function ressincronizar(C) {
+            let melhor = -1, menor = Infinity;
+            for (let k = Math.max(0, i - 10); k < Math.min(passos.length, i + 150); k++) {
+                const p = passos[k];
+                if (p.m !== C.M.nome) continue;
+                const d = Math.hypot(p.x - C.px, p.y - C.py) + (k < i ? 60 : 0);
+                if (d < menor) { menor = d; melhor = k; }
+            }
+            if (melhor >= 0) i = melhor;
+            desde = movidoEm = agora(); feito = false; esperaAte = 0; ultimaPos = null;
+            return i;
+        }
         function passo(C, api) {
             if (i >= passos.length) return 'fim';
             let p = passos[i];
@@ -173,6 +189,8 @@
                 i = j; desde = agora(); p = passos[i];
             }
             const dist = Math.hypot(p.x - C.px, p.y - C.py);
+            if (!ultimaPos || Math.hypot(C.px - ultimaPos.x, C.py - ultimaPos.y) >= 4) { ultimaPos = { x: C.px, y: C.py }; movidoEm = agora(); }
+            if (dist > 28 && agora() - movidoEm >= TRAVADO_MS) { movidoEm = agora(); return 'travado'; }
             if (dist > 28) {
                 if (!api.andaAte(C, { x: p.x, y: p.y, id: 'rota' + i }, 'rota:' + i)) {
                     // Sem caminho até este ponto: tenta o próximo. Muitos pulos devolvem o controle ao automático.
@@ -196,7 +214,7 @@
             avancar();
             return i >= passos.length ? 'fim' : 'andando';
         }
-        return { passo, indice: () => i, total: passos.length, progresso: () => Math.round(100 * Math.min(i, passos.length) / passos.length) };
+        return { passo, ressincronizar, indice: () => i, total: passos.length, progresso: () => Math.round(100 * Math.min(i, passos.length) / passos.length) };
     }
     return { FORMATO, CHAVE, PREF, chaveDoMapa, criarModelo, validar, importar, exportar, embutidos, armazem, criarReprodutor };
 });

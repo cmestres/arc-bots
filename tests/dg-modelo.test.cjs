@@ -147,3 +147,28 @@ test('ajuda do Aprendizado: poções, skills e Automático conforme as opções'
     st.v = JSON.stringify({ auto: false }); assert.deepEqual(lerAjuda(st), { pocoes: true, skills: true, auto: false });
     st.v = '{x'; assert.deepEqual(lerAjuda(st), tudo);
 });
+
+test('rota parada 5 s vira travado e ressincroniza no ponto mais próximo depois do apoio', () => {
+    const passos = Array.from({ length: 20 }, (_, i) => ({ m: 'dg', x: i * 50, y: 0 }));
+    const s = cena(MOD.validar({ formato: MOD.FORMATO, mapa: 'dg', chave: 'z', passos }));
+    s.api.andaAte = () => true;                       // tenta andar, mas o personagem não sai do lugar
+    s.passo();                                         // chega no ponto 0
+    assert.equal(s.passo(), 'andando');
+    s.passar(4900); assert.equal(s.passo(), 'andando');
+    s.passar(200); assert.equal(s.passo(), 'travado');
+    // O automático abriu caminho e levou o personagem para perto do ponto 7.
+    s.C.px = 352; s.C.py = 4;
+    assert.equal(s.r.ressincronizar(s.C), 7);
+    s.api.andaAte = (c, alvo) => { s.C.px = alvo.x; s.C.py = alvo.y; return true; };
+    assert.equal(s.passo(), 'andando');
+    assert.ok(s.r.indice() >= 7);
+});
+
+test('bot de Dungeon passa a vez ao automático quando a rota trava e desiste após 3 travas no mesmo ponto', () => {
+    const src = fs.readFileSync(path.join(__dirname, '..', 'ARC-Bot-de-Dungeons.user.js'), 'utf8');
+    const seguir = src.slice(src.indexOf('  function seguirModelo(C)'), src.indexOf('  function sairDg()'));
+    assert.match(seguir, /if \(r === 'travado'\)/);
+    assert.match(seguir, /D\.reproApoioAte = agora\(\) \+ APOIO_MS/);
+    assert.match(seguir, /D\.repro\.ressincronizar\(C\)/);
+    assert.match(seguir, /D\.reproTravas\[i\] > 3/);
+});

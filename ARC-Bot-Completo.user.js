@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.30.6
+// @version      3.31.0
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -179,10 +179,26 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
 
     // Segue a rota do modelo. Devolve 'andando', 'acao', 'esperando', 'mapa', 'fim' ou 'falhou'.
     // As lutas ficam com o bot de Dungeon: ele só chama passo() quando não há monstro perto.
+    // 3.31.0: parado 5 s longe do ponto devolve 'travado'. O bot de Dungeon passa a vez ao automático,
+    // que resolve o obstáculo (quebrável, alavanca, estátua), e depois chama ressincronizar().
+    const TRAVADO_MS = 5000;
     function criarReprodutor(modelo, agora = Date.now) {
         const passos = modelo.passos;
-        let i = 0, desde = agora(), pulados = 0, esperaAte = 0, feito = false;
-        function avancar() { i++; desde = agora(); esperaAte = 0; feito = false; }
+        let i = 0, desde = agora(), pulados = 0, esperaAte = 0, feito = false, ultimaPos = null, movidoEm = agora();
+        function avancar() { i++; desde = agora(); esperaAte = 0; feito = false; movidoEm = agora(); }
+        // Volta ao ponto da rota mais próximo da posição atual, olhando um pouco para trás e bem para frente.
+        function ressincronizar(C) {
+            let melhor = -1, menor = Infinity;
+            for (let k = Math.max(0, i - 10); k < Math.min(passos.length, i + 150); k++) {
+                const p = passos[k];
+                if (p.m !== C.M.nome) continue;
+                const d = Math.hypot(p.x - C.px, p.y - C.py) + (k < i ? 60 : 0);
+                if (d < menor) { menor = d; melhor = k; }
+            }
+            if (melhor >= 0) i = melhor;
+            desde = movidoEm = agora(); feito = false; esperaAte = 0; ultimaPos = null;
+            return i;
+        }
         function passo(C, api) {
             if (i >= passos.length) return 'fim';
             let p = passos[i];
@@ -192,6 +208,8 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                 i = j; desde = agora(); p = passos[i];
             }
             const dist = Math.hypot(p.x - C.px, p.y - C.py);
+            if (!ultimaPos || Math.hypot(C.px - ultimaPos.x, C.py - ultimaPos.y) >= 4) { ultimaPos = { x: C.px, y: C.py }; movidoEm = agora(); }
+            if (dist > 28 && agora() - movidoEm >= TRAVADO_MS) { movidoEm = agora(); return 'travado'; }
             if (dist > 28) {
                 if (!api.andaAte(C, { x: p.x, y: p.y, id: 'rota' + i }, 'rota:' + i)) {
                     // Sem caminho até este ponto: tenta o próximo. Muitos pulos devolvem o controle ao automático.
@@ -215,7 +233,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             avancar();
             return i >= passos.length ? 'fim' : 'andando';
         }
-        return { passo, indice: () => i, total: passos.length, progresso: () => Math.round(100 * Math.min(i, passos.length) / passos.length) };
+        return { passo, ressincronizar, indice: () => i, total: passos.length, progresso: () => Math.round(100 * Math.min(i, passos.length) / passos.length) };
     }
     return { FORMATO, CHAVE, PREF, chaveDoMapa, criarModelo, validar, importar, exportar, embutidos, armazem, criarReprodutor };
 });
@@ -7942,10 +7960,26 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
 
     // Segue a rota do modelo. Devolve 'andando', 'acao', 'esperando', 'mapa', 'fim' ou 'falhou'.
     // As lutas ficam com o bot de Dungeon: ele só chama passo() quando não há monstro perto.
+    // 3.31.0: parado 5 s longe do ponto devolve 'travado'. O bot de Dungeon passa a vez ao automático,
+    // que resolve o obstáculo (quebrável, alavanca, estátua), e depois chama ressincronizar().
+    const TRAVADO_MS = 5000;
     function criarReprodutor(modelo, agora = Date.now) {
         const passos = modelo.passos;
-        let i = 0, desde = agora(), pulados = 0, esperaAte = 0, feito = false;
-        function avancar() { i++; desde = agora(); esperaAte = 0; feito = false; }
+        let i = 0, desde = agora(), pulados = 0, esperaAte = 0, feito = false, ultimaPos = null, movidoEm = agora();
+        function avancar() { i++; desde = agora(); esperaAte = 0; feito = false; movidoEm = agora(); }
+        // Volta ao ponto da rota mais próximo da posição atual, olhando um pouco para trás e bem para frente.
+        function ressincronizar(C) {
+            let melhor = -1, menor = Infinity;
+            for (let k = Math.max(0, i - 10); k < Math.min(passos.length, i + 150); k++) {
+                const p = passos[k];
+                if (p.m !== C.M.nome) continue;
+                const d = Math.hypot(p.x - C.px, p.y - C.py) + (k < i ? 60 : 0);
+                if (d < menor) { menor = d; melhor = k; }
+            }
+            if (melhor >= 0) i = melhor;
+            desde = movidoEm = agora(); feito = false; esperaAte = 0; ultimaPos = null;
+            return i;
+        }
         function passo(C, api) {
             if (i >= passos.length) return 'fim';
             let p = passos[i];
@@ -7955,6 +7989,8 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                 i = j; desde = agora(); p = passos[i];
             }
             const dist = Math.hypot(p.x - C.px, p.y - C.py);
+            if (!ultimaPos || Math.hypot(C.px - ultimaPos.x, C.py - ultimaPos.y) >= 4) { ultimaPos = { x: C.px, y: C.py }; movidoEm = agora(); }
+            if (dist > 28 && agora() - movidoEm >= TRAVADO_MS) { movidoEm = agora(); return 'travado'; }
             if (dist > 28) {
                 if (!api.andaAte(C, { x: p.x, y: p.y, id: 'rota' + i }, 'rota:' + i)) {
                     // Sem caminho até este ponto: tenta o próximo. Muitos pulos devolvem o controle ao automático.
@@ -7978,7 +8014,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             avancar();
             return i >= passos.length ? 'fim' : 'andando';
         }
-        return { passo, indice: () => i, total: passos.length, progresso: () => Math.round(100 * Math.min(i, passos.length) / passos.length) };
+        return { passo, ressincronizar, indice: () => i, total: passos.length, progresso: () => Math.round(100 * Math.min(i, passos.length) / passos.length) };
     }
     return { FORMATO, CHAVE, PREF, chaveDoMapa, criarModelo, validar, importar, exportar, embutidos, armazem, criarReprodutor };
 });
@@ -8728,8 +8764,17 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
       cv.dispatchEvent(t.startsWith('pointer') ? new W.PointerEvent(t, o) : new W.MouseEvent(t, o));
     return true;
   }
+  const APOIO_MS = 20000;   // tempo que o automático tem para resolver um obstáculo da rota
   function seguirModelo(C) {
     if (!MOD || !modelos?.usar() || D.reproFim) return false;
+    // Durante o apoio o automático age (quebráveis, alavancas, estátuas). Depois a rota continua do ponto mais próximo.
+    if (D.reproApoioAte) {
+      const resolvido = D.reproApoioFeitos != null && D.feitos.size > D.reproApoioFeitos && !D.alvo;
+      if (agora() < D.reproApoioAte && !resolvido) return false;
+      D.reproApoioAte = 0; D.alvo = null; D.rota = null; D.ultPos = null; segura([]);
+      const j = D.repro.ressincronizar(C);
+      log('rota gravada retomada no ponto ' + (j + 1) + (resolvido ? ' (obstáculo resolvido)' : ''));
+    }
     if (!D.repro) {
       const m = modelos.porMapa(C.M.nome) || modeloDe(cfg.dungeon);
       if (!m) { D.reproFim = 'sem'; return false; }
@@ -8737,6 +8782,15 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
       log('seguindo a rota gravada de ' + m.nome + ' (' + m.passos.length + ' passos' + (m.origem === 'embutido' ? ', modelo compartilhado' : '') + ')');
     }
     const r = D.repro.passo(C, { andaAte, segura, log, destravar: clicaDestravar, botao: botaoHud, clique: (u, v) => cliqueCampo(C, u, v) });
+    if (r === 'travado') {
+      const i = D.repro.indice();
+      D.reproTravas = D.reproTravas || {};
+      D.reproTravas[i] = (D.reproTravas[i] || 0) + 1;
+      if (D.reproTravas[i] > 3) { D.reproFim = 'falhou'; log('rota gravada presa no ponto ' + (i + 1) + '; o automático termina a partida'); return false; }
+      D.reproApoioAte = agora() + APOIO_MS; D.reproApoioFeitos = D.feitos.size; D.rota = null; D.ultPos = null; segura([]);
+      log('rota gravada parada no ponto ' + (i + 1) + '; o automático resolve o obstáculo');
+      return false;
+    }
     if (r === 'fim' || r === 'falhou') {
       D.reproFim = r; D.rota = null; D.ultPos = null; segura([]);
       log(r === 'fim' ? 'rota gravada concluída; o automático cuida do que faltar' : 'rota gravada travou; voltando ao modo automático');
@@ -11964,7 +12018,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.30.6';
+    const VERSAO = '3.31.0';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',
