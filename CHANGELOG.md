@@ -2,6 +2,11 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## 3.25.0
+
+- Atualize o Bot Completo e recarregue. Em Chefes + Mineração, o conserto com Osric é opcional e vem desligado. Se ativado, procura o Ferreiro com até 5% de durabilidade e permite gastos repetidos de até 3.200 de ouro por conserto por padrão. O teto é configurável.
+- Verifica a recuperação da ferramenta antes de voltar à coleta e mantém a prioridade dos chefes. Sem mudanças em builds, tiers, distribuição de pontos ou mineração avulsa. Testado com simulações e captura do jogo, ainda sem validação em partida.
+
 ## Documentação sem alteração de versão
 
 - **OCR no Windows** — [Como verificar a tarefa ARC-OCR após o login](README.md#ocr-encerrado-após-o-login). Documentado o ajuste local para executar a tarefa sem console usando `pythonw.exe` quando houver interrupção com `0xC000013A`. O instalador ainda registra `python.exe`. Cada PC afetado precisa conferir a ação no Agendador. Nenhuma mudança no userscript, no leitor OCR ou no Linux.

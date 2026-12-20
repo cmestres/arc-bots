@@ -1,5 +1,11 @@
 # ARC Bot Completo
 
+## Conserto com Osric · 3.25.0
+
+Em **Modo → Chefes + Mineração**, marque **Consertar picareta com Osric**, defina o máximo de ouro por conserto e clique em **Aplicar modo e recarregar**. A opção começa desligada. O teto sugerido de 3.200 vale para cada pagamento e não limita o gasto acumulado.
+
+Ao ler 5% de durabilidade ou menos, o bot procura Osric no primeiro salão das Minas e verifica o preço de **Consertar**. Não usa **Forjar**. Após o clique, confere se a durabilidade aumentou. Os favoritos continuam prioritários. Se o preço exceder o teto, o NPC não for encontrado ou o conserto não for confirmado, confira a mensagem no painel. Só a mineração fica suspensa. Antes de recarregar, confira qualquer pagamento pendente no jogo.
+
 [Como escolher a distribuição de pontos no Upar](#pontos-no-modo-upar) · [Histórico de mudanças](CHANGELOG.md)
 
 O Bot Completo reúne as atividades do jogo, a categoria **Rotina completa** e o **Alerta de Chat** em **um userscript e um painel**, incluindo agenda, rotina diária, notificações, Pescaria e comandos via ntfy. A versão atual está na [`main`](https://github.com/cmestres/arc-bots/tree/main), incluindo a integração das gravações da Galeria e da Tumba. As rodadas automáticas completas dessas duas dungeons ainda precisam de validação no jogo.
@@ -32,7 +38,7 @@ Sem favorito disponível, usa o mesmo motor do modo Mineração: para a Caçada,
 
 Na 3.22.0, a lista era reaberta a cada segundo e podia fechar Menu/Profissões antes de concluir a viagem. A 3.23.0 introduziu um intervalo de cinco segundos. A **3.24.0 substitui esse intervalo pela agenda memorizada descrita acima**, com interrupção dez segundos antes do próximo favorito. Uma falha ao fechar a janela aparece com o motivo no painel/log.
 
-Picareta quebrada/ausente, mochila cheia, limite horário e falhas de coleta **suspendem somente a mineração**; os chefes continuam. O motivo aparece no painel e no log. Resolva o problema e pause/ligue o bot para tentar minerar novamente. Não conserta ferramentas nem vende minérios automaticamente. A compra inicial de Picareta de Ferro permanece opcional e desligada por padrão: habilitá-la pode gastar **5.000 de ouro**, com uma única solicitação por sessão.
+Picareta quebrada/ausente, mochila cheia, limite horário e falhas de coleta **suspendem somente a mineração**; os chefes continuam. O motivo aparece no painel e no log. Resolva o problema e pause/ligue o bot para tentar minerar novamente. Só conserta com a opção acima ativada. Não vende minérios automaticamente. A compra inicial de Picareta de Ferro permanece opcional e desligada por padrão: habilitá-la pode gastar **5.000 de ouro**, com uma única solicitação por sessão.
 
 O modo tem **Build 1 por padrão**, configurável em Modo. Essa mesma build é usada na mineração e nos chefes. Não distribui pontos, compra maestrias nem inicia farm de poções na espera. As poções do combate respeitam Funções e Ajustes. Os perfis de builds dos modos separados são preservados, assim como tiers e as regras do jogo. Não precisa atualizar o solver Python.
 

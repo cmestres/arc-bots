@@ -48,10 +48,10 @@
         return lista.filter(j=>j.nv>0 && j.nv<=info.nv).sort((a,b)=>a.dist-b.dist)[0] || null;
     }
     // OCR local por comparação de palavras e dígitos. Somente o canvas do campo.
-    function lerImagem(rgba,w,h,c,modelos){
+    function lerImagem(rgba,w,h,c,modelos,ferreiro=false,escuro=false){
         const claro=new Uint8Array(w*h);
         for(let i=0,k=0;i<claro.length;i++,k+=4)
-            claro[i]=+(rgba[k]>172 && rgba[k+1]>142 && rgba[k+2]>86 && rgba[k+2]<=rgba[k]+16 && rgba[k+3]>160);
+            claro[i]=+(rgba[k]>(escuro?105:172) && rgba[k+1]>(escuro?90:142) && rgba[k+2]>(escuro?55:86) && rgba[k+2]<=rgba[k]+16 && rgba[k+3]>160);
         // Junta traços em várias linhas antes de separar as palavras.
         const grupos=[],col=new Int16Array(w);
         for(let y=0;y<h-35;y++){
@@ -83,6 +83,14 @@
                 for(let y=Math.max(0,y0);y<=y1;y++)for(let x=Math.max(0,g.x-rx);x<Math.min(w,g.x+rx);x++)
                     if(claro[y*w+x]){l=Math.min(l,x);r=Math.max(r,x);u=Math.min(u,y);d=Math.max(d,y);n++;}
                 return {l,r,u,d,n,width:r-l+1,height:d-u+1};
+            }
+            if(ferreiro){
+                // O convite "clique pra falar" fica acima das duas linhas do NPC.
+                const nome=linha(g.y+4,g.y+18,28), oficio=linha(g.y+25,g.y+34,30);
+                if(nome.width>=29 && nome.width<=54 && oficio.width>=32 && oficio.width<=60 &&
+                    comparar(nome,modelos.osric).nota>=.65 && comparar(oficio,modelos.ferreiro).nota>=.46)
+                    return [{c,x:g.x,y:oficio.d+38}];
+                continue;
             }
             const titulo=linha(g.y-12,g.y+2,79);
             if(titulo.width<68 || titulo.width>158 || titulo.height<6 || titulo.height>16)continue;
@@ -119,7 +127,7 @@
     }
     function criarLeitorVisual(doc){
         const tela=doc.createElement('canvas'),ctx=tela.getContext('2d',{willReadFrequently:true});
-        const modelos={nomes:[],niveis:[]};
+        const modelos={nomes:[],niveis:[],osric:[],ferreiro:[]};
         function modelo(destino,nome,texto,fonte){
             ctx.clearRect(0,0,160,28);ctx.font=fonte;ctx.fillStyle='white';ctx.fillText(texto,2,20);
             const a=ctx.getImageData(0,0,160,28).data;
@@ -132,11 +140,15 @@
             for(let y=u;y<=d;y++)for(let x=l;x<=r;x++)bits.push(+(a[(y*160+x)*4+3]>130));
             destino.push({nome,bits,width:r-l+1,height:d-u+1});
         }
-        function ler(){
+        function ler(ferreiro=false){
             const telas=[...(doc.querySelector('#vtCampo')?.contentDocument?.querySelectorAll('canvas')||[])].filter(e=>e.clientWidth>300&&e.clientHeight>200).sort((a,b)=>b.clientWidth*b.clientHeight-a.clientWidth*a.clientHeight);
             const c=telas[0];
             if(!c || !c.clientWidth || !c.clientHeight)return [];
             if(!modelos.nomes.length){
+                for(const f of ['Georgia','Arial','serif','Verdana'])for(const tam of [10,11,12,13,14,15,16,17]){
+                    modelo(modelos.osric,'Osric','Osric','bold '+tam+'px '+f);
+                    modelo(modelos.ferreiro,'Ferreiro','Ferreiro',tam+'px '+f);
+                }
                 for(const nome of ['Ferro','Granada','Jade'])for(const f of ['Georgia','Arial','serif'])for(const tam of [11,12,13,14,15,16,17])
                     modelo(modelos.nomes,nome,'Jazida de '+nome,'bold '+tam+'px '+f);
                 for(const n of [1,2,3,4,5])for(const f of ['Arial','Georgia','Verdana'])for(const tam of [8,9,10,11,12])
@@ -151,9 +163,13 @@
                 ctx.clearRect(0,0,w,h);
                 ctx.drawImage(camada,0,0,w,h);
                 const dados=ctx.getImageData(0,0,w,h).data;
-                const achados=lerImagem(dados,w,h,c,modelos);
+                const achados=lerImagem(dados,w,h,c,modelos,ferreiro);
                 leituras.push((camada.id||'HUD')+': '+modelos.diag.replace(w+'x'+h+' · ',''));
                 if(achados.length)return achados;
+                if(ferreiro){
+                    const escuro=lerImagem(dados,w,h,c,modelos,true,true);
+                    if(escuro.length)return escuro;
+                }
             }
             modelos.diag=leituras.join(' / ');
             return [];
@@ -183,7 +199,7 @@
                     obs=function(s,x,y){
                         try{
                             if(typeof s==='string' && /^minerando/i.test(s))minerando=Date.now();
-                            if(typeof s==='string' && /^(Jazida |Nv\.?\s*\d)/i.test(s.trim())){
+                            if(typeof s==='string' && /^(Osric$|Ferreiro$|Jazida |Nv\.?\s*\d)/i.test(s.trim())){
                                 const m=this.getTransform(), tx=(m.a*x+m.c*y+m.e)*c.clientWidth/c.width, ty=(m.b*x+m.d*y+m.f)*c.clientHeight/c.height;
                                 linhas.unshift({c,s:norm(s),x:tx,y:ty,t:Date.now()});
                                 if(linhas.length>96)linhas.pop();
@@ -200,7 +216,13 @@
             ultimaImagem=now;
             return leitor.ler();
         }
-        return {ler,limpar,diag:()=>leitor?.diag(),ocupado:()=>Date.now()-minerando<280};
+        function osric(){
+            ler();
+            const nome=linhas.find(n=>n.s==='Osric' && Date.now()-n.t<200 && linhas.some(l=>
+                l.s==='Ferreiro' && l.c===n.c && Math.abs(l.t-n.t)<30 && Math.abs(l.x-n.x)<6 && l.y-n.y>=8 && l.y-n.y<=26));
+            return nome ? {...nome,y:nome.y+55} : leitor?.ler(true)[0];
+        }
+        return {ler,limpar,osric,diag:()=>leitor?.diag(),ocupado:()=>Date.now()-minerando<280};
     }
     function criarOportunista(rt,ui,radar,now=Date.now){
         let ate=0,proxima=0,leitura=0,info=null,alvo=null,mapa='',tentativas=0;
@@ -302,6 +324,24 @@
             }
             return null;
         }
+        let janelaOsric=null;
+        function ferreiro(){
+            const preco=/^Consertar\s*[·•]\s*([1-9]\d{0,2}(?:\.\d{3})+|[1-9]\d*)\s+ouro$/i;
+            for(const b of botoes()){
+                if(!/^Consertar\b/i.test(texto(b)))continue;
+                for(let el=b.parentElement;el && el!==doc.body && el!==doc.documentElement;el=el.parentElement){
+                    const t=texto(el);
+                    if(!/Ferreiro\s*Osric\s*·\s*Mineração/i.test(t) || !/Sua picareta/i.test(t) || el.querySelector('#arcbot'))continue;
+                    janelaOsric=el;
+                    const m=texto(b).match(preco);
+                    return {el,b,valor:m?Number(m[1].replace(/\./g,'')):null,...ficha(t)};
+                }
+            }
+            // Depois do pagamento o botão pode desaparecer antes de fechar a janela.
+            if(vis(janelaOsric) && /Ferreiro\s*Osric/i.test(texto(janelaOsric)))
+                return {el:janelaOsric,...ficha(texto(janelaOsric))};
+            janelaOsric=null;
+        }
         function fechar(el) {
             const x = botao(/^(fechar|[×✕✖x])$/i,el) || [...el.querySelectorAll('[title],span,div')].find(n=>vis(n)&&/^[×✕✖]$/.test(texto(n)));
             if (!x) return false;
@@ -372,7 +412,7 @@
             favoritosAtuais(){
                 try{const v=JSON.parse(jogo?.localStorage?.getItem('arc_wb_fav')||'null');return Array.isArray(v)?v.filter(k=>typeof k==='string').sort():null;}catch{return null;}
             },
-            fechar, campo,
+            fechar, campo, ferreiro,
             fecharChefes(){
                 let el=doc.querySelector('.wb-tab-fav');
                 if(!vis(el))return true;
@@ -382,7 +422,10 @@
                     if(fechar(el))return true;
                 return false;
             },
-            cancelar(){const el=painel();if(el)fechar(el);},
+            cancelar(){
+                if(vis(janelaOsric) && /Ferreiro\s*Osric/i.test(texto(janelaOsric)))fechar(janelaOsric);
+                const el=painel();if(el)fechar(el);
+            },
             viajar(el){const b=botao(/^Ir para as Minas Profundas$/i,el);if(!b||b.disabled)return false;b.click();return true;},
             comprar(el){const b=botao(/^Comprar picareta$/i,el);if(!b||b.disabled)return false;b.click();return true;}
         };
@@ -399,10 +442,10 @@
             } else {taxa=media=0;}
             inicio=null;
         }
-        function conferir(d,n,t,ocioso){
+        function conferir(d,n,t,ocioso,reserva=1){
             if(!n)return false;
             const sobra=d.dur-n*desgaste;
-            if(sobra<=1 || (inicio!==null && t-inicio>=180000))return true;
+            if(sobra<=reserva || (inicio!==null && t-inicio>=180000))return true;
             if(!media)return n>=8 || ocioso;
             return !!d.meta && d.xp+media*n>=d.meta;
         }
@@ -437,7 +480,56 @@
         const ate=new Map();
         function dizer(m){if(m!==estado){estado=m;runtime.status('Mineração · '+m);}}
         function pausa(m){dizer(m);if(aoPausar)aoPausar(m);else runtime.pausar('Mineração · '+m);}
-        function parar(){travado=0;viuBarra=false;premioAnterior=null;semAlvoDesde=0;radar?.limpar();inicioRadar=null;deslocamento=null;passos=0;ignorarAte=0;ritmo=estimador();lote=0;coletaPronta=false;estavelDesde=null;ate.clear();espera=0;etapa='';anterior=null;alvo=null;verificada=false;falhas=0;estado='pausado';}
+        const automatico=()=>modo==='chefesMineracao' && runtime.config.consertarPicareta===true &&
+            Number.isSafeInteger(runtime.config.tetoConserto) && runtime.config.tetoConserto>0;
+        const precisa=d=>d.dur===0 || (d.max>0 && d.dur!==null && d.dur*20<=d.max);
+        let buscando=false,pendente=null,procuras=0;
+        function reparar(s,t,loja){
+            if(pendente){
+                if(t-pendente.t<3000)return;
+                if(loja || s.el){
+                    const d=loja || s.info;
+                    if(!(d?.dur>pendente.dur && d.dur<=d.max && !precisa(d))){
+                        if(t-pendente.t<8000)return;
+                        return pausa('Conserto sem confirmação. Confira a picareta antes de continuar.');
+                    }
+                    runtime.log('Mineração · conserto confirmado, durabilidade '+d.dur+'/'+d.max);
+                    pendente=null;buscando=false;procuras=0;verificada=false;etapa='';
+                    if(loja && !ui.fechar(loja.el))return pausa('Feche o Ferreiro.');
+                    espera=t+500;return;
+                }
+                return passo('conferindo conserto',1200,ui.abrir,5);
+            }
+            if(loja){
+                const {b,valor,dur,max}=loja;
+                if(!(max>0 && dur!==null && precisa(loja)))return pausa('Confira a durabilidade no Ferreiro.');
+                if(!Number.isSafeInteger(valor) || valor<1 || valor>runtime.config.tetoConserto)
+                    return pausa('Preço do conserto inválido ou acima do limite.');
+                if(b.disabled || b.getAttribute('aria-disabled')==='true')return pausa('Conserto indisponível.');
+                if(!permitido() || !runtime.canAct(modo))return;
+                pendente={t,dur};espera=t+3000;
+                b.click();
+                runtime.log('Mineração · solicitei conserto com Osric por '+valor+' de ouro.');
+                return;
+            }
+            if(s.el){
+                if(!s.mina)return passo('viajando para as Minas Profundas',6000,()=>ui.viajar(s.el),2);
+                if(!ui.fechar(s.el))return pausa('Feche Profissões para procurar Osric.');
+                espera=t+500;return;
+            }
+            if(!s.mina)return passo('Menu → Profissões',1000,ui.abrir,12);
+            const npc=radar?.osric?.();
+            if(npc)return passo('falando com Osric',3500,()=>ui.campo(s.pos,null,npc),3);
+            // Procura pelo nome no salão inicial, sem presumir a posição exata do NPC.
+            const rota=[gemas[0],ferro[0],gemas[1],ferro[1]];
+            if(procuras>=12)return pausa('Osric não localizado. Aproxime-se do Ferreiro.');
+            const alvoBusca=rota[Math.floor(procuras++/3)];
+            dizer('procurando Osric');espera=t+1800;
+            if(Math.hypot(s.pos[0]-alvoBusca[0],s.pos[1]-alvoBusca[1])>3)
+                ui.campo(s.pos,[alvoBusca[0]+2,alvoBusca[1]]);
+        }
+        // Um chefe pode interromper a conferência, mas não autoriza outro pagamento.
+        function parar(){buscando=false;procuras=0;travado=0;viuBarra=false;premioAnterior=null;semAlvoDesde=0;radar?.limpar();inicioRadar=null;deslocamento=null;passos=0;ignorarAte=0;ritmo=estimador();lote=0;coletaPronta=false;estavelDesde=null;ate.clear();espera=0;etapa='';anterior=null;alvo=null;verificada=false;falhas=0;estado='pausado';}
         function passo(nome, ms, acao, max=4){
             const t=agora();
             if(etapa!==nome){etapa=nome;desde=t;tentativas=0;}
@@ -460,10 +552,22 @@
                     if(!coletaPronta)runtime.log('Mineração · Caçada inativa, preparando rota');
                     coletaPronta=true;
                 }
-                if(s.stop) return pausa(s.stop);
+                const repararAtivo=automatico();
+                const quebra=repararAtivo && /picareta (?:está )?quebrada|sem durabilidade/i.test(s.stop||'');
+                if(s.stop && !quebra) return pausa(s.stop);
                 if(!radar && s.mina && (s.pos?.[0]>65 || s.pos?.[1]>55))return pausa('Volte ao salão inicial das Minas Profundas.');
                 if(s.mina && /(?:andar\s*[2-5]|[2-5]º?\s*andar)/i.test(s.mapa||''))return pausa('Rota disponível apenas no primeiro andar.');
                 if(!s.pos) return passo('aguardando mapa',2000,()=>{},15);
+                if(repararAtivo){
+                    const loja=s.mina && (!verificada || buscando || pendente || quebra) ? ui.ferreiro?.() : null;
+                    if(quebra || loja || pendente || buscando || (s.info && !s.info.sem && precisa(s.info))){
+                        if(!buscando){
+                            buscando=true;alvo=deslocamento=anterior=null;verificada=false;
+                            lote=falhas=0;ritmo=estimador();viuBarra=false;
+                        }
+                        return reparar(s,t,loja);
+                    }
+                }
                 if(!s.mina && (alvo || lote))return pausa('Saiu das Minas durante a coleta.');
                 const visiveis=radar && s.mina ? radar.ler(!alvo && !s.el) : [];
                 if(visiveis.length && radar && !alvo && !deslocamento && podeLog<t){
@@ -539,7 +643,7 @@
                 }
                 if(etapa==='indo ao Grumbar' && !s.el)return pausa('Abra Profissões com o Grumbar na Praça (114,42).');
                 const p=s.mina && verificada ? (radar?setorBusca(s.pos,ate,t,anterior?.nv,passos):escolher(s.pos,ate,t,anterior?.nv)) : null;
-                if(!s.mina || !verificada || ritmo.conferir(anterior,lote,t,!p))
+                if(!s.mina || !verificada || ritmo.conferir(anterior,lote,t,!p,repararAtivo?Math.max(1,Math.ceil(anterior.max/20)):1))
                     return passo('Menu → Profissões',1000,ui.abrir,12);
                 if(!runtime.prepararModo())return passo('preparando build',800,()=>{},12);
                 if(radar){

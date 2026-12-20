@@ -92,6 +92,8 @@
         pagina.innerHTML = `<div class="sec">O que o bot vai fazer?</div>
           <label class="lin">Função <select id="arc-modo-escolha"></select></label>
           <p id="arc-modo-descricao"></p>
+          <label class="lin" id="arc-reparo-op"><span>Consertar picareta com Osric (até 5% de durabilidade)</span><input type="checkbox" id="arc-reparo"></label>
+          <label class="lin" id="arc-teto-op"><span>Ouro máximo por conserto</span><input type="number" min="1" step="1" id="arc-teto"></label>
           <label class="lin" id="arc-min-op"><span>Comprar a primeira picareta de ferro (5.000 de ouro)</span><input type="checkbox" id="arc-min-ferro"></label>
           <div id="arc-farm-op">
             <label class="lin">Pontos<select id="arc-farm-plano" style="max-width:70%"></select></label>
@@ -201,6 +203,8 @@
             if(!sel.value)sel.value='manual';
             $('arc-farm-aviso').textContent='Veja os planos na aba Builds. Manual não gasta pontos. Maestrias usam ouro. '+(b===1?'INT até 3,00× ou 95, depois VIT. Atributos são compartilhados.':'Não muda atributos. Só distribui durante Upar com esta build ativa.');
         }
+        $('arc-reparo').checked = !!cfg.consertarPicareta;
+        $('arc-teto').value = String(cfg.tetoConserto);
         $('arc-min-ferro').checked = !!cfg.comprarFerro;
         $('arc-up-grupo').checked = !!cfg.grupo;
         $('arc-up-ptFixa').checked = !!cfg.ptFixa;
@@ -226,6 +230,7 @@
             $('arc-farm-op').hidden = modo !== 'upar';
             $('arc-campo-op').hidden = !['upar','chefesXP'].includes(modo);
             mostrarCampo(modo);
+            $('arc-reparo-op').hidden = $('arc-teto-op').hidden = modo !== 'chefesMineracao';
             $('arc-min-op').hidden = !['mineracao', 'chefesMineracao'].includes(modo);
             $('arc-modo-dungeon').hidden = modo !== 'dungeon'; $('arc-modo-mapa').hidden = modo !== 'mapa';
             $('arc-modo-build').value = String(cfg.builds[modo] || 1);
@@ -276,7 +281,11 @@
                 const nivel = runtime.motores.mapa?.nivel() || 0;
                 if ($('arc-modo-escolha').value === 'mapa' && mapa && !mapas.some(m => m[0] === mapa && m[2] <= nivel)) throw new Error('Esse mapa exige um nível maior.');
                 if (campos[modo]?.modo === 'fixo' && !mapas.some(m => m[0] === campos[modo].mapa && m[2] <= nivel)) throw new Error('Escolha um mapa fixo válido e liberado para o nível do personagem.');
+                const tetoConserto = Number($('arc-teto').value);
+                if ($('arc-reparo').checked && (!Number.isSafeInteger(tetoConserto) || tetoConserto<1))
+                    throw new Error('Informe um limite inteiro positivo de ouro por conserto.');
                 runtime.salvar({
+                    consertarPicareta: $('arc-reparo').checked, tetoConserto,
                     campos,
                     grupo: $('arc-up-grupo').checked,
                     ptFixa: $('arc-up-ptFixa').checked,
