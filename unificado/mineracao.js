@@ -645,8 +645,7 @@
         const ate=new Map();
         function dizer(m){if(m!==estado){estado=m;runtime.status('Mineração · '+m);}}
         function pausa(m){dizer(m);if(aoPausar)aoPausar(m);else runtime.pausar('Mineração · '+m);}
-        const automatico=()=>runtime.config.consertarPicareta===true &&
-            Number.isSafeInteger(runtime.config.tetoConserto) && runtime.config.tetoConserto>0;
+        const automatico=()=>runtime.config.consertarPicareta===true;
         const precisa=d=>d.dur===0;
         let buscando=false,pendente=null,procuras=0,dialogos=0,aguardarOsric=0;
         function reparar(s,t,loja){
@@ -672,8 +671,6 @@
                     return passo('aguardando botão Consertar e durabilidade zero no Ferreiro',500,()=>{},10);
                 if(!Number.isSafeInteger(valor) || valor<1)
                     return pausa('Preço ilegível no botão Consertar do Osric. Nenhum ouro gasto.');
-                if(valor>runtime.config.tetoConserto)
-                    return pausa('Preço do conserto: '+valor+' de ouro. Limite configurado: '+runtime.config.tetoConserto+'. Nenhum ouro gasto.');
                 if(!permitido() || !runtime.canAct(modo))return;
                 pendente={t,dur};espera=t+3000;
                 dizer('aguardando confirmação do conserto · '+valor+' de ouro');
@@ -833,6 +830,8 @@
                 if(!s.mina || !verificada || ritmo.conferir(anterior,lote,t,!radar && !p,0))
                     return passo('Menu → Profissões',1000,ui.abrir,12);
                 if(!runtime.prepararModo())return passo('preparando build',800,()=>{},12);
+                // Entre duas jazidas o motor pode retomar antes do próximo tick de Chefes.
+                if(!s.ocupado && !radar?.ocupado() && runtime.core?.checarServicos?.())return;
                 // Aqui não há painel de profissão, reparo, servidor ou coleta em andamento.
                 if(manterOndas && !s.ocupado && !radar?.ocupado() && podeCacar() && runtime.core.manterOndasNaColeta?.())return;
                 if(radar){
@@ -894,7 +893,7 @@
         function cancelarTroca(){
             if(trocando){ui.cancelarTroca?.();trocando=false;fimDesde=null;}
         }
-        return {tick,parar,cancelarTroca,resumo:()=>estado+' · '+total+(total===1?' lote com XP':' lotes com XP')+(anterior?ritmo.resumo(anterior,lote):'')};
+        return {tick,parar,cancelarTroca,ocupado:()=>!!(trocando || buscando || pendente || alvo),resumo:()=>estado+' · '+total+(total===1?' lote com XP':' lotes com XP')+(anterior?ritmo.resumo(anterior,lote):'')};
     }
     function criarEsperaChefes(runtime,ui,agora=Date.now,radar=null){
         const TEMPO_CONTROLE=3000;
@@ -950,7 +949,7 @@
             motor.tick();
         }
         return {
-            tick,interromper,permitido,navegando:()=>false,
+            tick,interromper,permitido,navegando:()=>false,ocupado:()=>!!livre && motor.ocupado(),
             acompanhar,
             podeConsultar(listaVisivel=false){return listaVisivel || consultando || agora()>=proximaConsulta;},
             consultar(){acompanhar();motor.cancelarTroca();consultando=true;},

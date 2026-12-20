@@ -598,3 +598,95 @@ test('Upar e mineração pela Rotina iniciam Caçada quando a opção está liga
         assert.equal(h.s.huntActive,true);
     }
 });
+
+function simularMagnus(modo,config={}) {
+    const runtime=criarRuntime({storage:{getItem:()=>null,setItem(){}}});
+    runtime.config.modo=modo;
+    runtime.prepararModo=()=>true;
+    runtime.esperar=async()=>{};
+    const h=bot({runtime,hp:100,config:{entrarChefes:true,comprarPocoes:true,...config}});
+    const quantidades={pocao_hp:200,pocao_mp:200,pocao_st:200};
+    const compras=[];
+    let selecionada,ocupado=false;
+    for(const [id,b] of Object.entries({pocao_hp:h.vida,pocao_mp:h.mana,pocao_st:h.resistencia})){
+        Object.defineProperty(b,'innerText',{get:()=> '×'+quantidades[id]});
+    }
+    const loja=h.el('loja'),servicos=h.el('serviços'),magnus=h.el('magnus'),comprar=h.el('comprar');
+    comprar.click=()=>{compras.push(selecionada);quantidades[selecionada]+=50;};
+    loja.querySelector=sel=>{
+        const id=sel.match(/data-lj2="([^"]+)"/)?.[1];
+        if(id){
+            const linha=h.el(id,'Poção ×'+quantidades[id]);
+            linha.click=()=>{selecionada=id;};return linha;
+        }
+        if(sel==='.lj2-qtd input')return {value:'50'};
+        if(sel==='.lj2-comprar')return comprar;
+        return h.el(sel);
+    };
+    const todos=h.document.querySelectorAll,obter=h.document.getElementById;
+    h.document.querySelectorAll=sel=>sel==='.rtp-servicos'?[servicos]:
+        sel==='button.svc-row[data-svc="loja"]'?[magnus]:todos(sel);
+    h.document.getElementById=id=>id==='panelLoja'?loja:obter(id);
+    runtime.registrar(modo,{ocupado:()=>ocupado,interromper:()=>h.s.clicks.push('interrompeu')});
+    h.api.setSearch(()=>{});
+    return {h,runtime,quantidades,compras,ocupar:v=>ocupado=v};
+}
+test('Chefes + Mineração espera a atividade terminar e repõe tipos abaixo de 200, em lotes de 50',async()=>{
+    const {h,quantidades,compras,ocupar}=simularMagnus('chefesMineracao');
+    h.api.tick();assert.deepEqual(compras,[]);
+    quantidades.pocao_hp=199;quantidades.pocao_st=100;
+    ocupar(true);h.s.now+=2100;h.api.tick();
+    assert.ok(!h.s.clicks.includes('serviços'));
+    ocupar(false);h.api.tick();
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.deepEqual(h.s.clicks.slice(0,3),['interrompeu','serviços','magnus']);
+    assert.deepEqual(quantidades,{pocao_hp:499,pocao_mp:200,pocao_st:500});
+    assert.equal(compras.length,14);assert.equal(h.api.isBusy(),false);
+});
+test('uma leitura com estoque cheio não bloqueia a próxima compra de mana por um minuto',async()=>{
+    for(const modo of ['upar','chefesXP','mapa','dungeon','mineracao','pesca','sobrevivencia']){
+        const {h,runtime,quantidades}=simularMagnus(modo);
+        const verificar=()=>modo==='sobrevivencia'?h.api.tick():
+            ['mineracao','pesca'].includes(modo)?runtime.core.checarServicos():runtime.manutencao();
+        verificar();assert.ok(!h.s.clicks.includes('serviços'),modo);
+        quantidades.pocao_mp=199;h.s.now+=2100;verificar();
+        await new Promise(resolve=>setImmediate(resolve));
+        assert.equal(quantidades.pocao_mp,499,modo);
+    }
+});
+test('desabilitar a compra no Magnus mantém o estoque intacto',async()=>{
+    const {h,quantidades,compras}=simularMagnus('chefesMineracao',{comprarPocoes:false});
+    quantidades.pocao_hp=1;h.api.tick();
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.deepEqual(compras,[]);assert.ok(!h.s.clicks.includes('serviços'));
+});
+
+test('Fox respeita a opção e o intervalo nos modos de coleta, sobrevivência, farm e chefes',async()=>{
+    for(const modo of ['mineracao','pesca','sobrevivencia','pocoes','chefesMineracao','chefesPesca','globais','upar','chefesXP','mapa','dungeon','chefesDungeon','rotina']){
+        const runtime=criarRuntime({storage:{getItem:k=>k==='arcCompletoModosV1'?JSON.stringify({modo,rotinaAtividade:'upar'}):
+            k==='arcCompletoFarmPocoesV1' && modo==='pocoes'?JSON.stringify({ativo:true}):null,setItem(){}}});
+        runtime.prepararModo=()=>true;
+        runtime.esperar=async ms=>{h.s.now+=ms;};
+        const h=bot({runtime,ovos:true,config:{ovos:false,cacada:false,comprarPocoes:false,entrarChefes:true}});
+        h.api.setSearch(()=>{});
+        h.s.now=400000;
+        let ocupado=false;
+        const atividade=runtime.atividadeAtual();
+        runtime.registrar(atividade,{somenteChefes:()=>false,ocupado:()=>ocupado,interromper(){},emEncontro:()=>ocupado});
+        const verificar=()=>['mineracao','pesca','pocoes'].includes(atividade)?runtime.core.checarServicos():
+            ['upar','chefesXP','mapa','dungeon'].includes(atividade)?runtime.manutencao():h.api.tick();
+        verificar();await new Promise(resolve=>setImmediate(resolve));
+        assert.equal(h.s.prontos,2,modo);
+        h.api.cfg.ovos=true;
+        if(!['globais','chefesXP','sobrevivencia'].includes(atividade)){
+            ocupado=true;h.s.now+=2100;verificar();assert.equal(h.api.isBusy(),false,modo);
+            ocupado=false;
+        }
+        h.s.now+=2100;verificar();
+        await new Promise(resolve=>setImmediate(resolve));
+        assert.equal(h.s.prontos,0,modo);assert.equal(h.s.vagas,0,modo);
+        h.s.prontos=1;h.s.now+=2100;verificar();
+        await new Promise(resolve=>setImmediate(resolve));
+        assert.equal(h.s.prontos,1,modo);
+    }
+});

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot de Chefes
 // @namespace    arc-bot-chefes
-// @version      2.13.0
+// @version      2.13.1
 // @description  Entra nos chefes favoritos (prioridade total), usa buffs e poções, mantém a Caçada, choca ovos, vende itens no Valtor e no Ferreiro, e pausa e avisa no celular quando aparece captcha.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -22,7 +22,7 @@
     // ficam na página de verdade (unsafeWindow). Sem isso o bot não enxergava a categoria e não vendia nada.
     const JOGO = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
 
-    const VERSAO = '2.13.0';
+    const VERSAO = '2.13.1';
     const RT = globalThis.ARCCompletoRuntime;
     const TITULO_ORIG = document.title;
     // ===================== AJUSTES =====================
@@ -66,7 +66,8 @@
     const VIDA_MS = 50;           // verificação independente da navegação
     const BUSCA_MS = 1000;        // v1.3: confere os Favoritos a cada 1s (entra mais rápido)
     const SKILL_GAP_MS = 100;     // intervalo mínimo entre duas habilidades
-    const POCAO_MIN = 50;         // abaixo disso compra
+    const POCAO_MIN = 50;         // reserva para antecipar cura T3 e farm sem compra
+    const POCAO_COMPRA_MIN = 200; // gatilho individual de reposição no Magnus
     const POCAO_ALVO = 500;       // compra de 50 em 50 até chegar perto disso, sem passar
     const MAX_LOTES = 10;         // trava de segurança: no máximo 10 lotes (500 poções) por tipo, por vez
     const POCAO_CD_MS = 100;      // intervalo mínimo entre duas poções do mesmo tipo
@@ -333,7 +334,8 @@
         const b = document.querySelector(sel);
         if (!b) return NaN;
         if (b.classList.contains('zero')) return 0;
-        return parseInt((b.innerText || '').trim().split(/\s+/)[0], 10);
+        const m = (b.innerText || b.textContent || '').trim().match(/^(?:[×x]\s*)?(\d[\d.]*)/i);
+        return m ? Number(m[1].replace(/\./g, '')) : NaN;
     }
     // quantidade na linha da loja ("Poção de Vida ×446 5")
     function qtdNaLoja(loja, id) {
@@ -341,7 +343,8 @@
         const m = row && (row.innerText || '').match(/×\s*([\d.]+)/);
         return m ? parseInt(m[1].replace(/\./g, ''), 10) : (row ? 0 : NaN);
     }
-    const faltando = () => POCOES.filter((p) => { const q = qtdNaBarra(p.botao); return !isNaN(q) && q < POCAO_MIN; });
+    const faltando = (limite = cfg.comprarPocoes ? POCAO_COMPRA_MIN : POCAO_MIN) =>
+        POCOES.filter(p => qtdNaBarra(p.botao) < limite);
 
     let comprando = false;
     // 2.13.0: sem ouro para um lote do que falta, liga o farm de poções no mapa mais fácil.
@@ -361,6 +364,16 @@
         avisar('ARC: farm de poções automático', `Sem ouro para repor poções. Farmando em ${facil[1]} até ${POCAO_FARM_SEM_OURO} de cada; os chefes voltam depois.`, 'test_tube', 3);
         return true;
     }
+    // Só reserva o intervalo de compra quando algum estoque realmente está baixo.
+    function checarCompraPocoes() {
+        if (!cfg.ligado || !cfg.comprarPocoes || comprando || captchaDesde || naArena() ||
+            sorteioAberto() || RT?.emEncontro() || !pode('estoque-magnus', 2000)) return false;
+        const lista = faltando();
+        if (!lista.length || !pode('compra', 12000)) return false;
+        if (RT?.atividadeAtual() === 'chefesMineracao') campoXP()?.interromper();
+        reporPocoes(lista);
+        return true;
+    }
     async function reporPocoes(lista) {
         if (semOuroParaPocoes(lista)) { iniciarFarmSemOuro(); return; }
         comprando = true;
@@ -368,9 +381,16 @@
         let gastos = 0;
         try {
             status('poções acabando: abrindo o Magnus');
-            clicar(document.querySelector('.rtp-servicos'));               // Menu > Serviços (tecla V)
+            let servicos = todos('.rtp-servicos').find(visivel);
+            if (!servicos) {
+                const menu = todos('button.rtp-menu').find(visivel);
+                if (menu && !menu.classList.contains('is-on')) { clicar(menu); await espera(450); }
+                servicos = todos('.rtp-servicos').find(visivel) || document.querySelector('.rtp-servicos');
+            }
+            if (!servicos) throw new Error('não achei Serviços no menu');
+            clicar(servicos);
             await espera(700);
-            const svc = document.querySelector('button.svc-row[data-svc="loja"]');
+            const svc = todos('button.svc-row[data-svc="loja"]').find(visivel);
             if (!svc) throw new Error('não achei o Magnus em Serviços');
             clicar(svc);
             await espera(800);
@@ -381,15 +401,17 @@
 
             for (const p of lista) {
                 let compras = 0;
-                while (cfg.ligado && compras < MAX_LOTES) {
+                while (cfg.ligado && cfg.comprarPocoes && compras < MAX_LOTES) {
                     const antes = qtdNaLoja(loja, p.id);
-                    if (isNaN(antes) || antes + 50 > POCAO_ALVO) break;   // completou (sem passar de 500)
+                    if (isNaN(antes)) throw new Error('estoque indisponível na loja: ' + p.nome);
+                    if ((!compras && antes >= POCAO_COMPRA_MIN) || antes + 50 > POCAO_ALVO) break;   // completou (sem passar de 500)
                     clicar(loja.querySelector(`.lj2-row[data-lj2="${p.id}"]`));
                     await espera(350);
                     clicar(loja.querySelector('.lj2-atal button[data-lqn="50"]'));
                     await espera(300);
                     const inp = loja.querySelector('.lj2-qtd input');
                     if (!inp || inp.value !== '50') throw new Error('não consegui marcar 50 na quantidade');
+                    if (!cfg.comprarPocoes || !cfg.ligado || captchaDesde || naArena() || sorteioAberto()) return;
                     clicar(loja.querySelector('.lj2-comprar'));
                     compras++;
                     status(`comprando poção de ${p.nome}: lote ${compras}`);
@@ -404,13 +426,13 @@
             }
             status(`poções repostas (${gastos} lote(s) de 50)`);
         } catch (e) {
-            if (e.name !== 'ArcPausa') { status('compra parou: ' + e.message); console.error('[ARC bot] compra', e); }
+            if (e.name !== 'ArcPausa') { status('compra parou: ' + e.message); evento('Magnus · ' + e.message); }
         } finally {
             clicar(document.querySelector('.up-city-close'));            // fecha a loja
             try { await espera(400); } catch (e) { if (e.name !== 'ArcPausa') console.error('[ARC bot] fechar loja', e); }
             comprando = false;
         }
-        if (semOuro && faltando().length) iniciarFarmSemOuro();
+        if (semOuro && cfg.comprarPocoes && faltando().length) iniciarFarmSemOuro();
     }
 
     // liga o Automático UMA vez por entrada na arena (clicar de novo desligaria)
@@ -459,13 +481,17 @@
     function manutencaoMista() {
         if (!RT || comprando || captchaDesde || naArena() || sorteioAberto() || listaAberta()) return false;
         const xp = campoXP();
-        if (xp?.ocupado?.()) return false;          // linha na água: espera a fisgada terminar
+        if (xp?.ocupado?.()) return false;          // aguarda a fisgada, coleta, troca ou conserto
         if (!pode('manut-mista', 2000)) return false;
         const lista = faltando();
         if (lista.length && semOuroParaPocoes(lista) && pode('farm-sem-ouro', 60000)) { if (iniciarFarmSemOuro()) { xp?.interromper(); return true; } }
         // Em Chefes + Upar o motor do Upar já cuida de ovos e poções pela manutenção comum.
         if (RT.atividadeAtual() !== 'chefesXP') {
-            if (cfg.comprarPocoes && lista.length && pode('compra', 60000)) { xp?.interromper(); reporPocoes(lista); return true; }
+            if (cfg.comprarPocoes && lista.length && pode('compra', 12000)) {
+                xp?.interromper();
+                reporPocoes(lista);
+                return true;
+            }
             if (cfg.ovos && pode('ovos', 300000)) { xp?.interromper(); rodarOvos(); return true; }
         }
         if ((cfg.vendaLeilao || cfg.vendaFerreiro) && pode('vendas', Math.max(3, cfg.vendaIntervalo) * 60000)) { xp?.interromper(); rodarVendas(); return true; }
@@ -526,11 +552,11 @@
             }
             // Chefes + Dungeon: sem favorito vivo nem nascendo em até 3 min, vai fazer uma Dungeon inteira.
             if (RT?.dgDisponivel?.() && RT.atividadeAtual() === 'globais' && decidirIrParaDungeon()) return;
-            // sem chefe pra entrar agora: aproveita pra repor poções se alguma estiver abaixo de 50
+            // Sem chefe disponível, confira o estoque de cada tipo separadamente.
             const lista = faltando();
-            if (cfg.farmarPocoes && lista.length && RT?.iniciarFarmPocoes?.()) return;
+            if (!cfg.comprarPocoes && cfg.farmarPocoes && lista.length && RT?.iniciarFarmPocoes?.()) return;
             if (lista.length && semOuroParaPocoes(lista) && pode('farm-sem-ouro', 60000) && iniciarFarmSemOuro()) return;
-            if (cfg.comprarPocoes && lista.length && pode('compra', 60000)) { reporPocoes(lista); return; }
+            if (cfg.comprarPocoes && lista.length && pode('compra', 12000)) { reporPocoes(lista); return; }
             // v2.0: sem chefe agora → rodada de vendas (para sozinha se aparecer chefe)
             if ((cfg.vendaLeilao || cfg.vendaFerreiro) && pode('vendas', Math.max(3, cfg.vendaIntervalo) * 60000)) { rodarVendas(); return; }
             status('aguardando um chefe favorito nascer');
@@ -859,6 +885,14 @@
         }
     }
 
+    function checarServicos() {
+        if (comprando) return true;
+        if (!RT?.farmPocoesForcado?.() && checarCompraPocoes()) return true;
+        if (!cfg.ovos || !manutencaoPermitida() || RT?.emEncontro() || listaAberta() || !pode('ovos', 300000)) return false;
+        if (RT?.atividadeAtual() === 'chefesMineracao') campoXP()?.interromper();
+        rodarOvos();
+        return true;
+    }
     async function rodarOvos() {
         comprando = true;               // pausa o laço enquanto mexe no Estábulo
         try { status('cuidando dos ovos (Fox)'); await cuidarDosOvos(); }
@@ -1415,6 +1449,7 @@
         if (!sobrevivencia) garantirCacadaSempreQuePossivel();
         try { if (conferirCaptcha()) { status('CAPTCHA na tela: aguardando você'); return; } } catch (e) { console.error('[ARC bot] captcha', e); }
         if (sobrevivencia) {
+            if (checarServicos()) return;
             if (pode('status-vida', 500)) {
                 const valores = ['rpv-hp', 'rpv-mp', 'rpv-st'].map(porcentagem);
                 const [hp, mp, st] = valores.map(v => Number.isFinite(v) ? Math.round(v) + '%' : '—');
@@ -1423,7 +1458,7 @@
             }
             return;
         }
-        fecharPopups(); // Sobrevivência só interage com os botões de poções.
+        fecharPopups();
         if (RT && modoGlobal() && !RT.prepararModo()) return;
         if (cfg.cacada && !comprando && (!RT || ['upar', 'globais', 'mapa'].includes(RT.atividadeAtual())) &&
             resultadoCac() && manutencaoPermitida() && !RT?.emEncontro() && pode('retomar-ondas', 12000)) rodarCacada();
@@ -1453,7 +1488,7 @@
             fecharLuta();                      // saiu da arena: guarda o resultado no relatório
             autoLigadoNestaArena = false;      // saiu da arena: na próxima entrada liga de novo
             if (['chefesXP', 'chefesMineracao'].includes(RT?.atividadeAtual()) || (RT?.atividadeAtual() === 'chefesPesca' && campoXP())) {
-                if (!cfg.entrarChefes) { campoXP()?.interromper(); status('entrada em chefes desligada · ative em Funções'); return; }
+                if (!cfg.entrarChefes) { campoXP()?.interromper(); if (checarServicos()) return; status('entrada em chefes desligada · ative em Funções'); return; }
                 if (manutencaoMista()) return;
                 procurarChefe();
                 return;
@@ -1461,6 +1496,7 @@
             if (cfg.ovos && pode('ovos', 300000)) { rodarOvos(); return; }
             if (cacadaHabilitada() && !resultadoCac() && pode('cacada', 60000)) { rodarCacada(); return; }
             if (!cfg.entrarChefes) {
+                if (checarCompraPocoes()) return;
                 status('entrada em chefes desligada');
                 if ((cfg.vendaLeilao || cfg.vendaFerreiro) && pode('vendas', cfg.vendaIntervalo * 60000)) rodarVendas();
                 return;
@@ -1738,7 +1774,7 @@
         ['usarSkills', 'Usar buffs e habilidades', 'inclui cartas do Grimório prontas em combate'],
         ...(RT ? [['perseguirChefes', 'Aproximar e perseguir chefes', 'fica perto do chefe para skills ao redor · modos simples e mistos']] : []),
         ['usarPocoes', 'Tomar poções', 'vida, mana e resistência'],
-        ['comprarPocoes', 'Comprar poções no Magnus', 'repõe abaixo de 50, até 500'],
+        ['comprarPocoes', 'Comprar poções no Magnus', 'repõe cada tipo abaixo de 200, até 500'],
         ['farmarPocoes', 'Farmar poções até 500', 'função de fundo; usa mapa/spot de Ajustes e retoma a atividade'],
         ['cacada', 'Manter a Caçada ligada', 'religa se cair e sobe a dificuldade'],
         ['ovos', 'Chocar ovos (Fox)', 'até 6 prontos + 6 novos por visita, a cada 5 min'],
@@ -2012,15 +2048,14 @@
             const titulo = document.querySelector('.rtp-pesca')?.title || '';
             return !pararVisivel && !/Caçada em andamento/i.test(titulo);
         },
+        checarServicos,
         manutencao() {
             if (!cfg.ligado || comprando || captchaDesde || RT.emEncontro() || sorteioAberto()) return false;
-            if (cfg.farmarPocoes && pode('farm-pocoes', 5000) && faltando().length && RT.iniciarFarmPocoes?.()) return true;
+            if (checarCompraPocoes()) return true;
+            if (!cfg.comprarPocoes && cfg.farmarPocoes && pode('farm-pocoes', 5000) && faltando().length && RT.iniciarFarmPocoes?.()) return true;
             if (pode('farm-sem-ouro', 60000)) { const lista = faltando(); if (lista.length && semOuroParaPocoes(lista) && iniciarFarmSemOuro()) return true; }
             if (cfg.ovos && pode('ovos', 300000)) { rodarOvos(); return true; }
             if (cacadaHabilitada() && !resultadoCac() && pode('cacada', 60000)) { rodarCacada(); return true; }
-            if (cfg.comprarPocoes && pode('compra', 60000)) {
-                const lista = faltando(); if (lista.length) { reporPocoes(lista); return true; }
-            }
             return false;
         },
     });

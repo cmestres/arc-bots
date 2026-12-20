@@ -51,7 +51,7 @@ test('painel abre na escolha de modo e mostra opções específicas sem duplicar
     h.$('arc-modo-escolha').value = 'sobrevivencia';
     h.$('arc-modos').listeners.change({ target: h.$('arc-modo-escolha') });
     assert.equal(h.$('arc-modo-build').disabled, true);
-    assert.match(h.$('arc-modo-descricao').textContent, /Só usa poções/);
+    assert.match(h.$('arc-modo-descricao').textContent, /Usa poções.*choca ovos/);
     assert.equal(h.$('arc-modo-dg').children.length, 1);
     assert.equal(h.$('arc-modo-dungeon').hidden, true);
     assert.equal(h.$('arc-rotina-controles').hidden, true);
@@ -79,9 +79,7 @@ test('Chefes + Mineração mostra compra opcional e salva modo e build sem troca
         h.$('arc-min-srv').checked=false;
         assert.equal(h.$('arc-reparo-op').hidden, false);
         assert.equal(h.$('arc-reparo').checked, false);
-        assert.equal(h.$('arc-teto').value, '3200');
         h.$('arc-reparo').checked=true;
-        h.$('arc-teto').value='3100';
         assert.equal(h.$('arc-campo-op').hidden, true);
         assert.equal(h.$('arc-farm-op').hidden, true);
         assert.equal(h.$('arc-modo-build').value, '1');
@@ -90,7 +88,7 @@ test('Chefes + Mineração mostra compra opcional e salva modo e build sem troca
         const salvo = JSON.parse(h.valores.get(CHAVE));
         assert.equal(salvo.alternarMina,false);
         assert.equal(salvo.consertarPicareta,true);
-        assert.equal(salvo.tetoConserto,3100);
+        assert.equal('tetoConserto' in salvo,false);
         assert.equal(salvo.modo, 'chefesMineracao'); assert.equal(salvo.builds.chefesMineracao, 2);
         assert.equal(salvo.builds.globais, 1); assert.equal(salvo.builds.mineracao, 2);
         assert.equal(salvo.comprarFerro, false); assert.equal(recargas, 1);

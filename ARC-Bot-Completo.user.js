@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.32.1
+// @version      3.33.0
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -865,8 +865,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             criarGrupo: valor.criarGrupo !== false,
             trocarServidor: valor.trocarServidor !== false,
             combateCampo: valor.combateCampo !== false,
-            consertarPicareta: valor.consertarPicareta === true && Number.isSafeInteger(valor.tetoConserto) && valor.tetoConserto>0,
-            tetoConserto: Number.isSafeInteger(valor.tetoConserto) && valor.tetoConserto>0 ? valor.tetoConserto : 3200,
+            consertarPicareta: valor.consertarPicareta === true,
             alternarMina: valor.alternarMina !== false,
             comprarFerro: valor.comprarFerro === true,
             agendaAtiva: valor.agendaAtiva === true,
@@ -1264,7 +1263,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     // ficam na página de verdade (unsafeWindow). Sem isso o bot não enxergava a categoria e não vendia nada.
     const JOGO = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
 
-    const VERSAO = '2.13.0';
+    const VERSAO = '2.13.1';
     const RT = globalThis.ARCCompletoRuntime;
     const TITULO_ORIG = document.title;
     // ===================== AJUSTES =====================
@@ -1308,7 +1307,8 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     const VIDA_MS = 50;           // verificação independente da navegação
     const BUSCA_MS = 1000;        // v1.3: confere os Favoritos a cada 1s (entra mais rápido)
     const SKILL_GAP_MS = 100;     // intervalo mínimo entre duas habilidades
-    const POCAO_MIN = 50;         // abaixo disso compra
+    const POCAO_MIN = 50;         // reserva para antecipar cura T3 e farm sem compra
+    const POCAO_COMPRA_MIN = 200; // gatilho individual de reposição no Magnus
     const POCAO_ALVO = 500;       // compra de 50 em 50 até chegar perto disso, sem passar
     const MAX_LOTES = 10;         // trava de segurança: no máximo 10 lotes (500 poções) por tipo, por vez
     const POCAO_CD_MS = 100;      // intervalo mínimo entre duas poções do mesmo tipo
@@ -1575,7 +1575,8 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         const b = document.querySelector(sel);
         if (!b) return NaN;
         if (b.classList.contains('zero')) return 0;
-        return parseInt((b.innerText || '').trim().split(/\s+/)[0], 10);
+        const m = (b.innerText || b.textContent || '').trim().match(/^(?:[×x]\s*)?(\d[\d.]*)/i);
+        return m ? Number(m[1].replace(/\./g, '')) : NaN;
     }
     // quantidade na linha da loja ("Poção de Vida ×446 5")
     function qtdNaLoja(loja, id) {
@@ -1583,7 +1584,8 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         const m = row && (row.innerText || '').match(/×\s*([\d.]+)/);
         return m ? parseInt(m[1].replace(/\./g, ''), 10) : (row ? 0 : NaN);
     }
-    const faltando = () => POCOES.filter((p) => { const q = qtdNaBarra(p.botao); return !isNaN(q) && q < POCAO_MIN; });
+    const faltando = (limite = cfg.comprarPocoes ? POCAO_COMPRA_MIN : POCAO_MIN) =>
+        POCOES.filter(p => qtdNaBarra(p.botao) < limite);
 
     let comprando = false;
     // 2.13.0: sem ouro para um lote do que falta, liga o farm de poções no mapa mais fácil.
@@ -1603,6 +1605,16 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         avisar('ARC: farm de poções automático', `Sem ouro para repor poções. Farmando em ${facil[1]} até ${POCAO_FARM_SEM_OURO} de cada; os chefes voltam depois.`, 'test_tube', 3);
         return true;
     }
+    // Só reserva o intervalo de compra quando algum estoque realmente está baixo.
+    function checarCompraPocoes() {
+        if (!cfg.ligado || !cfg.comprarPocoes || comprando || captchaDesde || naArena() ||
+            sorteioAberto() || RT?.emEncontro() || !pode('estoque-magnus', 2000)) return false;
+        const lista = faltando();
+        if (!lista.length || !pode('compra', 12000)) return false;
+        if (RT?.atividadeAtual() === 'chefesMineracao') campoXP()?.interromper();
+        reporPocoes(lista);
+        return true;
+    }
     async function reporPocoes(lista) {
         if (semOuroParaPocoes(lista)) { iniciarFarmSemOuro(); return; }
         comprando = true;
@@ -1610,9 +1622,16 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         let gastos = 0;
         try {
             status('poções acabando: abrindo o Magnus');
-            clicar(document.querySelector('.rtp-servicos'));               // Menu > Serviços (tecla V)
+            let servicos = todos('.rtp-servicos').find(visivel);
+            if (!servicos) {
+                const menu = todos('button.rtp-menu').find(visivel);
+                if (menu && !menu.classList.contains('is-on')) { clicar(menu); await espera(450); }
+                servicos = todos('.rtp-servicos').find(visivel) || document.querySelector('.rtp-servicos');
+            }
+            if (!servicos) throw new Error('não achei Serviços no menu');
+            clicar(servicos);
             await espera(700);
-            const svc = document.querySelector('button.svc-row[data-svc="loja"]');
+            const svc = todos('button.svc-row[data-svc="loja"]').find(visivel);
             if (!svc) throw new Error('não achei o Magnus em Serviços');
             clicar(svc);
             await espera(800);
@@ -1623,15 +1642,17 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
 
             for (const p of lista) {
                 let compras = 0;
-                while (cfg.ligado && compras < MAX_LOTES) {
+                while (cfg.ligado && cfg.comprarPocoes && compras < MAX_LOTES) {
                     const antes = qtdNaLoja(loja, p.id);
-                    if (isNaN(antes) || antes + 50 > POCAO_ALVO) break;   // completou (sem passar de 500)
+                    if (isNaN(antes)) throw new Error('estoque indisponível na loja: ' + p.nome);
+                    if ((!compras && antes >= POCAO_COMPRA_MIN) || antes + 50 > POCAO_ALVO) break;   // completou (sem passar de 500)
                     clicar(loja.querySelector(`.lj2-row[data-lj2="${p.id}"]`));
                     await espera(350);
                     clicar(loja.querySelector('.lj2-atal button[data-lqn="50"]'));
                     await espera(300);
                     const inp = loja.querySelector('.lj2-qtd input');
                     if (!inp || inp.value !== '50') throw new Error('não consegui marcar 50 na quantidade');
+                    if (!cfg.comprarPocoes || !cfg.ligado || captchaDesde || naArena() || sorteioAberto()) return;
                     clicar(loja.querySelector('.lj2-comprar'));
                     compras++;
                     status(`comprando poção de ${p.nome}: lote ${compras}`);
@@ -1646,13 +1667,13 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             }
             status(`poções repostas (${gastos} lote(s) de 50)`);
         } catch (e) {
-            if (e.name !== 'ArcPausa') { status('compra parou: ' + e.message); console.error('[ARC bot] compra', e); }
+            if (e.name !== 'ArcPausa') { status('compra parou: ' + e.message); evento('Magnus · ' + e.message); }
         } finally {
             clicar(document.querySelector('.up-city-close'));            // fecha a loja
             try { await espera(400); } catch (e) { if (e.name !== 'ArcPausa') console.error('[ARC bot] fechar loja', e); }
             comprando = false;
         }
-        if (semOuro && faltando().length) iniciarFarmSemOuro();
+        if (semOuro && cfg.comprarPocoes && faltando().length) iniciarFarmSemOuro();
     }
 
     // liga o Automático UMA vez por entrada na arena (clicar de novo desligaria)
@@ -1701,13 +1722,17 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     function manutencaoMista() {
         if (!RT || comprando || captchaDesde || naArena() || sorteioAberto() || listaAberta()) return false;
         const xp = campoXP();
-        if (xp?.ocupado?.()) return false;          // linha na água: espera a fisgada terminar
+        if (xp?.ocupado?.()) return false;          // aguarda a fisgada, coleta, troca ou conserto
         if (!pode('manut-mista', 2000)) return false;
         const lista = faltando();
         if (lista.length && semOuroParaPocoes(lista) && pode('farm-sem-ouro', 60000)) { if (iniciarFarmSemOuro()) { xp?.interromper(); return true; } }
         // Em Chefes + Upar o motor do Upar já cuida de ovos e poções pela manutenção comum.
         if (RT.atividadeAtual() !== 'chefesXP') {
-            if (cfg.comprarPocoes && lista.length && pode('compra', 60000)) { xp?.interromper(); reporPocoes(lista); return true; }
+            if (cfg.comprarPocoes && lista.length && pode('compra', 12000)) {
+                xp?.interromper();
+                reporPocoes(lista);
+                return true;
+            }
             if (cfg.ovos && pode('ovos', 300000)) { xp?.interromper(); rodarOvos(); return true; }
         }
         if ((cfg.vendaLeilao || cfg.vendaFerreiro) && pode('vendas', Math.max(3, cfg.vendaIntervalo) * 60000)) { xp?.interromper(); rodarVendas(); return true; }
@@ -1768,11 +1793,11 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             }
             // Chefes + Dungeon: sem favorito vivo nem nascendo em até 3 min, vai fazer uma Dungeon inteira.
             if (RT?.dgDisponivel?.() && RT.atividadeAtual() === 'globais' && decidirIrParaDungeon()) return;
-            // sem chefe pra entrar agora: aproveita pra repor poções se alguma estiver abaixo de 50
+            // Sem chefe disponível, confira o estoque de cada tipo separadamente.
             const lista = faltando();
-            if (cfg.farmarPocoes && lista.length && RT?.iniciarFarmPocoes?.()) return;
+            if (!cfg.comprarPocoes && cfg.farmarPocoes && lista.length && RT?.iniciarFarmPocoes?.()) return;
             if (lista.length && semOuroParaPocoes(lista) && pode('farm-sem-ouro', 60000) && iniciarFarmSemOuro()) return;
-            if (cfg.comprarPocoes && lista.length && pode('compra', 60000)) { reporPocoes(lista); return; }
+            if (cfg.comprarPocoes && lista.length && pode('compra', 12000)) { reporPocoes(lista); return; }
             // v2.0: sem chefe agora → rodada de vendas (para sozinha se aparecer chefe)
             if ((cfg.vendaLeilao || cfg.vendaFerreiro) && pode('vendas', Math.max(3, cfg.vendaIntervalo) * 60000)) { rodarVendas(); return; }
             status('aguardando um chefe favorito nascer');
@@ -2101,6 +2126,14 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         }
     }
 
+    function checarServicos() {
+        if (comprando) return true;
+        if (!RT?.farmPocoesForcado?.() && checarCompraPocoes()) return true;
+        if (!cfg.ovos || !manutencaoPermitida() || RT?.emEncontro() || listaAberta() || !pode('ovos', 300000)) return false;
+        if (RT?.atividadeAtual() === 'chefesMineracao') campoXP()?.interromper();
+        rodarOvos();
+        return true;
+    }
     async function rodarOvos() {
         comprando = true;               // pausa o laço enquanto mexe no Estábulo
         try { status('cuidando dos ovos (Fox)'); await cuidarDosOvos(); }
@@ -2657,6 +2690,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         if (!sobrevivencia) garantirCacadaSempreQuePossivel();
         try { if (conferirCaptcha()) { status('CAPTCHA na tela: aguardando você'); return; } } catch (e) { console.error('[ARC bot] captcha', e); }
         if (sobrevivencia) {
+            if (checarServicos()) return;
             if (pode('status-vida', 500)) {
                 const valores = ['rpv-hp', 'rpv-mp', 'rpv-st'].map(porcentagem);
                 const [hp, mp, st] = valores.map(v => Number.isFinite(v) ? Math.round(v) + '%' : '—');
@@ -2665,7 +2699,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             }
             return;
         }
-        fecharPopups(); // Sobrevivência só interage com os botões de poções.
+        fecharPopups();
         if (RT && modoGlobal() && !RT.prepararModo()) return;
         if (cfg.cacada && !comprando && (!RT || ['upar', 'globais', 'mapa'].includes(RT.atividadeAtual())) &&
             resultadoCac() && manutencaoPermitida() && !RT?.emEncontro() && pode('retomar-ondas', 12000)) rodarCacada();
@@ -2695,7 +2729,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             fecharLuta();                      // saiu da arena: guarda o resultado no relatório
             autoLigadoNestaArena = false;      // saiu da arena: na próxima entrada liga de novo
             if (['chefesXP', 'chefesMineracao'].includes(RT?.atividadeAtual()) || (RT?.atividadeAtual() === 'chefesPesca' && campoXP())) {
-                if (!cfg.entrarChefes) { campoXP()?.interromper(); status('entrada em chefes desligada · ative em Funções'); return; }
+                if (!cfg.entrarChefes) { campoXP()?.interromper(); if (checarServicos()) return; status('entrada em chefes desligada · ative em Funções'); return; }
                 if (manutencaoMista()) return;
                 procurarChefe();
                 return;
@@ -2703,6 +2737,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             if (cfg.ovos && pode('ovos', 300000)) { rodarOvos(); return; }
             if (cacadaHabilitada() && !resultadoCac() && pode('cacada', 60000)) { rodarCacada(); return; }
             if (!cfg.entrarChefes) {
+                if (checarCompraPocoes()) return;
                 status('entrada em chefes desligada');
                 if ((cfg.vendaLeilao || cfg.vendaFerreiro) && pode('vendas', cfg.vendaIntervalo * 60000)) rodarVendas();
                 return;
@@ -2980,7 +3015,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         ['usarSkills', 'Usar buffs e habilidades', 'inclui cartas do Grimório prontas em combate'],
         ...(RT ? [['perseguirChefes', 'Aproximar e perseguir chefes', 'fica perto do chefe para skills ao redor · modos simples e mistos']] : []),
         ['usarPocoes', 'Tomar poções', 'vida, mana e resistência'],
-        ['comprarPocoes', 'Comprar poções no Magnus', 'repõe abaixo de 50, até 500'],
+        ['comprarPocoes', 'Comprar poções no Magnus', 'repõe cada tipo abaixo de 200, até 500'],
         ['farmarPocoes', 'Farmar poções até 500', 'função de fundo; usa mapa/spot de Ajustes e retoma a atividade'],
         ['cacada', 'Manter a Caçada ligada', 'religa se cair e sobe a dificuldade'],
         ['ovos', 'Chocar ovos (Fox)', 'até 6 prontos + 6 novos por visita, a cada 5 min'],
@@ -3254,15 +3289,14 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             const titulo = document.querySelector('.rtp-pesca')?.title || '';
             return !pararVisivel && !/Caçada em andamento/i.test(titulo);
         },
+        checarServicos,
         manutencao() {
             if (!cfg.ligado || comprando || captchaDesde || RT.emEncontro() || sorteioAberto()) return false;
-            if (cfg.farmarPocoes && pode('farm-pocoes', 5000) && faltando().length && RT.iniciarFarmPocoes?.()) return true;
+            if (checarCompraPocoes()) return true;
+            if (!cfg.comprarPocoes && cfg.farmarPocoes && pode('farm-pocoes', 5000) && faltando().length && RT.iniciarFarmPocoes?.()) return true;
             if (pode('farm-sem-ouro', 60000)) { const lista = faltando(); if (lista.length && semOuroParaPocoes(lista) && iniciarFarmSemOuro()) return true; }
             if (cfg.ovos && pode('ovos', 300000)) { rodarOvos(); return true; }
             if (cacadaHabilitada() && !resultadoCac() && pode('cacada', 60000)) { rodarCacada(); return true; }
-            if (cfg.comprarPocoes && pode('compra', 60000)) {
-                const lista = faltando(); if (lista.length) { reporPocoes(lista); return true; }
-            }
             return false;
         },
     });
@@ -5573,7 +5607,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
 (function () {
     'use strict';
     if (window.top !== window.self) return;     // só roda na página principal, nunca dentro do iframe do mapa
-    const VERSAO = '0.32.0';
+    const VERSAO = '0.32.1';
     const RT = globalThis.ARCCompletoRuntime;
     const MODOS = ['upar', 'chefesXP', 'mapa', 'pocoes'];
     let campoMisto = null, geracaoCampo = 0, tarefaCampo = null;
@@ -5606,7 +5640,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     }
     const TICK_MS = 300;
     const SEM_XP_MS = 25000;          // sem ganhar XP por 25s → anda pelo mapa procurando monstro
-    const POCAO_MIN = 50, POCAO_ALVO = 500, MAX_LOTES = 10;
+    const POCAO_MIN = 200, POCAO_ALVO = 500, MAX_LOTES = 10;
 
     // Mapas de up (lidos na Amanda). Ordem crescente de nível.
     const MAPAS = [
@@ -6525,7 +6559,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     }
 
     // ===================== POÇÕES NO MAGNUS (VIP) =====================
-    const qtdBarra = (sel) => { const b = document.querySelector(sel); if (!b) return NaN; if (b.classList.contains('zero')) return 0; return parseInt(txt(b).split(' ')[0], 10); };
+    const qtdBarra = (sel) => { const b = document.querySelector(sel); if (!b) return NaN; if (b.classList.contains('zero')) return 0; const m = txt(b).match(/^(?:[×x]\s*)?(\d[\d.]*)/i); return m ? Number(m[1].replace(/\./g, '')) : NaN; };
     const qtdLoja = (loja, id) => { const row = loja.querySelector(`.lj2-row[data-lj2="${id}"]`); const m = row && txt(row).match(/×\s*([\d.]+)/); return m ? parseInt(m[1].replace(/\./g, ''), 10) : (row ? 0 : NaN); };
     const POCOES = [['pocao_hp', 'vida', '.rcb-pot.rcb-hp', 5], ['pocao_mp', 'mana', '.rcb-pot.rcb-mp', 3], ['pocao_st', 'resistência', '.rcb-pot.rcb-stp', 2]];
     async function reporPocoes() {
@@ -6544,7 +6578,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             for (const [id, nome, , preco] of faltam) {
                 for (let n = 0; n < MAX_LOTES && cfg.ligado; n++) {
                     const antes = qtdLoja(loja, id);
-                    if (isNaN(antes) || antes + 50 > POCAO_ALVO || ouro() < preco * 50) break;
+                    if (isNaN(antes) || (!n && antes >= POCAO_MIN) || antes + 50 > POCAO_ALVO || ouro() < preco * 50) break;
                     clicar(loja.querySelector(`.lj2-row[data-lj2="${id}"]`)); await espera(350);
                     clicar(loja.querySelector('.lj2-atal button[data-lqn="50"]')); await espera(300);
                     if ((loja.querySelector('.lj2-qtd input') || {}).value !== '50') throw new Error('não marcou 50');
@@ -7562,7 +7596,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         if (!naArenaChefe() && pode('missoes', 120000)) { try { if (await entregarMissoes()) return; } catch (e) { log('missões: ' + e.message); } }
         if (pode('cacada', 60000)) { try { if (await cuidarDaCacada()) return; } catch (e) { if (pode('log-cac-erro', 600000)) log('Caçada: ' + e.message); } }
         if (naArenaChefe()) return;                          // lutando com chefe: não sai
-        if (cfg.comprarPocoes && pode('pocoes', 120000)) { if (await reporPocoes()) return; }
+        if (cfg.comprarPocoes && pode('pocoes', 12000)) { if (await reporPocoes()) return; }
         if (pode('spot', 5000)) { try { await cuidarDoSpot(); } catch (e) { log('spot: ' + e.message); } }
     }
     async function tarefas() {
@@ -7587,7 +7621,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         if (!naArenaChefe() && pode('missoes', 120000)) { try { if (await entregarMissoes()) return; } catch (e) { log('missões: ' + e.message); } }
         if (pode('cacada', 60000)) { try { if (await cuidarDaCacada()) return; } catch (e) { if (pode('log-cac-erro', 600000)) log('Caçada: ' + e.message); } }
         if (naArenaChefe()) return;                          // lutando com chefe: não sai
-        if (cfg.comprarPocoes && pode('pocoes', 120000)) { if (await reporPocoes()) return; }
+        if (cfg.comprarPocoes && pode('pocoes', 12000)) { if (await reporPocoes()) return; }
         if (pode('spot', 5000)) { try { await cuidarDoSpot(); } catch (e) { log('spot: ' + e.message); } }
     }
     let coletandoRara=false;
@@ -7607,7 +7641,8 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                 if(coletandoRara){ultimoXpEm=Date.now();return;}
             } catch(e){coletandoRara=false;raras.parar();if(pode('erro-min',60000))log('Mineração · '+e.message);}
         } else coletandoRara=false;
-        if (RT && RT?.atividadeAtual() !== 'pocoes' && !naArenaChefe() && RT.manutencao()) return;
+        if (RT && !naArenaChefe() && (RT.atividadeAtual() === 'pocoes'
+            ? RT.core.checarServicos?.() : RT.manutencao())) return;
         try {
             confirmarDialogo(false);                         // cancela "Ir para ...?" que não foi o bot que pediu
             if (pode('chat', 2000)) lerChat();
@@ -10365,6 +10400,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                 return;
             }
             zeroDesde = null;
+            if (modo === 'pesca' && !emCurso && runtime.core?.checarServicos?.()) return;
             doc.querySelector('#cupBox .cup-x')?.click();
             if (!preparado) {
                 if (!runtime.prepararColeta()) { runtime.status('Confirmando que a Caçada parou'); return; }
@@ -11101,8 +11137,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         const ate=new Map();
         function dizer(m){if(m!==estado){estado=m;runtime.status('Mineração · '+m);}}
         function pausa(m){dizer(m);if(aoPausar)aoPausar(m);else runtime.pausar('Mineração · '+m);}
-        const automatico=()=>runtime.config.consertarPicareta===true &&
-            Number.isSafeInteger(runtime.config.tetoConserto) && runtime.config.tetoConserto>0;
+        const automatico=()=>runtime.config.consertarPicareta===true;
         const precisa=d=>d.dur===0;
         let buscando=false,pendente=null,procuras=0,dialogos=0,aguardarOsric=0;
         function reparar(s,t,loja){
@@ -11128,8 +11163,6 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                     return passo('aguardando botão Consertar e durabilidade zero no Ferreiro',500,()=>{},10);
                 if(!Number.isSafeInteger(valor) || valor<1)
                     return pausa('Preço ilegível no botão Consertar do Osric. Nenhum ouro gasto.');
-                if(valor>runtime.config.tetoConserto)
-                    return pausa('Preço do conserto: '+valor+' de ouro. Limite configurado: '+runtime.config.tetoConserto+'. Nenhum ouro gasto.');
                 if(!permitido() || !runtime.canAct(modo))return;
                 pendente={t,dur};espera=t+3000;
                 dizer('aguardando confirmação do conserto · '+valor+' de ouro');
@@ -11289,6 +11322,8 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                 if(!s.mina || !verificada || ritmo.conferir(anterior,lote,t,!radar && !p,0))
                     return passo('Menu → Profissões',1000,ui.abrir,12);
                 if(!runtime.prepararModo())return passo('preparando build',800,()=>{},12);
+                // Entre duas jazidas o motor pode retomar antes do próximo tick de Chefes.
+                if(!s.ocupado && !radar?.ocupado() && runtime.core?.checarServicos?.())return;
                 // Aqui não há painel de profissão, reparo, servidor ou coleta em andamento.
                 if(manterOndas && !s.ocupado && !radar?.ocupado() && podeCacar() && runtime.core.manterOndasNaColeta?.())return;
                 if(radar){
@@ -11350,7 +11385,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         function cancelarTroca(){
             if(trocando){ui.cancelarTroca?.();trocando=false;fimDesde=null;}
         }
-        return {tick,parar,cancelarTroca,resumo:()=>estado+' · '+total+(total===1?' lote com XP':' lotes com XP')+(anterior?ritmo.resumo(anterior,lote):'')};
+        return {tick,parar,cancelarTroca,ocupado:()=>!!(trocando || buscando || pendente || alvo),resumo:()=>estado+' · '+total+(total===1?' lote com XP':' lotes com XP')+(anterior?ritmo.resumo(anterior,lote):'')};
     }
     function criarEsperaChefes(runtime,ui,agora=Date.now,radar=null){
         const TEMPO_CONTROLE=3000;
@@ -11406,7 +11441,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             motor.tick();
         }
         return {
-            tick,interromper,permitido,navegando:()=>false,
+            tick,interromper,permitido,navegando:()=>false,ocupado:()=>!!livre && motor.ocupado(),
             acompanhar,
             podeConsultar(listaVisivel=false){return listaVisivel || consultando || agora()>=proximaConsulta;},
             consultar(){acompanhar();motor.cancelarTroca();consultando=true;},
@@ -11718,8 +11753,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
           <label class="lin">Função <select id="arc-modo-escolha"></select></label>
           <p id="arc-modo-descricao"></p>
           <label class="lin" id="arc-min-srv-op"><span>Trocar servidor após varrer a região (solo)</span><input type="checkbox" id="arc-min-srv"></label>
-          <label class="lin" id="arc-reparo-op"><span>Consertar com Osric só quando a picareta quebrar</span><input type="checkbox" id="arc-reparo"></label>
-          <label class="lin" id="arc-teto-op"><span>Ouro máximo por conserto</span><input type="number" min="1" step="1" id="arc-teto"></label>
+          <label class="lin" id="arc-reparo-op"><span>Consertar picareta quebrada com Osric (sem limite de ouro)</span><input type="checkbox" id="arc-reparo"></label>
           <label class="lin" id="arc-min-op"><span>Comprar a primeira picareta de ferro (5.000 de ouro)</span><input type="checkbox" id="arc-min-ferro"></label>
           <div id="arc-farm-op">
             <label class="lin">Pontos<select id="arc-farm-plano" style="max-width:70%"></select></label>
@@ -11937,7 +11971,6 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         }
         $('arc-min-srv').checked = cfg.alternarMina !== false;
         $('arc-reparo').checked = !!cfg.consertarPicareta;
-        $('arc-teto').value = String(cfg.tetoConserto);
         $('arc-min-ferro').checked = !!cfg.comprarFerro;
         $('arc-up-grupo').checked = !!cfg.grupo;
         $('arc-up-ptFixa').checked = !!cfg.ptFixa;
@@ -11952,7 +11985,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             chefesPesca: 'Prioriza os favoritos. Pesca nas folgas com a build deste modo e para 10 s antes do próximo chefe. Ao acabar a isca, segue só nos chefes. Início e fim pelo ntfy se os avisos estiverem ligados.',
             chefesXP: 'Prioriza os chefes globais favoritos. Na espera, usa o mesmo motor de Upar: mapa automático ou fixo, progressão, grupo, spots, skills, buffs e poções. Distribui pontos pelo plano do Upar na mesma build, fora da luta com o chefe.',
             globais: 'Entra nos favoritos dos chefes globais, com o fluxo já existente.',
-            sobrevivencia: 'Só usa poções. Ative Tomar poções em Funções e defina os limites em Ajustes → Poções. Zero desativa o recurso. O automático do jogo continua sob seu controle.',
+            sobrevivencia: 'Usa poções e, se ativados, compra no Magnus e choca ovos na Fox. Ative Tomar poções em Funções e defina os limites em Ajustes → Poções. Zero desativa o recurso. O automático do jogo continua sob seu controle.',
             upar: 'Caça e troca de mapa pelo nível. Usa os atalhos de skills e buffs de Ajustes, para qualquer classe. Mantém a build salva e tenta minerar jazidas visíveis de nível compatível com vida ≥ 85%.',
             gravacao: 'Demonstre uma rotina manual com o bot pausado. Registra posições, cliques e menus nesta aba. Marque etapas e baixe o JSON para análise.',
             aprendizado: 'Grava uma partida manual, inclusive a Tumba. Aplique antes de entrar. O bot fica inativo e o gravador começa sozinho ao detectar a Dungeon.',
@@ -11966,7 +11999,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             $('arc-farm-op').hidden = !['upar','chefesXP'].includes(modo);
             $('arc-campo-op').hidden = !['upar','chefesXP'].includes(modo);
             mostrarCampo(modo);
-            $('arc-reparo-op').hidden = $('arc-teto-op').hidden = $('arc-min-srv-op').hidden = !['mineracao', 'chefesMineracao'].includes(modo);
+            $('arc-reparo-op').hidden = $('arc-min-srv-op').hidden = !['mineracao', 'chefesMineracao'].includes(modo);
             $('arc-min-op').hidden = !['mineracao', 'chefesMineracao'].includes(modo);
             $('arc-modo-dungeon').hidden = !['dungeon', 'chefesDungeon'].includes(modo); $('arc-modo-mapa').hidden = modo !== 'mapa';
             $('arc-modo-build').value = String(cfg.builds[modo] || 1);
@@ -12019,11 +12052,8 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                 const nivel = runtime.motores.mapa?.nivel() || 0;
                 if ($('arc-modo-escolha').value === 'mapa' && mapa && !mapas.some(m => m[0] === mapa && m[2] <= nivel)) throw new Error('Esse mapa exige um nível maior.');
                 if (campos[modo]?.modo === 'fixo' && !mapas.some(m => m[0] === campos[modo].mapa && m[2] <= nivel)) throw new Error('Escolha um mapa fixo válido e liberado para o nível do personagem.');
-                const tetoConserto = Number($('arc-teto').value);
-                if ($('arc-reparo').checked && (!Number.isSafeInteger(tetoConserto) || tetoConserto<1))
-                    throw new Error('Informe um limite inteiro positivo de ouro por conserto.');
                 runtime.salvar({
-                    alternarMina: $('arc-min-srv').checked, consertarPicareta: $('arc-reparo').checked, tetoConserto,
+                    alternarMina: $('arc-min-srv').checked, consertarPicareta: $('arc-reparo').checked,
                     campos,
                     grupo: $('arc-up-grupo').checked,
                     ptFixa: $('arc-up-ptFixa').checked,
@@ -12138,7 +12168,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.32.1';
+    const VERSAO = '3.33.0';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',
@@ -12286,8 +12316,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                 || mudou('arc-up-trocarServidor', !!cfg.trocarServidor, marcado)
                 || mudou('arc-up-combateCampo', !!cfg.combateCampo, marcado)))
             || (['mineracao','chefesMineracao'].includes(selecionado) && (mudou('arc-min-srv', cfg.alternarMina!==false, marcado)
-                || mudou('arc-reparo', !!cfg.consertarPicareta, marcado)
-                || mudou('arc-teto', cfg.tetoConserto, numero)))
+                || mudou('arc-reparo', !!cfg.consertarPicareta, marcado)))
             || mudou('arc-min-ferro', !!cfg.comprarFerro, marcado)
             || mudou('arc-modo-dg', cfg.dungeon)
             || mudou('arc-modo-offset', cfg.anteriores, numero)

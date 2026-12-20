@@ -93,8 +93,7 @@
           <label class="lin">Função <select id="arc-modo-escolha"></select></label>
           <p id="arc-modo-descricao"></p>
           <label class="lin" id="arc-min-srv-op"><span>Trocar servidor após varrer a região (solo)</span><input type="checkbox" id="arc-min-srv"></label>
-          <label class="lin" id="arc-reparo-op"><span>Consertar com Osric só quando a picareta quebrar</span><input type="checkbox" id="arc-reparo"></label>
-          <label class="lin" id="arc-teto-op"><span>Ouro máximo por conserto</span><input type="number" min="1" step="1" id="arc-teto"></label>
+          <label class="lin" id="arc-reparo-op"><span>Consertar picareta quebrada com Osric (sem limite de ouro)</span><input type="checkbox" id="arc-reparo"></label>
           <label class="lin" id="arc-min-op"><span>Comprar a primeira picareta de ferro (5.000 de ouro)</span><input type="checkbox" id="arc-min-ferro"></label>
           <div id="arc-farm-op">
             <label class="lin">Pontos<select id="arc-farm-plano" style="max-width:70%"></select></label>
@@ -312,7 +311,6 @@
         }
         $('arc-min-srv').checked = cfg.alternarMina !== false;
         $('arc-reparo').checked = !!cfg.consertarPicareta;
-        $('arc-teto').value = String(cfg.tetoConserto);
         $('arc-min-ferro').checked = !!cfg.comprarFerro;
         $('arc-up-grupo').checked = !!cfg.grupo;
         $('arc-up-ptFixa').checked = !!cfg.ptFixa;
@@ -327,7 +325,7 @@
             chefesPesca: 'Prioriza os favoritos. Pesca nas folgas com a build deste modo e para 10 s antes do próximo chefe. Ao acabar a isca, segue só nos chefes. Início e fim pelo ntfy se os avisos estiverem ligados.',
             chefesXP: 'Prioriza os chefes globais favoritos. Na espera, usa o mesmo motor de Upar: mapa automático ou fixo, progressão, grupo, spots, skills, buffs e poções. Distribui pontos pelo plano do Upar na mesma build, fora da luta com o chefe.',
             globais: 'Entra nos favoritos dos chefes globais, com o fluxo já existente.',
-            sobrevivencia: 'Só usa poções. Ative Tomar poções em Funções e defina os limites em Ajustes → Poções. Zero desativa o recurso. O automático do jogo continua sob seu controle.',
+            sobrevivencia: 'Usa poções e, se ativados, compra no Magnus e choca ovos na Fox. Ative Tomar poções em Funções e defina os limites em Ajustes → Poções. Zero desativa o recurso. O automático do jogo continua sob seu controle.',
             upar: 'Caça e troca de mapa pelo nível. Usa os atalhos de skills e buffs de Ajustes, para qualquer classe. Mantém a build salva e tenta minerar jazidas visíveis de nível compatível com vida ≥ 85%.',
             gravacao: 'Demonstre uma rotina manual com o bot pausado. Registra posições, cliques e menus nesta aba. Marque etapas e baixe o JSON para análise.',
             aprendizado: 'Grava uma partida manual, inclusive a Tumba. Aplique antes de entrar. O bot fica inativo e o gravador começa sozinho ao detectar a Dungeon.',
@@ -341,7 +339,7 @@
             $('arc-farm-op').hidden = !['upar','chefesXP'].includes(modo);
             $('arc-campo-op').hidden = !['upar','chefesXP'].includes(modo);
             mostrarCampo(modo);
-            $('arc-reparo-op').hidden = $('arc-teto-op').hidden = $('arc-min-srv-op').hidden = !['mineracao', 'chefesMineracao'].includes(modo);
+            $('arc-reparo-op').hidden = $('arc-min-srv-op').hidden = !['mineracao', 'chefesMineracao'].includes(modo);
             $('arc-min-op').hidden = !['mineracao', 'chefesMineracao'].includes(modo);
             $('arc-modo-dungeon').hidden = !['dungeon', 'chefesDungeon'].includes(modo); $('arc-modo-mapa').hidden = modo !== 'mapa';
             $('arc-modo-build').value = String(cfg.builds[modo] || 1);
@@ -394,11 +392,8 @@
                 const nivel = runtime.motores.mapa?.nivel() || 0;
                 if ($('arc-modo-escolha').value === 'mapa' && mapa && !mapas.some(m => m[0] === mapa && m[2] <= nivel)) throw new Error('Esse mapa exige um nível maior.');
                 if (campos[modo]?.modo === 'fixo' && !mapas.some(m => m[0] === campos[modo].mapa && m[2] <= nivel)) throw new Error('Escolha um mapa fixo válido e liberado para o nível do personagem.');
-                const tetoConserto = Number($('arc-teto').value);
-                if ($('arc-reparo').checked && (!Number.isSafeInteger(tetoConserto) || tetoConserto<1))
-                    throw new Error('Informe um limite inteiro positivo de ouro por conserto.');
                 runtime.salvar({
-                    alternarMina: $('arc-min-srv').checked, consertarPicareta: $('arc-reparo').checked, tetoConserto,
+                    alternarMina: $('arc-min-srv').checked, consertarPicareta: $('arc-reparo').checked,
                     campos,
                     grupo: $('arc-up-grupo').checked,
                     ptFixa: $('arc-up-ptFixa').checked,

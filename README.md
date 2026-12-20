@@ -1,5 +1,13 @@
 # ARC Bot Completo
 
+## Poções, ovos e picareta · 3.33.0
+
+Em **Funções**, ative **Comprar poções no Magnus** para repor vida, mana e resistência separadamente. Com menos de 200 de um tipo, o bot tenta comprar lotes de 50 até chegar perto de 500, conforme o ouro disponível. Com 199, chega a 499. Com 200, não compra. A reserva de 50 para a cura antecipada em chefes T3+ continua igual. Durante o farm forçado por falta de ouro, o bot aguarda o fim do farm para voltar a comprar.
+
+**Chocar ovos (Fox)** vale em todos os modos, inclusive Sobrevivência. A cada cinco minutos, na próxima oportunidade segura, o bot tenta chocar até seis ovos e colocar até seis novos. Em Dungeon, aguarda a saída. Em coletas, espera a ação terminar.
+
+**Atenção ao ouro**. Se o conserto automático já estava ligado, continua ligado e o teto salvo deixa de valer. Desmarque a opção se preferir aprovar o gasto manualmente.
+
 ## Chefes + Dungeon · 3.32.0
 
 Em **Modo → Chefes + Dungeon**, escolha a Dungeon e aplique. O bot confere os favoritos: com algum vivo ou nascendo em até 3 minutos, espera e entra no chefe. Sem isso, faz uma Dungeon inteira e, ao sair, confere de novo. Quando as chaves acabam, segue só nos chefes globais até o dia seguinte.
@@ -58,7 +66,7 @@ Em **Chefes + Mineração**, a troca exige mais de 60 segundos até o próximo f
 
 **Trocar servidor após varrer a região (solo)** começa marcada. Quando termina a busca sem encontrar outra jazida compatível, o bot tenta mudar de servidor e reinicia a busca no local em que o personagem aparecer. Em grupo ou com a opção desligada, continua no mesmo servidor. Se a troca falhar, espera pelo menos um minuto para tentar trocar novamente.
 
-O conserto opcional só é solicitado com a picareta quebrada. O bot continua minerando e alternando servidores mesmo com 1 de durabilidade. Ao detectar a quebra por aviso ou durabilidade zero, procura Osric em 20,12 e exige a confirmação de durabilidade zero no Ferreiro antes de pagar. Confira o teto em ouro por pagamento e use **Aplicar modo e recarregar**.
+O conserto opcional só é solicitado com a picareta quebrada. O bot continua minerando e alternando servidores mesmo com 1 de durabilidade. Ao detectar a quebra por aviso ou durabilidade zero, procura Osric em 20,12 e exige a confirmação de durabilidade zero no Ferreiro antes de pagar. O conserto não tem limite de preço.
 
 ## Gravação de rotina · 3.26.0
 
@@ -72,9 +80,9 @@ Os dados ficam no armazenamento de sessão desta aba, separados do aprendizado d
 
 ## Conserto com Osric · 3.25.0
 
-Em **Mineração** ou **Chefes + Mineração**, marque **Consertar com Osric só quando a picareta quebrar**, defina o máximo de ouro por conserto e clique em **Aplicar modo e recarregar**. A opção começa desligada. O teto sugerido de 3.200 vale para cada pagamento e não limita o gasto acumulado.
+Em **Mineração** ou **Chefes + Mineração**, marque **Consertar picareta quebrada com Osric (sem limite de ouro)** e clique em **Aplicar modo e recarregar**. A opção começa desligada em novas instalações.
 
-Ao detectar a quebra, o bot procura Osric no primeiro salão das Minas e verifica o preço de **Consertar**. Não usa **Forjar**. Após o clique, confere se a durabilidade aumentou. Os favoritos continuam prioritários. Se o preço exceder o teto, o painel informa o valor encontrado e o limite configurado. Se o NPC não abrir ou o comando demorar para carregar, o bot faz tentativas limitadas antes do pagamento. Em Chefes + Mineração, uma falha suspende somente a mineração. Antes de recarregar, confira qualquer pagamento pendente no jogo.
+Ao detectar a quebra, o bot procura Osric no primeiro salão das Minas e verifica o preço de **Consertar**. Não usa **Forjar**. Após o clique, confere se a durabilidade aumentou. Os favoritos continuam prioritários. O bot só paga se conseguir ler um preço positivo. Se o NPC não abrir ou o comando demorar para carregar, o bot faz tentativas limitadas antes do pagamento. Em Chefes + Mineração, uma falha suspende somente a mineração. Antes de recarregar, confira qualquer pagamento pendente no jogo.
 
 [Como escolher a distribuição de pontos no Upar](#pontos-no-modo-upar) · [Histórico de mudanças](CHANGELOG.md)
 
@@ -204,7 +212,7 @@ O Alerta de Chat usa palavras-chave configuráveis, envia pelo ntfy a conversa d
 - **Pescaria:** entra em Menu → Pescaria, clica em Ir pescar, para a Caçada, escolhe pesqueiros reais da Enseada, confirma a isca **10x antes de cada lançamento**, fisga e puxa apenas quando a agulha está na faixa verde. Sem minhocas, mochila cheia ou bloqueio do servidor, pausa com o motivo.
 - **Agenda:** disponível somente na categoria **Rotina completa**. Janela padrão de 12h às 20h para Chefes globais e atividade alternativa configurável fora dela. A troca espera um ponto seguro. Pausa manual nunca é desfeita pela agenda. Modos isolados nunca trocam de atividade.
 - **Builds na Rotina:** escolhidas pela atividade em execução, não pela categoria. Chefes/Upar/Mapa usam suas builds de combate; Dungeon e Pescaria usam as builds de coleta. Os controles de agenda só aparecem quando Rotina completa está selecionada.
-- **Farm de poções e spot salvo:** farm de poções é uma função de fundo ativada em **Funções**, não um Modo. Quando alguma poção fica abaixo de 50, interrompe temporariamente a atividade e caça até **500 de vida, mana e resistência**, retomando a atividade anterior. Em **Ajustes → Farm de poções**, escolha o mapa ou vá até um ponto e clique em **Salvar spot atual**. O mesmo ponto também é usado por **Upar e Chefes + Upar** sempre que o personagem estiver nesse mapa: ele vai às coordenadas e permanece ali, sem trocar por disputa ou baixo XP. Em outros mapas ou sem spot válido, usa a escolha automática e não viaja até o mapa salvo só por essa regra.
+- **Farm de poções e spot salvo:** farm de poções é uma função de fundo ativada em **Funções**, não um Modo. Com a compra desativada, quando alguma poção fica abaixo de 50, interrompe temporariamente a atividade e caça até **500 de vida, mana e resistência**, retomando a atividade anterior. Em **Ajustes → Farm de poções**, escolha o mapa ou vá até um ponto e clique em **Salvar spot atual**. O mesmo ponto também é usado por **Upar e Chefes + Upar** sempre que o personagem estiver nesse mapa: ele vai às coordenadas e permanece ali, sem trocar por disputa ou baixo XP. Em outros mapas ou sem spot válido, usa a escolha automática e não viaja até o mapa salvo só por essa regra.
 - **Chefes de mapa:** limite diário configurável, com `0 = ilimitado`. Conta somente chefes cuja derrota foi confirmada pelo jogo. O contador reinicia às **00:00 de Brasília (`America/Sao_Paulo`)**, independentemente do fuso do computador.
 - **Notificações:** venda concluída no leilão e essência coletada têm filtros próprios e só disparam para o seu personagem (“Você” ou o nick exato). Anunciar um item não conta como venda; mensagens de terceiros são ignoradas. Se o jogo emitir “Você ganhou… no sorteio” e “Rodada…: seu nick ganhou…” para a mesma essência, somente um aviso é enviado; a deduplicação considera minuto, nome e quantidade.
 - **Builds:** Upar, Chefes globais e Chefes de mapa usam Build 1 por padrão; Dungeon e Pescaria usam Build 2. Cada modo pode usar Build 1, 2 ou 3 (VIP). O painel informa a build exigida e a troca é confirmada em Menu → Habilidades antes de agir.

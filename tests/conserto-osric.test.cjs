@@ -35,8 +35,8 @@ test('com durabilidade restante ou com a opção desligada o bot não paga',()=>
         else assert.deepEqual(h.pausas,[]);
     }
 });
-test('recusa preço acima do limite e formatos ambíguos',()=>{
-    for(const preco of ['3.201','3,200','3.20','0']){
+test('recusa preço zero ou ambíguo',()=>{
+    for(const preco of ['3,200','3.20','0']){
         const h=simular({preco});h.rodar(8);assert.equal(h.pago,0);assert.match(h.pausas[0],/Preço/);
     }
 });
@@ -61,7 +61,7 @@ test('após a aproximação, tenta o ponto gravado e espera o comando tardio no 
         campo(){aproximou++;pos=[20,12];return true;},
         falarOsric(){interacoes++;abriu=t;return true;},
         fechar(){fechou++;abriu=0;return true;}};
-    const rt={config:{consertarPicareta:true,tetoConserto:3200},log:m=>logs.push(m),status(){},pausar:m=>pausas.push(m),
+    const rt={config:{consertarPicareta:true},log:m=>logs.push(m),status(){},pausar:m=>pausas.push(m),
         prepararColeta:()=>true,canAct:()=>true};
     const m=criar(rt,ui,()=>t,{osric:()=>({x:510,y:240})},{modo:'chefesMineracao'});
     for(let i=0;i<40&&!fechou&&!pausas.length;i++){t+=500;m.tick();}
@@ -70,7 +70,7 @@ test('após a aproximação, tenta o ponto gravado e espera o comando tardio no 
     assert.ok(logs.some(m=>m.includes('89/89')));
 });
 
-test('informa preço e limite sem autorizar um reparo mais caro',()=>{
-    const h=simular({preco:'3.560'});h.rodar(8);
-    assert.equal(h.pago,0);assert.match(h.pausas[0],/3560.*3200/);
+test('conserta acima do teto antigo mesmo com a configuração legada',()=>{
+    const h=simular({preco:'3.560'});h.rodar(5);h.reparar();h.rodar(4);
+    assert.equal(h.pago,1);assert.deepEqual(h.pausas,[]);assert.ok(h.logs.some(m=>m.includes('3560')));
 });

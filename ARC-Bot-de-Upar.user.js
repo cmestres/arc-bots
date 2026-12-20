@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot de Upar (Arqueira)
 // @namespace    arc-bot-upar
-// @version      0.32.0
+// @version      0.32.1
 // @description  Upa qualquer classe sozinho (perfil de cada classe): caça no mapa certo pro nível, distribui atributos e habilidades, troca de mapa, usa poções e habilidades.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -15,7 +15,7 @@
 (function () {
     'use strict';
     if (window.top !== window.self) return;     // só roda na página principal, nunca dentro do iframe do mapa
-    const VERSAO = '0.32.0';
+    const VERSAO = '0.32.1';
     const RT = globalThis.ARCCompletoRuntime;
     const MODOS = ['upar', 'chefesXP', 'mapa', 'pocoes'];
     let campoMisto = null, geracaoCampo = 0, tarefaCampo = null;
@@ -48,7 +48,7 @@
     }
     const TICK_MS = 300;
     const SEM_XP_MS = 25000;          // sem ganhar XP por 25s → anda pelo mapa procurando monstro
-    const POCAO_MIN = 50, POCAO_ALVO = 500, MAX_LOTES = 10;
+    const POCAO_MIN = 200, POCAO_ALVO = 500, MAX_LOTES = 10;
 
     // Mapas de up (lidos na Amanda). Ordem crescente de nível.
     const MAPAS = [
@@ -963,7 +963,7 @@
     }
 
     // ===================== POÇÕES NO MAGNUS (VIP) =====================
-    const qtdBarra = (sel) => { const b = document.querySelector(sel); if (!b) return NaN; if (b.classList.contains('zero')) return 0; return parseInt(txt(b).split(' ')[0], 10); };
+    const qtdBarra = (sel) => { const b = document.querySelector(sel); if (!b) return NaN; if (b.classList.contains('zero')) return 0; const m = txt(b).match(/^(?:[×x]\s*)?(\d[\d.]*)/i); return m ? Number(m[1].replace(/\./g, '')) : NaN; };
     const qtdLoja = (loja, id) => { const row = loja.querySelector(`.lj2-row[data-lj2="${id}"]`); const m = row && txt(row).match(/×\s*([\d.]+)/); return m ? parseInt(m[1].replace(/\./g, ''), 10) : (row ? 0 : NaN); };
     const POCOES = [['pocao_hp', 'vida', '.rcb-pot.rcb-hp', 5], ['pocao_mp', 'mana', '.rcb-pot.rcb-mp', 3], ['pocao_st', 'resistência', '.rcb-pot.rcb-stp', 2]];
     async function reporPocoes() {
@@ -982,7 +982,7 @@
             for (const [id, nome, , preco] of faltam) {
                 for (let n = 0; n < MAX_LOTES && cfg.ligado; n++) {
                     const antes = qtdLoja(loja, id);
-                    if (isNaN(antes) || antes + 50 > POCAO_ALVO || ouro() < preco * 50) break;
+                    if (isNaN(antes) || (!n && antes >= POCAO_MIN) || antes + 50 > POCAO_ALVO || ouro() < preco * 50) break;
                     clicar(loja.querySelector(`.lj2-row[data-lj2="${id}"]`)); await espera(350);
                     clicar(loja.querySelector('.lj2-atal button[data-lqn="50"]')); await espera(300);
                     if ((loja.querySelector('.lj2-qtd input') || {}).value !== '50') throw new Error('não marcou 50');
@@ -2000,7 +2000,7 @@
         if (!naArenaChefe() && pode('missoes', 120000)) { try { if (await entregarMissoes()) return; } catch (e) { log('missões: ' + e.message); } }
         if (pode('cacada', 60000)) { try { if (await cuidarDaCacada()) return; } catch (e) { if (pode('log-cac-erro', 600000)) log('Caçada: ' + e.message); } }
         if (naArenaChefe()) return;                          // lutando com chefe: não sai
-        if (cfg.comprarPocoes && pode('pocoes', 120000)) { if (await reporPocoes()) return; }
+        if (cfg.comprarPocoes && pode('pocoes', 12000)) { if (await reporPocoes()) return; }
         if (pode('spot', 5000)) { try { await cuidarDoSpot(); } catch (e) { log('spot: ' + e.message); } }
     }
     async function tarefas() {
@@ -2025,7 +2025,7 @@
         if (!naArenaChefe() && pode('missoes', 120000)) { try { if (await entregarMissoes()) return; } catch (e) { log('missões: ' + e.message); } }
         if (pode('cacada', 60000)) { try { if (await cuidarDaCacada()) return; } catch (e) { if (pode('log-cac-erro', 600000)) log('Caçada: ' + e.message); } }
         if (naArenaChefe()) return;                          // lutando com chefe: não sai
-        if (cfg.comprarPocoes && pode('pocoes', 120000)) { if (await reporPocoes()) return; }
+        if (cfg.comprarPocoes && pode('pocoes', 12000)) { if (await reporPocoes()) return; }
         if (pode('spot', 5000)) { try { await cuidarDoSpot(); } catch (e) { log('spot: ' + e.message); } }
     }
     let coletandoRara=false;
@@ -2045,7 +2045,8 @@
                 if(coletandoRara){ultimoXpEm=Date.now();return;}
             } catch(e){coletandoRara=false;raras.parar();if(pode('erro-min',60000))log('Mineração · '+e.message);}
         } else coletandoRara=false;
-        if (RT && RT?.atividadeAtual() !== 'pocoes' && !naArenaChefe() && RT.manutencao()) return;
+        if (RT && !naArenaChefe() && (RT.atividadeAtual() === 'pocoes'
+            ? RT.core.checarServicos?.() : RT.manutencao())) return;
         try {
             confirmarDialogo(false);                         // cancela "Ir para ...?" que não foi o bot que pediu
             if (pode('chat', 2000)) lerChat();

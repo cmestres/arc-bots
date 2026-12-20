@@ -236,6 +236,7 @@
                 return;
             }
             zeroDesde = null;
+            if (modo === 'pesca' && !emCurso && runtime.core?.checarServicos?.()) return;
             doc.querySelector('#cupBox .cup-x')?.click();
             if (!preparado) {
                 if (!runtime.prepararColeta()) { runtime.status('Confirmando que a Caçada parou'); return; }

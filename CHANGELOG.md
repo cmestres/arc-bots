@@ -2,6 +2,13 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## 3.33.0
+
+- Chefes 2.13.1 e Upar 0.32.1 passam a repor cada tipo de poção abaixo de 200, com a compra habilitada. Chefes + Mineração confere o estoque entre coletas. Uma leitura com estoque cheio não adia a próxima compra por um minuto.
+- Chocar ovos na Fox também funciona em Mineração, Pescaria, Sobrevivência e durante o farm de poções, respeitando o intervalo de cinco minutos.
+- O conserto opcional com Osric aceita qualquer preço positivo legível com durabilidade zero. Quem já ativou a opção continua com ela ligada, mesmo se tinha um teto salvo. A reposição antecipada e o conserto podem gastar mais ouro. Pontos, builds, tiers e a reserva de cura T3+ permanecem iguais.
+- Atualize o script no Tampermonkey e recarregue o jogo. Confira as opções de compra e ovos em Funções e o conserto no modo de mineração.
+
 ## 3.32.1
 
 - A mineração volta a clicar no Osric depois da aproximação, alterna o alvo visual com a posição gravada e espera o comando Consertar carregar no painel do Ferreiro. Quando o preço ultrapassa o teto, informa os dois valores. O teto e a exigência de durabilidade zero permanecem iguais.

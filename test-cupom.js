@@ -10,7 +10,7 @@ const modal={closest:()=>null,querySelectorAll:()=>[discord,fechar],getAttribute
 const doc={querySelector:()=>modal,querySelectorAll:()=>[]};
 const iframe={querySelector:()=>null,querySelectorAll:s=>s==='iframe'?[{contentDocument:doc}]:[]};
 const executar=Function('document','cfg','captchaDesde','evento','setTimeout',`
- const RT={atividadeAtual:()=>cfg.modo}, porcentagem=()=>100, status=()=>{};
+ const RT={atividadeAtual:()=>cfg.modo}, porcentagem=()=>100, status=()=>{}, checarServicos=()=>false;
  const visivel=Boolean,txtC=b=>b.textContent,pode=()=>true,lerChat=()=>{},garantirCacadaSempreQuePossivel=()=>{},conferirCaptcha=()=>false;
  ${parte}
  ${tick}

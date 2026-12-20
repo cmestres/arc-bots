@@ -62,20 +62,20 @@ test('esgota alvos compatíveis no caminho e troca somente no fim, inclusive na 
     h.ate(()=>h.trocas===2);assert.ok(h.destinos.length>n);
 });
 test('não visita Osric com 1/89, mesmo após duas trocas de servidor',()=>{
-    const h=simular({consertarPicareta:true,tetoConserto:3200});
+    const h=simular({consertarPicareta:true});
     h.s.info.dur=3;
     h.ate(()=>h.trocas===2);
     assert.equal(h.s.info.dur,1);assert.equal(h.reparos,0);
     assert.ok(!h.destinos.some(([x,y])=>x===20 && y===12));
 });
 test('o aviso de quebra inicia retorno e o ferreiro confirma a ferramenta quebrada',()=>{
-    const h=simular({consertarPicareta:true,tetoConserto:3200},[170,87]);
+    const h=simular({consertarPicareta:true},[170,87]);
     h.s.stop=motivoPausa('Sua picareta quebrou!', '',true);
     h.ate(()=>h.destinos.length>0);assert.deepEqual(h.destinos[0],[20,12]);
     h.s.stop=null;h.s.info.dur=0;h.ate(()=>h.reparos===1);
 });
 test('o reparo volta do extremo até 20,12 e confirma 89/89',()=>{
-    const h=simular({consertarPicareta:true,tetoConserto:3200},[185,116]);
+    const h=simular({consertarPicareta:true},[185,116]);
     h.s.info.dur=0;h.ate(()=>h.logs.some(m=>m.includes('89/89')));
     assert.deepEqual(h.destinos.at(-1),[20,12]);assert.equal(h.reparos,1);assert.equal(h.trocas,0);
 });
