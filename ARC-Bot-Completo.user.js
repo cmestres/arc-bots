@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.28.3
+// @version      3.28.4
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -864,6 +864,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
     const PADRAO = {
         ligado: false,
         hp: 70,          // toma poção de VIDA abaixo de 70%
+        hpT3: 85,        // piso opcional de cura para Lichmor e Vulkaris no Completo
         mp: 50,          // toma poção de MANA abaixo de 50%
         res: 40,         // toma poção de RESISTÊNCIA abaixo de 40%
         buffs: 'X',    // buffs: usados primeiro, sempre que saem da recarga
@@ -1046,11 +1047,22 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
     }
 
     // ===================== AÇÕES =====================
+    // Só antecipa uma cura que o limite normal ainda não teria disparado.
+    // Não grava o limite temporário em cfg e não depende do tier do personagem.
+    function anteciparVidaT3(hp) {
+        if (!RT || !cfg.ligado || !cfg.usarPocoes || !(cfg.hp > 0) ||
+            !(hp >= cfg.hp && hp < cfg.hpT3 && cfg.hpT3 <= 100)) return false;
+        if (!['globais','chefesXP','chefesMineracao','chefesPesca'].includes(RT.atividadeAtual())) return false;
+        const mini = document.querySelector('.rmp-mini');
+        if (!visivel(mini) || !/\b(?:Chefe|Boss)\s*·\s*(?:Lichmor|Vulkaris)[ \t]*(?:\r?\n|$)/i.test(mini.innerText || '')) return false;
+        if (visivel(document.querySelector('.wbr-in')) || visivel(document.getElementById('wbrRound'))) return false;
+        return qtdNaBarra('.rcb-pot.rcb-hp') > POCAO_MIN;
+    }
     function usarPocoes() {
         const hp = porcentagem('rpv-hp');
         if (!(hp > 0)) return; // poções não ressuscitam o herói
         const tipos = [
-            { nome: 'vida', barra: 'rpv-hp', botao: '.rcb-pot.rcb-hp', limite: cfg.hp },
+            { nome: 'vida', barra: 'rpv-hp', botao: '.rcb-pot.rcb-hp', limite: anteciparVidaT3(hp) ? cfg.hpT3 : cfg.hp },
             { nome: 'mana', barra: 'rpv-mp', botao: '.rcb-pot.rcb-mp', limite: cfg.mp },
             { nome: 'resistência', barra: 'rpv-st', botao: '.rcb-pot.rcb-stp', limite: cfg.res },
         ];
@@ -2277,6 +2289,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
   <div class="fld"><span>Dificuldade</span><select id="arcbot-dif"><option value="0">Mais alta (auto)</option><option value="1">Normal</option><option value="2">Veterano</option><option value="3">Elite</option><option value="4">Pesadelo</option><option value="5">Calamidade</option><option value="6">Apocalipse</option></select></div>
   <div class="sec">Poções (abaixo de %)</div>
   <div class="fld"><span>Vida</span><input type="number" min="0" max="100" data-cfg="hp"></div>
+  ${RT ? '<div class="fld" title="Só com mais de 50 poções e Vida habilitada. Zero desativa a antecipação."><span>Vida T3 · Lichmor e Vulkaris (%)</span><input type="number" min="0" max="100" data-cfg="hpT3" aria-label="Vida T3 · Lichmor e Vulkaris (%)"></div>' : ''}
   <div class="fld"><span>Mana</span><input type="number" min="0" max="100" data-cfg="mp"></div>
   <div class="fld"><span>Resistência</span><input type="number" min="0" max="100" data-cfg="res"></div>
   <div class="sec">Farm de poções (função de fundo)</div>
@@ -2415,7 +2428,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
         const k = inp.dataset.cfg;
         inp.value = cfg[k] == null ? '' : cfg[k];
         inp.addEventListener('change', () => {
-            if (inp.type === 'number') { const v = parseFloat(inp.value); if (Number.isFinite(v)) cfg[k] = ['hp', 'mp', 'res'].includes(k) ? Math.max(0, Math.min(100, v)) : v; inp.value = cfg[k]; }
+            if (inp.type === 'number') { const v = parseFloat(inp.value); if (Number.isFinite(v)) cfg[k] = ['hp', 'hpT3', 'mp', 'res'].includes(k) ? Math.max(0, Math.min(100, v)) : v; inp.value = cfg[k]; }
             else cfg[k] = /buffs|skills|avisarRaridades/.test(k) ? inp.value.toUpperCase().replace(/\s/g, '') : inp.value.trim().replace(/^https?:\/\/ntfy\.sh\//i, '');
             salvar();
         });
@@ -11020,7 +11033,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.28.3';
+    const VERSAO = '3.28.4';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',

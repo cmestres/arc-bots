@@ -2,6 +2,12 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## 3.28.4
+
+- **Lichmor e Vulkaris** ganham um limite próprio de vida de 85% nos quatro modos de chefes globais e na Rotina. Ajuste em **Ajustes → Poções → Vida T3**. Zero desativa a antecipação. O ajuste nunca reduz um limite normal mais alto.
+- **Economia**. Com 50 poções de vida ou menos, estoque desconhecido ou fora dessas arenas, vale o limite normal. T1, T2, outros chefes, mana, resistência, recargas e regras de compra permanecem iguais. O consumo extra nas duas arenas pode aumentar o custo de reposição. Sem mudanças em builds ou pontos.
+- Atualize o Bot Completo e recarregue o jogo. O ajuste já vem configurado.
+
 ## 3.28.3
 
 - **World Boss + Pescaria** agora aparece como **Chefes + Pescaria** no painel e na Rotina. As configurações salvas, a prioridade dos favoritos e os avisos ntfy continuam iguais.

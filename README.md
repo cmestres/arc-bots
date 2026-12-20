@@ -1,5 +1,13 @@
 # ARC Bot Completo
 
+## Cura em Lichmor e Vulkaris · 3.28.4
+
+Em **Ajustes → Poções → Vida T3 · Lichmor e Vulkaris (%)**, o padrão de 85% antecipa o uso de poção de vida enquanto o minimapa mostra uma dessas duas arenas e há mais de 50 poções de vida. O valor efetivo é o maior entre Vida e Vida T3. Para voltar ao comportamento anterior, defina Vida T3 como 0. Vida em 0 continua desativando a cura e desmarcar Tomar poções impede a antecipação.
+
+A regra se aplica a Chefes globais, Chefes + Upar, Chefes + Mineração e Chefes + Pescaria, inclusive na Rotina. No campo, no sorteio e nos demais chefes continua valendo Vida. Sem identificar a arena ou o estoque, ou com 50 poções de vida ou menos, o bot também usa o limite normal. As poções restantes continuam disponíveis para a cura normal.
+
+A verificação permanece em 50 ms, com intervalo mínimo de 100 ms por tipo e respeito à recarga do jogo. O ajuste não compra poções por conta própria. Se a reposição automática estiver ligada, o consumo adicional nessas duas lutas pode aumentar o ouro gasto na próxima reposição.
+
 ## Painel e pontos compartilhados · 3.28.1
 
 Clique em **–** para recolher o painel. O botão flutuante verde com ▶ indica bot ligado. Âmbar com Ⅱ indica bot pausado. Clique para reabrir, arraste para reposicionar e use **Ajustes → Opacidade do botão** para escolher de 25% a 100%. Cada posição é salva separadamente no navegador. O botão principal e F8 continuam controlando a execução.
