@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.38.4
+// @version      3.39.0
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -1316,7 +1316,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     // ficam na página de verdade (unsafeWindow). Sem isso o bot não enxergava a categoria e não vendia nada.
     const JOGO = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
 
-    const VERSAO = '2.16.6';
+    const VERSAO = '2.16.7';
     const RT = globalThis.ARCCompletoRuntime;
     const TITULO_ORIG = document.title;
     // ===================== AJUSTES =====================
@@ -1337,6 +1337,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         entrarBaixaVida: false,   // T3/Evento com HP <80%, mesmo sem favorito
         usarSkills: true,
         perseguirChefes: false,
+        buscarPartyMelhor: true,
         usarPocoes: true,
         comprarPocoes: true,
         farmarPocoes: false,
@@ -3096,6 +3097,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
   <div style="margin-top:8px;display:flex;gap:6px"><button class="bt" id="arcbot-vender">Vender agora</button></div>
  </div>
  <div class="pag" data-p="ajus">
+  ${RT ? '<div class="sec">Grupo ao upar</div><label class="lin"><input type="checkbox" id="arc-party-melhor"> Trocar automaticamente para uma party melhor</label><p>Vale para Upar e Chefes + Upar. Desligado mantém a party atual, inclusive sem parceiros ativos. Quando estiver sozinho, a busca continua conforme Gerenciar grupo.</p>' : ''}
   <div class="sec">Caçada</div>
   <div class="fld"><span>Dificuldade</span><select id="arcbot-dif"><option value="0">Mais alta (auto)</option><option value="1">Normal</option><option value="2">Veterano</option><option value="3">Elite</option><option value="4">Pesadelo</option><option value="5">Calamidade</option><option value="6">Apocalipse</option></select></div>
   <div class="sec">Poções (abaixo de %)</div>
@@ -3229,6 +3231,15 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     });
 
     // ----- campos de ajuste -----
+    if (RT) {
+        const buscaParty = $('arc-party-melhor');
+        buscaParty.checked = cfg.buscarPartyMelhor !== false;
+        buscaParty.addEventListener('change', () => {
+            cfg.buscarPartyMelhor = buscaParty.checked;
+            salvar();
+            evento('Grupo ao upar: busca por party melhor ' + (cfg.buscarPartyMelhor ? 'ligada' : 'desligada'));
+        });
+    }
     $('arc-ntfy-essencias').checked = cfg.avisarEssencia !== false;
     $('arc-ntfy-essencias').addEventListener('change', (e) => {
         cfg.avisarEssencia = e.target.checked; salvar(); desenharFuncoes();
@@ -5830,7 +5841,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
 (function () {
     'use strict';
     if (window.top !== window.self) return;     // só roda na página principal, nunca dentro do iframe do mapa
-    const VERSAO = '0.32.2';
+    const VERSAO = '0.33.0';
     const RT = globalThis.ARCCompletoRuntime;
     const MODOS = ['upar', 'chefesXP', 'mapa', 'pocoes'];
     let campoMisto = null, geracaoCampo = 0, tarefaCampo = null;
@@ -5844,6 +5855,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         ntfy: '',                     // tópico do ntfy (avisos no celular)
         combateCampo: true,
         grupo: true,                  // v0.4: procura grupo do mesmo mapa e aceita convite
+        buscarPartyMelhor: true,      // pode sair da party atual para procurar outra melhor
         ptFixa: false,                // Caio, VIRUS, 3nvull e Unm4ker; progressão conjunta
         trocarServidor: true,         // v0.5: troca de servidor se lá tiver um grupo bem melhor
         comprarPocoes: false,         // v0.5.3: desligado — no farm cai muita poção no chão
@@ -7027,6 +7039,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     const jogoUp=()=>typeof unsafeWindow==='undefined'?window:unsafeWindow;
     const emUp=()=>cfg.ligado&&(!RT||['upar','chefesXP'].includes(RT.atividadeAtual())&&RT.canAct(RT.atividadeAtual()));
     const opcaoUp=k=>RT?RT.config[k]:cfg[k];
+    const buscarPartyMelhor=()=>(RT?RT.core?.cfg?.buscarPartyMelhor:cfg.buscarPartyMelhor)!==false;
     const escolhaCampo=()=>RT?.config.campos?.[RT.atividadeAtual()] || {modo:'automatico',mapa:''};
     const servidorAtual=()=>jogoUp().ARC_SERVIDORES?.nome?.(jogoUp().ARC_SERVIDORES.atual?.())||txt(document.querySelector('.rpv-srv'));
     const G=()=>jogoUp().ARC_PARTY;
@@ -7290,6 +7303,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         }).filter(Boolean).sort((a,b)=>Number(b.prioritario)-Number(a.prioritario)||b.nota-a.nota);
     }
     const revisao={};
+    const cancelarBuscaParty=()=>{revisao.candidato=revisao.fora=null;revisao.sem=0;return false;};
     function aceitarConvite(){
         const m=campoUp(),sim=document.getElementById('ptyInvAccept');
         if(!podeGrupo(m)||!semGrupo()||!visivel(sim)||sim.disabled)return false;
@@ -7322,6 +7336,11 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         if(!podeGrupo(m)||!G()?.you?.()||!jogoUp().ARC_RGP_ACHAR?.abrir||!document.querySelector('.rgp-box'))return false;
         if(protegerGrupoFixo())return false;
         const agora=Date.now(),solo=semGrupo(),atuais=ms.filter(x=>x.aqui),n=1+atuais.length;
+        if(!solo && !buscarPartyMelhor()){
+            cancelarBuscaParty();
+            if(!souLider())return false;
+        }
+        const podeBuscar=()=>solo || buscarPartyMelhor() || cancelarBuscaParty();
         const id=[chaveUp(),m[0],G().party?.()?.id||'-',G().party?.()?.leader||'-',servidorAtual()].join('/');
         if(id!==revisao.id)Object.assign(revisao,{id,n:0,proxima:agora,sem:0,candidato:null,fora:null});
         if(n!==revisao.n){
@@ -7349,6 +7368,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             const w=quadro(),nova=w?.querySelector('.rgp-win-lista')?.firstChild;
             if(!visivel(w)||!nova||nova===antiga||!valido()){revisao.fora=revisao.candidato=null;return false;}
             if(!solo&&aceitarPedidoGrupo(w,m))return true;
+            if(!podeBuscar())return false;
             const grupos=lerGrupos(w,nv,m);
             const local=grupos.find(g=>!g.outroServ);
             const fora=grupos.find(g=>g.outroServ&&(g.prioritario||g.n>=3));
@@ -7368,7 +7388,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                 clicar(local.botao);rel.grupos++;salvarRel();log('Grupo · pedido para '+local.lider+' · '+local.n+'/6 em '+m[1]);return true;
             }
         }finally{jogoUp().ARC_RGP_ACHAR.fechar();}
-        if(!valido())return false;
+        if(!valido()||!podeBuscar())return false;
         if(solo&&melhor?.outroServ)return trocarServidor(melhor,valido);
         if(solo){
             if(ptFixaAtiva())return false;
@@ -7387,8 +7407,8 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         const atual=lerMembros(m);
         if(!melhor?.prioritario&&(atual.some(x=>x.online&&x.local===seguinteDe(m))||atual.filter(x=>x.aqui).length!==n-1))return false;
         if(!melhor&&(!vazio||atual.some(x=>x.online&&!x.local)||agora-revisao.sem<300000))return false;
-        if(melhor?.outroServ)return trocarServidor(melhor,()=>valido()&&(melhor.prioritario||lerMembros(m).filter(x=>x.aqui).length===n-1));
-        if(!G().leave||!valido()||protegerGrupoFixo())return false;
+        if(melhor?.outroServ)return trocarServidor(melhor,()=>valido()&&podeBuscar()&&(melhor.prioritario||lerMembros(m).filter(x=>x.aqui).length===n-1));
+        if(!G().leave||!valido()||!podeBuscar()||protegerGrupoFixo())return false;
         revisao.saida=agora;
         try{
             const resultado=await G().leave();
@@ -8075,6 +8095,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         cfg.mp = n('Poção de MANA abaixo de quantos %?', cfg.mp);
         cfg.res = n('Poção de RESISTÊNCIA abaixo de quantos %?', cfg.res);
         cfg.grupo = confirm('Procurar grupo sozinho (mesmo mapa)?\nOK = sim · Cancelar = não');
+        cfg.buscarPartyMelhor = cfg.grupo && confirm('Trocar automaticamente para uma party melhor quando já estiver em grupo?\nCancelar = manter a party atual.');
         cfg.ptFixa = cfg.grupo && confirm('PT fixa com Caio, VIRUS, 3nvull e Unm4ker?\nOK = grupos somente com esses integrantes e mapa comum pelo menor nível');
         cfg.ovos = confirm('Chocar ovos sozinho a cada 5 min (V → Fox → Chocar)?\nOK = sim · Cancelar = não');
         cfg.combateCampo = confirm('Ativar Modo Combate nos campos a partir do Nv 50? Outros jogadores poderão atacar.');
@@ -12912,7 +12933,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.38.4';
+    const VERSAO = '3.39.0';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',

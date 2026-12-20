@@ -445,6 +445,24 @@ test('a opção de perseguir chefes começa desligada e o menu salva e desliga s
     clicar();assert.equal(h.api.cfg.perseguirChefes,false);assert.equal(h.api.cfg.ligado,true);
 });
 
+test('Ajustes salva a preferência de party imediatamente e restaura ao recarregar', () => {
+    const runtime = criarRuntime({ storage: { getItem: () => null, setItem() {} } });
+    const h = bot({ runtime });
+    const campo = h.ids.get('#arc-party-melhor');
+    assert.equal(h.api.cfg.buscarPartyMelhor, true);
+    assert.equal(campo.checked, true);
+    campo.checked = false; campo.listeners.get('change')();
+    assert.equal(h.api.cfg.buscarPartyMelhor, false);
+    assert.equal(runtime.core.cfg.buscarPartyMelhor, false);
+    assert.equal(JSON.parse(h.storage.get('arcBotCfg')).buscarPartyMelhor, false);
+    assert.equal(h.api.cfg.ligado, true);
+    const recarregado = bot({ runtime: criarRuntime({ storage: { getItem: () => null, setItem() {} } }), armazenamento: h.storage });
+    assert.equal(recarregado.ids.get('#arc-party-melhor').checked, false);
+    campo.checked = true; campo.listeners.get('change')();
+    assert.equal(h.api.cfg.buscarPartyMelhor, true);
+    assert.equal(JSON.parse(h.storage.get('arcBotCfg')).buscarPartyMelhor, true);
+});
+
 test('o sorteio dos chefes interrompe a mineração e não procura outra entrada', () => {
     const runtime = criarRuntime({ storage: { getItem: () => null, setItem() {} } });
     runtime.config.modo = 'chefesMineracao';

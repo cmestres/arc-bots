@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot de Chefes
 // @namespace    arc-bot-chefes
-// @version      2.16.6
+// @version      2.16.7
 // @description  Entra nos chefes favoritos (prioridade total), usa buffs e poções, mantém a Caçada, choca ovos, vende itens no Valtor e no Ferreiro, e pausa e avisa no celular quando aparece captcha.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -22,7 +22,7 @@
     // ficam na página de verdade (unsafeWindow). Sem isso o bot não enxergava a categoria e não vendia nada.
     const JOGO = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
 
-    const VERSAO = '2.16.6';
+    const VERSAO = '2.16.7';
     const RT = globalThis.ARCCompletoRuntime;
     const TITULO_ORIG = document.title;
     // ===================== AJUSTES =====================
@@ -43,6 +43,7 @@
         entrarBaixaVida: false,   // T3/Evento com HP <80%, mesmo sem favorito
         usarSkills: true,
         perseguirChefes: false,
+        buscarPartyMelhor: true,
         usarPocoes: true,
         comprarPocoes: true,
         farmarPocoes: false,
@@ -1802,6 +1803,7 @@
   <div style="margin-top:8px;display:flex;gap:6px"><button class="bt" id="arcbot-vender">Vender agora</button></div>
  </div>
  <div class="pag" data-p="ajus">
+  ${RT ? '<div class="sec">Grupo ao upar</div><label class="lin"><input type="checkbox" id="arc-party-melhor"> Trocar automaticamente para uma party melhor</label><p>Vale para Upar e Chefes + Upar. Desligado mantém a party atual, inclusive sem parceiros ativos. Quando estiver sozinho, a busca continua conforme Gerenciar grupo.</p>' : ''}
   <div class="sec">Caçada</div>
   <div class="fld"><span>Dificuldade</span><select id="arcbot-dif"><option value="0">Mais alta (auto)</option><option value="1">Normal</option><option value="2">Veterano</option><option value="3">Elite</option><option value="4">Pesadelo</option><option value="5">Calamidade</option><option value="6">Apocalipse</option></select></div>
   <div class="sec">Poções (abaixo de %)</div>
@@ -1935,6 +1937,15 @@
     });
 
     // ----- campos de ajuste -----
+    if (RT) {
+        const buscaParty = $('arc-party-melhor');
+        buscaParty.checked = cfg.buscarPartyMelhor !== false;
+        buscaParty.addEventListener('change', () => {
+            cfg.buscarPartyMelhor = buscaParty.checked;
+            salvar();
+            evento('Grupo ao upar: busca por party melhor ' + (cfg.buscarPartyMelhor ? 'ligada' : 'desligada'));
+        });
+    }
     $('arc-ntfy-essencias').checked = cfg.avisarEssencia !== false;
     $('arc-ntfy-essencias').addEventListener('change', (e) => {
         cfg.avisarEssencia = e.target.checked; salvar(); desenharFuncoes();

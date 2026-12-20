@@ -2,6 +2,13 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## 3.39.0
+
+- **Upar e Chefes + Upar:** nova opção em **Ajustes → Grupo ao upar → Trocar automaticamente para uma party melhor**, inclusive para essas atividades na Rotina. Começa marcada para preservar a configuração anterior; desmarque para manter a party atual, mesmo com XP baixo ou parceiros ausentes. A preferência é salva imediatamente, sem pausa ou recarga, e impede a confirmação de uma troca automática ainda pendente.
+- A busca solo continua obedecendo a **Gerenciar grupo**. O líder ainda pode aceitar pedidos compatíveis, e a PT fixa formada permanece protegida. Follow e ordens explícitas mantêm suas regras. No Upar separado, a preferência está no botão de configuração.
+- Atualize o **Completo 3.39.0** no Tampermonkey e recarregue. Fontes: Chefes **2.16.7**, Upar **0.33.0**. Não há atualização do solver Python, alteração de builds/tiers, distribuição de pontos ou gastos de ouro.
+- Verificação: **414 testes JavaScript passaram**, com build e sintaxe conferidos. As simulações cobrem preferência salva/restaurada pelo painel, busca solo, manutenção da party inativa, duas leituras com a opção ligada, cancelamento durante consulta e antes da confirmação de servidor, pedidos ao líder e proteção da PT fixa nos dois modos. Sem execução desta versão no jogo.
+
 ## 3.38.4
 
 - **Mineração e Chefes + Mineração:** a confirmação de durabilidade encerra o reparo, mesmo com o aviso de quebra ainda na tela. A ficha de profissão é atualizada se ainda exibir a durabilidade anterior.

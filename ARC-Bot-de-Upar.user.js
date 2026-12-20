@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot de Upar (Arqueira)
 // @namespace    arc-bot-upar
-// @version      0.32.2
+// @version      0.33.0
 // @description  Upa qualquer classe sozinho (perfil de cada classe): caça no mapa certo pro nível, distribui atributos e habilidades, troca de mapa, usa poções e habilidades.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -15,7 +15,7 @@
 (function () {
     'use strict';
     if (window.top !== window.self) return;     // só roda na página principal, nunca dentro do iframe do mapa
-    const VERSAO = '0.32.2';
+    const VERSAO = '0.33.0';
     const RT = globalThis.ARCCompletoRuntime;
     const MODOS = ['upar', 'chefesXP', 'mapa', 'pocoes'];
     let campoMisto = null, geracaoCampo = 0, tarefaCampo = null;
@@ -29,6 +29,7 @@
         ntfy: '',                     // tópico do ntfy (avisos no celular)
         combateCampo: true,
         grupo: true,                  // v0.4: procura grupo do mesmo mapa e aceita convite
+        buscarPartyMelhor: true,      // pode sair da party atual para procurar outra melhor
         ptFixa: false,                // Caio, VIRUS, 3nvull e Unm4ker; progressão conjunta
         trocarServidor: true,         // v0.5: troca de servidor se lá tiver um grupo bem melhor
         comprarPocoes: false,         // v0.5.3: desligado — no farm cai muita poção no chão
@@ -1208,6 +1209,7 @@
     const jogoUp=()=>typeof unsafeWindow==='undefined'?window:unsafeWindow;
     const emUp=()=>cfg.ligado&&(!RT||['upar','chefesXP'].includes(RT.atividadeAtual())&&RT.canAct(RT.atividadeAtual()));
     const opcaoUp=k=>RT?RT.config[k]:cfg[k];
+    const buscarPartyMelhor=()=>(RT?RT.core?.cfg?.buscarPartyMelhor:cfg.buscarPartyMelhor)!==false;
     const escolhaCampo=()=>RT?.config.campos?.[RT.atividadeAtual()] || {modo:'automatico',mapa:''};
     const servidorAtual=()=>jogoUp().ARC_SERVIDORES?.nome?.(jogoUp().ARC_SERVIDORES.atual?.())||txt(document.querySelector('.rpv-srv'));
     const G=()=>jogoUp().ARC_PARTY;
@@ -1471,6 +1473,7 @@
         }).filter(Boolean).sort((a,b)=>Number(b.prioritario)-Number(a.prioritario)||b.nota-a.nota);
     }
     const revisao={};
+    const cancelarBuscaParty=()=>{revisao.candidato=revisao.fora=null;revisao.sem=0;return false;};
     function aceitarConvite(){
         const m=campoUp(),sim=document.getElementById('ptyInvAccept');
         if(!podeGrupo(m)||!semGrupo()||!visivel(sim)||sim.disabled)return false;
@@ -1503,6 +1506,11 @@
         if(!podeGrupo(m)||!G()?.you?.()||!jogoUp().ARC_RGP_ACHAR?.abrir||!document.querySelector('.rgp-box'))return false;
         if(protegerGrupoFixo())return false;
         const agora=Date.now(),solo=semGrupo(),atuais=ms.filter(x=>x.aqui),n=1+atuais.length;
+        if(!solo && !buscarPartyMelhor()){
+            cancelarBuscaParty();
+            if(!souLider())return false;
+        }
+        const podeBuscar=()=>solo || buscarPartyMelhor() || cancelarBuscaParty();
         const id=[chaveUp(),m[0],G().party?.()?.id||'-',G().party?.()?.leader||'-',servidorAtual()].join('/');
         if(id!==revisao.id)Object.assign(revisao,{id,n:0,proxima:agora,sem:0,candidato:null,fora:null});
         if(n!==revisao.n){
@@ -1530,6 +1538,7 @@
             const w=quadro(),nova=w?.querySelector('.rgp-win-lista')?.firstChild;
             if(!visivel(w)||!nova||nova===antiga||!valido()){revisao.fora=revisao.candidato=null;return false;}
             if(!solo&&aceitarPedidoGrupo(w,m))return true;
+            if(!podeBuscar())return false;
             const grupos=lerGrupos(w,nv,m);
             const local=grupos.find(g=>!g.outroServ);
             const fora=grupos.find(g=>g.outroServ&&(g.prioritario||g.n>=3));
@@ -1549,7 +1558,7 @@
                 clicar(local.botao);rel.grupos++;salvarRel();log('Grupo · pedido para '+local.lider+' · '+local.n+'/6 em '+m[1]);return true;
             }
         }finally{jogoUp().ARC_RGP_ACHAR.fechar();}
-        if(!valido())return false;
+        if(!valido()||!podeBuscar())return false;
         if(solo&&melhor?.outroServ)return trocarServidor(melhor,valido);
         if(solo){
             if(ptFixaAtiva())return false;
@@ -1568,8 +1577,8 @@
         const atual=lerMembros(m);
         if(!melhor?.prioritario&&(atual.some(x=>x.online&&x.local===seguinteDe(m))||atual.filter(x=>x.aqui).length!==n-1))return false;
         if(!melhor&&(!vazio||atual.some(x=>x.online&&!x.local)||agora-revisao.sem<300000))return false;
-        if(melhor?.outroServ)return trocarServidor(melhor,()=>valido()&&(melhor.prioritario||lerMembros(m).filter(x=>x.aqui).length===n-1));
-        if(!G().leave||!valido()||protegerGrupoFixo())return false;
+        if(melhor?.outroServ)return trocarServidor(melhor,()=>valido()&&podeBuscar()&&(melhor.prioritario||lerMembros(m).filter(x=>x.aqui).length===n-1));
+        if(!G().leave||!valido()||!podeBuscar()||protegerGrupoFixo())return false;
         revisao.saida=agora;
         try{
             const resultado=await G().leave();
@@ -2256,6 +2265,7 @@
         cfg.mp = n('Poção de MANA abaixo de quantos %?', cfg.mp);
         cfg.res = n('Poção de RESISTÊNCIA abaixo de quantos %?', cfg.res);
         cfg.grupo = confirm('Procurar grupo sozinho (mesmo mapa)?\nOK = sim · Cancelar = não');
+        cfg.buscarPartyMelhor = cfg.grupo && confirm('Trocar automaticamente para uma party melhor quando já estiver em grupo?\nCancelar = manter a party atual.');
         cfg.ptFixa = cfg.grupo && confirm('PT fixa com Caio, VIRUS, 3nvull e Unm4ker?\nOK = grupos somente com esses integrantes e mapa comum pelo menor nível');
         cfg.ovos = confirm('Chocar ovos sozinho a cada 5 min (V → Fox → Chocar)?\nOK = sim · Cancelar = não');
         cfg.combateCampo = confirm('Ativar Modo Combate nos campos a partir do Nv 50? Outros jogadores poderão atacar.');
