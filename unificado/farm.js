@@ -1957,9 +1957,24 @@
     function proxima(plano,nv,ranks){
         return plano.find(([lv,id,r])=>lv<=nv && (ranks[id]??0)<r);
     }
+    // A atividade efetiva inclui a Rotina. A permissão expira assim que o favorito tem prioridade.
+    function campoDePontos(rt) {
+        if (rt.canAct('upar')) return true;
+        if (!rt.canAct('chefesXP') || rt.config.builds?.upar !== rt.buildNecessaria()) return false;
+        const campo = rt.motores?.chefesXP;
+        return !!campo?.permitido?.() && !campo.emChefeMapa?.() && !rt.emEncontro();
+    }
+    // Ao perder a janela de campo, só feche a ficha aberta pelo próprio ciclo.
+    function janelaDoFarm(rt) {
+        return rt.canAct('upar') || (rt.canAct('chefesXP') && !rt.emEncontro());
+    }
+    function podeDistribuir(rt, modo = rt.config.presetFarm) {
+        return ['farm','skills','joias','pvp'].includes(modo) && rt.config.presetFarm === modo &&
+            campoDePontos(rt) && rt.buildNecessaria() === slot(modo) && rt.core.buildAtiva() === slot(modo) &&
+            !rt.core.bloqueado();
+    }
     function autorizado(rt,modo,t,abas,build){
-        return ['farm','skills','joias','pvp'].includes(modo)&&rt.config.presetFarm===modo&&rt.canAct('upar')&&
-            rt.buildNecessaria()===slot(modo)&&rt.core.buildAtiva()===slot(modo)&&!rt.core.bloqueado()&&build===String(slot(modo)-1)&&
+        return podeDistribuir(rt,modo)&&build===String(slot(modo)-1)&&
             [1,2,3].includes(t)&&abas.length===4&&abas.every((a,i)=>a.nome===['I','II','III','IV'][i]&&a.lock===(i>=t));
     }
     const paginaFarm=()=>typeof unsafeWindow!=='undefined'?unsafeWindow:globalThis;
@@ -1989,13 +2004,14 @@
             return base()&&rt.core.buildAtiva()===1&&(indice===0||hud==='1')&&(indice==null||indice===0)&&(!hud||hud==='1');
         };
         if(!valida()){log('Farm · sem confirmação da Build 1 para atributos');return false;}
-        btn.click();await espera(450);
+        btn.click();
         const row=nome=>all('.ric-atrib .ric-lin').find(e=>txt(e.querySelector('.ric-an'))===nome);
         const valor=nome=>txt(row(nome)?.querySelector('.ric-av b'));
         const extra=nome=>txt(row(nome)?.querySelector('.ric-av-mais'));
         const parar=motivo=>{log('Farm · atributos · '+motivo);return false;};
         let proprio=false,aplicou=false;
         try{
+            await espera(450);
             if(!visivel(q('.ric-atrib'))||!q('.ric-atrib .ric-ok')?.disabled)return parar('janela indisponível ou edição pendente');
             proprio=true;
             for(let lote=0;lote<4;lote++){
@@ -2019,7 +2035,7 @@
             }
             return aplicou;
         }finally{
-            if(proprio&&rt.canAct('upar')&&!visivel(q('#cfmBox'))&&visivel(q('.ric-info .ric-x'))){
+            if((proprio||q('.ric-atrib .ric-ok')?.disabled)&&janelaDoFarm(rt)&&!visivel(q('#cfmBox'))&&visivel(q('.ric-info .ric-x'))){
                 q('.ric-info .ric-x').click();await espera(250);
             }
         }
@@ -2030,8 +2046,7 @@
         const modo=rt.config.presetFarm,b=slot(modo);
         if(!['farm','skills','joias','pvp'].includes(modo))return false;
         const cl=classeFarm(),nv=nivel(),pl=planos[cl];
-        const permitido=()=>rt.canAct('upar')&&rt.config.presetFarm===modo&&rt.buildNecessaria()===b&&rt.core.buildAtiva()===b&&
-            !rt.core.bloqueado()&&classeFarm()===cl&&nivel()===nv&&(fichaFarm()?.buildsOf?.()?.ativo??b-1)===b-1;
+        const permitido=()=>podeDistribuir(rt,modo)&&classeFarm()===cl&&nivel()===nv&&(fichaFarm()?.buildsOf?.()?.ativo??b-1)===b-1;
         const base=()=>permitido()&&!visivel(q('#cfmBox'));
         if(!Object.hasOwn(planos,cl)||!pl||!nv||!base()||visivel(q('#rhbOverlay'))||visivel(q('#ricOverlay')))return false;
         const aplicou=modo==='farm'&&await atributosFarm(params,base);
@@ -2041,16 +2056,17 @@
         if(reserva?.chave===chave&&Date.now()-reserva.em<180000)return aplicou;
         const abrir=visivel(skill)?skill:q('.rtp-hab');
         if(!visivel(abrir))return false;
-        abrir.click();await espera(650);
-        const t=fichaFarm()?.heroTier?.()??tier(),plano=rotaBuild(cl,t,b);
-        const ok=()=>base()&&visivel(q('#rhbOverlay'))&&autorizado(rt,modo,t,all('.rhb-aba').slice(0,4).map(a=>({nome:txt(a.querySelector?.('.rhb-los-n')||a),lock:a.classList.contains('is-lock')})),q('.rhb-build.is-on')?.dataset.i);
-        const linha=id=>q('[data-rhbid="'+id+'"]');
-        const rank=id=>{const m=txt(linha(id)?.querySelector('.rhb-lv,.rmm-lv')).match(/^(\d+)\s*\/\s*[15]$/);return m?+m[1]:null};
-        const pontos=()=>{const s=txt(q('.rhb-pts b'));return /^\d+$/.test(s)?+s:null};
-        const aba=a=>abrirAba(typeof a==='number'?[null,/^I$/,/^II$/,/^III$/][a]:new RegExp(a));
-        const aviso=m=>log(('Build '+b)+' · '+cl+' T'+t+' Nv '+nv+' · '+m);
-        let alterou=aplicou;
-        try{
+        abrir.click();
+        try {
+            await espera(650);
+            const t=fichaFarm()?.heroTier?.()??tier(),plano=rotaBuild(cl,t,b);
+            const ok=()=>base()&&visivel(q('#rhbOverlay'))&&autorizado(rt,modo,t,all('.rhb-aba').slice(0,4).map(a=>({nome:txt(a.querySelector?.('.rhb-los-n')||a),lock:a.classList.contains('is-lock')})),q('.rhb-build.is-on')?.dataset.i);
+            const linha=id=>q('[data-rhbid="'+id+'"]');
+            const rank=id=>{const m=txt(linha(id)?.querySelector('.rhb-lv,.rmm-lv')).match(/^(\d+)\s*\/\s*[15]$/);return m?+m[1]:null};
+            const pontos=()=>{const s=txt(q('.rhb-pts b'));return /^\d+$/.test(s)?+s:null};
+            const aba=a=>abrirAba(typeof a==='number'?[null,/^I$/,/^II$/,/^III$/][a]:new RegExp(a));
+            const aviso=m=>log(('Build '+b)+' · '+cl+' T'+t+' Nv '+nv+' · '+m);
+            let alterou=aplicou;
             if(!plano.length||!ok()){aviso('janela, tier ou build não confirmados');return alterou;}
             const ranks={};
             if(pontos()>0){
@@ -2109,12 +2125,11 @@
                     alterou=true;ranks[id]=r;aviso('comprado · '+msg);
                 }
             }
-            if(!ok())return alterou;
+            return alterou;
         }finally{
-            if(!visivel(q('#cfmBox'))&&visivel(q('#rhbOverlay'))&&rt.canAct('upar')&&classeFarm()===cl){q('.rhb-x')?.click();await espera(350);}
+            if(!visivel(q('#cfmBox'))&&visivel(q('#rhbOverlay'))&&janelaDoFarm(rt)&&classeFarm()===cl){q('.rhb-x')?.click();await espera(350);}
         }
-        return alterou;
     }
-    return {planos,itens,atributo,gratuita,proxima,autorizado,executar,nomes,rotaBuild,resumoBuild,catalogo,referencia,otimizar};
+    return {planos,itens,podeDistribuir,atributo,gratuita,proxima,autorizado,executar,nomes,rotaBuild,resumoBuild,catalogo,referencia,otimizar};
 });
 

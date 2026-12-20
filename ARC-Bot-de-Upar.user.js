@@ -1990,10 +1990,7 @@
         if(await rotinaCampo(nv))return;
         const m = mapaAtual();
         if (m && !/^Arena|Praça/.test(m) && rel.mapas[rel.mapas.length - 1] !== m) { rel.mapas.push(m); salvarRel(); }
-        const perfilPontos = RT.config.presetFarm;
-        const slotPontos = perfilPontos === 'joias' ? 2 : perfilPontos === 'pvp' ? 3 : 1;
-        const podeDistribuir = perfilPontos !== 'manual' && RT.canAct('upar') && RT.buildNecessaria() === slotPontos && RT.core.buildAtiva() === slotPontos;
-        if (podeDistribuir && !naArenaChefe() && pode('hab', 30000) && await distribuirHabilidades()) return;
+        if (globalThis.ARCCompletoFarm?.podeDistribuir(RT) && !naArenaChefe() && pode('hab', 30000) && await distribuirHabilidades()) return;
         if (!RT && pode('equip', 300000)) { await equiparMelhores(); }
         if (cfg.ovos && !naArenaChefe() && pode('ovos', 300000)) { await cuidarDosOvos(); }
         if (!RT && !naArenaChefe() && pode('barra', 300000)) { try { if (await arrumarBarra()) return; } catch (e) { log('barra: ' + e.message); } }

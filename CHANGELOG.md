@@ -2,6 +2,13 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## 3.28.1
+
+- **Chefes + Upar** herda o preset de pontos salvo no Upar quando as builds coincidem. Vale para as duas atividades na Rotina. O controle Pontos fica visível nos dois modos. Manual interrompe os gastos nos dois. Builds divergentes suspendem a distribuição no misto sem apagar o plano.
+- **Atenção ao atualizar**. Um plano já ativo passa a gastar pontos e, em maestrias, ouro no campo entre chefes. Só Farm com atributos da Build 1 altera INT e VIT compartilhadas. Os planos e custos dos tiers 1 a 3 foram preservados. A entrada em chefe interrompe novas compras. Os outros modos não ganharam autorização para distribuir.
+- **Painel** com abas ilustradas e botão flutuante de 46 px. Verde com ▶ indica ligado e âmbar com Ⅱ indica pausa. Clique para abrir, arraste para mover. Ajustes permite escolher a opacidade de 25% a 100% (padrão 85%). A posição do botão é independente da posição do painel.
+- Atualize apenas o Bot Completo e recarregue. Para evitar gastos automáticos, pause antes da atualização e escolha Manual em Pontos.
+
 ## 3.28.0
 
 - **World Boss + Pescaria** chega à aba Modo e à Rotina. O bot verifica os favoritos antes de pescar, interrompe a pesca 10 segundos antes de um nascimento previsto ou ao receber o aviso de nascimento de um favorito e só volta após conferir a lista novamente. A build do modo vale para as duas atividades, com Build 1 por padrão.

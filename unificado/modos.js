@@ -195,6 +195,8 @@
         function preencherPontos(){
             const b=+$('arc-modo-build').value,sel=$('arc-farm-plano');
             sel.innerHTML='';
+            const diferente = $('arc-modo-escolha').value === 'chefesXP' && cfg.builds.upar !== b;
+            sel.disabled = diferente;
             opcao(sel,'manual','Manual');
             if(b===1){
                 opcao(sel,'skills','Farm · só habilidades e maestrias');
@@ -203,7 +205,10 @@
             else if(b===3)opcao(sel,'pvp','PvP VIP · habilidades e maestrias');
             sel.value=cfg.builds.upar===b?cfg.presetFarm:'manual';
             if(!sel.value)sel.value='manual';
-            $('arc-farm-aviso').textContent='Veja os planos na aba Builds. Manual não gasta pontos. Maestrias usam ouro. '+(b===1?'INT até 3,00× ou 95, depois VIT. Atributos são compartilhados.':'Não muda atributos. Só distribui durante Upar com esta build ativa.');
+            $('arc-farm-aviso').textContent=diferente
+                ? 'Pontos suspensos. Selecione a Build '+cfg.builds.upar+' para usar o plano salvo do Upar.'
+                : 'Plano compartilhado por Upar e Chefes + Upar. Manual não gasta pontos. Maestrias usam ouro. '+
+                    (b===1?'Só Farm com atributos aplica INT até 3,00× ou 95, depois VIT. Atributos compartilhados.':'Não muda atributos.');
         }
         $('arc-min-srv').checked = cfg.alternarMina !== false;
         $('arc-reparo').checked = !!cfg.consertarPicareta;
@@ -219,7 +224,7 @@
             mineracao: 'Menu → Profissões → Minas Profundas. Varre o 1º andar até 185,116. Confere nível, XP e durabilidade. Conserto opcional com Osric e troca de servidor após examinar a região.',
             chefesMineracao: 'Memoriza o horário de cada favorito e interrompe a mineração 10 s antes do próximo. Varre a mina até 185,116 e pode trocar servidor ao final. Eventos aleatórios e horários desconhecidos recebem nova consulta. Uma falha suspende somente a mineração e continua buscando chefes; pause e ligue para tentar novamente. Usa a mesma build nas duas atividades e não distribui pontos.',
             chefesPesca: 'Prioriza os favoritos. Pesca nas folgas com a build deste modo e para 10 s antes do próximo chefe. Ao acabar a isca, segue só nos chefes. Início e fim pelo ntfy se os avisos estiverem ligados.',
-            chefesXP: 'Prioriza os chefes globais favoritos. Na espera, usa o mesmo motor de Upar: mapa automático ou fixo, progressão, grupo, spots, skills, buffs e poções. Não distribui pontos neste modo.',
+            chefesXP: 'Prioriza os chefes globais favoritos. Na espera, usa o mesmo motor de Upar: mapa automático ou fixo, progressão, grupo, spots, skills, buffs e poções. Distribui pontos pelo plano do Upar na mesma build, fora da luta com o chefe.',
             globais: 'Entra nos favoritos dos chefes globais, com o fluxo já existente.',
             sobrevivencia: 'Só usa poções. Ative Tomar poções em Funções e defina os limites em Ajustes → Poções. Zero desativa o recurso. O automático do jogo continua sob seu controle.',
             upar: 'Caça e troca de mapa pelo nível. Usa os atalhos de skills e buffs de Ajustes, para qualquer classe. Mantém a build salva e tenta minerar jazidas visíveis de nível compatível com vida ≥ 85%.',
@@ -232,14 +237,14 @@
         };
         function atualizarEscolha() {
             const modo = $('arc-modo-escolha').value;
-            $('arc-farm-op').hidden = modo !== 'upar';
+            $('arc-farm-op').hidden = !['upar','chefesXP'].includes(modo);
             $('arc-campo-op').hidden = !['upar','chefesXP'].includes(modo);
             mostrarCampo(modo);
             $('arc-reparo-op').hidden = $('arc-teto-op').hidden = $('arc-min-srv-op').hidden = !['mineracao', 'chefesMineracao'].includes(modo);
             $('arc-min-op').hidden = !['mineracao', 'chefesMineracao'].includes(modo);
             $('arc-modo-dungeon').hidden = modo !== 'dungeon'; $('arc-modo-mapa').hidden = modo !== 'mapa';
             $('arc-modo-build').value = String(cfg.builds[modo] || 1);
-            if(modo==='upar')preencherPontos();
+            if(['upar','chefesXP'].includes(modo))preencherPontos();
             const aprender = modo === 'aprendizado' || modo === 'gravacao';
             $('arc-modo-build').disabled = aprender || modo === 'rotina' || modo === 'sobrevivencia';
             $('arc-modo-instrucao').textContent = aprender
@@ -254,7 +259,7 @@
             if(e.target.id==='arc-campo-modo'||e.target.id==='arc-campo-fixo'){guardarCampo();mostrarCampo($('arc-modo-escolha').value);}
             if(e.target.id==='arc-up-ptFixa'&&e.target.checked)$('arc-up-grupo').checked=true;
             if(e.target.id==='arc-up-grupo'&&!e.target.checked)$('arc-up-ptFixa').checked=false;
-            if(e.target.id==='arc-modo-build'&&$('arc-modo-escolha').value==='upar')preencherPontos(); });
+            if(e.target.id==='arc-modo-build'&&['upar','chefesXP'].includes($('arc-modo-escolha').value))preencherPontos(); });
         $('arc-farm-plano').addEventListener('change', () => {
             const aviso = $('arc-modo-mensagem');
             if ($('arc-farm-plano').value !== 'manual') {
@@ -298,7 +303,7 @@
                     criarGrupo: $('arc-up-criarGrupo').checked,
                     trocarServidor: $('arc-up-trocarServidor').checked,
                     combateCampo: $('arc-up-combateCampo').checked,
-                    presetFarm: $('arc-modo-escolha').value==='upar'?$('arc-farm-plano').value:cfg.presetFarm, comprarFerro: $('arc-min-ferro').checked, modo: $('arc-modo-escolha').value, dungeon: $('arc-modo-dg').value,
+                    presetFarm: ['upar','chefesXP'].includes(modo)&&!$('arc-farm-plano').disabled?$('arc-farm-plano').value:cfg.presetFarm, comprarFerro: $('arc-min-ferro').checked, modo: $('arc-modo-escolha').value, dungeon: $('arc-modo-dg').value,
                     mapa, anteriores: $('arc-modo-offset').value, pararReliquia: $('arc-modo-reliquia').checked,
                     limiteMapa: $('arc-modo-limite').value,
                     agendaAtiva: $('arc-agenda-ativa').checked,

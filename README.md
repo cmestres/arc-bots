@@ -1,5 +1,13 @@
 # ARC Bot Completo
 
+## Painel e pontos compartilhados · 3.28.1
+
+Clique em **–** para recolher o painel. O botão flutuante verde com ▶ indica bot ligado. Âmbar com Ⅱ indica bot pausado. Clique para reabrir, arraste para reposicionar e use **Ajustes → Opacidade do botão** para escolher de 25% a 100%. Cada posição é salva separadamente no navegador. O botão principal e F8 continuam controlando a execução.
+
+**Upar e Chefes + Upar usam o mesmo plano de pontos**, inclusive quando acionados pela Rotina. O plano salvo passa a valer no modo misto logo após atualizar, se as builds coincidirem. Para evitar gastos, pause antes da atualização e escolha **Manual** em Pontos. A opção vale para os dois modos. Para ativar o plano, selecione a mesma build em ambos, escolha o preset e aplique. Em outra build, Chefes + Upar preserva o preset e suspende a distribuição.
+
+O bot só distribui durante a atividade de campo. O favorito tem prioridade, e gastos já enviados ao jogo não podem ser desfeitos. Atributos compartilhados só mudam com **Farm · INT → VIT + habilidades** da Build 1. Maestrias podem gastar ouro e ranks máximos podem exigir Pedra para reverter. Nenhuma compra automática de pontos foi acrescentada aos outros modos. A aba Builds mantém sua preparação explícita.
+
 ## World Boss + Pescaria · 3.28.0
 
 1. Atualize o Bot Completo, recarregue o jogo e marque os chefes favoritos no jogo.
@@ -90,7 +98,7 @@ Atualize **ARC-Bot-Completo.user.js** pela main e recarregue. Em **Modo → Fun�
 
 Chefes + Upar agora executa o mesmo motor de campo do Upar: progressão, PT fixa, gestão de grupo, escolha de spots, missões, Automático, skills, buffs e poções. A rotina antiga de espera separada foi removida. Ao aparecer um favorito, revoga a tarefa de campo antes de entrar; viagens antigas não continuam clicando após essa interrupção. Se já estiver enfrentando um chefe necessário para liberar um mapa, conclui esse encontro e coleta o baú antes de voltar à busca dos favoritos. Após luta e sorteio globais, retoma a opção de mapa salva para Chefes + Upar.
 
-Revise **Grupo e combate em campo** também no modo misto: os mesmos controles de grupo, PT fixa, troca de servidor e Modo Combate automático passam a valer nele. As preferências existentes são preservadas, inclusive a opção de PvP no nível 50+. Manutenção e compras de poções obedecem às opções já salvas em Funções; compras habilitadas podem gastar ouro. Não há novo plano de pontos: a distribuição automática continua exclusiva de Upar e depende da escolha em Pontos. A mesma build selecionada para Chefes + Upar vale no campo e nos favoritos; o padrão permanece Build 1. Tiers e custos das ações continuam sendo os do jogo.
+Revise **Grupo e combate em campo** também no modo misto: os mesmos controles de grupo, PT fixa, troca de servidor e Modo Combate automático passam a valer nele. As preferências existentes são preservadas, inclusive a opção de PvP no nível 50+. Manutenção e compras de poções obedecem às opções já salvas em Funções; compras habilitadas podem gastar ouro. Desde a 3.28.1, a distribuição segue o plano do Upar quando as builds coincidem. A mesma build selecionada para Chefes + Upar vale no campo e nos favoritos; o padrão permanece Build 1. Tiers e custos das ações continuam sendo os do jogo.
 
 Não precisa atualizar o solver Python. As correções de classe nas notificações da 3.15.1 e a sincronização de versão da 3.15.2 foram preservadas nas fontes e no arquivo gerado. A validação desta entrega usa simulação; ainda falta conferir os dois modos numa rodada real.
 
@@ -140,7 +148,7 @@ Marque os chefes globais favoritos no jogo e ative **Entrar nos chefes favoritos
 
 Quando nenhum favorito está disponível, o bot caça no campo. Desde a 3.17.0, usa o motor atual de Upar e a escolha **Mapa de caça → Automático ou Mapa fixo** descrita acima. Mantém Automático, spots, habilidades, buffs e poções e retoma a caça depois da luta e do sorteio global.
 
-A Sobrevivência fica ativa neste modo mesmo se **Tomar poções** estiver desligado nos outros modos. Em **Ajustes → Poções**, zero desativa o consumo do recurso correspondente. Caçada em ondas, vendas e farm de reposição de poções continuam fora desse modo; a distribuição de pontos fica exclusiva de Upar. Grupo e manutenção seguem as opções salvas. Confira o estoque e as preferências antes de ligar.
+A Sobrevivência fica ativa neste modo mesmo se **Tomar poções** estiver desligado nos outros modos. Em **Ajustes → Poções**, zero desativa o consumo do recurso correspondente. Caçada em ondas, vendas e farm de reposição de poções continuam fora desse modo. A distribuição de pontos segue o Upar na mesma build. Grupo e manutenção seguem as opções salvas. Confira o estoque e as preferências antes de ligar.
 
 ## Aprendizado de Dungeon · 3.11.1
 
@@ -155,7 +163,7 @@ O gravador mantém uma cópia temporária em sessionStorage na aba atual e salva
 
 Atualize o userscript e recarregue a aba. Desative cópias antigas e o script separado de Upar se estiver usando o Completo.
 
-Em **Modo → Upar → Pontos**, selecionar **Manual** salva a escolha imediatamente e interrompe novas compras de atributos, habilidades e maestrias, inclusive se o bot estiver ligado. Gastos já enviados ao jogo não são desfeitos. Para voltar à distribuição automática, escolha outro plano e aplique o modo. O uso de habilidades em combate continua independente da distribuição de pontos.
+Em **Modo → Upar ou Chefes + Upar → Pontos**, selecionar **Manual** salva a escolha imediatamente e interrompe novas compras de atributos, habilidades e maestrias, inclusive se o bot estiver ligado. Gastos já enviados ao jogo não são desfeitos. Para voltar à distribuição automática, escolha outro plano e aplique o modo. O uso de habilidades em combate continua independente da distribuição de pontos.
 
 Na Dungeon, se o personagem estiver longe do alvo e não avançar, o bot solta e reaperta as setas após 1,2 s. Após 9 s de imobilidade, tenta o botão Destravar do jogo, com intervalo mínimo de 30 s entre cliques.
 
@@ -190,7 +198,7 @@ A Pescaria usa os estados expostos pelo próprio jogo: `#pescaHud` para ações 
 | Modo | Comportamento e opções |
 |---|---|
 | **Upar** | Escolha mapa automático pela progressão ou mapa fixo. Procura spots, caça, entrega missões e enfrenta o chefe necessário ao acesso. Usa os atalhos de Chefes em qualquer classe. A [distribuição de pontos](#pontos-no-modo-upar) depende da opção escolhida. Equipamentos e barra ficam manuais. Gerencia grupos, compara servidores e pode ativar Modo Combate conforme as opções salvas. |
-| **Chefes + Upar** | Prioriza os favoritos e usa o mesmo motor atual de campo do Upar na espera, com escolha própria de mapa automático ou fixo, grupo, spots, habilidades, buffs e poções. Pontos permanecem exclusivos de Upar. |
+| **Chefes + Upar** | Prioriza os favoritos e usa o mesmo motor atual de campo do Upar na espera, com escolha própria de mapa automático ou fixo, grupo, spots, habilidades, buffs e poções. Usa o preset do Upar quando a build coincide. |
 | **Chefes + Mineração** | Prioriza os favoritos globais e minera no primeiro andar das Minas Profundas durante a espera. Uma falha na mineração suspende só a coleta. Usa build própria, com compra inicial de picareta opcional. |
 | **Chefes globais** | Mantém o fluxo de favoritos, entrada, combate, sorteio e vendas do Bot de Chefes. Selecione os favoritos no jogo e habilite as funções desejadas no painel. |
 | **Dungeon** | Oferece **Fornalha de Brasgor**, **Galeria Esquecida** e **Tumba do Faraó Esquecido**. Usa as mecânicas de cada mapa, incluindo Entrada B e onda do ninho na Galeria, estátuas e hieróglifos na Tumba. Repete até acabar as chaves; pode parar ao reunir os materiais da relíquia. Em bloqueio/manutenção, quatro falhas de entrada ou inconsistência nas estátuas da Tumba, pausa com o motivo no painel. |
@@ -230,7 +238,7 @@ Em **Builds → Preparar agora**, cada botão usa o herói ativo. Saia do combat
 
 Na Build 2 escolha Joalheiro ou Pescador. Se quiser poupar o ouro de combate, marque **comprar só a profissão** antes de clicar. O bot evita misturar as duas profissões. Faça a Forja ou ajuste a barra manualmente. Use **Voltar à Build 1 sem gastar** assim que a recarga permitir e retome o bot quando quiser. A preparação deixa o bot pausado e mantém atributos e modos salvos. A consulta abaixo dos botões é independente e permite conferir todos os planos sem gastar.
 
-Para distribuir pontos, use **Modo → Upar → Build deste modo** e escolha a opção de **Pontos**. Aplique e recarregue, depois ligue o bot. A classe, o tier e o nível usados na execução são lidos do jogo. Confira os atalhos e monte a barra no jogo.
+Para distribuir pontos, use **Modo → Upar ou Chefes + Upar → Build deste modo** e escolha a opção de **Pontos**. Aplique e recarregue, depois ligue o bot. A classe, o tier e o nível usados na execução são lidos do jogo. Confira os atalhos e monte a barra no jogo.
 
 | Build | Opções além de Manual | Uso |
 |---|---|---|
@@ -238,7 +246,7 @@ Para distribuir pontos, use **Modo → Upar → Build deste modo** e escolha a o
 | 2 | Joalheiro → DG | Profissão até o Nv 51, depois combate. Pescador está disponível apenas na preparação avulsa. |
 | 3 VIP | PvP | Gladiador e Arcanista. Requer a terceira build liberada. |
 
-**Manual** mantém os pontos intactos durante Upar. As opções antigas Original, Simular e DG e Forja passam a Manual. Escolha explicitamente o novo perfil para investir em Joalheiro durante Upar. Na Build 1, **Farm · INT → VIT + habilidades** aplica atributos em lotes de até 25 e investe nas técnicas e maestrias. Esse perfil pode aceitar o aviso de ouro e a confirmação de rank máximo de maestria com nome e custo conferidos. O ouro gasto não é devolvido e ranks máximos podem exigir Pedra para reverter. Os demais perfis podem aguardar a confirmação no jogo.
+**Manual** mantém os pontos intactos durante Upar e Chefes + Upar. As opções antigas Original, Simular e DG e Forja passam a Manual. Escolha explicitamente o novo perfil para investir em Joalheiro durante Upar. Na Build 1, **Farm · INT → VIT + habilidades** aplica atributos em lotes de até 25 e investe nas técnicas e maestrias. Esse perfil pode aceitar o aviso de ouro e a confirmação de rank máximo de maestria com nome e custo conferidos. O ouro gasto não é devolvido e ranks máximos podem exigir Pedra para reverter. Os demais perfis podem aguardar a confirmação no jogo.
 
 **Atributos são compartilhados.** Só Farm com atributos na Build 1 distribui INT até 3,00× de conjuração ou 95 INT, depois VIT. É uma escolha de sobrevivência que sacrifica dano mágico nas classes mágicas. Use só habilidades se quiser controlar esse equilíbrio. Maestrias gastam ouro. Os valores do painel partem de um reset e supõem saldo disponível.
 
