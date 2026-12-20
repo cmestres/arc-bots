@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.35.0
+// @version      3.36.0
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -203,9 +203,24 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         const passos = modelo.passos;
         let i = 0, desde = agora(), falhas = 0, esperaAte = 0, feito = false, ultimaPos = null, movidoEm = agora();
         function avancar() { i++; falhas = 0; desde = agora(); esperaAte = 0; feito = false; movidoEm = agora(); }
-        // Cruzar um trecho futuro não prova que o objetivo atual foi cumprido.
-        function ressincronizar() {
+        // Depois do apoio, retoma no ponto mais próximo do personagem, mas nunca passa por cima de um
+        // objetivo ainda não confirmado (alavanca, quebrável) nem de um botão/clique ainda não feito:
+        // cruzar um trecho futuro não prova que o objetivo atual foi cumprido.
+        function ressincronizar(C, confirmado) {
             desde = movidoEm = agora(); ultimaPos = null;
+            if (!C || i >= passos.length) return i;
+            const atual = passos[i];
+            if ((atual.b || atual.c) && !feito) return i;
+            let melhor = i, menor = Infinity;
+            for (let j = i; j < passos.length; j++) {
+                const p = passos[j];
+                if (p.m !== C.M.nome) break;
+                const pendente = p.obj ? !confirmado?.(p.obj) : false;
+                const d = Math.hypot(p.x - C.px, p.y - C.py);
+                if (d < menor) { menor = d; melhor = j; }
+                if (pendente || (j > i && (p.b || p.c))) break;
+            }
+            if (melhor !== i) { i = melhor; falhas = 0; esperaAte = 0; feito = false; }
             return i;
         }
         function passo(C, api) {
@@ -8137,9 +8152,24 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         const passos = modelo.passos;
         let i = 0, desde = agora(), falhas = 0, esperaAte = 0, feito = false, ultimaPos = null, movidoEm = agora();
         function avancar() { i++; falhas = 0; desde = agora(); esperaAte = 0; feito = false; movidoEm = agora(); }
-        // Cruzar um trecho futuro não prova que o objetivo atual foi cumprido.
-        function ressincronizar() {
+        // Depois do apoio, retoma no ponto mais próximo do personagem, mas nunca passa por cima de um
+        // objetivo ainda não confirmado (alavanca, quebrável) nem de um botão/clique ainda não feito:
+        // cruzar um trecho futuro não prova que o objetivo atual foi cumprido.
+        function ressincronizar(C, confirmado) {
             desde = movidoEm = agora(); ultimaPos = null;
+            if (!C || i >= passos.length) return i;
+            const atual = passos[i];
+            if ((atual.b || atual.c) && !feito) return i;
+            let melhor = i, menor = Infinity;
+            for (let j = i; j < passos.length; j++) {
+                const p = passos[j];
+                if (p.m !== C.M.nome) break;
+                const pendente = p.obj ? !confirmado?.(p.obj) : false;
+                const d = Math.hypot(p.x - C.px, p.y - C.py);
+                if (d < menor) { menor = d; melhor = j; }
+                if (pendente || (j > i && (p.b || p.c))) break;
+            }
+            if (melhor !== i) { i = melhor; falhas = 0; esperaAte = 0; feito = false; }
             return i;
         }
         function passo(C, api) {
@@ -8231,6 +8261,18 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
       ] },
   };
   const SUPORTADAS = Object.keys(DUNGEONS);
+  // 1.9.0: limites que fecham todos os laços. Cada objetivo tem um orçamento de tentativas
+  // que só é renovado por um marco real (parede aberta, placa ou alavanca verdadeira acionada).
+  // Como cada marco acontece uma única vez, o número total de tentativas da partida é finito.
+  const LIMITE = {
+    semProgressoMs: 150000,   // sem avanço de objetivo (HUD, alavanca, parede, chefe), a partida é abandonada
+    runMs: 20 * 60000,        // nenhuma partida passa disso (a Tumba gravada levou 7,5 min)
+    tentativasPremio: 4,      // baú, moeda ou câmara sem confirmação
+    tentativasAlavanca: 3,    // cada tentativa entra até 3 vezes no gatilho da alavanca
+    tentativasQuebra: 3,      // posições diferentes diante do quebrável sem causar dano
+    ignorarMs: 15000,         // pausa entre tentativas do mesmo objetivo
+    saidaMs: 40000,           // tempo para conseguir sair da Dungeon ao desistir
+  };
   // Modelos gravados (Aprendizado) ou importados: a dungeon com modelo também pode ser repetida.
   const MOD = globalThis.ARCDungeonModelo || null;
   const modelos = MOD ? MOD.armazem(root.localStorage) : null;
@@ -8354,7 +8396,12 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
 
   // ====================== LÓGICA DA DUNGEON ======================
   let D = null; // estado da dungeon atual
-  function novaDg() { D = { feitos: new Set(), ignora: new Map(), alvo: null, rota: null, ri: 0, ultPos: null, paradoT: agora(), alvoT: 0, lutaAte: 0, entrouT: agora(), destravT: -Infinity, morreuT: 0, fimClicado: 0 }; gradeCache = null; }
+  function novaDg() {
+    D = { feitos: new Set(), ignora: new Map(), tentativas: new Map(), desistidos: new Set(), marcos: new Set(),
+      alvo: null, rota: null, ri: 0, ultPos: null, paradoT: agora(), alvoT: 0, lutaAte: 0, entrouT: agora(),
+      destravT: -Infinity, morreuT: 0, fimClicado: 0, bausN: null };
+    gradeCache = null;
+  }
 
   // v1.1: dungeons novas (ex.: Tumba) guardam seq/alavancas/mímico em outro formato — padroniza
   function normDg(M) {
@@ -8408,20 +8455,16 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
       if (m) { q.hp = m.stats?.hp; q.morto = !!(m.morto || m.stats?.dead || q.hp <= 0); }
       const parede = C.base.blocks.some(b => b.grupo === q.id);
       const aberta = parede && C.mini && C.M !== C.base && !C.M.blocks.some(b => b.grupo === q.id);
-      const morreu = q.morto || pontoDoMapa(C,'quebra',q.x,q.y)?.feito;
+      const morreu = q.morto || pontoDoMapa(C,'quebra',q.x,q.y)?.feito ||
+        C.arm.some(a => a.t === 'quebra' && a.id === q.id && a.ativa);
       const confirmado = parede ? aberta && (morreu || !m) : !!morreu;
       if (confirmado && !q.confirmado) {
         log('quebrável confirmado '+q.id+(parede ? ' — passagem aberta' : ''));
-        D.esgotados?.clear(); D.falhasPremio?.clear();
-        for (const a of C.arm) if (a.t === 'bau' || a.t === 'moeda') {
-          const k = a.id+'@'+a.x+','+a.y;
-          D.ignora.delete(k);
-          if (!a.ativa && !pontoDoMapa(C,a.t,a.x,a.y)?.feito) D.feitos.delete(k);
-        }
-        D.semAlvoT = 0; D.rota = null; gradeCache = null;
+        // Só o que foi confirmado individualmente fica em D.feitos; nada confirmado volta à fila.
+        marco(C, 'quebra:'+q.id);
       }
       // Não reabrir uma parede já confirmada se o minimapa perder o marcador.
-      q.confirmado = !!confirmado || (q.confirmado && (!parede || aberta));
+      q.confirmado = !!confirmado || !!(q.confirmado && (!parede || aberta));
     }
     return [...(D.quebras?.values() || [])];
   }
@@ -8479,8 +8522,9 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     let prox = null; for (const id of seq) if (!at.has(id)) { prox = id; break; }
     for (const a of arm) {
       if (a.id === alvoId) continue;
-      if (a.t === 'alavanca' && falsas.has(a.id)) ev.push([a.x, a.y, cfg.dungeon === 'tumba' ? 85 : 48, 400]);
-      else if (a.t === 'alavanca' && seq.includes(a.id) && a.id !== prox && !at.has(a.id)) ev.push([a.x, a.y, cfg.dungeon === 'tumba' ? 80 : 40, 400]);
+      // Gatilho de alavanca falsa ou fora da ordem: custo proibitivo no miolo (28 px), alto no entorno.
+      if (a.t === 'alavanca' && falsas.has(a.id)) ev.push([a.x, a.y, cfg.dungeon === 'tumba' ? 85 : 48, 400], [a.x, a.y, 28, 100000]);
+      else if (a.t === 'alavanca' && seq.includes(a.id) && a.id !== prox && !at.has(a.id)) ev.push([a.x, a.y, cfg.dungeon === 'tumba' ? 80 : 40, 400], [a.x, a.y, 28, 100000]);
       else if (a.t === 'placa') ev.push([a.x, a.y, 30, 200]);
     }
     if (dg.mimico) ev.push([dg.mimico.x, dg.mimico.y, 70, 200]);
@@ -8505,12 +8549,8 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     const bh = bausHud(); const bausCompletos = bh && bh.n >= bh.t;
     const chefeOk = /chefe ✓/i.test(hudTxt());
     const vitoria = new Set(M.armadilhas.filter(a => a.t === 'bau' && a.grupo === 'vitoria').map(a => a.id));
-    const portas = gruposAbertos(C);
-    if (D.portas && [...portas].some(id=>!D.portas.has(id))) {
-      D.esgotados?.clear(); D.falhasPremio?.clear();
-    }
-    D.portas = portas;
-    const ig = k => D.esgotados?.has(k) || D.feitos.has(k) || (D.ignora.get(k) || 0) > agora();
+    // Uma porta que abre e fecha (sala amaldiçoada) não renova tentativas: só marcos reais renovam.
+    const ig = k => D.feitos.has(k) || D.desistidos?.has(k) || (D.ignora.get(k) || 0) > agora();
     for (const a of arm) {
       const k = a.id + '@' + a.x + ',' + a.y; if (a.ativa || pontoDoMapa(C,a.t,a.x,a.y)?.feito || ig(k)) continue;
       if (a.t === 'moeda') L.push({ k, id: a.id, t: 'moeda', x: a.x, y: a.y, pri: 1 });
@@ -8575,68 +8615,113 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
       if (x >= 0 && y >= 0 && x < W && y < H) zona = G.zonas[y*W+x];
     }
     if (!zona) return null;
-    for (const raio of [64,96,128]) {
-      const pontos = Array.from({length:8},(_,i) => ({x:alvo.x+Math.cos(i*Math.PI/4)*raio,y:alvo.y+Math.sin(i*Math.PI/4)*raio}));
-      pontos.sort((a,b) => Math.hypot(a.x-C.px,a.y-C.py)-Math.hypot(b.x-C.px,b.y-C.py));
-      for (const {x,y} of pontos) {
-        if (usados.some(p => Math.hypot(p.x-x,p.y-y) < 16)) continue;
-        const livre = [[0,0],[-10,0],[10,0],[0,-6],[0,6]].every(([dx,dy]) => {
-          const xx = Math.floor((x+dx)/S), yy = Math.floor((y+dy)/S);
-          return xx >= 0 && yy >= 0 && xx < W && yy < H && !g[yy*W+xx];
-        });
-        if (!livre || G.zonas[Math.floor(y/S)*W+Math.floor(x/S)] !== zona) continue;
-        const rota = caminho(C.M,ab,C.px,C.py,x,y,perigos(C,alvo.id));
-        if (rota) return {x,y,custo:rota.custo};
-      }
+    const livre = (x,y) => [[0,0],[-10,0],[10,0],[0,-6],[0,6]].every(([dx,dy]) => {
+      const xx = Math.floor((x+dx)/S), yy = Math.floor((y+dy)/S);
+      return xx >= 0 && yy >= 0 && xx < W && yy < H && !g[yy*W+xx];
+    });
+    // Cada nova tentativa troca de lado: direções já tentadas ficam para o fim.
+    const dirUsada = new Set(usados.map(u => u.dir));
+    const candidatos = apoiosQuebra(C, alvo).filter(p => !usados.some(u => Math.hypot(u.x-p.x,u.y-p.y) < 20));
+    candidatos.sort((a,b) => (b.dica ? 1 : 0)-(a.dica ? 1 : 0) || (a.d >= 1000 ? 1 : 0)-(b.d >= 1000 ? 1 : 0) ||
+      (dirUsada.has(a.dir) ? 1 : 0)-(dirUsada.has(b.dir) ? 1 : 0) ||
+      a.d-b.d || Math.hypot(a.x-C.px,a.y-C.py)-Math.hypot(b.x-C.px,b.y-C.py));
+    for (const p of candidatos) {
+      if (!livre(p.x,p.y) || G.zonas[Math.floor(p.y/S)*W+Math.floor(p.x/S)] !== zona) continue;
+      const rota = caminho(C.M,ab,C.px,C.py,p.x,p.y,perigos(C,alvo.id));
+      if (rota) return {x:p.x,y:p.y,dir:p.dir,custo:rota.custo,dica:!!p.dica};
     }
     return null;
   }
+  // Seta que vira o personagem do ponto (x,y) para o alvo.
+  const setaPara = (x, y, ax, ay) => Math.abs(ax-x) >= Math.abs(ay-y) ? (ax > x ? 'ArrowRight' : 'ArrowLeft') : (ay > y ? 'ArrowDown' : 'ArrowUp');
+  // Onde ficar para acertar um quebrável. O alvo do golpe é o próprio quebrável (q.x, q.y), que numa
+  // parede comprida fica numa ponta (Q1 da Tumba fica na base da coluna), não o meio da parede.
+  // 1) onde você estava quando ele quebrou na gravação; 2) alinhado a ele num eixo, colado, para que a
+  // seta de mira aponte exatamente para ele (antes eram 8 pontos a 64–128 px, inclusive diagonais).
+  function apoiosQuebra(C, q) {
+    const lista = [];
+    const dica = dicaModelo(C, 'quebra', q.id);
+    if (dica && Math.hypot(dica.x-q.x, dica.y-q.y) <= 140)
+      lista.push({ x: dica.x, y: dica.y, dir: setaPara(dica.x, dica.y, q.x, q.y), d: 0, dica: true });
+    for (const d of [24, 32, 44, 60, 80]) lista.push(
+      { x: q.x-d, y: q.y, dir: 'ArrowRight', d }, { x: q.x+d, y: q.y, dir: 'ArrowLeft', d },
+      { x: q.x, y: q.y-d, dir: 'ArrowDown', d }, { x: q.x, y: q.y+d, dir: 'ArrowUp', d });
+    // Último recurso: anel mais largo (o quebrável pode ficar no meio de uma coluna de parede).
+    for (const r of [96, 128, 160]) for (let i = 0; i < 16; i++) {
+      const x = q.x + Math.cos(i*Math.PI/8)*r, y = q.y + Math.sin(i*Math.PI/8)*r;
+      lista.push({ x, y, dir: setaPara(x, y, q.x, q.y), d: 1000 + r });
+    }
+    return lista;
+  }
+  // Conhecimento tirado da gravação: posição do personagem quando o jogo confirmou o objetivo.
+  function dicaModelo(C, t, id) {
+    if (!MOD || !modelos?.usar?.()) return null;
+    if (D.dicas === undefined) {
+      D.dicas = null;
+      try {
+        const m = modelos.porMapa(C.M.nome) || modeloDe(cfg.dungeon);
+        if (m) { D.dicas = new Map(); for (const p of m.passos) if (p.obj && p.m === C.M.nome) D.dicas.set(p.obj.t+':'+p.obj.id, { x: p.x, y: p.y }); }
+      } catch (_) { D.dicas = null; }
+    }
+    return D.dicas?.get(t+':'+id) || null;
+  }
   function controlarQuebra(C, alvo) {
     const q = observarQuebras(C).find(q => q.id === alvo.id);
+    alvo.t ||= 'quebra'; alvo.k ||= 'quebra:' + alvo.id;
     if (q?.confirmado) { segura([]); if (C.d.auto) C.V.auto(false); D.alvo = null; D.quebra = null; D.rota = null; return true; }
-    if (!q) { segura([]); if (RT) RT.pausar('Quebrável '+alvo.id+' sem confirmação do jogo'); else terminar('Quebrável sem confirmação do jogo'); return true; }
+    if (!q) return desistirObjetivo(alvo, 'Quebrável '+alvo.id+' sumiu sem confirmação do jogo');
     if (!D.quebra || D.quebra.id !== q.id) D.quebra = {id:q.id,hp:q.hp,progresso:agora(),tentativa:0,usados:[],hx:C.px,hy:C.py};
     const P = D.quebra;
-    if (q.hp < P.hp) { P.progresso = agora(); P.tentativa = 0; P.mirou = 0; }
+    if (q.hp < P.hp) { P.progresso = agora(); P.tentativa = 0; P.danoT = agora(); }
     P.hp = q.hp;
     if (q.morto) {
       segura([]); if (C.d.auto) C.V.auto(false);
       status = 'confirmando a abertura da parede '+q.id;
       if (!P.aguardando) P.aguardando = agora();
-      if (agora()-P.aguardando > 10000) { if (RT) RT.pausar('Parede '+q.id+' destruída, mas a passagem ainda não abriu'); else terminar('A passagem da parede '+q.id+' não abriu'); }
+      if (agora()-P.aguardando > 10000) return desistirObjetivo(alvo, 'Parede '+q.id+' destruída, mas a passagem não abriu');
       return true;
     }
-    if (!P.apoio) P.apoio = rotaQuebra(C,q,P.usados);
+    if (P.apoio) {
+      const dist = Math.hypot(C.px-P.apoio.x,C.py-P.apoio.y);
+      if (dist > 8 && dist < (P.melhor ?? Infinity)-4) { P.melhor = dist; P.progresso = agora(); }
+    }
+    // 7 s sem dano e sem se aproximar: troca de posição. Checado antes de mirar/atacar para nunca ser pulado.
+    if (agora()-P.progresso > 7000 && P.apoio) {
+      segura([]); if (C.d.auto) C.V.auto(false); P.tentativa++; P.melhor = Infinity; P.usados.push(P.apoio); P.apoio = null; D.rota = null; D.ultPos = null; P.progresso = agora();
+      if (P.tentativa >= LIMITE.tentativasQuebra) return desistirObjetivo(alvo, 'Quebrável '+q.id+' continua intacto após '+P.tentativa+' posições; não foi considerado concluído');
+      log('quebrável '+q.id+' ainda vivo — reposicionando para tentar novamente');
+    }
+    if (!P.apoio) {
+      P.apoio = rotaQuebra(C,q,P.usados);
+      // Só aproximação real conta como avanço: a distância inicial ao novo ponto é a referência.
+      if (P.apoio) P.melhor = Math.hypot(C.px-P.apoio.x,C.py-P.apoio.y);
+    }
     if (!P.apoio) {
       segura([]); if (C.d.auto) C.V.auto(false); status = 'buscando acesso ao quebrável '+q.id;
-      if (agora()-P.progresso > 7000) { if (RT) RT.pausar('Sem acesso para destruir '+q.id); else terminar('Sem acesso ao quebrável '+q.id); }
+      if (agora()-P.progresso > 7000) return desistirObjetivo(alvo, 'Sem acesso para destruir '+q.id);
       return true;
     }
-    if (Math.hypot(C.px-P.apoio.x,C.py-P.apoio.y) > 26) {
-      const distancia = Math.hypot(C.px-P.apoio.x,C.py-P.apoio.y);
-      if (distancia < (P.melhor ?? Infinity)-4) { P.melhor = distancia; P.progresso = agora(); }
+    const distancia = Math.hypot(C.px-P.apoio.x,C.py-P.apoio.y);
+    if (distancia > 8) {
       if (C.d.auto) C.V.auto(false);
-      if (!andaAte(C,P.apoio,'quebra:'+q.id+':'+P.tentativa)) P.apoio = null;
+      P.mirouT = -Infinity;
+      if (!andaAte(C,P.apoio,'quebra:'+q.id+':'+P.tentativa, distancia < 40 ? P : undefined)) P.apoio = null;
       status = 'aproximando para destruir '+q.id;
     } else {
-      segura([]);
-      if (P.mirou !== P.tentativa) {
-        P.mirou = P.tentativa;
+      // Mirar: segurar a seta na direção do quebrável por um instante. Repete a cada 2,5 s sem dano,
+      // porque o automático do jogo pode virar o personagem para um monstro.
+      if (agora()-(P.mirouT ?? -Infinity) >= 2500 && agora()-(P.danoT ?? -Infinity) >= 2500) {
+        P.mirouT = agora();
         if (C.d.auto) C.V.auto(false);
-        const dx=q.x-C.px, dy=q.y-C.py;
-        segura([Math.abs(dx)>Math.abs(dy) ? (dx>0?'ArrowRight':'ArrowLeft') : (dy>0?'ArrowDown':'ArrowUp')]);
-        const run=D;
-        setTimeout(()=>{ if (D===run && D.quebra===P) segura([]); },45);
+        const token = {}; P.pulso = token; segura([P.apoio.dir || setaPara(C.px,C.py,q.x,q.y)]);
+        setTimeout(() => { if (D?.quebra === P && P.pulso === token) segura([]); }, 60);
+        status = 'mirando '+q.id;
         return true;
       }
+      segura([]);
       if (!C.d.auto) C.V.auto(true); if (RT) RT.atacar();
       else if (agora()-(P.skillT || 0) >= 350) { const sk = cfg.skillsChefe.split(',').map(k => k.trim()).filter(Boolean); P.skillI = ((P.skillI || 0)+1)%Math.max(1,sk.length); if (sk.length) tecla(sk[P.skillI]); P.skillT = agora(); }
       status = 'destruindo '+q.id+' — aguardando confirmação';
-    }
-    if (agora()-P.progresso > 7000) {
-      segura([]); if (C.d.auto) C.V.auto(false); P.tentativa++; P.melhor = Infinity; if (P.apoio) P.usados.push(P.apoio); P.apoio = null; D.rota = null; D.ultPos = null; P.progresso = agora();
-      if (P.tentativa >= 3) { if (RT) RT.pausar('Quebrável '+q.id+' continua intacto após reposicionar; não foi considerado concluído'); else terminar('Quebrável '+q.id+' não confirmou destruição'); }
-      else log('quebrável '+q.id+' ainda vivo — reposicionando para tentar novamente');
     }
     return true;
   }
@@ -8670,13 +8755,14 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
   }
   function controlarPeso(C, alvo) {
     if (C.d.morto || (RT && !RT.canAct('dungeon'))) { segura([]); return true; }
+    alvo.t ||= 'peso'; alvo.k ||= 'peso:' + alvo.peso.id;
     const plano = alvo.peso, placa = C.arm.find(a => a.id === plano.id), objeto = C.arm.find(a => a.id === plano.objeto);
     if (placa?.ativa) { segura([]); D.peso = null; D.alvo = null; D.rota = null; return true; }
-    if (!objeto || !placa) { segura([]); RT?.pausar('Tumba: placa ou estátua indisponível'); return true; }
+    if (!objeto || !placa) { desistirObjetivo(alvo, 'Tumba: placa ou estátua indisponível'); return true; }
     if (C.d.auto) C.V.auto(false);
     if (!D.peso || D.peso.id !== plano.id) {
       const i = segmentoPeso(objeto, plano.rota);
-      if (i == null) { segura([]); RT?.pausar('Tumba: estátua ' + plano.objeto + ' fora do trajeto mapeado; confira sua posição'); return true; }
+      if (i == null) { desistirObjetivo(alvo, 'Tumba: estátua ' + plano.objeto + ' fora do trajeto mapeado; confira sua posição'); return true; }
       D.peso = { id: plano.id, i, fase: 'aproximar', x: objeto.x, y: objeto.y, mudou: agora(), velocidade: .325,
         hx: C.px, hy: C.py, andou: agora() };
     }
@@ -8686,7 +8772,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     P.x = objeto.x; P.y = objeto.y; P.em = agora();
     if (P.i >= plano.rota.length - 1) {
       segura([]); status = 'Tumba: aguardando a placa ' + plano.id;
-      if (agora()-P.mudou > 5000) RT?.pausar('Tumba: a placa ' + plano.id + ' ainda não confirmou o peso');
+      if (agora()-P.mudou > 5000) desistirObjetivo(alvo, 'Tumba: a placa ' + plano.id + ' ainda não confirmou o peso');
       return true;
     }
     const a = plano.rota[P.i], b = plano.rota[P.i+1], dx = Math.sign(b[0]-a[0]), dy = Math.sign(b[1]-a[1]);
@@ -8695,17 +8781,17 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     if (falta <= tolerancia) { segura([]); P.i++; P.fase = 'aproximar'; P.mudou = agora(); D.rota = null; return true; }
     const deslocamento = plano.laterais?.[P.i] || 0;
     const atras = apoioPeso(C, objeto, dx, dy, deslocamento);
-    if (!atras) { segura([]); RT?.pausar('Tumba: sem espaço atrás da estátua ' + plano.objeto); return true; }
+    if (!atras) { desistirObjetivo(alvo, 'Tumba: sem espaço atrás da estátua ' + plano.objeto); return true; }
     const lateral = dx ? C.py-objeto.y-deslocamento : C.px-objeto.x-deslocamento;
     const distanciaAtras = (objeto.x-C.px)*dx+(objeto.y-C.py)*dy;
     // Na faixa lateral, poucos pixels a mais deixam o personagem fora do
     // alcance do empurrão, mesmo que pareça estar encostado na estátua.
     const toleranciaLateral = deslocamento ? 1.5 : 18;
     if (P.fase === 'aproximar') {
-      if (agora()-P.andou > 12000) { segura([]); RT?.pausar('Tumba: não consegui posicionar atrás de ' + plano.objeto); return true; }
+      if (agora()-P.andou > 12000) { desistirObjetivo(alvo, 'Tumba: não consegui posicionar atrás de ' + plano.objeto); return true; }
       if (Math.hypot(C.px-atras.x, C.py-atras.y) > 10) {
         const chave = 'peso:' + plano.id + ':' + P.i + ':' + Math.round(objeto.x/16) + ',' + Math.round(objeto.y/16);
-        if (!andaAte(C, atras, chave, P)) { segura([]); RT?.pausar('Tumba: sem caminho para ficar atrás da estátua ' + plano.objeto); }
+        if (!andaAte(C, atras, chave, P)) { desistirObjetivo(alvo, 'Tumba: sem caminho para ficar atrás da estátua ' + plano.objeto); }
         else { P.mudou = agora(); status = 'Tumba: posicionando atrás de ' + plano.objeto; }
         return true;
       }
@@ -8716,7 +8802,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
       P.fase = 'empurrar'; P.mudou = agora();
     }
     if (Math.abs(lateral) > toleranciaLateral+3 || distanciaAtras < (deslocamento ? 5 : 12) || distanciaAtras > 85) { segura([]); P.fase = 'aproximar'; D.rota = null; return true; }
-    if (agora()-P.mudou > 12000) { segura([]); RT?.pausar('Tumba: estátua ' + plano.objeto + ' não avançou; confira o caminho'); return true; }
+    if (agora()-P.mudou > 12000) { desistirObjetivo(alvo, 'Tumba: estátua ' + plano.objeto + ' não avançou; confira o caminho'); return true; }
     const duracao = Math.max(8, Math.min(50, falta / (P.velocidade * 2)));
     pulsoPeso(P, dx ? (dx > 0 ? 'ArrowRight' : 'ArrowLeft') : (dy > 0 ? 'ArrowDown' : 'ArrowUp'), duracao);
     status = 'Tumba: empurrando ' + plano.objeto + ' para ' + plano.id;
@@ -8759,7 +8845,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     const ok = andaAte(C,sala,'camara-chefe');
     status = ok ? 'entrando na câmara do chefe' : 'aguardando caminho para a câmara do chefe';
     if (!ok) segura([]);
-    if (agora()-D.paradoT > 12000) { segura([]); if (RT) RT.pausar('Não consegui entrar na câmara do chefe; confira a passagem'); else terminar('Não consegui entrar na câmara do chefe; confira a passagem'); }
+    if (agora()-D.paradoT > 12000) { D.entrandoChefe = false; pausarDg(C, 'Não consegui entrar na câmara do chefe; confira a passagem'); }
     return true;
   }
   function bausHud() { const m = hudTxt().match(/Baús\s*(\d+)\/(\d+)/); return m ? { n: +m[1], t: +m[2] } : null; }
@@ -8790,7 +8876,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     if (Math.abs(dy) > 6 && Math.abs(dy) >= Math.abs(dx) * 0.4) ks.push(dy > 0 ? 'ArrowDown' : 'ArrowUp');
     if (preciso && ks.length) {
       const token = {}; preciso.pulso = token; segura(ks);
-      setTimeout(() => { if ((D?.peso === preciso || D?.pendente === preciso) && preciso.pulso === token) segura([]); }, Math.max(8,Math.min(50,Math.hypot(dx,dy)/.65)));
+      setTimeout(() => { if (D && [D.peso, D.pendente, D.quebra, D.lev].includes(preciso) && preciso.pulso === token) segura([]); }, Math.max(8,Math.min(50,Math.hypot(dx,dy)/.65)));
     } else segura(ks);
     return true;
   }
@@ -8838,50 +8924,181 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
   function clicaDestravar() { const b = [...doc.querySelectorAll('.vt-chefe-hud button')].find(b => /Destravar/i.test(b.textContent)); if (b && !b.disabled) { b.click(); return true; } return false; }
 
   let status = '';
+  // Desistir de uma partida. Em Chefes + Dungeon o bot sai da Dungeon e volta aos chefes;
+  // no modo Dungeon puro ele pausa dentro da partida, como antes, para você conferir.
   function pausarDg(C, motivo) {
     segura([]); if (C.d.auto) C.V.auto(false);
     status = motivo; log(motivo);
-    if (RT) RT.pausar(motivo); else terminar(motivo);
     D.controle = null;
+    if (RT?.modoBase?.() === 'chefesDungeon') {
+      D.desistiu = motivo;
+      if (!D.saindo) D.saindo = { t: agora(), clique: -Infinity };
+      return true;
+    }
+    if (RT) RT.pausar(motivo); else terminar(motivo);
     return true;
   }
+  function confirmarSaida() {
+    const box = doc.getElementById?.('cfmBox');
+    if (!box || box.offsetParent === null) return false;
+    if (!/sair|abandon|deixar|tumba|dungeon|masmorra|galeria|fornalha/i.test(box.innerText || box.textContent || '')) return false;
+    const sim = box.querySelector('#cfmYes'); if (!sim) return false;
+    sim.click(); return true;
+  }
+  function sairDesistindo(C) {
+    segura([]); if (C.d.auto) C.V.auto(false);
+    status = 'saindo da Dungeon: ' + D.desistiu;
+    if (confirmarSaida()) { log('confirmei a saída da Dungeon'); return true; }
+    if (agora() - D.saindo.clique >= 3000) { D.saindo.clique = agora(); sairDg(); }
+    if (agora() - D.saindo.t > LIMITE.saidaMs) {
+      const motivo = 'Não consegui sair da Dungeon depois de desistir: ' + D.desistiu;
+      D.saindo = null; log(motivo); if (RT) RT.pausar(motivo); else terminar(motivo);
+    }
+    return true;
+  }
+  // Vigia da partida. Progresso é só avanço de objetivo: % do HUD, moedas, baús, texto "Falta",
+  // alavanca/placa/moeda acionada, parede confirmada, dano em quebrável ou no chefe, passo da rota.
+  // Dano em monstro comum não conta, porque monstros que renascem prendiam o bot por 35 min.
   function vigiarRun(C) {
     const t = agora();
-    const v = D.controle ||= {t, pct:-1, baus:-1, vistos:new Set(), hp:new Map(), passo:-1};
-    const b = bausHud()?.n ?? -1, p = pct(), i = D.repro?.indice() ?? -1;
-    if (p > v.pct || b > v.baus || i > v.passo) v.t = t;
-    v.pct = Math.max(v.pct,p); v.baus = Math.max(v.baus,b); v.passo = Math.max(v.passo,i);
-    const registrar = k => { if (!v.vistos.has(k)) { v.vistos.add(k); v.t=t; } };
-    for (const a of C.arm) if (a.ativa && ['alavanca','bau','moeda','peso'].includes(a.t)) registrar(a.t+':'+a.id);
+    const v = D.controle ||= { t, inicio: D.entrouT ?? t, vistos: new Set(), hp: new Map(), passo: -1 };
+    const registrar = k => { if (!v.vistos.has(k)) { v.vistos.add(k); v.t = t; } };
+    registrar('pct:' + pct());
+    const bh = bausHud(); if (bh) registrar('baus:' + bh.n);
+    const mh = hudTxt().match(/Moedas\s*(\d+)\//); if (mh) registrar('moedas:' + mh[1]);
+    registrar('falta:' + falta().replace(/\(.*$/, '').trim());
+    const i = D.repro?.indice() ?? -1;
+    if (i > v.passo) { v.passo = i; v.t = t; }
+    const falsas = C.dg.falsas || {};
+    for (const a of C.arm) if (a.ativa && ['alavanca','bau','moeda','peso'].includes(a.t) && !Object.hasOwn(falsas, a.id)) registrar(a.t+':'+a.id);
     for (const q of D.quebras?.values() || []) if (q.confirmado) registrar('q:'+q.id);
+    const chefe = chefeVivo(C);
     for (const m of C.V._inim()) {
-      const id=idInimigo(m), hp=m.stats?.hp;
-      if (id==null || !Number.isFinite(hp)) continue;
-      const min=v.hp.get(id);
-      if (min!=null && hp<min) v.t=t;
-      if (min==null || hp<min) v.hp.set(id,hp);
+      const id = idInimigo(m), hp = m.stats?.hp;
+      if (id == null || !Number.isFinite(hp)) continue;
+      if (!(m === chefe || m.objeto || String(id).startsWith('q:'))) continue;
+      const min = v.hp.get(id);
+      if (min != null && hp < min) v.t = t;
+      if (min == null || hp < min) v.hp.set(id, hp);
     }
-    if (t-v.t < 120000) return false;
-    return pausarDg(C,'Dungeon sem progresso há 120 s · '+C.M.nome+' · passo '+(i+1)+' · '+(D.alvo?.id || status)+' · '+falta().slice(0,120));
+    const passo = D.repro ? ' · passo ' + (i + 1) : '';
+    if (t - v.inicio > LIMITE.runMs)
+      return pausarDg(C, 'Dungeon passou de ' + Math.round(LIMITE.runMs / 60000) + ' min · ' + C.M.nome + passo + ' · ' + falta().slice(0, 120));
+    if (t - v.t < LIMITE.semProgressoMs) return false;
+    return pausarDg(C, 'Dungeon sem progresso há ' + Math.round(LIMITE.semProgressoMs / 1000) + ' s · ' + C.M.nome + passo + ' · ' + (D.alvo?.id || status) + ' · ' + falta().slice(0, 120));
   }
   function camarasPendentes() {
     const m=falta().match(/(\d+)\s+c[âa]maras? secretas?/i);
     return m ? +m[1] : null;
   }
-  function falhaPremio(a) {
-    if (!['bau','moeda','secreta'].includes(a.t)) return false;
-    const falhas = D.falhasPremio ||= new Map();
-    const n = (falhas.get(a.k)||0)+1;
-    falhas.set(a.k,n);
-    if (n>=2) {
-      (D.esgotados ||= new Set()).add(a.k);
-      log(a.t+' '+a.id+' sem confirmação após duas tentativas; aguardo abertura de passagem');
-    } else D.ignora.set(a.k,agora()+12000);
+  // Orçamento por objetivo. Esgotado, o objetivo sai da fila até o próximo marco real.
+  function falhaObjetivo(a) {
+    const limite = ['bau','moeda','secreta'].includes(a.t) ? LIMITE.tentativasPremio
+      : a.t === 'alavanca' ? LIMITE.tentativasAlavanca : 0;
+    if (!limite) return false;
+    const tentativas = D.tentativas ||= new Map(), desistidos = D.desistidos ||= new Set();
+    const n = (tentativas.get(a.k) || 0) + 1;
+    tentativas.set(a.k, n);
+    if (n >= limite) {
+      desistidos.add(a.k);
+      log(a.t+' '+a.id+' sem confirmação após '+n+' tentativas; só volto a ele se uma passagem nova abrir');
+    } else {
+      D.ignora.set(a.k, agora() + LIMITE.ignorarMs);
+      log(a.t+' '+a.id+' sem confirmação ('+n+'/'+limite+'); tento de novo depois');
+    }
     return true;
+  }
+  // Quebrável ou estátua que não responde sai da fila; o resto da partida continua.
+  function desistirObjetivo(alvo, motivo) {
+    segura([]);
+    (D.desistidos ||= new Set()).add(alvo.k || (alvo.t+':'+alvo.id));
+    if (D.alvo?.k === alvo.k || D.alvo?.id === alvo.id) D.alvo = null;
+    if (alvo.t === 'quebra') D.quebra = null;
+    if (alvo.t === 'peso') D.peso = null;
+    D.rota = null; D.ultPos = null;
+    status = motivo; log(motivo + ' · sigo com os outros objetivos');
+    return true;
+  }
+  // Marco: algo que só acontece uma vez por partida e pode liberar caminho novo.
+  function marco(C, chave) {
+    if (!D.marcos) D.marcos = new Set();
+    if (D.marcos.has(chave)) return false;
+    D.marcos.add(chave);
+    for (const k of [...(D.tentativas?.keys() || [])]) if (!k.startsWith('quebra:') && !k.startsWith('peso:')) D.tentativas.delete(k);
+    for (const k of [...(D.desistidos || [])]) if (!k.startsWith('quebra:') && !k.startsWith('peso:')) D.desistidos.delete(k);
+    for (const k of [...D.ignora.keys()]) if (!k.startsWith('quebra:') && !k.startsWith('peso:')) D.ignora.delete(k);
+    D.semAlvoT = 0; D.rota = null; gradeCache = null;
+    return true;
+  }
+  function observarMarcos(C) {
+    const falsas = C.dg.falsas || {};
+    for (const a of C.arm) if (a.ativa && a.id != null && !Object.hasOwn(falsas, a.id) &&
+        (a.t === 'alavanca' || a.t === 'peso') && !D.marcos?.has(a.t+':'+a.id)) {
+      if (D.marcos) marco(C, a.t+':'+a.id); else (D.marcos = new Set()).add(a.t+':'+a.id);
+    }
+  }
+  // O contador "Baús N/T" é global. Um aumento só confirma o baú que está ao lado do personagem,
+  // e nunca um baú que o minimapa ainda mostra fechado.
+  function observarBaus(C) {
+    const b = bausHud(); if (!b) return;
+    if (D.bausN == null || b.n < D.bausN) { D.bausN = b.n; return; }
+    let novos = b.n - D.bausN; D.bausN = b.n;
+    if (novos <= 0) return;
+    const candidatos = C.arm.filter(a => a.t === 'bau' && !D.feitos.has(a.id+'@'+a.x+','+a.y) && !pontoDoMapa(C,'bau',a.x,a.y))
+      .map(a => ({ a, d: Math.hypot(a.x-C.px, a.y-C.py) })).filter(z => z.d <= 80).sort((x, y) => x.d - y.d);
+    for (const { a } of candidatos) {
+      if (novos-- <= 0) break;
+      D.feitos.add(a.id+'@'+a.x+','+a.y); log('baú confirmado ' + a.id + ' (contador do HUD)');
+    }
+  }
+  // Alavanca: pisar no centro e esperar o jogo marcar "ativa". Sem resposta, sair do gatilho e
+  // entrar de novo (até 3 vezes por tentativa). Nunca dá a alavanca por feita sem o jogo confirmar.
+  function acionarAlavanca(C, alvo) {
+    const a = C.arm.find(x => x.t === 'alavanca' && String(x.id) === String(alvo.id));
+    if (!a || a.ativa) { segura([]); if (a?.ativa) log('alavanca confirmada ' + alvo.id); D.alvo = null; D.rota = null; D.lev = null; return true; }
+    if (!D.lev || D.lev.k !== alvo.k) D.lev = { k: alvo.k, entradas: 0, chegou: null, voltar: null, ox: C.px, oy: C.py };
+    const L = D.lev, d = Math.hypot(a.x-C.px, a.y-C.py);
+    if (L.voltar) {
+      if (d >= 40) { L.voltar = null; D.rota = null; }
+      else {
+        if (!andaAte(C, L.voltar, 'recuo:' + alvo.k)) L.voltar = null;
+        status = 'saindo do gatilho de ' + alvo.id; return true;
+      }
+    }
+    if (d <= 10) {
+      segura([]); status = 'confirmando alavanca ' + alvo.id;
+      if (L.chegou == null) L.chegou = agora();
+      if (agora()-L.chegou > 1500) {
+        L.chegou = null; L.entradas++;
+        if (L.entradas >= 3) { log('alavanca ' + alvo.id + ' não ativou após 3 entradas'); falhaObjetivo(alvo); D.alvo = null; D.rota = null; D.lev = null; return true; }
+        L.voltar = recuoDe(C, a, L);
+        if (!L.voltar) { falhaObjetivo(alvo); D.alvo = null; D.rota = null; D.lev = null; }
+      }
+      return true;
+    }
+    L.chegou = null;
+    if (!andaAte(C, a, 'alavanca:' + alvo.k, d < 40 ? L : undefined)) {
+      log('sem caminho p/ alavanca ' + alvo.id); falhaObjetivo(alvo); D.alvo = null; D.lev = null; segura([]); return true;
+    }
+    status = 'indo: alavanca ' + alvo.id;
+    return true;
+  }
+  // Ponto livre a 48 px da alavanca, preferindo o lado de onde o personagem veio.
+  function recuoDe(C, a, L) {
+    const { W, H, g } = grade(C.M, gruposAbertos(C));
+    const livre = (x,y) => [[0,0],[-10,0],[10,0],[0,-6],[0,6]].every(([dx,dy]) => {
+      const xx = Math.floor((x+dx)/S), yy = Math.floor((y+dy)/S);
+      return xx >= 0 && yy >= 0 && xx < W && yy < H && !g[yy*W+xx];
+    });
+    const vx = L.ox-a.x, vy = L.oy-a.y, n = Math.hypot(vx, vy);
+    const dirs = [n > 1 ? [vx/n, vy/n] : null, [0,1], [0,-1], [1,0], [-1,0]].filter(Boolean);
+    for (const [ux, uy] of dirs) { const p = { x: a.x+ux*48, y: a.y+uy*48 }; if (livre(p.x, p.y)) return p; }
+    return null;
   }
   function passoDg() {
     const C = ctx(); if (!C || !C.M.dungeon) return;
-    if (DUNGEONS[cfg.dungeon]?.objetos && (!C.mini || C.M === C.base)) { segura([]); RT?.pausar('Tumba: leitura do mapa ao vivo indisponível'); return; }
+    if (D.saindo) return sairDesistindo(C);
+    if (DUNGEONS[cfg.dungeon]?.objetos && (!C.mini || C.M === C.base)) { pausarDg(C, 'Tumba: leitura do mapa ao vivo indisponível'); return; }
     if (vigiarRun(C)) return;
     if (C.d.morto) { D.ultPos = null; D.quebra = null; segura([]); if (!D.morreuT) { D.morreuT = agora(); log('morri — esperando voltar'); } status = 'morto'; return; }
     D.morreuT = 0;
@@ -8897,7 +9114,8 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
       status = '100% — saindo'; return;
     }
     if (entradaDaDungeon(C)) return;
-    observarQuebras(C);
+    observarQuebras(C); observarMarcos(C); observarBaus(C);
+    if (D.entrandoChefe && entrarCamaraChefe(C, chefe)) return;
     if (!D.alvo && !D.pendente && (!DUNGEONS[cfg.dungeon]?.objetos || D.reproFim || camaraChefe(C)?.dentro ||
         (chefe && naLutaChefe && caminho(C.M,gruposAbertos(C),C.px,C.py,chefe.x*C.k,chefe.y*C.k,[]))) &&
         entrarCamaraChefe(C, chefe)) return;
@@ -8923,23 +9141,26 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     if (agora() < D.lutaAte) { status = 'pegando drops'; return; } // deixa o automático pegar o que caiu
     if (C.d.auto) C.V.auto(false);
     if (D.alvo?.t === 'peso') return controlarPeso(C, D.alvo);
-    if (seguirModelo(C)) return;
+    // 1.9.0: nas Dungeons que o bot conhece (Tumba, Galeria, Fornalha) quem decide é o planejador
+    // de objetivos. A gravação vira conhecimento (onde você ficou ao quebrar cada parede), não roteiro.
+    // A rota gravada só conduz Dungeons sem perfil automático.
+    if (!DUNGEONS[cfg.dungeon] && seguirModelo(C)) return;
+    if (D.alvo?.t === 'alavanca') return acionarAlavanca(C, D.alvo);
 
     // chegou em cima do alvo. Baú não muda "ativa": confere pelo contador "Baús N/8" do HUD
     if (D.alvo && Math.hypot(D.alvo.x - C.px, D.alvo.y - C.py) < 26) {
-      if (!D.alvo.chegou) { D.alvo.chegou = agora(); const b = bausHud(); D.alvo.bauAntes ??= b ? b.n : -1; }
+      if (!D.alvo.chegou) D.alvo.chegou = agora();
       else if (agora() - D.alvo.chegou > (D.alvo.t === 'bau' ? 1500 : 4000)) {
         if (D.alvo.t === 'bau') {
-          const b = bausHud();
           const ponto = pontoDoMapa(C,'bau',D.alvo.x,D.alvo.y);
-          if (ponto?.feito || (b && D.alvo.bauAntes >= 0 && b.n > D.alvo.bauAntes)) { D.feitos.add(D.alvo.k); log('baú confirmado ' + D.alvo.id); }
-          else falhaPremio(D.alvo);
-        } else if (D.alvo.t === 'moeda') { falhaPremio(D.alvo); }
+          if (ponto?.feito || (!ponto && D.feitos.has(D.alvo.k))) { D.feitos.add(D.alvo.k); log('baú confirmado ' + D.alvo.id); }
+          else falhaObjetivo(D.alvo);
+        } else if (D.alvo.t === 'moeda') { falhaObjetivo(D.alvo); }
         else if (D.alvo.t === 'secreta') {
           const n=camarasPendentes();
           if (pontoDoMapa(C,'secreta',D.alvo.x,D.alvo.y)?.feito ||
               (n!==null && n<D.alvo.camarasAntes)) D.feitos.add(D.alvo.k);
-          else falhaPremio(D.alvo);
+          else falhaObjetivo(D.alvo);
         }
         else { D.ignora.set(D.alvo.k, agora() + (D.alvo.t === 'chefe' ? 8000 : 60000)); log('nada em ' + D.alvo.id); }
         D.alvo = null; D.rota = null;
@@ -8948,7 +9169,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
 
     const L = listaAlvos(C).filter(a=>!D.reproApoioAte || a.pri===0);
     if (D.alvo && D.alvo.t !== 'chefe' && !L.find(a => a.k === D.alvo.k)) { log('ok: ' + D.alvo.t + ' ' + D.alvo.id); D.alvo = null; D.rota = null; }
-    if (D.alvo && agora() - D.alvoT > (['moeda','bau'].includes(D.alvo.t) ? 16000 : 40000)) { log('demorou, pulando ' + D.alvo.t + ' ' + D.alvo.id); if (!falhaPremio(D.alvo)) D.ignora.set(D.alvo.k, agora() + 45000); D.alvo = null; D.rota = null; }
+    if (D.alvo && agora() - D.alvoT > (['moeda','bau'].includes(D.alvo.t) ? 16000 : 40000)) { log('demorou, pulando ' + D.alvo.t + ' ' + D.alvo.id); if (!falhaObjetivo(D.alvo)) D.ignora.set(D.alvo.k, agora() + 45000); D.alvo = null; D.rota = null; D.lev = null; }
 
     if (!D.alvo) {
       const ab = gruposAbertos(C); let best = null, bc = Infinity;
@@ -8968,14 +9189,15 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         }
         return;
       }
-      D.semAlvoT = 0; D.ultPos = null; D.alvo = best; if (best.t==='secreta') best.camarasAntes=camarasPendentes(); if (best.t === 'bau') best.bauAntes = bausHud()?.n; D.alvoT = agora(); D.rota = null; log('indo: ' + best.t + ' ' + best.id);
+      D.semAlvoT = 0; D.ultPos = null; D.alvo = best; if (best.t==='secreta') best.camarasAntes=camarasPendentes(); D.alvoT = agora(); D.rota = null; log('indo: ' + best.t + ' ' + best.id);
     }
     if (D.alvo.t === 'chefe') { const ch = chefeVivo(C); if (ch) { D.alvo.x = ch.x * C.k; D.alvo.y = ch.y * C.k; } }
     if (D.alvo.t === 'peso') return controlarPeso(C, D.alvo);
     if (D.alvo.t === 'quebra') return controlarQuebra(C,D.alvo);
+    if (D.alvo.t === 'alavanca') return acionarAlavanca(C, D.alvo);
 
     const ok = andaAte(C, D.alvo, D.alvo.k);
-    if (!ok) { log('sem caminho p/ ' + D.alvo.t + ' ' + D.alvo.id); if (!falhaPremio(D.alvo)) D.ignora.set(D.alvo.k, agora() + 30000); D.alvo = null; segura([]); return; }
+    if (!ok) { log('sem caminho p/ ' + D.alvo.t + ' ' + D.alvo.id); if (!falhaObjetivo(D.alvo)) D.ignora.set(D.alvo.k, agora() + 30000); D.alvo = null; segura([]); return; }
 
     // travado de verdade: tenta destravar
     if (agora() - D.paradoT >= 9000 && agora() - D.destravT >= 30000 &&
@@ -9010,6 +9232,8 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     return true;
   }
   function confirmado(C,obj) {
+    // Alavanca falsa acionada na gravação não é objetivo: o bot nunca a puxa e segue a rota.
+    if (obj.t==='alavanca' && Object.hasOwn(C.dg.falsas || {}, obj.id)) return true;
     if (obj.t==='quebra') return [...(D.quebras?.values() || [])].some(q=>String(q.id)===obj.id && q.confirmado);
     return C.arm.some(a=>a.t===obj.t && String(a.id)===obj.id &&
       (a.ativa || pontoDoMapa(C,a.t,a.x,a.y)?.feito));
@@ -9090,7 +9314,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
       const resolvido = (D.pendente && confirmado(C,D.pendente.obj)) || (D.reproApoioFeitos != null && D.feitos.size > D.reproApoioFeitos && !D.alvo);
       if (agora() < D.reproApoioAte && !resolvido) return false;
       D.reproApoioAte = 0; D.alvo = null; D.rota = null; D.ultPos = null; segura([]);
-      const j = D.repro.ressincronizar(C);
+      const j = D.repro.ressincronizar(C, obj => confirmado(C,obj));
       log('rota gravada retomada no ponto ' + (j + 1) + (resolvido ? ' (obstáculo resolvido)' : ''));
     }
     if (!D.repro) {
@@ -9170,7 +9394,8 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
   async function ciclo() {
     if (RT) {
       est.ligado = RT.canAct('dungeon');
-      if (!est.ligado) { if (D) { D.ultPos = null; D.controle = null; } segura([]); return; }
+      // Pausado (você, CAPTCHA): ao retomar, a vigia e o limite da partida recomeçam do zero.
+      if (!est.ligado) { if (D) { D.ultPos = null; D.controle = null; D.entrouT = agora(); } segura([]); return; }
       if (!naDungeon() && (!RT.prepararColeta() || !RT.prepararModo())) { est.ligado = false; return; }
       if (!est.inicio) { est.inicio = agora(); salvaEst(); }
       if (!naDungeon() && !ocupado && RT.manutencao()) return;
@@ -9188,13 +9413,18 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
       if (/Jogo em manuten/i.test(doc.body.innerText.slice(0, 5000)) || [...doc.querySelectorAll('*')].some(e => e.children.length === 0 && e.offsetParent && /^Jogo em manuten/i.test(e.textContent.trim()))) return terminar('O jogo entrou em manutenção.');
       if (D) { // acabou uma run
         ocupado = true;
-        const venceu = D.venceu;
+        const venceu = D.venceu, desistiu = !venceu && D.desistiu;
         D = null;
         if (venceu) { est.ok++; } else { est.falhas++; }
         salvaEst();
         log('run terminou ' + (venceu ? '(100%)' : '(incompleta)') + ' — total ' + est.ok + ' ok / ' + est.falhas + ' falhas');
         // Chefes + Dungeon: uma Dungeon por vez. Ao sair, volta a conferir os favoritos.
-        if (RT?.modoBase?.() === 'chefesDungeon') { RT.dgConcluir({ motivo: 'Dungeon ' + (venceu ? 'concluída' : 'incompleta') }); ocupado = false; return; }
+        if (RT?.modoBase?.() === 'chefesDungeon') {
+          // Desistência: volta aos chefes e só tenta Dungeon de novo depois do bloqueio de 30 min.
+          if (desistiu) { RT.dgConcluir({ bloqueioMs: 30 * 60000, motivo: 'Dungeon abandonada: ' + desistiu + ' · Dungeon pausada por 30 min' }); log('Chefes + Dungeon · Dungeon abandonada; voltando aos chefes'); }
+          else RT.dgConcluir({ motivo: 'Dungeon ' + (venceu ? 'concluída' : 'incompleta') });
+          ocupado = false; return;
+        }
         if (cfg.ntfyCadaRun) ntfy('Dungeon ' + (venceu ? 'concluida' : 'incompleta'), (listaDgs()[cfg.dungeon] || {}).nome + ' — runs: ' + est.ok + ' ok, ' + est.falhas + ' falhas', venceu ? 'white_check_mark' : 'warning');
         await sleep(2500); ocupado = false; return; // próximo tique segue para entrar de novo
       }
@@ -12399,7 +12629,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.35.0';
+    const VERSAO = '3.36.0';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',

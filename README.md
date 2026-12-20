@@ -12,15 +12,23 @@ Em **Funções**, ative **Comprar poções no Magnus** para repor vida, mana e r
 
 Em **Modo → Chefes + Dungeon**, escolha a Dungeon e aplique. O bot confere os favoritos: com algum vivo ou nascendo em até 3 minutos, espera e entra no chefe. Sem isso, faz uma Dungeon inteira e, ao sair, confere de novo. Quando as chaves acabam, segue só nos chefes globais até o dia seguinte.
 
-## Dungeon com rota gravada · 3.34.0
+## Dungeon com rota gravada · 3.36.0
 
 1. **Modo → Dungeon**, escolha a Dungeon e clique em **Mapear esta Dungeon** (ou **Apagar e remapear**, se já houver rota). O jogo recarrega no Aprendizado.
 2. Entre na Dungeon (a gravação começa sozinha, ● Gravando) e faça a partida inteira manualmente, até os 100% e o baú. Saia da Dungeon antes de salvar. Grave uma partida só por modelo. Em **Ajuda durante a gravação**, escolha se o bot toma poções, solta skills e liga o Automático nas lutas enquanto você anda. No fim, clique em **Salvar como modelo da Dungeon** e em **Voltar ao bot**.
-3. Aplique o modo Dungeon e ligue o bot. Ele refaz o trajeto e luta quando houver monstros. Se o caminho fechar, tenta resolver o obstáculo e repete o passo pendente. Ao terminar o trajeto, procura os objetivos que faltarem. Só o indicador de 100% do jogo conta como vitória.
+3. Aplique o modo Dungeon e ligue o bot. Na **Tumba, Galeria e Fornalha**, quem decide é o planejador de objetivos (veja abaixo) e a gravação serve de dica. Nas outras Dungeons, ele refaz o trajeto gravado e luta quando houver monstros. Se o caminho fechar, tenta resolver o obstáculo e retoma no ponto mais próximo, sem passar por cima de alavanca, quebrável ou botão ainda pendente. Só o indicador de 100% do jogo conta como vitória.
 
 Em Dungeon e Chefes + Dungeon, novos modelos guardam as ativações de alavancas e as destruições observadas pelo gravador. Os modelos anteriores continuam válidos. O bot procura alavancas junto ao trecho gravado e usa os objetos do mapa na Tumba. Se precisar remapear, exporte primeiro uma cópia da rota atual.
 
-Após duas tentativas sem confirmação, o bot deixa a recompensa pendente até detectar uma abertura no mapa. Se não houver progresso por 120 segundos, ele pausa dentro da partida e registra o motivo. Confira o objetivo indicado antes de religar. A pausa também interrompe a busca de chefes globais enquanto a partida estiver bloqueada.
+### Planejador de objetivos · 3.36.0
+
+Nas Dungeons com perfil automático, o bot lê o estado do próprio jogo a cada passo: alavancas ativas, vida dos quebráveis, paredes do minimapa, baús marcados e o texto **Falta** do HUD. A partir disso, escolhe o próximo objetivo alcançável. Nada é dado por feito sem a confirmação do jogo.
+
+- **Alavancas:** o bot pisa no centro e espera o jogo marcar a alavanca. Sem resposta, sai do gatilho e entra de novo, até 3 vezes por tentativa. O caminho desvia do gatilho das alavancas falsas e das alavancas da sequência fora de ordem.
+- **Quebráveis:** o bot fica colado e alinhado ao quebrável, mira com a seta e ataca. Se o Automático virar o personagem para um monstro, mira de novo. Sem dano em 7 s, troca de posição e, depois de 3 posições, desiste daquele quebrável e segue com o resto. Com rota gravada, a primeira posição é onde você estava quando a parede quebrou. Paredes fora do trajeto gravado também viram objetivo. O ataque usa o Automático do jogo e as skills, que só disparam com **Usar skills** ligado.
+- **Baús, moedas e câmaras:** até 4 tentativas, com 15 s de intervalo. Depois, o objetivo só volta para a fila quando acontece um marco real: parede aberta, placa ou alavanca verdadeira acionada. Uma sala que abre e fecha não conta como marco. O aumento do contador "Baús N/T" só confirma o baú ao lado do personagem, e nunca um baú que o minimapa mostra fechado. Quebrar uma parede não devolve à fila um baú já confirmado.
+- **Limites da partida:** 150 s sem avanço de objetivo encerram a partida. Avanço é % do HUD, moedas, baús, texto Falta, alavanca ou placa acionada, parede confirmada, dano em quebrável ou no chefe. Bater em monstro comum não conta, porque monstros que renascem prendiam o bot. Nenhuma partida passa de **20 min**.
+- **Ao desistir:** em **Chefes + Dungeon**, o bot sai da Dungeon e volta aos chefes, e só tenta outra Dungeon depois de 30 min. Se não conseguir sair em 40 s, pausa. No modo **Dungeon**, pausa dentro da partida, como antes, e registra o motivo.
 
 Use **Exportar modelo** para compartilhar e **Importar modelo** para usar o mapeamento de outro jogador. Modelos na pasta `modelos-dg/` do repositório vêm embutidos no script.
 

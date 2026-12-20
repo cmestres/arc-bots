@@ -2,6 +2,17 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## 3.36.0
+
+- **Dungeon e Chefes + Dungeon: planejador de objetivos na Tumba, Galeria e Fornalha.** A rota gravada deixa de conduzir essas Dungeons e vira dica: a posição de onde você quebrou cada parede passa a ser o primeiro ponto de ataque. As outras Dungeons continuam seguindo a rota gravada. Essa troca corrige três falhas. O bot pulava alavancas porque seguia o trajeto gravado e desistia em 4 s. Ignorava quebráveis fora do trajeto. E ficava em loop atrás de recompensas: a Tumba ficou 35 min parada em 29%.
+- **Alavancas:** o bot pisa no centro, sai e entra de novo até o jogo confirmar, até 3 vezes por tentativa. O caminho desvia do gatilho das alavancas falsas e das alavancas da sequência fora de ordem. Na rota gravada, uma alavanca falsa acionada na gravação não é mais objetivo.
+- **Quebráveis:** o bot ataca colado e alinhado ao quebrável, e não mais de pontos diagonais a 64–128 px. Mira de novo a cada 2,5 s sem dano e troca de lado. Depois de 3 posições sem dano, desiste só daquele quebrável, em vez de pausar o bot.
+- **Fim dos loops:** cada baú, moeda ou câmara tem até 4 tentativas. O objetivo só volta à fila depois de um marco real, e uma sala que abre e fecha não conta. O contador de baús só confirma o baú ao lado do personagem. Quebrar uma parede não devolve à fila baús já confirmados.
+- **Vigia e limite da partida:** 150 s sem avanço de objetivo ou 20 min de partida encerram a Dungeon. Dano em monstro comum não conta mais como progresso. Em **Chefes + Dungeon**, o bot sai da Dungeon, volta aos chefes e só tenta outra Dungeon depois de 30 min, sem ficar pausado lá dentro. No modo **Dungeon**, continua pausando dentro da partida.
+- **Rota gravada:** depois do apoio, o bot retoma no ponto mais próximo, sem passar por cima de alavanca, quebrável ou botão pendente. Na entrada da câmara do chefe, a caminhada já começada não é mais interrompida.
+- **Testes:** corrige os 11 testes que a 3.35.0 deixava falhando, 10 deles das proteções da 3.34.0 e 1 da parada da Caçada na Pescaria (3.33.1). Inclui testes novos para cada falha relatada.
+- Dungeons 1.9.0. Atualize o Bot Completo e recarregue. Sem mudanças em builds, tiers, pontos, ouro ou configuração. Validado em simulação: a Tumba completa com este planejador ainda precisa ser conferida no jogo, em especial o ataque às paredes com a mira e a saída pelo botão **Sair da tumba**.
+
 ## 3.35.0
 
 - Atualize o Completo e recarregue. Inclui as novidades da main até 3.34.0. Em **Modo → Chefes + Upar**, o novo checkbox **Entrar em T3/Evento com HP ≤ 70%** permite entrar em chefes de T3 e da aba Evento com 70% ou menos de vida **mesmo sem favorito**. Fica **desmarcado (false) por padrão**.

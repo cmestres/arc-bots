@@ -172,8 +172,13 @@ test('Dungeon/Pescaria param a Caçada sem apagar a preferência e só liberam a
     const runtime = criarRuntime({ storage: { getItem: () => JSON.stringify({ modo: 'pesca' }), setItem() {} } });
     const h = bot({ runtime, cacada: true, config: { cacada: true } });
     h.s.huntActive = true;
-    assert.equal(runtime.core.prepararPesca(), true);
+    // 3.33.1: o primeiro tique só pede a parada; a pesca é liberada no tique seguinte, já sem Caçada.
+    assert.equal(runtime.core.prepararPesca(), false);
     assert.equal(h.s.huntActive, false);
+    // Enquanto a janela da Caçada continua aberta, a pesca não é liberada (o bot a fecha primeiro).
+    h.s.now += 700;
+    assert.equal(runtime.core.prepararPesca(), false);
+    assert.equal(h.s.huntActive, false, 'não religa a Caçada');
     assert.equal(runtime.core.cfg.cacada, true);
 });
 

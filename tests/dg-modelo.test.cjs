@@ -121,8 +121,11 @@ test('caminho fechado pede apoio sem pular pontos; troca de andar espera o próx
 test('bot de Dungeon segue o modelo depois do combate e aceita Dungeons só com rota gravada', () => {
     const src = fs.readFileSync(path.join(__dirname, '..', 'ARC-Bot-de-Dungeons.user.js'), 'utf8');
     const passo = src.slice(src.indexOf('  function passoDg()'), src.indexOf('  // ---------- Rota gravada'));
-    assert.ok(passo.indexOf('if (perto && pd < 220)') < passo.indexOf('if (seguirModelo(C)) return;'));
-    assert.ok(passo.indexOf('if (seguirModelo(C)) return;') < passo.indexOf('const L = listaAlvos(C);'));
+    // 1.9.0: a rota gravada só conduz Dungeons sem perfil automático; nas outras o planejador decide.
+    const replay = 'if (!DUNGEONS[cfg.dungeon] && seguirModelo(C)) return;';
+    assert.ok(passo.includes(replay));
+    assert.ok(passo.indexOf('if (perto && pd < 220') < passo.indexOf(replay));
+    assert.ok(passo.indexOf(replay) < passo.indexOf('const L = listaAlvos(C)'));
     assert.match(src, /if \(!suportada\(cfg\.dungeon\)\) \{ log/);
     assert.match(src, /get dungeons\(\)/);
     assert.match(src, /' · sem rota · mapeie'/);
@@ -165,11 +168,26 @@ test('rota parada 5 s vira travado e ressincroniza no ponto mais próximo depois
     assert.ok(s.r.indice() >= 7);
 });
 
+test('ressincronizar avança até o ponto mais próximo, mas nunca passa por objetivo pendente ou botão', () => {
+    const passos = Array.from({ length: 20 }, (_, i) => ({ m: 'dg', x: i * 50, y: 0 }));
+    passos[5] = { ...passos[5], obj: { t: 'alavanca', id: 'A5' } };
+    const s = cena(MOD.validar({ formato: MOD.FORMATO, mapa: 'dg', chave: 'z', passos }));
+    s.C.px = 352; s.C.py = 4;
+    assert.equal(s.r.ressincronizar(s.C, () => false), 5, 'para na alavanca A5 ainda não confirmada');
+    assert.equal(s.r.ressincronizar(s.C, o => o.id === 'A5'), 7, 'com A5 confirmada segue para o ponto mais próximo');
+    const comBotao = passos.map((p, i) => i === 3 ? { ...p, b: 'Abrir' } : { m: p.m, x: p.x, y: p.y });
+    const b = cena(MOD.validar({ formato: MOD.FORMATO, mapa: 'dg', chave: 'z', passos: comBotao }));
+    b.C.px = 352; b.C.py = 4;
+    assert.equal(b.r.ressincronizar(b.C, () => true), 3, 'não pula o botão do passo 4');
+    b.C.M.nome = 'outro';
+    assert.equal(cena(MOD.validar({ formato: MOD.FORMATO, mapa: 'dg', chave: 'z', passos })).r.ressincronizar({ M: { nome: 'outro' }, px: 0, py: 0 }, () => true), 0);
+});
+
 test('bot de Dungeon passa a vez ao automático quando a rota trava e desiste após 3 travas no mesmo ponto', () => {
     const src = fs.readFileSync(path.join(__dirname, '..', 'ARC-Bot-de-Dungeons.user.js'), 'utf8');
     const seguir = src.slice(src.indexOf('  function seguirModelo(C)'), src.indexOf('  function sairDg()'));
     assert.match(seguir, /if \(r === 'travado'\)/);
     assert.match(seguir, /D\.reproApoioAte = agora\(\) \+ APOIO_MS/);
-    assert.match(seguir, /D\.repro\.ressincronizar\(C\)/);
+    assert.match(seguir, /D\.repro\.ressincronizar\(C, obj => confirmado\(C,obj\)\)/);
     assert.match(seguir, /D\.reproTravas\[i\] > 3/);
 });
