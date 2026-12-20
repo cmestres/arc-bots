@@ -2,6 +2,11 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## 3.28.2
+
+- Corrigida a primeira leitura de um membro em sala desconhecida, como uma arena. A revisão do grupo continua para os demais jogadores e reconhece o retorno ao campo. Vale em Upar, Chefes + Upar e nas atividades equivalentes da Rotina.
+- Atualize o Completo e recarregue. Sem mudanças no painel, nos presets, nos tiers ou nos gastos de pontos e ouro.
+
 ## 3.28.1
 
 - **Chefes + Upar** herda o preset de pontos salvo no Upar quando as builds coincidem. Vale para as duas atividades na Rotina. O controle Pontos fica visível nos dois modos. Manual interrompe os gastos nos dois. Builds divergentes suspendem a distribuição no misto sem apagar o plano.

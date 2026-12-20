@@ -317,3 +317,9 @@ function prepararConvocacao(x){
  }
  console.log('OK · grupo, penalidades, boss, sem chat, anúncio nativo só do líder, servidores, proteção PvP e pausa');
 })().catch(e=>{console.error(e);process.exitCode=1});
+
+{
+ const x=setup();x.a.room='sala_desconhecida';x.outros=[];
+ const colega=x.lerMembros(x.m)[0];assert.equal(colega.aqui,false);assert.equal(colega.ativo,false);
+ x.a.room=x.m[0];assert.equal(x.lerMembros(x.m)[0].aqui,true);
+}

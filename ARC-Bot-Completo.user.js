@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.28.1
+// @version      3.28.2
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -6336,7 +6336,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
             const jogador=jogoUp().ARC_PORTAL?.state?.()?.players?.[x.nick];
             const mov=u?.moving||u?.remoteMoving||mudou||jogador?.moving||jogador?.attacking;
             const desde=local&&anterior?.local===local?anterior.desde:Date.now();
-            const ativo=mov?Date.now():anterior?.local===local?anterior.ativo:0;
+            const ativo=mov?Date.now():anterior && anterior.local===local?anterior.ativo:0;
             vistos.set(x.nick,{local,desde,pos,ativo});
             return {nick:x.nick,nv,local,aqui,desde,ativo:Date.now()-ativo<45000,online};
         });
@@ -11020,7 +11020,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.28.1';
+    const VERSAO = '3.28.2';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',

@@ -1383,7 +1383,7 @@
             const jogador=jogoUp().ARC_PORTAL?.state?.()?.players?.[x.nick];
             const mov=u?.moving||u?.remoteMoving||mudou||jogador?.moving||jogador?.attacking;
             const desde=local&&anterior?.local===local?anterior.desde:Date.now();
-            const ativo=mov?Date.now():anterior?.local===local?anterior.ativo:0;
+            const ativo=mov?Date.now():anterior && anterior.local===local?anterior.ativo:0;
             vistos.set(x.nick,{local,desde,pos,ativo});
             return {nick:x.nick,nv,local,aqui,desde,ativo:Date.now()-ativo<45000,online};
         });
