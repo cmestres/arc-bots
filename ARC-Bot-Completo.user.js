@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.33.0
+// @version      3.33.1
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -1263,7 +1263,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     // ficam na página de verdade (unsafeWindow). Sem isso o bot não enxergava a categoria e não vendia nada.
     const JOGO = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
 
-    const VERSAO = '2.13.1';
+    const VERSAO = '2.13.2';
     const RT = globalThis.ARCCompletoRuntime;
     const TITULO_ORIG = document.title;
     // ===================== AJUSTES =====================
@@ -3198,6 +3198,13 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                 clicar(box.querySelector('#cfmYes'));
             return false;
         }
+        const compacto = atividade === 'Pescaria' && document.querySelector('.vlb-ctl button.vlb-parar');
+        if (visivel(compacto) && /^parar$/i.test(txtC(compacto))) {
+            if (compacto.disabled) return false;
+            clicar(compacto);
+            evento(atividade + ' · solicitei a parada da Caçada compacta');
+            return false;
+        }
         const botoes = todos('button,[role="button"]').filter(b => !b.closest('#arcbot') &&
             /^parar(?:\s+(?:a\s+)?caçada)?$/i.test(txtC(b)) && visivel(b));
         const parar = botoes.find(b => {
@@ -3281,13 +3288,9 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             if (['mineracao', 'chefesMineracao'].includes(RT.atividadeAtual()))
                 return cacadaHabilitada() || pararOndasParaAtividade('Mineração');
             if (RT.atividadeAtual() === 'dungeon') return pararOndasParaAtividade('Dungeon');
-            const st = lerCac();
-            if (st.chefe) return false;
-            if (st.parar && visivel(st.parar)) { clicar(st.parar); cac.ativa = false; }
-            else if (st.ativa) { clicar(document.querySelector('.rtp-it[data-k="cacada"]')); return false; }
-            const pararVisivel = lerCac().parar && visivel(lerCac().parar);
-            const titulo = document.querySelector('.rtp-pesca')?.title || '';
-            return !pararVisivel && !/Caçada em andamento/i.test(titulo);
+            // A pesca roda a cada 40 ms. Aguarde a atualização das ondas e da confirmação.
+            if (!pode('parar-ondas-pesca', 650)) return false;
+            return pararOndasParaAtividade('Pescaria');
         },
         checarServicos,
         manutencao() {
@@ -12168,7 +12171,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.33.0';
+    const VERSAO = '3.33.1';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',

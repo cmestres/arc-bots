@@ -2,6 +2,11 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## 3.33.1
+
+- **Chefes + Pescaria e Pescaria** reconhecem o botão Parar na barra compacta da Caçada. O bot aguarda o fim das ondas antes de entrar na Enseada e evita repetir o clique a cada 40 ms. A prioridade dos chefes e o limite de 200 minhocas para retomar após esgotar as iscas continuam iguais.
+- Atualize o Bot Completo e recarregue o jogo. O módulo Chefes passa para 2.13.2. Sem mudanças em builds, tiers, pontos, ouro ou configuração.
+
 ## 3.33.0
 
 - Chefes 2.13.1 e Upar 0.32.1 passam a repor cada tipo de poção abaixo de 200, com a compra habilitada. Chefes + Mineração confere o estoque entre coletas. Uma leitura com estoque cheio não adia a próxima compra por um minuto.
