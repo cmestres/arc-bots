@@ -2,6 +2,11 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## 3.31.2
+
+- **Modo automático de Dungeon pega o que está perto antes de ir longe.** Moedas, baús e câmaras a até ~250 px de caminho são coletados na hora. Antes, alavancas, quebráveis e estátuas tinham prioridade fixa, e o bot largava uma moeda ao lado para atravessar o mapa e voltar depois. A ordem obrigatória das alavancas da sequência continua respeitada.
+- Dungeons 1.6.2. Atualize o Bot Completo e recarregue.
+
 ## 3.31.1
 
 - **Rota gravada não abandona mais o trajeto quando o caminho está fechado.** Antes, sem caminho até o próximo ponto (quebrável ou porta ainda fechados), o bot pulava pontos e, após nove pulos, largava a rota de vez. Na Tumba isso aconteceu logo após o primeiro minuto. Agora caminho fechado aciona o apoio do automático (até 20 s) e a rota é retomada no ponto mais próximo. Só desiste depois de 3 travas no mesmo ponto.

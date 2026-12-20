@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot de Dungeons
 // @namespace    arc-bot-dungeons
-// @version      1.6.1
+// @version      1.6.2
 // @description  Faz as dungeons sozinho: pega moedas, baús, alavancas (na ordem certa), runas, câmara secreta e chefe; entra de novo até acabar as chaves e avisa no ntfy.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -700,7 +700,7 @@
 
     if (!D.alvo) {
       const ab = gruposAbertos(C); let best = null, bc = Infinity;
-      for (const a of L) { const r = a.t === 'quebra' ? rotaQuebra(C,a) : caminho(C.M, ab, C.px, C.py, a.x, a.y, perigos(C, a.id)); if (!r) continue; const c = r.custo + a.pri * 300; if (c < bc) { bc = c; best = a; } }
+      for (const a of L) { const r = a.t === 'quebra' ? rotaQuebra(C,a) : caminho(C.M, ab, C.px, C.py, a.x, a.y, perigos(C, a.id)); if (!r) continue; const c = r.custo + (r.custo < PERTO_CUSTO ? 0 : a.pri * 300); if (c < bc) { bc = c; best = a; } }
       if (!best && (/chefe/.test(falta()) || chefe)) {
         const cp = C.M.chefePos || [0, 0]; const ch = chefe;
         const x = ch ? ch.x * C.k : cp[0], y = ch ? ch.y * C.k : cp[1];
@@ -791,6 +791,9 @@
     status = 'rota gravada · ' + D.repro.progresso() + '% · ' + r;
     return true;
   }
+  // 1.6.2: moeda, baú ou câmara a até ~250 px de caminho é pega na hora, sem a penalidade de prioridade.
+  // Antes o bot largava o que estava ao lado para ir a uma alavanca longe e depois voltava.
+  const PERTO_CUSTO = 250;
   function sairDg() { const b = [...doc.querySelectorAll('.vt-chefe-hud button')].find(b => /^Sair/i.test(b.textContent.trim())); if (b) b.click(); }
 
   // ====================== ENTRAR NA DUNGEON ======================
