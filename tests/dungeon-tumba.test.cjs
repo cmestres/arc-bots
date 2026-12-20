@@ -177,6 +177,7 @@ test('pausa cancela pulso e Tumba interrompe sem mapa nativo, sem gastar nova en
     assert.equal(semLeitura.s.ligado,false);assert.match(semLeitura.s.pausas[0],/mapa ao vivo/);
 });
 
+const ALCANCE=112;
 function paredeInicial() {
     const h=tumba();
     h.base.w=1000;h.base.h=800;
@@ -241,7 +242,7 @@ test('parede sem dano tenta outra posição e, após 3 posições, sai da fila s
     h.s.now+=16000;h.api.passoDg();
     const segundo=h.api.getD().quebra.apoio;
     assert.ok(Math.hypot(primeiro.x-segundo.x,primeiro.y-segundo.y)>=16);
-    assert.equal(segundo.y,400,'continua alinhado ao quebrável');
+    assert.ok(Math.hypot(segundo.x-496,segundo.y-400)<=ALCANCE,'continua ao alcance do quebrável');
     for(let i=0;i<2;i++){h.s.now+=16000;h.api.passoDg();}
     assert.equal(h.api.getD().desistidos.has('quebra:Q1'),true);
     assert.equal(h.api.getD().quebras.get('Q1').confirmado,false);
@@ -409,4 +410,33 @@ test('rota em linha reta até a alavanca desvia do gatilho de alavanca falsa e d
         let m=Infinity;for(let i=1;i<pts.length;i++)m=Math.min(m,dist(proibida,pts[i-1],pts[i]));
         assert.ok(m>28,'rota passa a '+m.toFixed(1)+' px de '+JSON.stringify(proibida));
     }
+});
+
+test('jogo 20/12: quebrável no meio da coluna é atacado do ponto alcançável mais perto, mesmo a ~96 px',()=>{
+    // Geometria real da Q1 da Tumba: o ator fica em (2640,2000), dentro da coluna; o lado leste só abre depois.
+    const h=salaVazia();h.base.w=3000;h.base.h=2400;
+    const q1=[[2624,1856,64,32],[2624,1952,64,32],[2592,2048,96,32],[2624,1888,64,32],[2592,2080,96,32],[2592,2016,96,32],[2624,1984,64,32],[2592,2112,64,32],[2624,1920,64,32]];
+    h.base.blocks=[...q1.map(([x,y,w,hh])=>({x,y,w,h:hh,grupo:'Q1'})),
+        {x:0,y:1780,w:3000,h:20},{x:2400,y:1800,w:224,h:248},{x:2688,y:1800,w:16,h:600}];
+    h.base.dg={abre:{Q1:['Q1']},quebras:[{id:'Q1',x:2640,y:2000}]};
+    h.s.arm=[{id:'Q1',t:'quebra',x:2640,y:2144,ativa:false}];h.s.x=2400;h.s.y=2300;
+    h.s.mobs=[{cacaId:'q:Q1',objeto:true,x:2640/h.base.ks,y:2000/h.base.ks,stats:{hp:60,dead:false}}];
+    h.api.passoDg();const P=h.api.getD().quebra;assert.ok(P&&P.apoio,'achou onde ficar');
+    const d=Math.hypot(P.apoio.x-2640,P.apoio.y-2000);
+    assert.ok(d<=ALCANCE,'apoio a '+d.toFixed(0)+' px');assert.ok(P.apoio.x<2592&&P.apoio.y>2040,'lado sudoeste, o único alcançável');
+});
+test('câmara secreta feita de passagem é atribuída à zona do personagem e não vira alvo de novo',()=>{
+    const h=salaVazia();h.base.dg={secretas:[[300,400,128,'s1'],[800,400,128,'s2']]};
+    h.s.hud='Tumba — 80% Moedas 8/8 · Baús 10/10 · Falta: 2 câmaras secretas';h.s.x=800;h.s.y=420;h.api.passoDg();
+    h.s.hud='Tumba — 85% Moedas 8/8 · Baús 10/10 · Falta: 1 câmara secreta';h.api.passoDg();
+    const L=h.api.listaAlvos(h.api.ctx()).filter(a=>a.t==='secreta').map(a=>a.id);
+    assert.equal(JSON.stringify(L),'["s1"]');
+});
+test('quebrável abandonado volta à fila quando uma alavanca verdadeira abre caminho',()=>{
+    const h=paredeInicial();chegarNaParede(h);
+    for(let i=0;i<3;i++){h.s.now+=16000;h.api.passoDg();}
+    assert.ok(h.api.getD().desistidos.has('quebra:Q1'));
+    h.s.arm.push({id:'A9',t:'alavanca',x:100,y:100,ativa:true});h.api.passoDg();
+    assert.ok(!h.api.getD().desistidos.has('quebra:Q1'));
+    assert.ok(h.api.listaAlvos(h.api.ctx()).some(a=>a.id==='Q1'));
 });
