@@ -2,6 +2,10 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## Documentação sem alteração de versão
+
+- **OCR no Windows** — [Como verificar a tarefa ARC-OCR após o login](README.md#ocr-encerrado-após-o-login). Documentado o ajuste local para executar a tarefa sem console usando `pythonw.exe` quando houver interrupção com `0xC000013A`. O instalador ainda registra `python.exe`. Cada PC afetado precisa conferir a ação no Agendador. Nenhuma mudança no userscript, no leitor OCR ou no Linux.
+
 ## 3.24.0
 
 - Atualize somente o Completo, recarregue e ligue Chefes + Mineração. A agenda em memória registra os prazos absolutos exibidos pelo jogo para cada favorito e interrompe a coleta **dez segundos antes do próximo**. Mantém a lista aberta na espera final e relembra os horários após luta/sorteio. Próximo favorito e horário aparecem no painel/log. Chefes 2.12.0 mantém o controlador ativo sem abrir janelas a cada segundo e aguarda a lista ainda carregando sem reabri-la.

@@ -352,6 +352,16 @@ Stop-ScheduledTask -TaskName 'ARC-OCR' -ErrorAction SilentlyContinue
 Unregister-ScheduledTask -TaskName 'ARC-OCR' -Confirm:$false
 ```
 
+#### OCR encerrado após o login
+
+Se a tarefa `ARC-OCR` iniciar no login e depois parar com `0xC000013A` (3221225786), verifique se o processo de console foi interrompido. Esse código sozinho não identifica a causa. Em uma instalação Windows, trocar apenas o executável da tarefa por `.venv-audit\Scripts\pythonw.exe` permitiu iniciar o serviço sem janela de console.
+
+1. No Agendador de Tarefas, abra **ARC-OCR → Propriedades → Ações → Editar**. Anote o caminho original e confirme que `pythonw.exe` existe na mesma pasta.
+2. Em **Programa/script**, substitua apenas `python.exe` por `pythonw.exe`. Preserve os argumentos, o diretório de trabalho e o gatilho de logon. Salve e reinicie a tarefa conforme indicado acima.
+3. Verifique se a tarefa continua em execução e se a consulta a `/health` retorna `status` igual a `ready`. Repita a verificação no próximo login. O teste local confirmou a inicialização pelo Agendador. A validação após reiniciar o Windows ficou pendente.
+
+**Atenção ao reinstalar.** O [instalador do Windows](unificado/Instalar-Autostart-Windows.ps1) ainda registra `python.exe` e pode desfazer esse ajuste. Confira a ação após reinstalar. Para reverter, restaure o executável original e reinicie a tarefa. A mudança é local a cada PC e dispensa atualização do Tampermonkey.
+
 ### Autostart no Linux
 
 O instalador cria e habilita `arc-ocr.service` como serviço de usuário do `systemd`, sem `sudo`:
