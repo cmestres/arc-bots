@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.37.1
+// @version      3.37.2
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -8658,37 +8658,34 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
       const xx = Math.floor((x+dx)/S), yy = Math.floor((y+dy)/S);
       return xx >= 0 && yy >= 0 && xx < W && yy < H && !g[yy*W+xx];
     });
-    // Cada nova tentativa troca de lado: direções já tentadas ficam para o fim.
-    const dirUsada = new Set(usados.map(u => u.dir));
-    const candidatos = apoiosQuebra(C, alvo).filter(p => !usados.some(u => Math.hypot(u.x-p.x,u.y-p.y) < 20));
-    candidatos.sort((a,b) => (b.dica ? 1 : 0)-(a.dica ? 1 : 0) || (a.d >= 1000 ? 1 : 0)-(b.d >= 1000 ? 1 : 0) ||
-      (dirUsada.has(a.dir) ? 1 : 0)-(dirUsada.has(b.dir) ? 1 : 0) ||
-      a.d-b.d || Math.hypot(a.x-C.px,a.y-C.py)-Math.hypot(b.x-C.px,b.y-C.py));
+    // O ponto livre e alcançável mais perto do quebrável vence; cada nova tentativa fica a 20 px ou mais das anteriores.
+    const candidatos = apoiosQuebra(C, alvo).filter(p => !usados.some(u => Math.hypot(u.x-p.x,u.y-p.y) < 20) &&
+      livre(p.x,p.y) && G.zonas[Math.floor(p.y/S)*W+Math.floor(p.x/S)] === zona);
+    candidatos.sort((a,b) => (b.dica ? 1 : 0)-(a.dica ? 1 : 0) || a.d-b.d || Math.hypot(a.x-C.px,a.y-C.py)-Math.hypot(b.x-C.px,b.y-C.py));
+    let testados = 0;
     for (const p of candidatos) {
-      if (!livre(p.x,p.y) || G.zonas[Math.floor(p.y/S)*W+Math.floor(p.x/S)] !== zona) continue;
+      if (++testados > 12) break;
       const rota = caminho(C.M,ab,C.px,C.py,p.x,p.y,perigos(C,alvo.id));
-      if (rota) return {x:p.x,y:p.y,dir:p.dir,custo:rota.custo,dica:!!p.dica};
+      if (rota && Math.hypot(rota.pts.at(-1).x-p.x, rota.pts.at(-1).y-p.y) < 16) return {x:p.x,y:p.y,dir:p.dir,custo:rota.custo,dica:!!p.dica,d:p.d};
     }
     return null;
   }
   // Seta que vira o personagem do ponto (x,y) para o alvo.
   const setaPara = (x, y, ax, ay) => Math.abs(ax-x) >= Math.abs(ay-y) ? (ax > x ? 'ArrowRight' : 'ArrowLeft') : (ay > y ? 'ArrowDown' : 'ArrowUp');
-  // Onde ficar para acertar um quebrável. O alvo do golpe é o próprio quebrável (q.x, q.y), que numa
-  // parede comprida fica numa ponta (Q1 da Tumba fica na base da coluna), não o meio da parede.
-  // 1) onde você estava quando ele quebrou na gravação; 2) alinhado a ele num eixo, colado, para que a
-  // seta de mira aponte exatamente para ele (antes eram 8 pontos a 64–128 px, inclusive diagonais).
+  // Onde ficar para acertar um quebrável: o ponto livre mais perto do próprio quebrável (q.x, q.y).
+  // No jogo (20/12, Tumba), a Q1 fica no meio de uma coluna e o único lado alcançável no início fica a
+  // ~96 px dela; ali o personagem a destruiu. Pontos fixos (eixos a 24–80 px, anel diagonal) não
+  // achavam esse lugar. Antes de tudo vem a posição gravada, quando a rota tem a quebra registrada.
+  const ALCANCE_QUEBRA = 112;
   function apoiosQuebra(C, q) {
     const lista = [];
     const dica = dicaModelo(C, 'quebra', q.id);
     if (dica && Math.hypot(dica.x-q.x, dica.y-q.y) <= 140)
       lista.push({ x: dica.x, y: dica.y, dir: setaPara(dica.x, dica.y, q.x, q.y), d: 0, dica: true });
-    for (const d of [24, 32, 44, 60, 80]) lista.push(
-      { x: q.x-d, y: q.y, dir: 'ArrowRight', d }, { x: q.x+d, y: q.y, dir: 'ArrowLeft', d },
-      { x: q.x, y: q.y-d, dir: 'ArrowDown', d }, { x: q.x, y: q.y+d, dir: 'ArrowUp', d });
-    // Último recurso: anel mais largo (o quebrável pode ficar no meio de uma coluna de parede).
-    for (const r of [96, 128, 160]) for (let i = 0; i < 16; i++) {
-      const x = q.x + Math.cos(i*Math.PI/8)*r, y = q.y + Math.sin(i*Math.PI/8)*r;
-      lista.push({ x, y, dir: setaPara(x, y, q.x, q.y), d: 1000 + r });
+    for (let dx = -ALCANCE_QUEBRA; dx <= ALCANCE_QUEBRA; dx += 8) for (let dy = -ALCANCE_QUEBRA; dy <= ALCANCE_QUEBRA; dy += 8) {
+      const d = Math.hypot(dx, dy);
+      if (d < 16 || d > ALCANCE_QUEBRA) continue;
+      lista.push({ x: q.x+dx, y: q.y+dy, dir: setaPara(q.x+dx, q.y+dy, q.x, q.y), d });
     }
     return lista;
   }
@@ -9063,9 +9060,9 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     if (!D.marcos) D.marcos = new Set();
     if (D.marcos.has(chave)) return false;
     D.marcos.add(chave);
-    for (const k of [...(D.tentativas?.keys() || [])]) if (!k.startsWith('quebra:') && !k.startsWith('peso:')) D.tentativas.delete(k);
-    for (const k of [...(D.desistidos || [])]) if (!k.startsWith('quebra:') && !k.startsWith('peso:')) D.desistidos.delete(k);
-    for (const k of [...D.ignora.keys()]) if (!k.startsWith('quebra:') && !k.startsWith('peso:')) D.ignora.delete(k);
+    // Uma passagem nova pode dar acesso a um lado melhor da parede ou da estátua: tudo volta à fila.
+    // No jogo, a Q1 só ficou ao alcance depois de outras alavancas; desistir dela para sempre perdia a câmara.
+    D.tentativas?.clear(); D.desistidos?.clear(); D.ignora.clear();
     D.semAlvoT = 0; D.rota = null; gradeCache = null;
     return true;
   }
@@ -9074,6 +9071,22 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     for (const a of C.arm) if (a.ativa && a.id != null && !Object.hasOwn(falsas, a.id) &&
         (a.t === 'alavanca' || a.t === 'peso') && !D.marcos?.has(a.t+':'+a.id)) {
       if (D.marcos) marco(C, a.t+':'+a.id); else (D.marcos = new Set()).add(a.t+':'+a.id);
+    }
+  }
+  // O HUD só diz quantas câmaras secretas faltam. Quando o número cai, a câmara feita é a que contém
+  // o personagem. No jogo (20/12), a s2 foi feita de passagem ao pegar o baú B9, e o bot ficou 80 s
+  // tentando "confirmar" a s2 enquanto a câmara que faltava era outra.
+  function observarCamaras(C) {
+    const n = camarasPendentes();
+    if (n == null) return;
+    if (D.camarasN == null || n > D.camarasN) { D.camarasN = n; return; }
+    let feitas = D.camarasN - n; D.camarasN = n;
+    if (feitas <= 0) return;
+    const zonas = (C.dg.secretas || []).filter(z => Number.isFinite(z[0]) && Number.isFinite(z[1]) && !D.feitos.has('secreta:'+z[3]))
+      .map(z => ({ id: z[3], d: Math.hypot(z[0]-C.px, z[1]-C.py) - (z[2] || 80) })).filter(z => z.d <= 48).sort((a, b) => a.d - b.d);
+    for (const z of zonas) {
+      if (feitas-- <= 0) break;
+      D.feitos.add('secreta:'+z.id); log('câmara secreta confirmada ' + z.id + ' (contador do HUD)');
     }
   }
   // O contador "Baús N/T" é global. Um aumento só confirma o baú que está ao lado do personagem,
@@ -9153,7 +9166,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
       status = '100% — saindo'; return;
     }
     if (entradaDaDungeon(C)) return;
-    observarQuebras(C); observarMarcos(C); observarBaus(C);
+    observarQuebras(C); observarMarcos(C); observarBaus(C); observarCamaras(C);
     if (D.entrandoChefe && entrarCamaraChefe(C, chefe)) return;
     if (!D.alvo && !D.pendente && (!DUNGEONS[cfg.dungeon]?.objetos || D.reproFim || camaraChefe(C)?.dentro ||
         (chefe && naLutaChefe && caminho(C.M,gruposAbertos(C),C.px,C.py,chefe.x*C.k,chefe.y*C.k,[]))) &&
@@ -12680,7 +12693,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.37.1';
+    const VERSAO = '3.37.2';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',

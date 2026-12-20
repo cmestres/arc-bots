@@ -2,6 +2,13 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## 3.37.2
+
+- **Tumba testada no jogo com a 3.37.0 (20/12, HITMAKER):** 100% em 9,5 min. O bot fez a sequência de alavancas em 35 s, empurrou as 3 estátuas, derrotou o chefe e pegou todas as moedas e baús. Antes, a Tumba ficava parada em 29% por 35 min. Este ajuste corrige as duas falhas que apareceram nessa partida.
+- **Quebrável que só fica ao alcance mais tarde:** a Q1 fica no meio de uma coluna, e no começo da partida o bot desistiu dela em 25 s. Agora, quando uma passagem nova abre (alavanca, placa ou parede), quebráveis e estátuas abandonados voltam à fila, assim como baús e moedas. A posição de ataque passa a ser o ponto livre alcançável mais perto do quebrável, até 112 px. No jogo, a Q1 quebrou com o personagem a cerca de 96 px dela.
+- **Câmara secreta feita de passagem:** quando o número de câmaras no HUD cai, o bot marca a câmara em que o personagem está. Antes, ele tentou 4 vezes, por 80 s, confirmar uma câmara já feita, enquanto a que faltava era outra.
+- Dungeons 1.9.1. Atualize o Bot Completo e recarregue. Sem mudanças em builds, tiers, pontos, ouro ou configuração.
+
 ## 3.37.1
 
 - **O cartão Chefes não fica mais travado em 200.** O painel e o monitor de atividade usam um total acumulado separado; a aba Relatório continua guardando somente as últimas 200 lutas detalhadas para limitar o armazenamento.
