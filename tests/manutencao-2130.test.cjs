@@ -1,0 +1,114 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const { criarRuntime } = require('../unificado/runtime.js');
+
+const src = fs.readFileSync(path.join(__dirname, '..', 'ARC-Bot-de-Chefes.user.js'), 'utf8');
+function trecho(a, b) {
+    const i = src.indexOf(a), j = src.indexOf(b, i);
+    assert.ok(i >= 0 && j > i, a);
+    return src.slice(i, j);
+}
+const ctx = {};
+vm.runInNewContext(trecho('    function numeroBR(texto)', '    function lerBanca(p)') +
+    trecho('    function planejarBanca(', '    function mochilaQuaseCheia()') +
+    ';this.numeroBR=numeroBR;this.planejarBanca=planejarBanca;', ctx);
+const { numeroBR, planejarBanca } = ctx;
+
+test('números do Valtor em vários formatos', () => {
+    assert.equal(numeroBR('2740.29'), 2740.29);
+    assert.equal(numeroBR('12539.5'), 12539.5);
+    assert.equal(numeroBR('2.740'), 2740);
+    assert.equal(numeroBR('2.740,29'), 2740.29);
+    assert.equal(numeroBR('3057'), 3057);
+    assert.ok(Number.isNaN(numeroBR('')));
+});
+
+const item = (nome, preco, pct, anunciadoH = 6) => ({ el: { nome }, nome, preco, pct, anunciadoH, restaH: 168 - anunciadoH });
+
+test('banca reprecifica preço errado e quem foi passado para trás, mais baratos primeiro', () => {
+    const itens = [item('Talismã', 158, -99), item('Lâmina', 3057, -5), item('Lança cara', 3446, 6), item('Arco', 94, -97), item('Sem ref', 1500, NaN)];
+    const plano = planejarBanca(itens, { max: 20, limite: 5 });
+    assert.deepEqual([...plano.cancelar].map(x => x.nome), ['Arco', 'Talismã', 'Lança cara']);
+    assert.equal(plano.renovar.length, 0);
+});
+
+test('banca cheia libera encalhados do menor valor, respeitando dias e limite', () => {
+    const itens = Array.from({ length: 20 }, (_, i) => item('I' + i, 1000 + i * 100, -5, i < 4 ? 72 : 10));
+    const plano = planejarBanca(itens, { max: 20, dias: 2, limite: 3 });
+    assert.deepEqual([...plano.cancelar].map(x => x.nome), ['I0', 'I1', 'I2']);
+    assert.match(plano.cancelar[0].motivo, /3 dias sem vender/);
+    assert.equal(planejarBanca(itens.slice(0, 19), { max: 20, dias: 2, limite: 3 }).cancelar.length, 0, 'com vaga não mexe nos encalhados');
+    assert.equal(planejarBanca(itens, { max: 20, dias: 2, limite: 0 }).cancelar.length, 0, 'limite zero não cancela');
+});
+
+test('renova perto de expirar quando o preço é competitivo e nada cancela com a mochila cheia', () => {
+    const perto = { ...item('Perto', 2000, -5), restaH: 10 };
+    const caro = { ...item('Caro', 2000, 8), restaH: 10 };
+    const plano = planejarBanca([perto, caro], { max: 20 });
+    assert.deepEqual([...plano.renovar].map(x => x.nome), ['Perto']);
+    assert.deepEqual([...plano.cancelar].map(x => x.nome), ['Caro']);
+    const cheia = planejarBanca([item('Errado', 90, -97), perto], { max: 2, mochilaCheia: true });
+    assert.equal(cheia.cancelar.length, 0);
+    assert.deepEqual([...cheia.renovar].map(x => x.nome), ['Perto']);
+});
+
+test('anúncio confere a moeda Ouro antes de ler a média e tem trava de 30% da tabela', () => {
+    const anunciar = trecho('    async function anunciarNoValtor()', '    // v2.2: antes de vender');
+    assert.match(anunciar, /classList\.contains\('is-on'\)/);
+    assert.match(anunciar, /if \(!ouroOk\)/);
+    assert.match(anunciar, /preco < precoTabela\(it\) \* 0\.3/);
+    assert.ok(anunciar.indexOf('cuidarDaBanca(p)') < anunciar.indexOf('for (const rar of'));
+});
+
+test('modos combinados param para manutenção sem cortar a linha de pesca', () => {
+    const mista = trecho('    function manutencaoMista()', '    function procurarChefe()');
+    assert.match(mista, /xp\?\.ocupado\?\.\(\)\) return false/);
+    assert.match(mista, /rodarVendas\(\)/);
+    assert.match(mista, /rodarOvos\(\)/);
+    assert.match(mista, /reporPocoes\(lista\)/);
+    assert.match(src, /if \(manutencaoMista\(\)\) return;\s*procurarChefe\(\);/);
+});
+
+function runtimeCom(modo, farmar = false) {
+    const banco = new Map([['arcCompletoModosV1', JSON.stringify({ modo })]]);
+    const storage = { getItem: k => banco.get(k) ?? null, setItem: (k, v) => banco.set(k, v), removeItem: k => banco.delete(k) };
+    const rt = criarRuntime({ storage });
+    rt.registrarCore({ cfg: { ligado: true, farmarPocoes: farmar }, bloqueado: () => false, log() {}, pausar() {}, status() {} });
+    return { rt, storage, banco };
+}
+
+test('farm sem ouro liga mesmo em modo combinado e com a função desligada, e sobrevive à recarga', () => {
+    const { rt, storage, banco } = runtimeCom('chefesPesca');
+    assert.equal(rt.iniciarFarmPocoes(), false, 'farm comum continua bloqueado no misto');
+    assert.equal(rt.iniciarFarmPocoes({ forcado: true, mapa: 'portal4', nome: 'Clareira do Alvorecer', alvo: 250 }), true);
+    assert.equal(rt.atividadeAtual(), 'pocoes');
+    assert.deepEqual(rt.farmPocoesForcado(), { mapa: 'portal4', nome: 'Clareira do Alvorecer', alvo: 250 });
+    const depois = criarRuntime({ storage });
+    assert.equal(depois.farmPocoesAtiva(), true, 'recarga mantém o farm forçado');
+    assert.equal(depois.farmPocoesForcado().mapa, 'portal4');
+    rt.concluirFarmPocoes();
+    assert.equal(rt.atividadeAtual(), 'chefesPesca');
+    assert.equal(rt.farmPocoesForcado(), null);
+    assert.equal(banco.has('arcCompletoFarmPocoesV1'), false);
+});
+
+test('farm sem ouro não roda em Sobrevivência nem sem mapa', () => {
+    assert.equal(runtimeCom('sobrevivencia').rt.iniciarFarmPocoes({ forcado: true, mapa: 'portal4' }), false);
+    assert.equal(runtimeCom('globais').rt.iniciarFarmPocoes({ forcado: true, mapa: '' }), false);
+});
+
+test('Upar usa mapa e meta do farm forçado', () => {
+    const upar = fs.readFileSync(path.join(__dirname, '..', 'ARC-Bot-de-Upar.user.js'), 'utf8');
+    assert.match(upar, /const forcado = RT\.farmPocoesForcado\?\.\(\);/);
+    assert.match(upar, /forcado\?\.mapa \|\| RT\.core\.cfg\.farmPocoesMapa/);
+    assert.match(upar, /quantidades\.every\(q => q >= meta\)/);
+});
+
+test('pesca combinada retoma com minhocas e expõe linha ocupada', () => {
+    const pesca = fs.readFileSync(path.join(__dirname, '..', 'unificado', 'pesca.js'), 'utf8');
+    assert.match(pesca, /ocupado: \(\) =>/);
+    assert.match(pesca, /MINHOCAS_RETOMAR = 20/);
+});

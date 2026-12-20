@@ -20,7 +20,7 @@ function ambiente(){
     const botoes={'.rcb-pot.rcb-hp':'hp','.rcb-pot.rcb-mp':'mp','.rcb-pot.rcb-stp':'st'};
     const x={cfg:{ligado:true,hp:70,hpT3:85,mp:50,res:40,usarPocoes:true},captchaDesde:0,
         Date:{now:()=>s.tempo},RT:{atividadeAtual:()=>s.modo,motores:{dungeon:{vida:()=>s.cliques.push('dg')}}},
-        POCAO_MIN:50,POCAO_CD_MS:100,visivel:b=>!!b&&!b.hidden,sincronizarBarras(){},
+        POCAO_MIN:50,POCAO_CD_MS:100,POCAO_T3_CD_MS:50,visivel:b=>!!b&&!b.hidden,sincronizarBarras(){},
         clicar:b=>s.cliques.push(b.tipo),document:{
             getElementById:id=>id==='wbrRound'&&s.sorteio,
             querySelector(sel){
@@ -36,9 +36,10 @@ function ambiente(){
     return s;
 }
 const modos=['globais','chefesXP','chefesPesca','chefesMineracao'];
-test('somente os dois favoritos T3 antecipam a cura nos quatro modos de chefe',()=>{
+const T3=['Lichmor','Vulkaris','Sangrael','Cristalith','Asurak','Abyssor','Muralthor','Seraphiel','Nihilor','Solaryth','Chronaxis','Draconyx','Valkyra'];
+test('todos os chefes T3+ antecipam a cura nos quatro modos de chefe',()=>{
     const s=ambiente();
-    for(const modo of modos)for(const nome of ['Lichmor','Vulkaris']){
+    for(const modo of modos)for(const nome of T3){
         Object.assign(s,{modo,nome,hp:85});assert.deepEqual(s.tick(),[]);
         s.hp=84.9;assert.deepEqual(s.tick(),['hp']);assert.equal(s.x.cfg.hp,70);
         s.nome='Kraknar';assert.deepEqual(s.tick(),[]);
@@ -47,8 +48,8 @@ test('somente os dois favoritos T3 antecipam a cura nos quatro modos de chefe',(
 test('T1, T2 e demais chefes mantêm a curva de consumo configurada',()=>{
     const s=ambiente();
     for(const nome of ['Vórmara','Krumdar','Zephyra','Ignaroth','Thalzor','Umbrak',
-        'Grimvald','Sylvenor','Skarthis','Taurgon','Morvathar','Kraknar',
-        'Asurak','Abyssor','Cristalith','Sangrael','Lichmor II','Vulkaris antigo','']){
+        'Grimvald','Sylvenor','Skarthis','Taurgon','Morvathar','Kraknar','Medusa',
+        'Lichmor II','Vulkaris antigo','']){
         for(let hp=0;hp<=100;hp++){
             Object.assign(s,{nome,hp});assert.deepEqual(s.tick(),hp>0&&hp<70?['hp']:[],nome);
         }
@@ -70,7 +71,8 @@ test('reserva de 50, zero, limite maior, recarga, pausa e outros recursos',()=>{
     for(const estoque of [50,49,1,'?']){s.estoque=estoque;assert.deepEqual(s.tick(),[]);}
     s.hp=68;s.estoque=49;assert.deepEqual(s.tick(),['hp']);
     s.hp=80;s.estoque=51;assert.deepEqual(s.tick(),['hp']);
-    s.tempo-=50;assert.deepEqual(s.tick(),[]);
+    s.tempo-=60;assert.deepEqual(s.tick(),[],'T3+: no mínimo 50 ms entre duas poções de vida');
+    s.tempo+=10;assert.deepEqual(s.tick(),['hp'],'T3+: bebe de novo após 50 ms');
     for(const classe of ['zero','rcb-recarga']){s.classe=classe;assert.deepEqual(s.tick(),[]);}
     s.classe='';s.desativado=true;assert.deepEqual(s.tick(),[]);s.desativado=false;
     s.x.cfg.hp=0;s.hp=25;assert.deepEqual(s.tick(),[]);
@@ -81,4 +83,15 @@ test('reserva de 50, zero, limite maior, recarga, pausa e outros recursos',()=>{
     s.x.captchaDesde=1;assert.deepEqual(s.tick(),[]);s.x.captchaDesde=0;
     s.hp=0;assert.deepEqual(s.tick(),[]);
     s.hp=80;s.mp=s.st=100;s.x.cfg.usarPocoes=false;assert.deepEqual(s.tick(),[]);
+});
+
+test('fora de T3+ a vida mantém 100 ms entre poções e usa a tabela do jogo quando existe',()=>{
+    const s=ambiente();
+    Object.assign(s,{nome:'Kraknar',hp:60});
+    assert.deepEqual(s.tick(),['hp']);
+    s.tempo-=40;assert.deepEqual(s.tick(),[],'T2 continua com 100 ms');
+    s.x.JOGO={WORLD_BOSS_DEFS:{kraknar:{key:'kraknar',short:'Kraknar',tier:3,level:130}}};
+    s.tempo+=100;s.hp=80;assert.deepEqual(s.tick(),['hp'],'tier vindo do jogo prevalece');
+    s.x.JOGO={WORLD_BOSS_DEFS:{lichmor:{key:'lichmor',short:'Lichmor',tier:2,level:180}}};
+    s.nome='Lichmor';s.tempo+=100;assert.deepEqual(s.tick(),[]);
 });

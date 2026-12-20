@@ -1,5 +1,9 @@
 # ARC Bot Completo
 
+## Valtor, manutenção e poções · 3.29.0
+
+**Liberar banca sozinho** (Funções) reprecifica anúncios fora da média, renova o que está para voltar pelo Correio e, com a banca cheia, libera os encalhados. Ajuste em **Ajustes → Banca · dias sem vender** e **Banca · cancelar por rodada**. Os modos combinados param para vendas, ovos e poções. Sem ouro para poções, o bot farma poções no mapa mais fácil até 250 de cada e depois volta aos chefes. **Vida T3+** vale para todos os chefes globais T3 ou acima.
+
 ## Autorrecuperação · 3.28.5
 
 Em **Ajustes → Comandos pelo celular**, **Recarregar sozinho se parar** vem ligado. Se o bot estiver ligado e nada mudar no painel por 15 minutos, a página é recarregada e o bot volta ligado. CAPTCHA na tela, lutas, dungeons, sorteios e esperas por chefe não disparam a recarga. São no máximo uma recarga a cada 30 minutos e três a cada 6 horas; depois disso o bot só avisa no ntfy.

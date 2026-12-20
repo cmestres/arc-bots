@@ -79,24 +79,36 @@
         }
         function salvarDia() { storage.setItem(DIA_KEY, JSON.stringify(sincronizarDia())); }
         const motores = {};
-        let core = null, geracao = 0, ligadoAnterior = false, farmPocoes = false;
-        try { farmPocoes = JSON.parse(storage.getItem(FARM_KEY) || 'null')?.ativo === true; } catch (_) {}
-        if (['sobrevivencia', 'chefesXP', 'chefesMineracao', 'chefesPesca'].includes(config.modo === 'rotina' ? config.rotinaAtividade : config.modo)) farmPocoes = false;
+        let core = null, geracao = 0, ligadoAnterior = false, farmPocoes = false, farmForcado = null;
+        try {
+            const salvoFarm = JSON.parse(storage.getItem(FARM_KEY) || 'null');
+            farmPocoes = salvoFarm?.ativo === true;
+            farmForcado = farmPocoes && salvoFarm?.forcado?.mapa ? salvoFarm.forcado : null;
+        } catch (_) {}
+        // O farm automático por falta de ouro sobrevive à recarga também nos modos combinados.
+        if (config.modo === 'sobrevivencia' || (!farmForcado && ['chefesXP', 'chefesMineracao', 'chefesPesca'].includes(config.modo === 'rotina' ? config.rotinaAtividade : config.modo))) { farmPocoes = false; farmForcado = null; }
         const atividade = () => farmPocoes ? 'pocoes' : (config.modo === 'rotina' ? config.rotinaAtividade : config.modo);
         const api = {
             config, MODOS, motores, atividadeAtual: atividade, diaBrasilia,
             farmPocoesAtiva: () => farmPocoes,
-            iniciarFarmPocoes() {
-                if (config.modo === 'sobrevivencia' || ['chefesXP', 'chefesMineracao', 'chefesPesca'].includes(atividade()) || !core?.cfg.ligado || !core.cfg.farmarPocoes) return false;
+            farmPocoesForcado: () => farmForcado,
+            // forcado: {mapa, nome, alvo}. Usado quando falta ouro para comprar poções.
+            // Vale em qualquer modo exceto Sobrevivência, mesmo com a função Farmar poções desligada.
+            iniciarFarmPocoes(opcoes = {}) {
+                const forcado = opcoes.forcado ? { mapa: String(opcoes.mapa || ''), nome: String(opcoes.nome || opcoes.mapa || ''), alvo: Math.max(50, Math.min(500, Math.trunc(Number(opcoes.alvo) || 250))) } : null;
+                if (config.modo === 'sobrevivencia' || !core?.cfg.ligado) return false;
+                if (forcado ? !forcado.mapa : (['chefesXP', 'chefesMineracao', 'chefesPesca'].includes(atividade()) || !core.cfg.farmarPocoes)) return false;
                 if (farmPocoes) return true;
-                farmPocoes = true; geracao++;
-                storage.setItem(FARM_KEY, JSON.stringify({ ativo: true }));
-                api.log('Farm de poções iniciado; a atividade anterior será retomada em 500/500/500.');
+                farmPocoes = true; farmForcado = forcado; geracao++;
+                storage.setItem(FARM_KEY, JSON.stringify({ ativo: true, forcado }));
+                api.log(forcado
+                    ? `Sem ouro para poções: farm automático em ${forcado.nome} até ${forcado.alvo} de cada. Chefes pausados até lá.`
+                    : 'Farm de poções iniciado; a atividade anterior será retomada em 500/500/500.');
                 return true;
             },
             concluirFarmPocoes(motivo = 'Farm de poções concluído; retomando a atividade anterior.') {
                 if (!farmPocoes) return false;
-                farmPocoes = false; geracao++;
+                farmPocoes = false; farmForcado = null; geracao++;
                 storage.removeItem?.(FARM_KEY);
                 api.log(motivo);
                 return true;
@@ -142,7 +154,7 @@
                 }
                 if (api.emEncontro()) throw new Error('Saia da luta antes de trocar o modo.');
                 api.pausar();
-                farmPocoes = false; storage.removeItem?.(FARM_KEY);
+                farmPocoes = false; farmForcado = null; storage.removeItem?.(FARM_KEY);
                 // O recarregamento descarta rotas e tarefas pendentes do modo anterior.
                 storage.setItem(CHAVE, JSON.stringify(proxima));
                 return proxima;

@@ -18,13 +18,19 @@
             if (dados?.dia !== dia) dados = { dia };
             return { nome, chave, dados };
         }
+        function gravar(chave, dados) {
+            memoria.set(chave, dados);
+            try { storage?.setItem(chave, JSON.stringify(dados)); } catch {}
+        }
         function marcar(fim, motivo) {
             const { nome, chave, dados } = registro();
             if (dados.fim || (fim ? !dados.inicio : dados.inicio)) return;
             if (fim) dados.fim = motivo;
             else dados.inicio = true;
-            memoria.set(chave, dados);
-            try { storage?.setItem(chave, JSON.stringify(dados)); } catch {}
+            gravar(chave, dados);
+            // Depois de uma retomada, o novo encerramento não repete o aviso do dia.
+            if (fim && dados.fimAvisado) { runtime.log('Pescaria pausada de novo · ' + motivo); return; }
+            if (fim) { dados.fimAvisado = true; gravar(chave, dados); }
             const titulo = fim ? 'Pescaria do dia concluída' : 'Pescaria iniciada';
             const detalhe = (nome ? nome + ' · ' : '') + motivo;
             runtime.log(titulo + ' · ' + detalhe);
@@ -35,12 +41,21 @@
             inicio: motivo => marcar(false, motivo),
             fim: motivo => marcar(true, motivo),
             concluida: () => registro().dados.fim || '',
+            // 3.28.7: reabre o dia quando o motivo foi falta de minhocas e elas voltaram.
+            reabrir() {
+                const { chave, dados } = registro();
+                if (!dados.fim) return false;
+                delete dados.fim; gravar(chave, dados);
+                return true;
+            },
         };
     }
 
     // O motor de chefes concede uma janela de pesca e a renova a cada consulta.
-    function criarEsperaPesca(runtime, motor, diario, now = Date.now) {
-        let livre = null, consulta = 0, controle = 0, limite = 0;
+    const MINHOCAS_RETOMAR = 20;
+    const semIscas = (motivo) => /minhoca|isca/i.test(motivo || '') && !/limite/i.test(motivo || '');
+    function criarEsperaPesca(runtime, motor, diario, now = Date.now, contarIscas = () => undefined) {
+        let livre = null, consulta = 0, controle = 0, limite = 0, conferirIscas = 0;
         let favoritos = new Set(), preferencia = null, suspensa = '', dia = '', revisar = 0;
         let consultando = false, proximo = '', nasceuAte = 0;
         function interromper() {
@@ -61,6 +76,15 @@
             if (now() >= revisar) {
                 revisar = now() + 1000;
                 if (dia !== diario.dia()) { dia = diario.dia(); suspensa = ''; motor.reiniciar(); }
+                // As minhocas caem na Caçada. Com estoque de novo, volta a pescar no mesmo dia.
+                if (suspensa && semIscas(suspensa) && now() >= conferirIscas) {
+                    conferirIscas = now() + 60000;
+                    let qtd; try { qtd = contarIscas(); } catch (_) {}
+                    if (Number.isFinite(qtd) && qtd >= MINHOCAS_RETOMAR && diario.reabrir?.() !== false) {
+                        suspensa = ''; motor.reiniciar();
+                        runtime.log('Pescaria retomada · ' + qtd + ' minhocas na mochila');
+                    }
+                }
                 if (!suspensa) {
                     const fim = diario.concluida();
                     if (fim) suspender(fim);
@@ -91,6 +115,8 @@
         return {
             tick, interromper, acompanhar, somenteChefes, suspender,
             navegando: () => false,
+            // Linha na água: a manutenção espera para não perder a isca.
+            ocupado: () => { try { return !!livre && !!motor.emEncontro?.(); } catch (_) { return false; } },
             podeConsultar: aberta => aberta || consultando || now() >= consulta,
             consultar() { if (!consultando) consulta = now(); consultando = true; },
             avisarNascimento(key) {
@@ -288,7 +314,7 @@
         };
         const motor = criarPesca(opcoes);
         const combinado = criarPesca({ ...opcoes, modo: 'chefesPesca', aoParar: motivo => misto.suspender(motivo) });
-        const misto = criarEsperaPesca(runtime, combinado, diario);
+        const misto = criarEsperaPesca(runtime, combinado, diario, Date.now, opcoes.getMinhocas);
         runtime.registrar('pesca', motor);
         runtime.registrar('chefesPesca', misto);
         setInterval(() => {
@@ -296,5 +322,5 @@
             else if (runtime.atividadeAtual() === 'pesca') motor.tick();
         }, 40);
     }
-    return { diarioPesca, criarEsperaPesca, criarPesca, dentroDaZona, iniciar };
+    return { MINHOCAS_RETOMAR, diarioPesca, criarEsperaPesca, criarPesca, dentroDaZona, iniciar };
 });

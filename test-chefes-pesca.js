@@ -31,7 +31,7 @@ function simular() {
     const motor = criarPesca({runtime, doc, diario, modo: 'chefesPesca', now, getMapa: () => mapa,
         getVT: () => vt, getSala: () => ({pesqueiros:[{nome:'Sul'},{nome:'Norte'}]}),
         getMinhocas: () => s.iscas, aoParar: motivo => s.m.suspender(motivo)});
-    s.m = criarEsperaPesca(runtime, motor, diario, now);
+    s.m = criarEsperaPesca(runtime, motor, diario, now, () => s.iscas);
     s.abrir = () => { s.m.acompanhar(); s.m.consultar(); s.m.aguardar(() => true); };
     s.passo = (ms = 40) => { s.t += ms; s.m.acompanhar(); s.m.tick(); };
     s.puxar = () => vt.pesca.barra({ zona:[30,10], agulha:33 });
@@ -99,4 +99,26 @@ test('reconsulta da agenda mantém a linha e pausa os cliques enquanto a lista a
     const s=simular(); s.abrir(); s.passo(2600); s.acao='FISGAR';
     s.m.consultar(); s.passo(); assert.equal(s.acoes,1); assert.ok(s.ativa);
     s.abrir(); assert.equal(s.acoes,2); assert.ok(s.ativa);
+});
+
+test('retoma a pesca no mesmo dia quando as minhocas voltam, sem repetir o aviso de fim', () => {
+    const s = simular();
+    s.abrir(); s.passo(2600); assert.equal(s.acoes, 1);
+    s.iscas = 0; s.acao = 'Lançar';
+    s.passo(2600); s.passo(2600);
+    assert.equal(s.m.somenteChefes(), true);
+    const avisosFim = s.avisos.length;
+    s.iscas = 5; s.t += 61000; assert.equal(s.m.somenteChefes(), true, 'poucas minhocas: segue só nos chefes');
+    s.iscas = 25; s.t += 61000; assert.equal(s.m.somenteChefes(), false, 'com 20+ minhocas volta a pescar');
+    assert.ok(s.mensagens.some(m => /Pescaria retomada · 25 minhocas/.test(m)));
+    s.alvo = s.t + 600000; s.iscas = 0; s.abrir(); s.passo(2600); s.passo(2600);
+    assert.equal(s.m.somenteChefes(), true);
+    assert.equal(s.avisos.length, avisosFim, 'o segundo encerramento não manda outro aviso');
+});
+test('limite diário não é reaberto pelas minhocas', () => {
+    const s = simular();
+    s.abrir(); s.passo(2600);
+    s.aviso = 'Você atingiu o limite diário de pescaria'; s.acao = 'Lançar'; s.passo(2600);
+    assert.equal(s.m.somenteChefes(), true);
+    s.iscas = 100; s.t += 61000; assert.equal(s.m.somenteChefes(), true);
 });

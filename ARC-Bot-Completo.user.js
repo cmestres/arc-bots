@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.28.6
+// @version      3.29.0
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -549,24 +549,36 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
         }
         function salvarDia() { storage.setItem(DIA_KEY, JSON.stringify(sincronizarDia())); }
         const motores = {};
-        let core = null, geracao = 0, ligadoAnterior = false, farmPocoes = false;
-        try { farmPocoes = JSON.parse(storage.getItem(FARM_KEY) || 'null')?.ativo === true; } catch (_) {}
-        if (['sobrevivencia', 'chefesXP', 'chefesMineracao', 'chefesPesca'].includes(config.modo === 'rotina' ? config.rotinaAtividade : config.modo)) farmPocoes = false;
+        let core = null, geracao = 0, ligadoAnterior = false, farmPocoes = false, farmForcado = null;
+        try {
+            const salvoFarm = JSON.parse(storage.getItem(FARM_KEY) || 'null');
+            farmPocoes = salvoFarm?.ativo === true;
+            farmForcado = farmPocoes && salvoFarm?.forcado?.mapa ? salvoFarm.forcado : null;
+        } catch (_) {}
+        // O farm automático por falta de ouro sobrevive à recarga também nos modos combinados.
+        if (config.modo === 'sobrevivencia' || (!farmForcado && ['chefesXP', 'chefesMineracao', 'chefesPesca'].includes(config.modo === 'rotina' ? config.rotinaAtividade : config.modo))) { farmPocoes = false; farmForcado = null; }
         const atividade = () => farmPocoes ? 'pocoes' : (config.modo === 'rotina' ? config.rotinaAtividade : config.modo);
         const api = {
             config, MODOS, motores, atividadeAtual: atividade, diaBrasilia,
             farmPocoesAtiva: () => farmPocoes,
-            iniciarFarmPocoes() {
-                if (config.modo === 'sobrevivencia' || ['chefesXP', 'chefesMineracao', 'chefesPesca'].includes(atividade()) || !core?.cfg.ligado || !core.cfg.farmarPocoes) return false;
+            farmPocoesForcado: () => farmForcado,
+            // forcado: {mapa, nome, alvo}. Usado quando falta ouro para comprar poções.
+            // Vale em qualquer modo exceto Sobrevivência, mesmo com a função Farmar poções desligada.
+            iniciarFarmPocoes(opcoes = {}) {
+                const forcado = opcoes.forcado ? { mapa: String(opcoes.mapa || ''), nome: String(opcoes.nome || opcoes.mapa || ''), alvo: Math.max(50, Math.min(500, Math.trunc(Number(opcoes.alvo) || 250))) } : null;
+                if (config.modo === 'sobrevivencia' || !core?.cfg.ligado) return false;
+                if (forcado ? !forcado.mapa : (['chefesXP', 'chefesMineracao', 'chefesPesca'].includes(atividade()) || !core.cfg.farmarPocoes)) return false;
                 if (farmPocoes) return true;
-                farmPocoes = true; geracao++;
-                storage.setItem(FARM_KEY, JSON.stringify({ ativo: true }));
-                api.log('Farm de poções iniciado; a atividade anterior será retomada em 500/500/500.');
+                farmPocoes = true; farmForcado = forcado; geracao++;
+                storage.setItem(FARM_KEY, JSON.stringify({ ativo: true, forcado }));
+                api.log(forcado
+                    ? `Sem ouro para poções: farm automático em ${forcado.nome} até ${forcado.alvo} de cada. Chefes pausados até lá.`
+                    : 'Farm de poções iniciado; a atividade anterior será retomada em 500/500/500.');
                 return true;
             },
             concluirFarmPocoes(motivo = 'Farm de poções concluído; retomando a atividade anterior.') {
                 if (!farmPocoes) return false;
-                farmPocoes = false; geracao++;
+                farmPocoes = false; farmForcado = null; geracao++;
                 storage.removeItem?.(FARM_KEY);
                 api.log(motivo);
                 return true;
@@ -612,7 +624,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
                 }
                 if (api.emEncontro()) throw new Error('Saia da luta antes de trocar o modo.');
                 api.pausar();
-                farmPocoes = false; storage.removeItem?.(FARM_KEY);
+                farmPocoes = false; farmForcado = null; storage.removeItem?.(FARM_KEY);
                 // O recarregamento descarta rotas e tarefas pendentes do modo anterior.
                 storage.setItem(CHAVE, JSON.stringify(proxima));
                 return proxima;
@@ -857,7 +869,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
     // ficam na página de verdade (unsafeWindow). Sem isso o bot não enxergava a categoria e não vendia nada.
     const JOGO = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
 
-    const VERSAO = '2.12.1';
+    const VERSAO = '2.13.0';
     const RT = globalThis.ARCCompletoRuntime;
     const TITULO_ORIG = document.title;
     // ===================== AJUSTES =====================
@@ -887,6 +899,9 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
         vendaFerreiro: true,     // v2.0: vende equipamentos comuns (verdes) no Ferreiro
         vendaIntervalo: 10,      // minutos entre rodadas de venda
         descontoMercado: 5,      // % abaixo da média do mercado
+        bancaAuto: true,         // 2.13.0: reprecifica e libera vagas da banca do Valtor
+        bancaDias: 2,            // dias anunciado sem vender para liberar a vaga quando a banca enche
+        bancaMaxCancel: 3,       // máximo de anúncios cancelados por rodada
         precoB: 1500, precoBLend: 5000, precoA: 3000, precoALend: 10000,   // tabela quando ninguém vende
         excecoes: [],            // nunca vender: [{classe, cat, rar}] — você escolhe na aba Vendas
         cacada: true,
@@ -902,6 +917,8 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
     const POCAO_ALVO = 500;       // compra de 50 em 50 até chegar perto disso, sem passar
     const MAX_LOTES = 10;         // trava de segurança: no máximo 10 lotes (500 poções) por tipo, por vez
     const POCAO_CD_MS = 100;      // intervalo mínimo entre duas poções do mesmo tipo
+    const POCAO_T3_CD_MS = 50;    // vida em arena de chefe T3+: uma poção por verificação
+    const POCAO_FARM_SEM_OURO = 250; // meta do farm automático quando falta ouro (depois volta aos chefes)
     const presasHoje = () => { try { return Math.max(0, +(JOGO.ArcChar?.presaHuntToday?.() || 0)); } catch (_) { return 0; } };
 
     let cfg = Object.assign({}, PADRAO);
@@ -1049,20 +1066,42 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
     // ===================== AÇÕES =====================
     // Só antecipa uma cura que o limite normal ainda não teria disparado.
     // Não grava o limite temporário em cfg e não depende do tier do personagem.
+    // 2.13.0: vale para todos os chefes globais T3 ou acima, não só Lichmor e Vulkaris.
     function anteciparVidaT3(hp) {
         if (!RT || !cfg.ligado || !cfg.usarPocoes || !(cfg.hp > 0) ||
             !(hp >= cfg.hp && hp < cfg.hpT3 && cfg.hpT3 <= 100)) return false;
-        if (!['globais','chefesXP','chefesMineracao','chefesPesca'].includes(RT.atividadeAtual())) return false;
-        const mini = document.querySelector('.rmp-mini');
-        if (!visivel(mini) || !/\b(?:Chefe|Boss)\s*·\s*(?:Lichmor|Vulkaris)[ \t]*(?:\r?\n|$)/i.test(mini.innerText || '')) return false;
-        if (visivel(document.querySelector('.wbr-in')) || visivel(document.getElementById('wbrRound'))) return false;
+        if (!arenaT3()) return false;
         return qtdNaBarra('.rcb-pot.rcb-hp') > POCAO_MIN;
+    }
+    // Chefes globais T3+ quando a tabela do jogo não estiver disponível.
+    const CHEFES_T3 = ['vulkaris', 'lichmor', 'sangrael', 'cristalith', 'asurak', 'abyssor', 'muralthor',
+        'seraphiel', 'nihilor', 'solaryth', 'chronaxis', 'draconyx', 'valkyra'];
+    const normalNome = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+    function chefeT3(nome) {
+        const alvo = normalNome(nome);
+        if (!alvo) return false;
+        try {
+            const defs = (typeof JOGO !== 'undefined' && JOGO?.WORLD_BOSS_DEFS) || null;
+            const def = defs && Object.values(defs).find(d => normalNome(d.short) === alvo || normalNome(d.key) === alvo);
+            if (def) return def.tier >= 3 || (def.tier == null && def.level >= 170);
+        } catch (_) {}
+        return CHEFES_T3.includes(alvo);
+    }
+    // Arena de chefe global T3+ nos quatro modos de chefes, fora do sorteio.
+    function arenaT3() {
+        if (!RT || !['globais','chefesXP','chefesMineracao','chefesPesca'].includes(RT.atividadeAtual())) return false;
+        const mini = document.querySelector('.rmp-mini');
+        const m = visivel(mini) && (mini.innerText || '').match(/\b(?:Chefe|Boss)\s*·\s*([^\r\n]+?)[ \t]*(?:\r?\n|$)/i);
+        if (!m || !chefeT3(m[1])) return false;
+        return !visivel(document.querySelector('.wbr-in')) && !visivel(document.getElementById('wbrRound'));
     }
     function usarPocoes() {
         const hp = porcentagem('rpv-hp');
         if (!(hp > 0)) return; // poções não ressuscitam o herói
         const tipos = [
-            { nome: 'vida', barra: 'rpv-hp', botao: '.rcb-pot.rcb-hp', limite: anteciparVidaT3(hp) ? cfg.hpT3 : cfg.hp },
+            { nome: 'vida', barra: 'rpv-hp', botao: '.rcb-pot.rcb-hp', limite: anteciparVidaT3(hp) ? cfg.hpT3 : cfg.hp,
+              // 2.13.0: em arena T3+ a vida pode beber a cada verificação (50 ms). O jogo não tem recarga de poção fora do PvP.
+              intervalo: hp < Math.max(cfg.hp, cfg.hpT3 || 0) && arenaT3() ? POCAO_T3_CD_MS : POCAO_CD_MS },
             { nome: 'mana', barra: 'rpv-mp', botao: '.rcb-pot.rcb-mp', limite: cfg.mp },
             { nome: 'resistência', barra: 'rpv-st', botao: '.rcb-pot.rcb-stp', limite: cfg.res },
         ];
@@ -1071,7 +1110,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
             if (!(atual < t.limite)) continue;
             const b = document.querySelector(t.botao);
             if (!b || b.disabled || b.classList.contains('zero') || b.classList.contains('rcb-recarga')) continue;
-            if (pode('pot-' + t.nome, POCAO_CD_MS)) clicar(b);
+            if (pode('pot-' + t.nome, t.intervalo || POCAO_CD_MS)) clicar(b);
         }
     }
 
@@ -1152,8 +1191,27 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
     const faltando = () => POCOES.filter((p) => { const q = qtdNaBarra(p.botao); return !isNaN(q) && q < POCAO_MIN; });
 
     let comprando = false;
+    // 2.13.0: sem ouro para um lote do que falta, liga o farm de poções no mapa mais fácil.
+    const ouroAtual = () => { const n = parseInt((document.querySelector('.cw-gold')?.textContent || '').replace(/\D/g, ''), 10); return Number.isFinite(n) ? n : NaN; };
+    function semOuroParaPocoes(lista) {
+        const ouro = ouroAtual();
+        if (!Number.isFinite(ouro) || !lista.length) return false;
+        return ouro < Math.min(...lista.map(p => (PRECO_POCAO[p.id] || 5) * 50));
+    }
+    function iniciarFarmSemOuro(motivo = 'sem ouro') {
+        if (!RT?.iniciarFarmPocoes || RT.farmPocoesAtiva?.()) return false;
+        const mapas = (RT.motores.mapa?.mapas || []).filter(m => Array.isArray(m) && m[0]);
+        const facil = mapas.slice().sort((a, b) => (a[2] || 0) - (b[2] || 0))[0];
+        if (!facil) return false;
+        if (!RT.iniciarFarmPocoes({ forcado: true, mapa: facil[0], nome: facil[1], alvo: POCAO_FARM_SEM_OURO })) return false;
+        evento(`poções acabando e ${motivo}: farm automático em ${facil[1]} até ${POCAO_FARM_SEM_OURO} de cada`);
+        avisar('ARC: farm de poções automático', `Sem ouro para repor poções. Farmando em ${facil[1]} até ${POCAO_FARM_SEM_OURO} de cada; os chefes voltam depois.`, 'test_tube', 3);
+        return true;
+    }
     async function reporPocoes(lista) {
+        if (semOuroParaPocoes(lista)) { iniciarFarmSemOuro(); return; }
         comprando = true;
+        let semOuro = false;
         let gastos = 0;
         try {
             status('poções acabando: abrindo o Magnus');
@@ -1184,7 +1242,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
                     status(`comprando poção de ${p.nome}: lote ${compras}`);
                     await espera(1100);
                     const depois = qtdNaLoja(loja, p.id);
-                    if (!(depois > antes)) throw new Error(`a compra de ${p.nome} não entrou (falta ouro?)`);
+                    if (!(depois > antes)) { semOuro = semOuroParaPocoes([p]); throw new Error(`a compra de ${p.nome} não entrou (falta ouro?)`); }
                     gastos++;
                     rel.lotes++;
                     rel.ouro += (PRECO_POCAO[p.id] || 0) * 50;
@@ -1199,6 +1257,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
             try { await espera(400); } catch (e) { if (e.name !== 'ArcPausa') console.error('[ARC bot] fechar loja', e); }
             comprando = false;
         }
+        if (semOuro && faltando().length) iniciarFarmSemOuro();
     }
 
     // liga o Automático UMA vez por entrada na arena (clicar de novo desligaria)
@@ -1241,6 +1300,23 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
         xp.aguardar(() => !sorteioAberto() && !captchaDesde);
         status('concluindo chefe de progressão e coletando o baú antes dos favoritos');
         return true;
+    }
+    // 2.13.0: nos modos combinados a espera para em intervalos para vendas, ovos e poções,
+    // do mesmo jeito que para pelo chefe. Antes nada disso rodava e a mochila e a banca enchiam.
+    function manutencaoMista() {
+        if (!RT || comprando || captchaDesde || naArena() || sorteioAberto() || listaAberta()) return false;
+        const xp = campoXP();
+        if (xp?.ocupado?.()) return false;          // linha na água: espera a fisgada terminar
+        if (!pode('manut-mista', 2000)) return false;
+        const lista = faltando();
+        if (lista.length && semOuroParaPocoes(lista) && pode('farm-sem-ouro', 60000)) { if (iniciarFarmSemOuro()) { xp?.interromper(); return true; } }
+        // Em Chefes + Upar o motor do Upar já cuida de ovos e poções pela manutenção comum.
+        if (RT.atividadeAtual() !== 'chefesXP') {
+            if (cfg.comprarPocoes && lista.length && pode('compra', 60000)) { xp?.interromper(); reporPocoes(lista); return true; }
+            if (cfg.ovos && pode('ovos', 300000)) { xp?.interromper(); rodarOvos(); return true; }
+        }
+        if ((cfg.vendaLeilao || cfg.vendaFerreiro) && pode('vendas', Math.max(3, cfg.vendaIntervalo) * 60000)) { xp?.interromper(); rodarVendas(); return true; }
+        return false;
     }
     function procurarChefe() {
         if (!pode('busca', BUSCA_MS)) return;
@@ -1288,6 +1364,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
             // sem chefe pra entrar agora: aproveita pra repor poções se alguma estiver abaixo de 50
             const lista = faltando();
             if (cfg.farmarPocoes && lista.length && RT?.iniciarFarmPocoes?.()) return;
+            if (lista.length && semOuroParaPocoes(lista) && pode('farm-sem-ouro', 60000) && iniciarFarmSemOuro()) return;
             if (cfg.comprarPocoes && lista.length && pode('compra', 60000)) { reporPocoes(lista); return; }
             // v2.0: sem chefe agora → rodada de vendas (para sozinha se aparecer chefe)
             if ((cfg.vendaLeilao || cfg.vendaFerreiro) && pode('vendas', Math.max(3, cfg.vendaIntervalo) * 60000)) { rodarVendas(); return; }
@@ -1842,6 +1919,100 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
         guardados.push(it.nome);
         return false;
     }
+    // "2740.29", "2.740", "2.740,29" e "12539.5" → número.
+    function numeroBR(texto) {
+        let t = String(texto || '').replace(/[^\d.,-]/g, '');
+        if (!t) return NaN;
+        if (t.includes(',')) t = t.replace(/\./g, '').replace(',', '.');
+        else if (/^\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, '');
+        return parseFloat(t);
+    }
+    // ---------- 2.13.0: manutenção da banca do Valtor ----------
+    // Lê cada anúncio da Minha Banca: preço, média do jogo em ouro, diferença e tempo até voltar pelo Correio.
+    function lerBanca(p) {
+        return todos('.rmk-row.own', p).map(r => {
+            const avg = txtV(r.querySelector('.mk2-avg'));
+            const tempo = txtV(r.querySelector('.rmk-c-tempo small'));
+            const d = +(tempo.match(/(\d+)\s*d/)?.[1] || 0), h = +(tempo.match(/(\d+)\s*h/)?.[1] || 0), mi = +(tempo.match(/(\d+)\s*min/)?.[1] || 0);
+            const restaH = /volta em/i.test(tempo) ? d * 24 + h + mi / 60 : NaN;
+            return {
+                el: r, nome: txtV(r.querySelector('.rmk-nome b')) || '?',
+                preco: numeroBR(txtV(r.querySelector('.rmk-preco b'))),
+                media: numeroBR(avg.match(/m[ée]dia\s*([\d.,]+)/i)?.[1]),
+                pct: +(avg.match(/([+-]\d+)\s*%/)?.[1] ?? NaN),
+                restaH, anunciadoH: Number.isFinite(restaH) ? Math.max(0, 7 * 24 - restaH) : NaN,
+                cancelar: r.querySelector('[data-rcancel]'), renovar: r.querySelector('[data-rrenova]'),
+            };
+        });
+    }
+    // Decide o que fazer com cada anúncio. Função pura para testes.
+    function planejarBanca(itens, { max = 20, dias = 2, limite = 3, mochilaCheia = false } = {}) {
+        const cancelar = [], renovar = [];
+        const vale = (x) => Number.isFinite(x.preco) ? x.preco : 0;
+        if (!mochilaCheia) {
+            // 1. Preço errado (muito abaixo da média) ou passado para trás (acima da média).
+            for (const x of itens) {
+                if (Number.isFinite(x.pct) && (x.pct <= -30 || x.pct >= 5)) cancelar.push({ ...x, motivo: x.pct <= -30 ? `${x.pct}% da média` : `+${x.pct}% acima da média` });
+            }
+            // 2. Banca cheia: libera os encalhados há mais de N dias, do menor valor para o maior.
+            if (itens.length >= max) {
+                const encalhados = itens.filter(x => !cancelar.some(c => c.el === x.el) && x.anunciadoH >= dias * 24)
+                    .sort((a, b) => vale(a) - vale(b));
+                for (const x of encalhados) cancelar.push({ ...x, motivo: `${Math.floor(x.anunciadoH / 24)} dias sem vender` });
+            }
+        }
+        // 3. Perto de voltar pelo Correio e com preço competitivo: renova.
+        for (const x of itens) {
+            if (cancelar.some(c => c.el === x.el)) continue;
+            if (x.restaH < 24 && (!Number.isFinite(x.pct) || x.pct < 5)) renovar.push(x);
+        }
+        // Os mais baratos primeiro, abrindo espaço para lendários e categoria A.
+        cancelar.sort((a, b) => (a.pct <= -30 ? -1e12 : 0) + vale(a) - ((b.pct <= -30 ? -1e12 : 0) + vale(b)));
+        return { cancelar: cancelar.slice(0, Math.max(0, limite)), renovar };
+    }
+    function mochilaQuaseCheia() {
+        const b = Array.from(document.querySelectorAll('.rtp-mochila[title]')).find((x) => /\d+%/.test(x.title || ''));
+        const m = b && (b.title || '').match(/(\d+)%/);
+        return !!m && +m[1] >= 95;
+    }
+    async function cuidarDaBanca(p) {
+        if (!cfg.bancaAuto) return 0;
+        const itens = lerBanca(p);
+        if (!itens.length) return 0;
+        const max = +(txtV(p).match(/Minha Banca \(\d+\/(\d+)\)/)?.[1] || 20);
+        const plano = planejarBanca(itens, { max, dias: Math.max(1, +cfg.bancaDias || 2), limite: Math.max(0, Math.trunc(+cfg.bancaMaxCancel || 0)), mochilaCheia: mochilaQuaseCheia() });
+        // Não repete o mesmo item em 24 h, para não entrar em ciclo de cancelar e reanunciar.
+        let memoria = {};
+        try { memoria = JSON.parse(localStorage.getItem('arcBotBancaCancelados') || '{}') || {}; } catch (_) {}
+        const agora = Date.now();
+        for (const k of Object.keys(memoria)) if (!(agora - memoria[k] < 86400000)) delete memoria[k];
+        plano.cancelar = plano.cancelar.filter(x => !memoria[x.nome + '|' + x.preco] && !memoria['n|' + x.nome]);
+        let feitos = 0;
+        const confirmar = async (re) => {
+            const box = document.getElementById('cfmBox');
+            if (visivel(box) && re.test(txtV(box))) { clicar(document.getElementById('cfmYes')); await espera(700); }
+        };
+        for (const x of plano.cancelar) {
+            if (chefeChamando()) return feitos;
+            if (!x.cancelar || !x.el.isConnected) continue;
+            clicar(x.cancelar); await espera(900);
+            await confirmar(/cancel|devolv|retir|remov/i);
+            memoria['n|' + x.nome] = Date.now();
+            try { localStorage.setItem('arcBotBancaCancelados', JSON.stringify(memoria)); } catch (_) {}
+            evento(`Valtor: cancelei ${x.nome} (${num(x.preco)} ouro · ${x.motivo}); volta a ser anunciado pelo preço atual`);
+            feitos++;
+        }
+        for (const x of plano.renovar) {
+            if (chefeChamando()) return feitos;
+            if (!x.renovar || !x.el.isConnected) continue;
+            clicar(x.renovar); await espera(900);
+            await confirmar(/renov/i);
+            evento(`Valtor: renovei ${x.nome} (${num(x.preco)} ouro)`);
+            feitos++;
+        }
+        if (feitos) await espera(600);
+        return feitos;
+    }
     function precoTabela(it) {
         const lend = it.rar === 'LENDÁRIO';
         if (it.cat === 'A') return lend ? cfg.precoALend : cfg.precoA;
@@ -1915,6 +2086,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
         clicar(p.querySelector('.rmk-htab[data-mtab="comprar"]')); await espera(500);
         clicar(p.querySelector('.rmk-fita[data-rview="vender"]')); await espera(1100);
         const banca = () => { const m = txtV(p).match(/Minha Banca \((\d+)\/(\d+)\)/); return m ? [+m[1], +m[2]] : [0, 20]; };
+        try { await cuidarDaBanca(p); } catch (e) { if (e.name === 'ArcPausa') throw e; evento('Valtor: manutenção da banca parou · ' + e.message); }
         let anunciados = 0;
         let resultado = 'ok';
         for (const rar of ['LENDÁRIO', 'ÉPICO', 'RARO']) {
@@ -1928,13 +2100,25 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
                 const f = p.querySelector('.rmk-form');
                 if (!f || !f.querySelector('#btnMktSell')) { pulados.add(el.dataset.pbid); return false; }
                 clicar(f.querySelector('[data-rmodo="venda"]')); await espera(250);
-                clicar(f.querySelector('[data-mcur="gold"]')); await espera(800);
-                const media = parseFloat((txtV(f.querySelector('.rmk-media .rmk-preco')) || '').replace(/\./g, '').replace(',', '.'));
+                // 2.13.0: o formulário abre em Denário. Só lê a média depois que Ouro estiver marcado e a
+                // média tiver sido redesenhada. Antes a média em Denário virava preço em ouro (ex.: 94 com média 2.740).
+                const mediaAntes = txtV(f.querySelector('.rmk-media'));
+                const ouroBt = () => f.querySelector('[data-mcur="gold"]');
+                clicar(ouroBt());
+                let ouroOk = false;
+                for (let i = 0; i < 12; i++) {
+                    await espera(250);
+                    if (ouroBt()?.classList.contains('is-on') && (i >= 3 || txtV(f.querySelector('.rmk-media')) !== mediaAntes)) { ouroOk = true; break; }
+                }
+                if (!ouroOk) { evento(`Valtor: não confirmei a moeda Ouro para ${it.nome}; pulei`); pulados.add(el.dataset.pbid); return false; }
+                const media = numeroBR(txtV(f.querySelector('.rmk-media .rmk-preco')));
                 let preco, como;
                 if (media > 0 && !/Ninguém mais está vendendo/i.test(txtV(f))) {
                     preco = Math.max(1, Math.floor(media * (1 - cfg.descontoMercado / 100)));
                     como = `mercado ${Math.round(media)} −${cfg.descontoMercado}%`;
                 } else { preco = precoTabela(it); como = 'tabela'; }
+                // Trava de segurança: nunca anuncia abaixo de 30% da tabela da categoria.
+                if (preco < precoTabela(it) * 0.3) { preco = precoTabela(it); como = 'tabela (média suspeita ' + Math.round(media) + ')'; }
                 const inp = f.querySelector('input[type=number]');
                 if (!inp) { pulados.add(el.dataset.pbid); return false; }
                 setValor(inp, preco); await espera(300);
@@ -2105,6 +2289,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
             autoLigadoNestaArena = false;      // saiu da arena: na próxima entrada liga de novo
             if (['chefesXP', 'chefesMineracao'].includes(RT?.atividadeAtual()) || (RT?.atividadeAtual() === 'chefesPesca' && campoXP())) {
                 if (!cfg.entrarChefes) { campoXP()?.interromper(); status('entrada em chefes desligada · ative em Funções'); return; }
+                if (manutencaoMista()) return;
                 procurarChefe();
                 return;
             }
@@ -2273,6 +2458,8 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
  <div class="pag" data-p="venda">
   <div class="sec">Preço</div>
   <div class="fld"><span>Abaixo da média do mercado (%)</span><input type="number" min="0" max="50" data-cfg="descontoMercado"></div>
+  <div class="fld" title="Com a banca cheia, libera anúncios parados há mais dias que isso"><span>Banca · dias sem vender</span><input type="number" min="1" max="7" data-cfg="bancaDias"></div>
+  <div class="fld" title="Máximo de anúncios cancelados em cada rodada de vendas"><span>Banca · cancelar por rodada</span><input type="number" min="0" max="20" data-cfg="bancaMaxCancel"></div>
   <div class="sec">Sem ninguém vendendo (tabela, em ouro)</div>
   <div class="fld"><span>Categoria B · Raro/Épico</span><input type="number" data-cfg="precoB"></div>
   <div class="fld"><span>Categoria B · Lendário</span><input type="number" data-cfg="precoBLend"></div>
@@ -2289,7 +2476,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
   <div class="fld"><span>Dificuldade</span><select id="arcbot-dif"><option value="0">Mais alta (auto)</option><option value="1">Normal</option><option value="2">Veterano</option><option value="3">Elite</option><option value="4">Pesadelo</option><option value="5">Calamidade</option><option value="6">Apocalipse</option></select></div>
   <div class="sec">Poções (abaixo de %)</div>
   <div class="fld"><span>Vida</span><input type="number" min="0" max="100" data-cfg="hp"></div>
-  ${RT ? '<div class="fld" title="Só com mais de 50 poções e Vida habilitada. Zero desativa a antecipação."><span>Vida T3 · Lichmor e Vulkaris (%)</span><input type="number" min="0" max="100" data-cfg="hpT3" aria-label="Vida T3 · Lichmor e Vulkaris (%)"></div>' : ''}
+  ${RT ? '<div class="fld" title="Todos os chefes globais T3 ou acima. Só com mais de 50 poções e Vida habilitada. Zero desativa a antecipação."><span>Vida T3+ · chefes globais (%)</span><input type="number" min="0" max="100" data-cfg="hpT3" aria-label="Vida T3+ · chefes globais (%)"></div>' : ''}
   <div class="fld"><span>Mana</span><input type="number" min="0" max="100" data-cfg="mp"></div>
   <div class="fld"><span>Resistência</span><input type="number" min="0" max="100" data-cfg="res"></div>
   <div class="sec">Farm de poções (função de fundo)</div>
@@ -2391,6 +2578,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
         ['cacada', 'Manter a Caçada ligada', 'religa se cair e sobe a dificuldade'],
         ['ovos', 'Chocar ovos (Fox)', 'até 6 prontos + 6 novos por visita, a cada 5 min'],
         ['vendaLeilao', 'Anunciar no Valtor', 'Raro/Épico/Lendário · Categoria A e B · por ouro'],
+        ['bancaAuto', 'Liberar banca sozinho', 'reprecifica fora da média, renova perto de expirar e libera encalhados'],
         ['vendaFerreiro', 'Vender comuns no Ferreiro', 'equipamentos verdes'],
         ['avisos', 'Avisos no celular (ntfy)', 'drops, mochila cheia, recarga, CAPTCHA'],
         ['avisarVendaLeilao', 'Avisar venda concluída no leilão', 'somente venda confirmada, não anúncio'],
@@ -2662,6 +2850,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
         manutencao() {
             if (!cfg.ligado || comprando || captchaDesde || RT.emEncontro() || sorteioAberto()) return false;
             if (cfg.farmarPocoes && pode('farm-pocoes', 5000) && faltando().length && RT.iniciarFarmPocoes?.()) return true;
+            if (pode('farm-sem-ouro', 60000)) { const lista = faltando(); if (lista.length && semOuroParaPocoes(lista) && iniciarFarmSemOuro()) return true; }
             if (cfg.ovos && pode('ovos', 300000)) { rodarOvos(); return true; }
             if (cacadaHabilitada() && !resultadoCac() && pode('cacada', 60000)) { rodarCacada(); return true; }
             if (cfg.comprarPocoes && pode('compra', 60000)) {
@@ -4977,7 +5166,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
 (function () {
     'use strict';
     if (window.top !== window.self) return;     // só roda na página principal, nunca dentro do iframe do mapa
-    const VERSAO = '0.31.1';
+    const VERSAO = '0.32.0';
     const RT = globalThis.ARCCompletoRuntime;
     const MODOS = ['upar', 'chefesXP', 'mapa', 'pocoes'];
     let campoMisto = null, geracaoCampo = 0, tarefaCampo = null;
@@ -6895,21 +7084,24 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
     let pausaAuto = false;          // true enquanto o bot anda/teleporta (aí o Automático fica desligado de propósito)
     let ultimoXp = '', ultimoXpEm = Date.now(), ultimoNivel = 0;
     async function tarefasPocoes() {
-        if (!RT.core.cfg.farmarPocoes) { RT.concluirFarmPocoes('Farm de poções desligado; retomando a atividade anterior.'); return; }
+        // Farm automático por falta de ouro: mapa e meta próprios, independente da função Farmar poções.
+        const forcado = RT.farmPocoesForcado?.();
+        if (!forcado && !RT.core.cfg.farmarPocoes) { RT.concluirFarmPocoes('Farm de poções desligado; retomando a atividade anterior.'); return; }
+        const meta = forcado?.alvo || POCAO_ALVO;
         const quantidades = POCOES.map(([, , sel]) => qtdBarra(sel));
-        if (quantidades.every(q => q >= POCAO_ALVO)) {
-            status('500 poções de cada tipo; retomando a atividade');
-            RT.concluirFarmPocoes('Farm de poções concluído: 500 de vida, mana e resistência. Retomando a atividade anterior.');
+        if (quantidades.every(q => q >= meta)) {
+            status(`${meta} poções de cada tipo; retomando a atividade`);
+            RT.concluirFarmPocoes(`Farm de poções concluído: ${meta} de vida, mana e resistência. Retomando a atividade anterior.`);
             return;
         }
-        const alvo = MAPAS.find(m => m[0] === RT.core.cfg.farmPocoesMapa);
+        const alvo = MAPAS.find(m => m[0] === (forcado?.mapa || RT.core.cfg.farmPocoesMapa));
         if (!alvo || nivel() < alvo[2]) {
             RT.concluirFarmPocoes();
             RT.pausar('Escolha um mapa de farm de poções liberado para o seu nível.');
             return;
         }
         const atual = quantidades.map(q => isNaN(q) ? '?' : q).join(' / ');
-        status(`farmando poções em ${alvo[1]} · ${atual}/500`);
+        status(`farmando poções em ${alvo[1]} · ${atual}/${meta}`);
         if (!mapaAtual().includes(alvo[1])) {
             if (pode('teleporte-pocoes', 10000)) await irParaMapa(alvo);
             return;
@@ -6922,7 +7114,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
                 return;
             }
             ultimoXpEm = Date.now();
-            status(`farmando poções no spot salvo ${salvo.x},${salvo.y} · ${atual}/500`);
+            status(`farmando poções no spot salvo ${salvo.x},${salvo.y} · ${atual}/${meta}`);
             return;
         }
         if (pode('spot-pocoes', 5000)) await cuidarDoSpot();
@@ -9238,13 +9430,19 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
             if (dados?.dia !== dia) dados = { dia };
             return { nome, chave, dados };
         }
+        function gravar(chave, dados) {
+            memoria.set(chave, dados);
+            try { storage?.setItem(chave, JSON.stringify(dados)); } catch {}
+        }
         function marcar(fim, motivo) {
             const { nome, chave, dados } = registro();
             if (dados.fim || (fim ? !dados.inicio : dados.inicio)) return;
             if (fim) dados.fim = motivo;
             else dados.inicio = true;
-            memoria.set(chave, dados);
-            try { storage?.setItem(chave, JSON.stringify(dados)); } catch {}
+            gravar(chave, dados);
+            // Depois de uma retomada, o novo encerramento não repete o aviso do dia.
+            if (fim && dados.fimAvisado) { runtime.log('Pescaria pausada de novo · ' + motivo); return; }
+            if (fim) { dados.fimAvisado = true; gravar(chave, dados); }
             const titulo = fim ? 'Pescaria do dia concluída' : 'Pescaria iniciada';
             const detalhe = (nome ? nome + ' · ' : '') + motivo;
             runtime.log(titulo + ' · ' + detalhe);
@@ -9255,12 +9453,21 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
             inicio: motivo => marcar(false, motivo),
             fim: motivo => marcar(true, motivo),
             concluida: () => registro().dados.fim || '',
+            // 3.28.7: reabre o dia quando o motivo foi falta de minhocas e elas voltaram.
+            reabrir() {
+                const { chave, dados } = registro();
+                if (!dados.fim) return false;
+                delete dados.fim; gravar(chave, dados);
+                return true;
+            },
         };
     }
 
     // O motor de chefes concede uma janela de pesca e a renova a cada consulta.
-    function criarEsperaPesca(runtime, motor, diario, now = Date.now) {
-        let livre = null, consulta = 0, controle = 0, limite = 0;
+    const MINHOCAS_RETOMAR = 20;
+    const semIscas = (motivo) => /minhoca|isca/i.test(motivo || '') && !/limite/i.test(motivo || '');
+    function criarEsperaPesca(runtime, motor, diario, now = Date.now, contarIscas = () => undefined) {
+        let livre = null, consulta = 0, controle = 0, limite = 0, conferirIscas = 0;
         let favoritos = new Set(), preferencia = null, suspensa = '', dia = '', revisar = 0;
         let consultando = false, proximo = '', nasceuAte = 0;
         function interromper() {
@@ -9281,6 +9488,15 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
             if (now() >= revisar) {
                 revisar = now() + 1000;
                 if (dia !== diario.dia()) { dia = diario.dia(); suspensa = ''; motor.reiniciar(); }
+                // As minhocas caem na Caçada. Com estoque de novo, volta a pescar no mesmo dia.
+                if (suspensa && semIscas(suspensa) && now() >= conferirIscas) {
+                    conferirIscas = now() + 60000;
+                    let qtd; try { qtd = contarIscas(); } catch (_) {}
+                    if (Number.isFinite(qtd) && qtd >= MINHOCAS_RETOMAR && diario.reabrir?.() !== false) {
+                        suspensa = ''; motor.reiniciar();
+                        runtime.log('Pescaria retomada · ' + qtd + ' minhocas na mochila');
+                    }
+                }
                 if (!suspensa) {
                     const fim = diario.concluida();
                     if (fim) suspender(fim);
@@ -9311,6 +9527,8 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
         return {
             tick, interromper, acompanhar, somenteChefes, suspender,
             navegando: () => false,
+            // Linha na água: a manutenção espera para não perder a isca.
+            ocupado: () => { try { return !!livre && !!motor.emEncontro?.(); } catch (_) { return false; } },
             podeConsultar: aberta => aberta || consultando || now() >= consulta,
             consultar() { if (!consultando) consulta = now(); consultando = true; },
             avisarNascimento(key) {
@@ -9508,7 +9726,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
         };
         const motor = criarPesca(opcoes);
         const combinado = criarPesca({ ...opcoes, modo: 'chefesPesca', aoParar: motivo => misto.suspender(motivo) });
-        const misto = criarEsperaPesca(runtime, combinado, diario);
+        const misto = criarEsperaPesca(runtime, combinado, diario, Date.now, opcoes.getMinhocas);
         runtime.registrar('pesca', motor);
         runtime.registrar('chefesPesca', misto);
         setInterval(() => {
@@ -9516,7 +9734,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
             else if (runtime.atividadeAtual() === 'pesca') motor.tick();
         }, 40);
     }
-    return { diarioPesca, criarEsperaPesca, criarPesca, dentroDaZona, iniciar };
+    return { MINHOCAS_RETOMAR, diarioPesca, criarEsperaPesca, criarPesca, dentroDaZona, iniciar };
 });
 
 (function(factory){
@@ -11055,7 +11273,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.28.6';
+    const VERSAO = '3.29.0';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',

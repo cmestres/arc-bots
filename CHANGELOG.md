@@ -2,6 +2,17 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## 3.29.0
+
+- **Valtor anunciava itens pelo preço em Denário.** O formulário de venda abre em Denário e o bot lia a média antes de a troca para Ouro valer. Resultado: anúncios como Arco Veloz Épico por 94 de ouro (média 2.740) e Talismã Celeste por 158 (média 12.539). Agora o bot confere que Ouro está marcado e que a média foi atualizada antes de ler; se não confirmar, pula o item. Também nunca anuncia abaixo de 30% da tabela da categoria.
+- **Funções → Liberar banca sozinho** (ligada por padrão). Em cada rodada de vendas, antes de anunciar: cancela e reanuncia anúncios 30% ou mais abaixo da média do jogo (preço errado) e 5% ou mais acima (alguém vendeu mais barato); com a banca cheia, libera os parados há mais de **Ajustes → Banca · dias sem vender** (padrão 2), dos mais baratos para os mais caros; renova o que volta pelo Correio em menos de 24 h. No máximo **Banca · cancelar por rodada** (padrão 3), nunca com a mochila 95% cheia e nunca o mesmo item duas vezes em 24 h.
+- **Modos combinados** (Chefes + Upar, Chefes + Mineração, Chefes + Pescaria) agora param a espera para vendas, ovos e reposição de poções, do mesmo jeito que param pelo chefe. Antes nada disso rodava e a mochila, a banca e o estoque de poções se esgotavam. Na Pescaria, espera a linha terminar para não perder a isca.
+- **Sem ouro para poções**: liga sozinho o farm de poções no mapa mais fácil até 250 de cada tipo, mesmo com a função Farmar poções desligada e nos modos combinados. Os chefes ficam pausados durante o farm e voltam ao terminar. Aviso no ntfy.
+- **Poções nos chefes T3+**: a antecipação de **Vida T3+** (padrão 85%) passa a valer para todos os chefes globais T3 ou acima (Vulkaris, Lichmor, Sangrael, Cristalith, Asurak, Abyssor, Muralthor e os T4), não só Lichmor e Vulkaris. Nessas arenas a vida pode beber a cada 50 ms em vez de 100 ms. O jogo não tem recarga de poção fora do PvP. Consumo maior nessas lutas; a reserva de 50 poções continua.
+- **Chefes + Pescaria** volta a pescar no mesmo dia quando junta 20 minhocas na Caçada, sem repetir o aviso de fim do dia. Limite diário e pesqueiros esgotados continuam encerrando o dia.
+- Chefes 2.13.0 e Upar 0.32.0. Gastos: ouro em poções (já existia), possíveis taxas de anúncio ao reanunciar no Valtor. Sem mudanças em builds, tiers ou pontos. Atualize o Bot Completo, recarregue o jogo e religue **Anunciar no Valtor** em Funções se tiver desligado.
+- Validação: 274 testes JavaScript e todos os `test-*.js` passaram. Leitura da banca conferida no jogo; o ciclo completo de cancelar e reanunciar ainda não foi observado em partida.
+
 ## 3.28.6
 
 - **Chefes + Pescaria parou de recarregar o jogo à toa.** Durante a pesca, o painel continuava mostrando "abrindo a lista de chefes". O detector de travamento entendia isso como 2 min parado, tentava destravar e, na terceira vez em 10 min, recarregava a página no meio da pesca (aviso "ARC: recarregando o jogo · travou 3 vezes em 10 min"). Agora a pesca mostra a fase atual (lançando, aguardando mordida, fisgando, puxando), e Pescaria, Aguardando favorito, Favorito nasceu e Somente World Boss contam como estados normais. Uma lista de chefes realmente presa continua sendo detectada.

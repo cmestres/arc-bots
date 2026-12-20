@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot de Upar (Arqueira)
 // @namespace    arc-bot-upar
-// @version      0.31.1
+// @version      0.32.0
 // @description  Upa qualquer classe sozinho (perfil de cada classe): caça no mapa certo pro nível, distribui atributos e habilidades, troca de mapa, usa poções e habilidades.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -15,7 +15,7 @@
 (function () {
     'use strict';
     if (window.top !== window.self) return;     // só roda na página principal, nunca dentro do iframe do mapa
-    const VERSAO = '0.31.1';
+    const VERSAO = '0.32.0';
     const RT = globalThis.ARCCompletoRuntime;
     const MODOS = ['upar', 'chefesXP', 'mapa', 'pocoes'];
     let campoMisto = null, geracaoCampo = 0, tarefaCampo = null;
@@ -1929,21 +1929,24 @@
     let pausaAuto = false;          // true enquanto o bot anda/teleporta (aí o Automático fica desligado de propósito)
     let ultimoXp = '', ultimoXpEm = Date.now(), ultimoNivel = 0;
     async function tarefasPocoes() {
-        if (!RT.core.cfg.farmarPocoes) { RT.concluirFarmPocoes('Farm de poções desligado; retomando a atividade anterior.'); return; }
+        // Farm automático por falta de ouro: mapa e meta próprios, independente da função Farmar poções.
+        const forcado = RT.farmPocoesForcado?.();
+        if (!forcado && !RT.core.cfg.farmarPocoes) { RT.concluirFarmPocoes('Farm de poções desligado; retomando a atividade anterior.'); return; }
+        const meta = forcado?.alvo || POCAO_ALVO;
         const quantidades = POCOES.map(([, , sel]) => qtdBarra(sel));
-        if (quantidades.every(q => q >= POCAO_ALVO)) {
-            status('500 poções de cada tipo; retomando a atividade');
-            RT.concluirFarmPocoes('Farm de poções concluído: 500 de vida, mana e resistência. Retomando a atividade anterior.');
+        if (quantidades.every(q => q >= meta)) {
+            status(`${meta} poções de cada tipo; retomando a atividade`);
+            RT.concluirFarmPocoes(`Farm de poções concluído: ${meta} de vida, mana e resistência. Retomando a atividade anterior.`);
             return;
         }
-        const alvo = MAPAS.find(m => m[0] === RT.core.cfg.farmPocoesMapa);
+        const alvo = MAPAS.find(m => m[0] === (forcado?.mapa || RT.core.cfg.farmPocoesMapa));
         if (!alvo || nivel() < alvo[2]) {
             RT.concluirFarmPocoes();
             RT.pausar('Escolha um mapa de farm de poções liberado para o seu nível.');
             return;
         }
         const atual = quantidades.map(q => isNaN(q) ? '?' : q).join(' / ');
-        status(`farmando poções em ${alvo[1]} · ${atual}/500`);
+        status(`farmando poções em ${alvo[1]} · ${atual}/${meta}`);
         if (!mapaAtual().includes(alvo[1])) {
             if (pode('teleporte-pocoes', 10000)) await irParaMapa(alvo);
             return;
@@ -1956,7 +1959,7 @@
                 return;
             }
             ultimoXpEm = Date.now();
-            status(`farmando poções no spot salvo ${salvo.x},${salvo.y} · ${atual}/500`);
+            status(`farmando poções no spot salvo ${salvo.x},${salvo.y} · ${atual}/${meta}`);
             return;
         }
         if (pode('spot-pocoes', 5000)) await cuidarDoSpot();
