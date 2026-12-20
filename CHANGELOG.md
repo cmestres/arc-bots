@@ -2,6 +2,10 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## 3.30.3
+
+- **Aprendizado de Dungeon** saiu do menu de Modo. A gravação fica em **Modo → Dungeon → Mapear esta Dungeon** (ou **Apagar e remapear**), que abre o mesmo gravador com a ajuda de poções, skills e Automático. Gravação de rotina continua no menu. Atualize o Bot Completo e recarregue.
+
 ## 3.30.2
 
 - As opções de **Ajuda ao mapear** (Poções, Skills e buffs, Automático) agora também aparecem em **Modo → Dungeon**, logo abaixo dos botões de modelo. Antes só existiam dentro do painel do Aprendizado. É a mesma configuração nos dois lugares. Atualize o Bot Completo e recarregue.

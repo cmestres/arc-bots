@@ -176,12 +176,12 @@ A Sobrevivência fica ativa neste modo mesmo se **Tomar poções** estiver desli
 
 ## Aprendizado de Dungeon · 3.11.1
 
-1. Atualize o Bot Completo, desative outros bots na aba e recarregue o jogo. Antes de entrar, escolha **Modo → Função → Aprendizado de Dungeon → Aplicar modo e recarregar**.
+1. Atualize o Bot Completo, desative outros bots na aba e recarregue o jogo. Antes de entrar, escolha **Modo → Dungeon**, selecione a Dungeon e clique em **Mapear esta Dungeon** (desde a 3.30.3 não há mais entrada separada no menu).
 2. O gravador substitui os módulos do Bot Completo. Entre manualmente na dungeon que deseja mapear, como a Tumba. Espere **Gravando** e confira se a contagem de posições aumenta ao andar. Se aparecer **Pausado** por causa de uma partida anterior, baixe o arquivo antigo e use **Nova gravação**.
 3. Jogue normalmente, inclusive nas lutas. Use **Marcar** se quiser destacar uma interação. O botão **−** recolhe o painel. A coleta observa o mapa a cada 200 ms e registra a rota, mudanças nos objetivos, objetos e passagens, cliques no canvas e botões do painel da Dungeon. Interações muito rápidas ou mecanismos não expostos pelo jogo podem não aparecer.
 4. Ao concluir, use **Finalizar e baixar JSON**. Se já saiu da Dungeon, os dados continuam disponíveis na mesma aba. Envie o arquivo para análise. Use **Voltar ao bot** para recarregar com o painel normal.
 
-O gravador mantém uma cópia temporária em sessionStorage na aba atual e salva a cada 2 s. Baixe o JSON antes de fechar a aba ou iniciar outra gravação. Se faltar espaço, a gravação pausa e o painel pede a exportação. O gravador não envia dados pela rede e não registra teclas ou conversas. Gravar ou baixar um JSON não adiciona automaticamente uma dungeon: cada mecânica exige integração no motor. Galeria e Tumba já foram integradas na main, conforme descrito acima.
+O gravador mantém uma cópia temporária em sessionStorage na aba atual e salva a cada 2 s. Baixe o JSON antes de fechar a aba ou iniciar outra gravação. Se faltar espaço, a gravação pausa e o painel pede a exportação. O gravador não envia dados pela rede e não registra teclas ou conversas. Desde a 3.30.0, **Salvar como modelo da Dungeon** transforma a gravação numa rota que o modo Dungeon repete. Veja Dungeon com rota gravada, acima.
 
 ## Manual e Dungeon · 3.11.1
 

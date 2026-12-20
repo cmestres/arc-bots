@@ -169,7 +169,7 @@
             opcao($('arc-modo-escolha'), id, nome);
             if (!['rotina', 'pocoes', 'sobrevivencia'].includes(id)) pagina.querySelectorAll('.arc-agenda-modo').forEach(select => opcao(select, id, nome));
         }
-        opcao($('arc-modo-escolha'), 'aprendizado', 'Aprendizado de Dungeon');
+        // 3.30.3: a gravação de Dungeon fica só em Modo → Dungeon → Mapear esta Dungeon.
         opcao($('arc-modo-escolha'), 'gravacao', 'Gravação de rotina');
         for (const dg of runtime.motores.dungeon?.dungeons || []) opcao($('arc-modo-dg'), dg.id, dg.nome);
         const mapas = runtime.motores.mapa?.mapas || [];
