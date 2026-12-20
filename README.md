@@ -1,5 +1,15 @@
 # ARC Bot Completo
 
+## Gravação de rotina · 3.26.0
+
+1. Em **Modo**, selecione **Gravação de rotina** e clique em **Aplicar modo e recarregar**. O bot pausa e o gravador inicia nesta aba. Se houver uma gravação pausada, use **Retomar** ou **Nova gravação**.
+2. Faça a rotina manualmente. Use **Marcar etapa** para explicar o objetivo de um clique, uma espera ou uma mudança de mapa. A nota é opcional e vai para o arquivo. O botão **−** recolhe o painel.
+3. Use **Finalizar e baixar JSON** e envie o arquivo `arc-rotina-*.json` para análise. **Voltar ao bot** recarrega o modo anterior pausado.
+
+O arquivo registra uma sequência com tempos em milissegundos, cliques na interface e no campo, Esc e setas, telas conhecidas, posição e mapa quando disponíveis. As posições são amostradas a cada 250 ms e apenas mudanças são salvas. Os cliques no canvas incluem posição relativa e dimensões. Um clique em um personagem desenhado pode não revelar o nome dele. Nesse caso, marque a etapa com o nome e o resultado esperado.
+
+Os dados ficam no armazenamento de sessão desta aba, separados do aprendizado de Dungeon. O gravador ignora campos de texto e áreas de chat reconhecidas. Não captura vídeo nem envia o arquivo. Confira as notas antes de compartilhar. Baixe antes de fechar a aba ou substituir a gravação. Se atingir o limite local, a gravação pausa e o painel avisa. Para continuar em outro arquivo, baixe o atual e inicie uma nova gravação.
+
 ## Conserto com Osric · 3.25.0
 
 Em **Modo → Chefes + Mineração**, marque **Consertar picareta com Osric**, defina o máximo de ouro por conserto e clique em **Aplicar modo e recarregar**. A opção começa desligada. O teto sugerido de 3.200 vale para cada pagamento e não limita o gasto acumulado.

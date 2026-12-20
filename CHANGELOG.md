@@ -2,6 +2,11 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## 3.26.0
+
+- Atualize o Bot Completo e recarregue a aba. Em **Modo → Gravação de rotina**, aplique o modo para gravar uma demonstração manual com as automações pausadas. Use **Marcar etapa** para notas opcionais e **Finalizar e baixar JSON** antes de fechar a aba.
+- A gravação local inclui trajeto, cliques, menus reconhecidos, Esc e setas. Pode ser pausada e retomada na mesma aba. O aprendizado de Dungeon mantém seus dados separados. Sem mudanças em builds, tiers, pontos ou gastos de ouro.
+
 ## 3.25.0
 
 - Atualize o Bot Completo e recarregue. Em Chefes + Mineração, o conserto com Osric é opcional e vem desligado. Se ativado, procura o Ferreiro com até 5% de durabilidade e permite gastos repetidos de até 3.200 de ouro por conserto por padrão. O teto é configurável.

@@ -47,7 +47,7 @@ function painel() {
 test('painel abre na escolha de modo e mostra opções específicas sem duplicar a tela', () => {
     const h = painel();
     assert.equal(h.$('arc-modos').className, 'pag on');
-    assert.equal(h.$('arc-modo-escolha').children.length, 11);
+    assert.equal(h.$('arc-modo-escolha').children.length, 12);
     h.$('arc-modo-escolha').value = 'sobrevivencia';
     h.$('arc-modos').listeners.change({ target: h.$('arc-modo-escolha') });
     assert.equal(h.$('arc-modo-build').disabled, true);
@@ -198,4 +198,23 @@ test('mapa de caça aparece nos dois modos e preserva escolhas independentes ao 
         assert.equal(salvo.mapa,'','a escolha de campo não altera o chefe de mapa salvo');
         change('arc-modo-escolha','dungeon');assert.equal(h.$('arc-campo-op').hidden,true);
     }finally{global.location=anterior;}
+});
+
+test('Gravação de rotina pausa o bot, recarrega e mantém o modo anterior',()=>{
+    const h=painel(), modo=h.runtime.config.modo;
+    const {location,sessionStorage}=global;
+    let recargas=0;
+    const dados=new Map();
+    try{
+        global.location={reload(){recargas++;}};
+        global.sessionStorage={setItem:(k,v)=>dados.set(k,v)};
+        h.$('arc-modo-escolha').value='gravacao';
+        h.$('arc-modos').listeners.change({target:h.$('arc-modo-escolha')});
+        assert.equal(h.$('arc-modo-build').disabled,true);
+        h.$('arc-modo-aplicar').click();
+        assert.equal(h.cfg.ligado,false);
+        assert.equal(h.runtime.config.modo,modo);
+        assert.equal(dados.get('arcAprendizadoAtivo'),'rotina');
+        assert.equal(recargas,1);
+    }finally{global.location=location;global.sessionStorage=sessionStorage;}
 });
