@@ -412,7 +412,9 @@
             const botoesReais=opcoes.filter(b=>!opcoes.some(outro=>outro!==b && b.contains?.(outro)));
             const b=botoesReais.length===1?botoesReais[0]:null;
             const m=b && rotulo(b).match(preco);
-            return {el,b,valor:m?Number(m[1].replace(/\./g,'')):null,...ficha(texto(el))};
+            const t=texto(el);
+            const sua=t.match(/Sua\s*picareta\b(.*?)(?=\bPróxima\b|$)/i);
+            return {el,b,valor:m?Number(m[1].replace(/\./g,'')):null,...ficha(sua?sua[1]:t)};
         }
         function fechar(el) {
             const x = botao(/^(fechar|[×✕✖x])$/i,el) || [...el.querySelectorAll('[title],span,div')].find(n=>vis(n)&&/^[×✕✖]$/.test(texto(n)));
@@ -647,67 +649,96 @@
         function pausa(m){dizer(m);if(aoPausar)aoPausar(m);else runtime.pausar('Mineração · '+m);}
         const automatico=()=>runtime.config.consertarPicareta===true;
         const precisa=d=>d.dur===0;
-        let buscando=false,pendente=null,procuras=0,dialogos=0,aguardarOsric=0;
+        let buscando=false,pendente=null,procuras=0,dialogos=0,aguardarOsric=0,marchaOsric=null;
+        let avisoAtendido=false,ultimoAvisoQuebra=0,confirmadoEm=-Infinity;
+        const avisoQuebra=s=>/picareta (?:está |foi |se )?(?:quebrada|quebrou)|sem durabilidade/i.test(s.stop||'');
+        const ferramentaInteira=d=>Number.isSafeInteger(d?.dur) && Number.isSafeInteger(d?.max) && d.dur>0 && d.dur<=d.max;
+        function concluirReparo(t,d,loja){
+            runtime.log('Mineração · '+(pendente?'conserto confirmado':'picareta já reparada')+', durabilidade '+d.dur+'/'+d.max);
+            // O aviso pode continuar visível mesmo após o jogo atualizar a ferramenta.
+            avisoAtendido=true;ultimoAvisoQuebra=confirmadoEm=t;
+            pendente=null;buscando=false;procuras=dialogos=aguardarOsric=0;marchaOsric=null;
+            verificada=false;etapa='';
+            if(loja && !ui.fechar(loja.el))return pausa('Feche o Ferreiro.');
+            espera=t+500;
+        }
         function reparar(s,t,loja){
             if(pendente){
-                if(t-pendente.t<3000)return;
-                if(loja || s.el){
-                    const d=loja || s.info;
-                    if(!(d?.dur>pendente.dur && d.dur<=d.max && !precisa(d))){
-                        if(t-pendente.t<8000)return;
-                        return pausa('Conserto sem confirmação. Confira a picareta antes de continuar.');
-                    }
-                    runtime.log('Mineração · conserto confirmado, durabilidade '+d.dur+'/'+d.max);
-                    pendente=null;buscando=false;procuras=dialogos=aguardarOsric=0;verificada=false;etapa='';
-                    if(loja && !ui.fechar(loja.el))return pausa('Feche o Ferreiro.');
-                    espera=t+500;return;
-                }
-                return passo('conferindo conserto',1200,ui.abrir,5);
+                // Após uma luta, captcha ou pausa, a primeira leitura pode vir da
+                // ficha antiga. Reinicia apenas a janela de verificação, sem pagar de novo.
+                if(pendente.t===null)pendente.t=t;
+                const decorrido=t-pendente.t;
+                if(decorrido<3000)return;
+                if(loja && ferramentaInteira(loja))return concluirReparo(t,loja,loja);
+                if(!loja && s.el && ui.prepararPainel?.(s.el)!==false && ferramentaInteira(s.info))
+                    return concluirReparo(t,s.info,null);
+                if(decorrido>=18000)return pausa('Conserto sem confirmação. Confira a picareta antes de continuar.');
+                dizer('conferindo pagamento e durabilidade do conserto');
+                if(!loja && !s.el)ui.abrir();
+                espera=t+1000;
+                return;
             }
             if(loja){
+                if(ferramentaInteira(loja))return concluirReparo(t,loja,loja);
                 const {b,valor,dur,max}=loja;
-                if(dur>0)return pausa('Picareta com durabilidade restante. Confira o Ferreiro.');
-                if(!b || !max || dur!==0 || b.disabled || b.closest?.('[disabled],[aria-disabled="true"]') || b.getAttribute('aria-disabled')==='true')
-                    return passo('aguardando botão Consertar e durabilidade zero no Ferreiro',500,()=>{},10);
+                if(!b || !Number.isSafeInteger(max) || max<=0 || dur!==0 || b.disabled || b.closest?.('[disabled],[aria-disabled="true"]') || b.getAttribute('aria-disabled')==='true')
+                    return passo('aguardando botão Consertar e durabilidade zero no Ferreiro',750,()=>{},20);
                 if(!Number.isSafeInteger(valor) || valor<1)
                     return pausa('Preço ilegível no botão Consertar do Osric. Nenhum ouro gasto.');
                 if(!permitido() || !runtime.canAct(modo))return;
-                pendente={t,dur};espera=t+3000;
+                pendente={t};espera=t+3000;
                 dizer('aguardando confirmação do conserto · '+valor+' de ouro');
                 b.click();
                 runtime.log('Mineração · solicitei conserto com Osric por '+valor+' de ouro.');
                 return;
             }
+            // Deixe o NPC responder antes de repetir o clique, mesmo quando
+            // nenhum painel aparece imediatamente.
+            if(t<aguardarOsric)return;
             if(s.el){
-                if(s.mina && dialogos && (t<aguardarOsric || /Ferreiro|Consertar/i.test(s.t||'')))
-                    return passo('aguardando painel do Osric',400,()=>{},12);
+                if(s.mina && dialogos && /Ferreiro|Consertar/i.test(s.t||''))
+                    return passo('aguardando painel do Osric',750,()=>{},20);
                 if(!s.mina)return passo('viajando para as Minas Profundas',6000,()=>ui.viajar(s.el),2);
                 if(!ui.fechar(s.el))return pausa('Feche Profissões para procurar Osric.');
                 espera=t+500;return;
             }
             if(!s.mina)return passo('Menu → Profissões',1000,ui.abrir,12);
-            if(++procuras>55)return pausa('Osric não localizado. Aproxime-se do Ferreiro.');
             const perto=distancia(s.pos,osric)<=4;
-            const npc=radar?.osric?.();
-            if(!perto && (!npc || (dialogos && distancia(s.pos,osric)>7))){
-                dizer('voltando ao Osric · 20,12');espera=t+1400;
-                ui.campo(s.pos,osric);return;
+            const pos=s.pos.join(',');
+            if(marchaOsric && pos!==marchaOsric.pos){
+                marchaOsric.pos=pos;marchaOsric.mudou=t;
             }
+            if(!perto){
+                if(marchaOsric && t-marchaOsric.desde<25000 && t-marchaOsric.mudou<2500)return;
+                if(++procuras>8)return pausa('Não consegui chegar ao Osric. Confira o caminho até 20,12.');
+                dizer('voltando ao Osric · 20,12');
+                ui.campo(s.pos,osric);
+                marchaOsric={pos,desde:t,mudou:t};
+                espera=t+750;return;
+            }
+            // O clique de interação usa a posição da câmera. Espere o herói parar
+            // no salão antes de calcular o ponto, para não clicar em outra parte do mapa.
+            if(marchaOsric && t-marchaOsric.mudou<500)return;
+            marchaOsric=null;
             if(dialogos>=5)return pausa('O painel do Osric não abriu após 5 tentativas. Confira se há uma janela sobre o NPC.');
-            // O primeiro clique pode só aproximar o herói. Alterne o rótulo
-            // visível com o ponto de interação da gravação após a chegada.
-            const gravado=perto && (!npc || dialogos%2===1);
+            // O ponto observado na gravação funciona mesmo sem o rótulo visual.
+            // Alterne com o rótulo do NPC caso o clique não abra a janela.
+            const npc=radar?.osric?.();
+            const gravado=dialogos%2===0 || !npc;
             const clicou=(gravado && ui.falarOsric?.(s.pos)) || (npc && ui.campo(s.pos,null,npc)) ||
-                (!gravado && perto && ui.falarOsric?.(s.pos));
+                (!gravado && ui.falarOsric?.(s.pos));
             dialogos++;
             dizer((clicou?'falando com Osric':'clique no Osric bloqueado')+' · '+dialogos+'/5');
-            aguardarOsric=t+3000;espera=t+1500;
+            aguardarOsric=t+4000;espera=t+500;
         }
-        // Um chefe pode interromper a conferência, mas não autoriza outro pagamento.
+        // Preserva uma quebra em andamento e, principalmente, um pagamento já
+        // enviado. Cada retomada refaz apenas a aproximação/abertura necessária.
         function parar(){
             if(trocando)ui.cancelarTroca?.();
             trocando=false;fimDesde=null;semClique=0;posicao='';parado=0;
-            buscando=false;procuras=dialogos=aguardarOsric=0;travado=0;viuBarra=false;premioAnterior=null;semAlvoDesde=0;radar?.limpar();inicioRadar=null;deslocamento=null;passos=0;ignorarAte=0;ritmo=estimador();lote=0;coletaPronta=false;estavelDesde=null;ate.clear();espera=0;etapa='';anterior=null;alvo=null;verificada=false;falhas=0;estado='pausado';}
+            if(pendente)pendente.t=null;
+            procuras=dialogos=aguardarOsric=0;marchaOsric=null;
+            travado=0;viuBarra=false;premioAnterior=null;semAlvoDesde=0;radar?.limpar();inicioRadar=null;deslocamento=null;passos=0;ignorarAte=0;ritmo=estimador();lote=0;coletaPronta=false;estavelDesde=null;ate.clear();espera=0;etapa='';anterior=null;alvo=null;verificada=false;falhas=0;estado='pausado';}
         function passo(nome, ms, acao, max=4){
             const t=agora();
             // 3.38.0: mais de 45 s sem passar pela mesma etapa recomeça a conta (antes pausava na segunda leitura vazia).
@@ -718,16 +749,51 @@
             dizer(nome);espera=t+ms;acao();
         }
         function tick(){
-            if(!runtime.canAct(modo) || !permitido() || agora()<espera) return;
+            if(!runtime.canAct(modo) || !permitido()){
+                if(pendente)pendente.t=null;
+                return;
+            }
+            if(agora()<espera)return;
             try {
                 if(trocando)return rodarTroca(agora());
                 const s=ui.ler(!!alvo), t=agora();
+                const repararAtivo=automatico();
+                const aviso=avisoQuebra(s);
+                if(aviso)ultimoAvisoQuebra=t;
+                else if(t-ultimoAvisoQuebra>=3000)avisoAtendido=false;
+                const quebra=aviso && !avisoAtendido;
+                const problema=s.stop && !(aviso && (repararAtivo || avisoAtendido || pendente));
+                if(!radar && s.mina && (s.pos?.[0]>65 || s.pos?.[1]>55))return pausa('Volte ao salão inicial das Minas Profundas.');
+                if(s.mina && /(?:andar\\s*[2-5]|[2-5]º?\\s*andar)/i.test(s.mapa||''))return pausa('Rota disponível apenas no primeiro andar.');
+                if(!s.pos){estavelDesde=null;return passo('aguardando mapa',2000,()=>{},15);}
+                // Confirme o pagamento ou trate uma quebra antes de mexer na Caçada.
+                if(!problema && (repararAtivo || pendente)){
+                    const loja=s.mina && (!verificada || buscando || pendente || quebra) ? ui.ferreiro?.() : null;
+                    const zeroFicha=s.info && !s.info.sem && precisa(s.info);
+                    const zeroFerreiro=loja && precisa(loja);
+                    if(!pendente && !buscando && !loja && zeroFicha && s.el && ui.prepararPainel?.(s.el)===false){
+                        dizer('abrindo Mineração → Início para conferir a ferramenta');espera=t+600;return;
+                    }
+                    // A ficha pode apresentar o valor antigo logo depois que o
+                    // Ferreiro confirmou o novo. Reabra para pedir dados atualizados.
+                    if(!pendente && !buscando && !quebra && t-confirmadoEm<10000 && (zeroFicha || zeroFerreiro)){
+                        const el=loja?.el || s.el;
+                        if(el && !ui.fechar(el))return pausa('Feche a ficha para atualizar a durabilidade.');
+                        dizer('atualizando ficha após o conserto');espera=t+1200;return;
+                    }
+                    if(quebra || pendente || buscando || zeroFerreiro || zeroFicha){
+                        if(!buscando){
+                            buscando=true;dialogos=aguardarOsric=0;alvo=deslocamento=anterior=null;verificada=false;
+                            lote=falhas=0;ritmo=estimador();viuBarra=false;
+                        }
+                        return reparar(s,t,loja);
+                    }
+                }else if(!repararAtivo && !pendente)buscando=false;
                 const manterOndas=runtime.core?.cfg?.cacada;
                 if(preferenciaOndas!==manterOndas){
                     preferenciaOndas=manterOndas;coletaPronta=false;estavelDesde=null;
                 }
                 if(!s.mina || !coletaPronta){
-                    if(!s.pos){estavelDesde=null;return passo('aguardando mapa',1500,()=>{},20);}
                     if(!runtime.prepararColeta()){
                         coletaPronta=false;estavelDesde=null;
                         return passo('preparando Caçada para a coleta',1250,()=>{},30);
@@ -737,22 +803,7 @@
                     if(!coletaPronta)runtime.log('Mineração · preparando busca com manutenção da Caçada '+(manterOndas?'ligada':'desligada'));
                     coletaPronta=true;
                 }
-                const repararAtivo=automatico();
-                const quebra=repararAtivo && /picareta (?:está |foi |se )?(?:quebrada|quebrou)|sem durabilidade/i.test(s.stop||'');
-                if(s.stop && !quebra) return pausa(s.stop);
-                if(!radar && s.mina && (s.pos?.[0]>65 || s.pos?.[1]>55))return pausa('Volte ao salão inicial das Minas Profundas.');
-                if(s.mina && /(?:andar\s*[2-5]|[2-5]º?\s*andar)/i.test(s.mapa||''))return pausa('Rota disponível apenas no primeiro andar.');
-                if(!s.pos) return passo('aguardando mapa',2000,()=>{},15);
-                if(repararAtivo){
-                    const loja=s.mina && (!verificada || buscando || pendente || quebra) ? ui.ferreiro?.() : null;
-                    if(quebra || pendente || buscando || (loja && precisa(loja)) || (s.info && !s.info.sem && precisa(s.info))){
-                        if(!buscando){
-                            buscando=true;dialogos=aguardarOsric=0;alvo=deslocamento=anterior=null;verificada=false;
-                            lote=falhas=0;ritmo=estimador();viuBarra=false;
-                        }
-                        return reparar(s,t,loja);
-                    }
-                }
+                if(problema)return pausa(s.stop);
                 if(!s.mina && (alvo || lote))return pausa('Saiu das Minas durante a coleta.');
                 const visiveis=radar && s.mina ? radar.ler(!alvo && !s.el).filter(r=>naRegiao(s.pos,r)) : [];
                 if(visiveis.length && radar && !alvo && !deslocamento && podeLog<t){
@@ -895,7 +946,7 @@
         function cancelarTroca(){
             if(trocando){ui.cancelarTroca?.();trocando=false;fimDesde=null;}
         }
-        return {tick,parar,cancelarTroca,ocupado:()=>!!(trocando || buscando || pendente || alvo),resumo:()=>estado+' · '+total+(total===1?' lote com XP':' lotes com XP')+(anterior?ritmo.resumo(anterior,lote):'')};
+        return {tick,parar,cancelarTroca,emReparo:()=>!!(buscando || pendente),ocupado:()=>!!(trocando || buscando || pendente || alvo),resumo:()=>estado+' · '+total+(total===1?' lote com XP':' lotes com XP')+(anterior?ritmo.resumo(anterior,lote):'')};
     }
     function criarEsperaChefes(runtime,ui,agora=Date.now,radar=null){
         const TEMPO_CONTROLE=3000;
@@ -903,7 +954,16 @@
         let agenda=null,ultimoControle=null,preferencia=null,favoritos=new Set();
         // O controlador continua ativo sem abrir janelas. Sua autorização e
         // o prazo memorizado do próximo chefe são independentes.
-        const permitido=()=>!suspensa && !consultando && !!livre && agora()<controleAte && agora()<proximaConsulta &&
+        function limiteConsulta(){
+            // Uma consulta periódica pode esperar pelo Ferreiro. Nascimento
+            // conhecido, favorito vivo e eventos de spawn mantêm a prioridade.
+            if(!livre || suspensa || consultando || !motor.emReparo() || !agenda || agenda.chefes?.some(c=>c.vivo))
+                return proximaConsulta;
+            const horarios=(agenda.chefes||[]).map(c=>c.proximoEm).filter(Number.isFinite);
+            const limiteFavorito=horarios.length?Math.min(...horarios)-10000:Infinity;
+            return Math.min(proximaConsulta+30000,limiteFavorito);
+        }
+        const permitido=()=>!suspensa && !consultando && !!livre && agora()<controleAte && agora()<limiteConsulta() &&
             runtime.canAct('chefesMineracao') && !runtime.emEncontro() && livre();
         const motor=criar(runtime,ui,agora,radar,{modo:'chefesMineracao',permitido,
             podeCacar:()=>permitido() && proximaConsulta-agora()>6000 && !agenda?.chefes?.some(c=>c.vivo),
@@ -939,10 +999,10 @@
         function tick(){
             if(!livre)return;
             // A manutenção bloqueia cliques temporariamente. Preserve a coleta e a agenda.
-            if(runtime.core?.cuidandoOndas?.() && agora()<proximaConsulta && !runtime.emEncontro()){
+            if(runtime.core?.cuidandoOndas?.() && agora()<limiteConsulta() && !runtime.emEncontro()){
                 controleAte=agora()+TEMPO_CONTROLE;return;
             }
-            if(agora()>=controleAte || agora()>=proximaConsulta || !runtime.canAct('chefesMineracao') || runtime.emEncontro()){
+            if(agora()>=controleAte || agora()>=limiteConsulta() || !runtime.canAct('chefesMineracao') || runtime.emEncontro()){
                 interromper();return;
             }
             // Abrir a lista ou mudar para Favoritos suspende os cliques por um
@@ -953,7 +1013,7 @@
         return {
             tick,interromper,permitido,navegando:()=>false,ocupado:()=>!!livre && motor.ocupado(),
             acompanhar,
-            podeConsultar(listaVisivel=false){return listaVisivel || consultando || agora()>=proximaConsulta;},
+            podeConsultar(listaVisivel=false){return listaVisivel || consultando || agora()>=limiteConsulta();},
             consultar(){acompanhar();motor.cancelarTroca();consultando=true;},
             avisarNascimento(key){
                 if(!favoritos.has(key))return;

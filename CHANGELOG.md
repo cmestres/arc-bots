@@ -2,6 +2,13 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## 3.38.4
+
+- **Mineração e Chefes + Mineração:** a confirmação de durabilidade encerra o reparo, mesmo com o aviso de quebra ainda na tela. A ficha de profissão é atualizada se ainda exibir a durabilidade anterior.
+- Aguarda a chegada ao Osric e a resposta do NPC antes de clicar novamente. O pagamento pendente continua em verificação após chefes, pausas e captcha, sem enviar outro clique de pagamento.
+- Uma consulta periódica de favoritos sem horário imediato pode esperar até 30 s pelo conserto. O nascimento de um favorito e a janela de 10 s antes de um horário conhecido continuam prioritários.
+- Atualize o Bot Completo e recarregue. O gasto continua autorizado apenas com a opção de conserto ligada e a ferramenta quebrada. Sem alterações em builds, tiers ou distribuição de pontos.
+
 ## 3.38.3
 
 - **A regra por tier virou um perfil reutilizável por qualquer personagem.** Em **Vendas → Perfil deste personagem**, escolha **Tradicional** ou **Tiers**. A escolha é salva separadamente pelo nick e vale após recarregar, sem alterar os outros personagens.

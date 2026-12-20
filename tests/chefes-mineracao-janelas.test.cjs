@@ -89,3 +89,38 @@ test('fecha a lista pelo controle do contêiner de Favoritos sem depender da jan
     visivel=true;janela.querySelectorAll=()=>[];
     assert.equal(ui.fecharChefes(),false,'ausência de controle é informada ao coordenador');
 });
+
+function reparoPertoDaConsulta(horario=null){
+    let now=20000,quebrou=false,viagens=0;
+    const ui={
+        ler:()=>({mina:true,pos:[150,85],stop:quebrou?'picareta quebrada':undefined}),
+        agendaChefes:()=>({pronta:true,chefes:[{key:'ignaroth',nome:'Ignaroth',proximoEm:horario}]}),
+        favoritosAtuais:()=>['ignaroth'],
+        fecharChefes:()=>true,campo(){viagens++;return true;},
+        cancelar(){}
+    };
+    const runtime={config:{consertarPicareta:true},canAct:()=>true,emEncontro:()=>false,
+        prepararColeta:()=>false,status(){},log(){}};
+    const radar={ler:()=>[],limpar(){}};
+    const motor=criarEsperaChefes(runtime,ui,()=>now,radar);
+    motor.aguardar(()=>true);
+    // A quebra acontece um segundo antes do prazo de consulta da agenda.
+    now=79000;quebrou=true;motor.acompanhar();motor.tick();
+    assert.equal(viagens,1);assert.equal(motor.ocupado(),true);
+    return {motor,ir(t){now=t;motor.acompanhar();},get viagens(){return viagens;}};
+}
+test('consulta periódica sem horário pode esperar pelo conserto, com limite de 30 segundos',()=>{
+    const h=reparoPertoDaConsulta();
+    for(const t of [80000,82000,84000,86000,88000,90000,92000,94000,96000,98000,100000,102000,104000,106000,108000,109999]){
+        h.ir(t);assert.equal(h.motor.podeConsultar(),false);
+    }
+    h.ir(110000);assert.equal(h.motor.podeConsultar(),true);
+});
+test('reparo não adia a consulta 10 segundos antes de um favorito conhecido ou seu nascimento',()=>{
+    const h=reparoPertoDaConsulta(90000);
+    h.ir(80000);assert.equal(h.motor.podeConsultar(),true);
+    const outro=reparoPertoDaConsulta();
+    outro.ir(81000);assert.equal(outro.motor.podeConsultar(),false);
+    outro.motor.avisarNascimento('ignaroth');
+    assert.equal(outro.motor.podeConsultar(),true);
+});
