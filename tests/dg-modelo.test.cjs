@@ -130,3 +130,19 @@ test('bot de Dungeon segue o modelo depois do combate e aceita Dungeons só com 
     const ini = completo.indexOf("if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {");
     assert.ok(completo.indexOf('globalThis.ARC_DG_MODELOS_EMBUTIDOS', ini) > ini, 'Aprendizado também carrega os modelos');
 });
+
+test('ajuda do Aprendizado: poções, skills e Automático conforme as opções', () => {
+    const { decidirAjuda, lerAjuda } = require('../unificado/aprendizado.js');
+    const cfg = { hp: 70, mp: 50, res: 40 };
+    const tudo = { pocoes: true, skills: true, auto: true };
+    assert.deepEqual(decidirAjuda({ opcoes: tudo, cfg, vida: 60, mana: 40, res: 30, inimigoPerto: true, autoLigado: false }),
+        ['pocao:hp', 'pocao:mp', 'pocao:st', 'skills', 'auto:on']);
+    assert.deepEqual(decidirAjuda({ opcoes: tudo, cfg, vida: 90, mana: 90, res: 90, inimigoPerto: false, autoLigado: true }), ['auto:off']);
+    assert.deepEqual(decidirAjuda({ opcoes: { pocoes: true, skills: false, auto: false }, cfg, vida: 60, mana: 90, res: 90, inimigoPerto: true }), ['pocao:hp']);
+    assert.deepEqual(decidirAjuda({ opcoes: tudo, cfg, vida: 0, mana: 10, res: 10, inimigoPerto: true }), [], 'morto não bebe');
+    assert.deepEqual(decidirAjuda({ opcoes: tudo, cfg, vida: 50, mana: 10, res: 10, inimigoPerto: true, morto: true }), []);
+    const st = { v: null, getItem: () => st.v, setItem() {} };
+    assert.deepEqual(lerAjuda(st), tudo, 'tudo ligado por padrão');
+    st.v = JSON.stringify({ auto: false }); assert.deepEqual(lerAjuda(st), { pocoes: true, skills: true, auto: false });
+    st.v = '{x'; assert.deepEqual(lerAjuda(st), tudo);
+});

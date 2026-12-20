@@ -132,6 +132,77 @@
         return { run, registrar, marcar, alternar, emCampo: () => !!atual,
             nome: () => atual && (run.mapas[atual.indice].nome || 'Dungeon') };
     }
+    // ---------- Ajuda durante a gravação ----------
+    // Você anda e decide o caminho. O bot só bebe poções, solta skills e liga o Automático nas lutas,
+    // com os limites e teclas de Ajustes. Os cliques do bot não são confiáveis (isTrusted) e não viram ações gravadas.
+    const AJUDA = 'arcAprendizadoAjudaV1';
+    function lerAjuda(storage) {
+        let v = {}; try { v = JSON.parse(storage.getItem(AJUDA) || '{}') || {}; } catch (_) {}
+        return { pocoes: v.pocoes !== false, skills: v.skills !== false, auto: v.auto !== false };
+    }
+    function pct(doc, cls) {
+        const w = parseFloat(doc.querySelector('.' + cls)?.firstElementChild?.style.width);
+        return w >= 0 && w <= 100 ? w : NaN;
+    }
+    // Decide o que fazer neste instante. Função pura para testes.
+    function decidirAjuda({ opcoes, cfg, vida, mana, res, inimigoPerto, autoLigado, morto }) {
+        const acoes = [];
+        if (morto || !(vida > 0)) return acoes;
+        if (opcoes.pocoes) {
+            if (vida < (+cfg.hp || 0)) acoes.push('pocao:hp');
+            if (mana < (+cfg.mp || 0)) acoes.push('pocao:mp');
+            if (res < (+cfg.res || 0)) acoes.push('pocao:st');
+        }
+        if (inimigoPerto && opcoes.skills) acoes.push('skills');
+        if (opcoes.auto && inimigoPerto && !autoLigado) acoes.push('auto:on');
+        if (opcoes.auto && !inimigoPerto && autoLigado) acoes.push('auto:off');
+        return acoes;
+    }
+    function criarAjuda(root, doc, storage, agora = Date.now) {
+        const vezes = {};
+        const pode = (k, ms) => { const t = agora(); if ((vezes[k] || 0) + ms > t) return false; vezes[k] = t; return true; };
+        const clicar = (el) => {
+            const o = { bubbles: true, cancelable: true, pointerId: 1, isPrimary: true, button: 0 };
+            for (const t of ['pointerdown', 'mousedown', 'pointerup', 'mouseup']) el.dispatchEvent(t.startsWith('pointer') ? new root.PointerEvent(t, o) : new root.MouseEvent(t, o));
+            el.click();
+        };
+        const pronta = (b) => b && !b.disabled && !b.classList.contains('zero') && !b.classList.contains('rcb-recarga');
+        const teclas = (s) => String(s || '').split(',').map(x => x.trim().toUpperCase()).filter(Boolean);
+        let skillI = 0, autoNosso = false;
+        return function passo(f) {
+            const opcoes = lerAjuda(storage);
+            if (!opcoes.pocoes && !opcoes.skills && !opcoes.auto) return '';
+            let cfg = {}; try { cfg = JSON.parse(storage.getItem('arcBotCfg') || '{}') || {}; } catch (_) {}
+            cfg = { hp: 70, mp: 50, res: 40, skills: '4,5,6,7,Q,E,Z', buffs: 'X', ...cfg };
+            let d = null, inimigoPerto = false;
+            try {
+                d = f?.VT_MP?._dbg?.();
+                const vivos = (f?.VT_MP?._inim?.() || []).filter(m => !m.morto && !(m.stats && (m.stats.dead || m.stats.hp <= 0)));
+                inimigoPerto = !!d && vivos.some(m => Math.hypot(m.x - d.x, m.y - d.y) < 260);
+            } catch (_) {}
+            const acoes = decidirAjuda({ opcoes, cfg, vida: pct(doc, 'rpv-hp'), mana: pct(doc, 'rpv-mp'), res: pct(doc, 'rpv-st'),
+                inimigoPerto, autoLigado: !!d?.auto, morto: !!d?.morto });
+            for (const a of acoes) {
+                if (a.startsWith('pocao:')) {
+                    const sel = { hp: '.rcb-pot.rcb-hp', mp: '.rcb-pot.rcb-mp', st: '.rcb-pot.rcb-stp' }[a.slice(6)];
+                    const b = doc.querySelector(sel);
+                    if (pronta(b) && pode(a, 100)) clicar(b);
+                } else if (a === 'skills' && pode('skill', 120)) {
+                    const barra = new Map();
+                    for (const b of doc.querySelectorAll('button.rcb-sk')) {
+                        if (!pronta(b) || b.classList.contains('vazio')) continue;
+                        const t = (b.innerText || '').trim().split(/\s+/).pop().toUpperCase();
+                        if (t && !barra.has(t)) barra.set(t, b);
+                    }
+                    const ordem = [...teclas(cfg.buffs), ...teclas(cfg.skills)].filter(t => barra.has(t));
+                    if (ordem.length) { skillI = (skillI + 1) % ordem.length; clicar(barra.get(ordem[skillI])); }
+                } else if (a === 'auto:on' && pode('auto', 1500)) { try { f.VT_MP.auto(true); autoNosso = true; } catch (_) {} }
+                // Só desliga o Automático que a própria ajuda ligou.
+                else if (a === 'auto:off' && autoNosso && pode('auto', 1500)) { try { f.VT_MP.auto(false); autoNosso = false; } catch (_) {} }
+            }
+            return acoes.length ? 'ajudando: ' + acoes.map(a => a.split(':')[0]).filter((v, i, l) => l.indexOf(v) === i).join(', ') : '';
+        };
+    }
     function montar(root, doc, storage) {
         let dados, aviso = '', erro = '', anterior, ultimoSalvo = 0;
         try { dados = JSON.parse(storage.getItem(CHAVE)); } catch (_) { aviso = 'Não consegui recuperar a gravação anterior.'; }
@@ -148,12 +219,21 @@
           button:hover{background:#395578}button:disabled{opacity:.5;cursor:default}
           #exportar{background:#69e3c4;color:#082127;font-weight:700;width:100%;margin:8px 0}
           #modelo{background:#f0c870;color:#2a1d04;font-weight:700;width:100%;margin:0 0 8px}
+          fieldset{border:1px solid #426077;border-radius:8px;margin:8px 0 0;padding:6px 8px}legend{color:#60e8c9;padding:0 4px}
+          fieldset label{display:block}fieldset small{display:block}
           #erro{color:#ffd486}#estado{overflow-wrap:anywhere}nav button{flex:1}
         </style>
         <section><header>ARC · Aprendizado <button id="min" title="Recolher ou expandir">−</button></header>
           <strong id="estado"></strong><div id="detalhes"><small id="contagem"></small>
           <p>Jogue manualmente. Marque um momento se quiser destacar uma interação.</p>
           <nav><button id="pausa">Pausar</button><button id="marcar">Marcar</button></nav>
+          <fieldset id="ajuda"><legend>Ajuda durante a gravação</legend>
+            <label><input type="checkbox" id="aj-pocoes"> Poções (sobrevivência)</label>
+            <label><input type="checkbox" id="aj-skills"> Skills e buffs com inimigo perto</label>
+            <label><input type="checkbox" id="aj-auto"> Automático do jogo nas lutas</label>
+            <small>Usa os limites e as teclas de Ajustes. Você continua andando; o Automático pode deslocar o personagem e isso entra no trajeto.</small>
+            <small id="aj-estado"></small>
+          </fieldset>
           <button id="exportar">Finalizar e baixar JSON</button>
           <button id="modelo" title="O bot de Dungeon passa a repetir esta rota">Salvar como modelo da Dungeon</button>
           <nav><button id="novo">Nova gravação</button><button id="voltar">Voltar ao bot</button></nav>
@@ -161,6 +241,17 @@
           <div id="erro" role="status"></div></section>`;
         doc.body.appendChild(painel);
         const $ = id => ui.getElementById(id);
+        // Preferências e Ajustes do bot ficam no localStorage, não na sessão da gravação.
+        const ajudaStorage = root.localStorage || storage;
+        const ajudar = criarAjuda(root, doc, ajudaStorage);
+        const desenharAjuda = () => {
+            const o = lerAjuda(ajudaStorage);
+            $('aj-pocoes').checked = o.pocoes; $('aj-skills').checked = o.skills; $('aj-auto').checked = o.auto;
+        };
+        for (const id of ['aj-pocoes', 'aj-skills', 'aj-auto']) $(id).addEventListener('change', () => {
+            ajudaStorage.setItem(AJUDA, JSON.stringify({ pocoes: $('aj-pocoes').checked, skills: $('aj-skills').checked, auto: $('aj-auto').checked }));
+        });
+        desenharAjuda();
         function mostrar() {
             const { run } = gravador;
             $('estado').textContent = !run.ativo ? 'Pausado' : gravador.emCampo() ? '● Gravando · ' + gravador.nome()
@@ -269,6 +360,8 @@
         };
         window.addEventListener('pagehide', salvar);
         mostrar(); tick(); setInterval(tick, 200);
+        // A ajuda roda em ritmo próprio, inclusive com a gravação pausada.
+        setInterval(() => { try { const f = campo(root); $('aj-estado').textContent = f ? ajudar(f) : ''; } catch (_) {} }, 100);
     }
-    return { criar, montar, campo, ler, mapa };
+    return { criar, montar, campo, ler, mapa, decidirAjuda, lerAjuda, criarAjuda };
 });

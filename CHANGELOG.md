@@ -2,6 +2,11 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## 3.30.1
+
+- **Ajuda durante a gravação** no painel do Aprendizado de Dungeon, com três opções independentes, todas ligadas por padrão: **Poções (sobrevivência)**, **Skills e buffs com inimigo perto** e **Automático do jogo nas lutas**. Usa os limites de poção e as teclas de skills e buffs de Ajustes. Você continua escolhendo o caminho. Os cliques do bot não viram ações gravadas, mas o deslocamento feito pelo Automático entra no trajeto. A ajuda segue ativa com a gravação pausada e só desliga o Automático que ela mesma ligou.
+- Atualize o Bot Completo e recarregue. Sem mudanças em gastos, builds, tiers ou pontos.
+
 ## 3.30.0
 
 - **Dungeon com rota gravada.** Em **Modo → Dungeon → Mapear esta Dungeon** (ou **Modo → Aprendizado de Dungeon**), entre na Dungeon e faça uma partida completa manualmente. No painel do Aprendizado, clique em **Salvar como modelo da Dungeon** e depois em **Voltar ao bot**. A partir daí o modo Dungeon refaz o seu trajeto, aperta os mesmos botões do HUD e repete os cliques no campo. Quando aparece monstro perto, luta como antes e depois retoma a rota. Se a rota travar ou terminar antes dos 100%, o modo automático assume o que faltar.
