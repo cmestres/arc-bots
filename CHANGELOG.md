@@ -2,6 +2,12 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## 3.32.1
+
+- A mineração volta a clicar no Osric depois da aproximação, alterna o alvo visual com a posição gravada e espera o comando Consertar carregar no painel do Ferreiro. Quando o preço ultrapassa o teto, informa os dois valores. O teto e a exigência de durabilidade zero permanecem iguais.
+- Atualize o Bot Completo e recarregue o jogo. Em Chefes + Mineração, a troca só começa e só é confirmada se faltarem mais de 60 segundos para o próximo favorito. Com horário desconhecido ou favorito vivo, o bot permanece no servidor. A pausa de 10 segundos antes do chefe continua igual.
+- A regra de troca de servidor da Mineração avulsa continua igual. Sem mudanças em builds, tiers, pontos ou limites de gastos de ouro.
+
 ## 3.32.0
 
 - **Novo modo Chefes + Dungeon** (Modo e Rotina). Confere os chefes favoritos: se algum estiver vivo ou nascer em até 3 min, espera e entra, como em Chefes globais. Se não, fecha a lista e faz uma Dungeon inteira (a escolhida em Modo, com rota gravada ou automático). Ao sair, confere os favoritos de novo e repete. Quando acabam as chaves, fica só nos chefes globais até a virada do dia de Brasília e então volta a alternar. Erro para entrar na Dungeon pausa só a parte da Dungeon por 30 min.

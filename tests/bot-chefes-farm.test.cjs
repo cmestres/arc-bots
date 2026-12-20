@@ -389,7 +389,7 @@ test('a aproximação do chefe segura o Automático até liberar o movimento', (
     let andando=true;
     runtime.perseguicaoChefes={aproximando:()=>andando};runtime.prepararModo=()=>true;
     const auto=h.el('automatico'),query=h.document.querySelector;
-    h.document.querySelector=sel=>sel==='.rmp-mini'?{innerText:'Chefe · Teste'}:sel==='button.rcb-auto'?auto:query(sel);
+    h.document.querySelector=sel=>sel==='.rmp-mini'?h.el('minimapa','Chefe · Teste'):sel==='button.rcb-auto'?auto:query(sel);
     h.api.tick();assert.equal(h.s.clicks.includes('automatico'),false);
     andando=false;h.s.now+=1000;h.api.tick();
     assert.equal(h.s.clicks.filter(x=>x==='automatico').length,1);

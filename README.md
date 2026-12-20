@@ -48,11 +48,13 @@ Sem iscas, no limite diário ou com todos os pesqueiros esgotados, o painel indi
 
 Na Pescaria simples e no modo combinado, o ntfy usa o tópico existente. O primeiro lançamento e o encerramento após começar geram um aviso cada, por personagem e dia de Brasília, salvo no navegador. Pausas, recargas da página e lutas não geram novos avisos de início. Sem iscas desde o começo, não há aviso de uma pescaria que não aconteceu.
 
-## Busca nas Minas Profundas · 3.27.0
+## Busca nas Minas Profundas · 3.32.1
 
 Em **Funções → Manter a Caçada ligada**, escolha se o bot deve iniciar e retomar as ondas. Mineração, Chefes + Mineração e Upar com coleta de jazidas respeitam essa escolha, inclusive quando acionados pela Rotina. A manutenção usa a dificuldade de **Ajustes** e espera terminar a coleta antes de abrir a Caçada. Em Chefes + Mineração, o bot dá prioridade aos favoritos.
 
 Em **Mineração** e **Chefes + Mineração**, a busca usa a região entre 20,22 e 185,116 no primeiro andar. A cada parada o bot prioriza a jazida compatível mais próxima e escolhe o próximo setor conforme a posição atual e o tamanho da tela. No nível 5, as jazidas reconhecidas dos níveis 1 a 5 são elegíveis. A cobertura é estimada e pode variar com obstáculos e rótulos ocultos. Os chefes favoritos continuam prioritários no modo combinado.
+
+Em **Chefes + Mineração**, a troca exige mais de 60 segundos até o próximo favorito. O bot verifica os horários antes de abrir a lista de servidores e novamente antes de confirmar. Se faltar um minuto ou menos, houver um favorito vivo ou faltar algum horário, continua minerando no mesmo servidor até a pausa habitual para o chefe. A Mineração avulsa segue sem essa restrição.
 
 **Trocar servidor após varrer a região (solo)** começa marcada. Quando termina a busca sem encontrar outra jazida compatível, o bot tenta mudar de servidor e reinicia a busca no local em que o personagem aparecer. Em grupo ou com a opção desligada, continua no mesmo servidor. Se a troca falhar, espera pelo menos um minuto para tentar trocar novamente.
 
@@ -72,7 +74,7 @@ Os dados ficam no armazenamento de sessão desta aba, separados do aprendizado d
 
 Em **Mineração** ou **Chefes + Mineração**, marque **Consertar com Osric só quando a picareta quebrar**, defina o máximo de ouro por conserto e clique em **Aplicar modo e recarregar**. A opção começa desligada. O teto sugerido de 3.200 vale para cada pagamento e não limita o gasto acumulado.
 
-Ao detectar a quebra, o bot procura Osric no primeiro salão das Minas e verifica o preço de **Consertar**. Não usa **Forjar**. Após o clique, confere se a durabilidade aumentou. Os favoritos continuam prioritários. Se o preço exceder o teto, o NPC não for encontrado ou o conserto não for confirmado, confira a mensagem no painel. Só a mineração fica suspensa. Antes de recarregar, confira qualquer pagamento pendente no jogo.
+Ao detectar a quebra, o bot procura Osric no primeiro salão das Minas e verifica o preço de **Consertar**. Não usa **Forjar**. Após o clique, confere se a durabilidade aumentou. Os favoritos continuam prioritários. Se o preço exceder o teto, o painel informa o valor encontrado e o limite configurado. Se o NPC não abrir ou o comando demorar para carregar, o bot faz tentativas limitadas antes do pagamento. Em Chefes + Mineração, uma falha suspende somente a mineração. Antes de recarregar, confira qualquer pagamento pendente no jogo.
 
 [Como escolher a distribuição de pontos no Upar](#pontos-no-modo-upar) · [Histórico de mudanças](CHANGELOG.md)
 

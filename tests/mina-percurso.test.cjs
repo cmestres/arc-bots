@@ -90,7 +90,7 @@ test('interromper uma troca em andamento fecha a janela sem confirmar',()=>{
     h.ate(()=>pedidos===1);h.m.parar();assert.equal(cancelou,1);
 });
 
-function servidores(grupo=false,titulo='Trocar de servidor'){
+function servidores(grupo=false,titulo='Trocar de servidor',permitir){
     const doc={defaultView:{getComputedStyle:()=>({visibility:'visible'})}};
     let atual=2,abriu=false,escolha,confirmacoes=0;
     const botao=(innerText,click)=>({innerText,ownerDocument:doc,click,getAttribute:()=>null,getClientRects:()=>abriu?[1]:[]});
@@ -100,11 +100,17 @@ function servidores(grupo=false,titulo='Trocar de servidor'){
     doc.querySelector=s=>els[s];doc.querySelectorAll=()=>itens;
     const ui=interfaceJogo(doc,{ARC_PARTY:{inGroup:()=>grupo},ARC_SERVIDORES:{atual:()=>atual,abrir(){abriu=true;}}});
     let resultado;
-    for(let i=0;i<6;i++){resultado=ui.trocarServidor();if(resultado!=='aguardando')break;}
+    for(let i=0;i<6;i++){resultado=ui.trocarServidor(permitir);if(resultado!=='aguardando')break;}
     return {atual,confirmacoes,resultado};
 }
 test('troca apenas pelo botão da confirmação de servidor e não abandona grupos',()=>{
     assert.deepEqual(servidores(),{atual:3,confirmacoes:1,resultado:'confirmada'});
     assert.equal(servidores(true).confirmacoes,0);
     assert.equal(servidores(false,'Comprar item').confirmacoes,0);
+});
+
+test('cancela se a margem acabar entre a seleção e o clique final',()=>{
+    let leituras=0;
+    const resultado=servidores(false,undefined,()=>++leituras<=4);
+    assert.deepEqual(resultado,{atual:2,confirmacoes:0,resultado:'semTempo'});
 });

@@ -72,3 +72,26 @@ test('avisos de nascimento enquanto pausado não fecham janelas do usuário',()=
     const h=sessao();h.cfg.ligado=false;const antes=h.contagens();
     h.m.avisarNascimento('ignaroth');assert.deepEqual(h.contagens(),antes);
 });
+
+test('troca na mineração exige mais de 60 s até o primeiro nascimento, com todos os horários conhecidos',()=>{
+    function simular(prazos){
+        let t=100000,primeira=null;
+        const chefes=prazos.map((ms,i)=>({key:String(i),proximoEm:ms===null?null:t+ms}));
+        const s={mina:true,pos:[100,60],el:{},info:{nv:5,dur:89,max:89,xp:10,meta:300}};
+        const ui={ler:()=>s,fechar(){s.el=null;return true;},alcance:()=>[100,65],
+            agendaChefes:()=>({pronta:true,chefes}),trocarServidor(){primeira=t-100000;return 'confirmada';}};
+        const rt={config:{},canAct:()=>true,emEncontro:()=>false,prepararColeta:()=>true,
+            prepararModo:()=>true,status(){},log(){},pausar:assert.fail};
+        const m=criarEsperaChefes(rt,ui,()=>t,{ler:()=>[],ocupado:()=>false,limpar(){}});
+        m.aguardar(()=>true);
+        for(let i=0;i<22 && primeira===null;i++){t+=500;m.acompanhar();m.tick();}
+        return primeira;
+    }
+    const inicio=simular([120000]);
+    assert.ok(inicio>0);
+    assert.equal(simular([120000,inicio+60001]),inicio);
+    assert.equal(simular([120000,inicio+60000]),null);
+    assert.equal(simular([inicio+59000]),null);
+    assert.equal(simular([120000,null]),null);
+    assert.equal(simular([]),null);
+});

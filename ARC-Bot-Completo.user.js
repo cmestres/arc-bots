@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.32.0
+// @version      3.32.1
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -10834,21 +10834,41 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         }
         let janelaOsric=null;
         function ferreiro(){
-            const preco=/^Consertar\s*[·•]\s*([1-9]\d{0,2}(?:\.\d{3})+|[1-9]\d*)\s+ouro$/i;
-            for(const b of botoes()){
-                if(!/^Consertar\b/i.test(texto(b)))continue;
-                for(let el=b.parentElement;el && el!==doc.body && el!==doc.documentElement;el=el.parentElement){
-                    const t=texto(el);
-                    if(!/Ferreiro\s*Osric\s*·\s*Mineração/i.test(t) || !/Sua picareta/i.test(t) || el.querySelector('#arcbot'))continue;
-                    janelaOsric=el;
-                    const m=texto(b).match(preco);
-                    return {el,b,valor:m?Number(m[1].replace(/\./g,'')):null,...ficha(t)};
+            const preco=/^Consertar\s*(?:[·•:–—-]\s*)?([1-9]\d{0,2}(?:\.\d{3})+|[1-9]\d*)\s*(?:de\s+)?ouro$/i;
+            const rotulo=b=>norm(b.value || texto(b) || b.getAttribute('aria-label') || b.title);
+            const doOsric=el=>{
+                const t=texto(el);
+                return /Osric/i.test(t) && /Ferreiro/i.test(t) && /Sua\s*picareta/i.test(t) &&
+                    /Mineração/i.test(t) && !el.querySelector('#arcbot');
+            };
+            // A janela do NPC usa o mesmo #profBox da ficha. Detectar a janela
+            // independentemente do botão, que pode aparecer depois ou sumir após pagar.
+            const prof=doc.querySelector?.('#profBox');
+            let el=vis(prof) && doOsric(prof)?prof:null;
+            if(!el){
+                for(const b of botoes()){
+                    if(!/^Consertar\b/i.test(rotulo(b)))continue;
+                    for(let pai=b.parentElement;pai && pai!==doc.body && pai!==doc.documentElement;pai=pai.parentElement){
+                        if(doOsric(pai)){el=pai;break;}
+                    }
+                    if(el)break;
                 }
             }
-            // Depois do pagamento o botão pode desaparecer antes de fechar a janela.
-            if(vis(janelaOsric) && /Ferreiro\s*Osric/i.test(texto(janelaOsric)))
-                return {el:janelaOsric,...ficha(texto(janelaOsric))};
-            janelaOsric=null;
+            if(!el && vis(janelaOsric) && doOsric(janelaOsric))el=janelaOsric;
+            janelaOsric=el;
+            if(!el)return;
+            const candidatos=el.querySelectorAll
+                ? [...el.querySelectorAll('button,[role="button"],input[type="button"],input[type="submit"],a,[onclick],[data-action],.fx')]
+                : botoes().filter(b=>b.parentElement===el);
+            let opcoes=candidatos.filter(b=>vis(b) && /^Consertar\b/i.test(rotulo(b)) && !/Forjar/i.test(rotulo(b)));
+            if(!opcoes.length && el===prof){
+                // Há versões com o comando desenhado como texto clicável dentro da ficha.
+                opcoes=[...el.querySelectorAll('div,span')].filter(b=>vis(b) && preco.test(rotulo(b)));
+            }
+            const botoesReais=opcoes.filter(b=>!opcoes.some(outro=>outro!==b && b.contains?.(outro)));
+            const b=botoesReais.length===1?botoesReais[0]:null;
+            const m=b && rotulo(b).match(preco);
+            return {el,b,valor:m?Number(m[1].replace(/\./g,'')):null,...ficha(texto(el))};
         }
         function fechar(el) {
             const x = botao(/^(fechar|[×✕✖x])$/i,el) || [...el.querySelectorAll('[title],span,div')].find(n=>vis(n)&&/^[×✕✖]$/.test(texto(n)));
@@ -10904,12 +10924,14 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             if(vis(x))x.click();
             troca=null;
         }
-        function trocarServidor(){
+        function trocarServidor(permitir=()=>true){
             const api=jogo?.ARC_SERVIDORES;
             const srv=api?.atual?.();
             const atual=/^\d+$/.test(String(srv))?Number(srv):NaN;
             const fim=resultado=>{cancelarTroca();return resultado;};
             if(troca?.enviada && atual===troca.destino)return fim('confirmada');
+            // Depois de enviar a confirmação, só acompanhar a resposta do jogo.
+            if(!troca?.enviada && !permitir())return fim('semTempo');
             if(!api?.abrir || !Number.isInteger(atual) || atual<0 || jogo.ARC_PK?.emLuta?.() ||
                 (jogo.ARC_PARTY?.inGroup ? jogo.ARC_PARTY.inGroup() : doc.querySelector('.rgp-box:not(.sem-grupo)')) ||
                 vis(doc.querySelector('#cfmBox')))return fim('indisponivel');
@@ -10939,6 +10961,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             if(!vis(sim) || sim.disabled)return 'aguardando';
             if(texto(sim)!=='Trocar' || texto(doc.querySelector('#srvConf .srv-h'))!=='Trocar de servidor')
                 return fim('indisponivel');
+            if(!permitir())return fim('semTempo');
             troca.enviada=true;sim.click();return 'aguardando';
         }
         return {
@@ -11001,7 +11024,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                 return false;
             },
             cancelar(){
-                if(vis(janelaOsric) && /Ferreiro\s*Osric/i.test(texto(janelaOsric)))fechar(janelaOsric);
+                if(vis(janelaOsric) && /Osric/i.test(texto(janelaOsric)))fechar(janelaOsric);
                 const el=painel();if(el)fechar(el);
             },
             viajar(el){const b=botao(/^Ir para as Minas Profundas$/i,el);if(!b||b.disabled)return false;b.click();return true;},
@@ -11056,7 +11079,11 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             if(runtime.config.alternarMina===false){
                 ui.cancelarTroca?.();trocando=false;return;
             }
-            const resultado=ui.trocarServidor();
+            const resultado=ui.trocarServidor(podeTrocar);
+            if(resultado==='semTempo'){
+                trocando=false;fimDesde=null;rota.reiniciar();
+                dizer('troca cancelada · continuando neste servidor');return;
+            }
             if(resultado==='aguardando'){dizer('trocando servidor após a varredura');espera=t+350;return;}
             trocando=false;proximaTroca=resultado==='confirmada'?0:t+60000;
             rota.reiniciar();parar();espera=t+2500;
@@ -11077,7 +11104,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         const automatico=()=>runtime.config.consertarPicareta===true &&
             Number.isSafeInteger(runtime.config.tetoConserto) && runtime.config.tetoConserto>0;
         const precisa=d=>d.dur===0;
-        let buscando=false,pendente=null,procuras=0;
+        let buscando=false,pendente=null,procuras=0,dialogos=0,aguardarOsric=0;
         function reparar(s,t,loja){
             if(pendente){
                 if(t-pendente.t<3000)return;
@@ -11088,7 +11115,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                         return pausa('Conserto sem confirmação. Confira a picareta antes de continuar.');
                     }
                     runtime.log('Mineração · conserto confirmado, durabilidade '+d.dur+'/'+d.max);
-                    pendente=null;buscando=false;procuras=0;verificada=false;etapa='';
+                    pendente=null;buscando=false;procuras=dialogos=aguardarOsric=0;verificada=false;etapa='';
                     if(loja && !ui.fechar(loja.el))return pausa('Feche o Ferreiro.');
                     espera=t+500;return;
                 }
@@ -11096,36 +11123,50 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             }
             if(loja){
                 const {b,valor,dur,max}=loja;
-                if(!(max>0 && dur!==null && precisa(loja)))return pausa('Confira a durabilidade no Ferreiro.');
-                if(!Number.isSafeInteger(valor) || valor<1 || valor>runtime.config.tetoConserto)
-                    return pausa('Preço do conserto inválido ou acima do limite.');
-                if(b.disabled || b.getAttribute('aria-disabled')==='true')return pausa('Conserto indisponível.');
+                if(dur>0)return pausa('Picareta com durabilidade restante. Confira o Ferreiro.');
+                if(!b || !max || dur!==0 || b.disabled || b.closest?.('[disabled],[aria-disabled="true"]') || b.getAttribute('aria-disabled')==='true')
+                    return passo('aguardando botão Consertar e durabilidade zero no Ferreiro',500,()=>{},10);
+                if(!Number.isSafeInteger(valor) || valor<1)
+                    return pausa('Preço ilegível no botão Consertar do Osric. Nenhum ouro gasto.');
+                if(valor>runtime.config.tetoConserto)
+                    return pausa('Preço do conserto: '+valor+' de ouro. Limite configurado: '+runtime.config.tetoConserto+'. Nenhum ouro gasto.');
                 if(!permitido() || !runtime.canAct(modo))return;
                 pendente={t,dur};espera=t+3000;
+                dizer('aguardando confirmação do conserto · '+valor+' de ouro');
                 b.click();
                 runtime.log('Mineração · solicitei conserto com Osric por '+valor+' de ouro.');
                 return;
             }
             if(s.el){
+                if(s.mina && dialogos && (t<aguardarOsric || /Ferreiro|Consertar/i.test(s.t||'')))
+                    return passo('aguardando painel do Osric',400,()=>{},12);
                 if(!s.mina)return passo('viajando para as Minas Profundas',6000,()=>ui.viajar(s.el),2);
                 if(!ui.fechar(s.el))return pausa('Feche Profissões para procurar Osric.');
                 espera=t+500;return;
             }
             if(!s.mina)return passo('Menu → Profissões',1000,ui.abrir,12);
-            const npc=radar?.osric?.();
-            if(npc)return passo('falando com Osric',3500,()=>ui.campo(s.pos,null,npc),3);
-            // O navegador do campo calcula o retorno sem apagar as áreas já examinadas.
             if(++procuras>55)return pausa('Osric não localizado. Aproxime-se do Ferreiro.');
             const perto=distancia(s.pos,osric)<=4;
-            dizer('voltando ao Osric · 20,12');espera=t+1400;
-            if(!perto)ui.campo(s.pos,osric);
-            else return passo('localizando Osric',1800,()=>ui.falarOsric?.(s.pos),3);
+            const npc=radar?.osric?.();
+            if(!perto && (!npc || (dialogos && distancia(s.pos,osric)>7))){
+                dizer('voltando ao Osric · 20,12');espera=t+1400;
+                ui.campo(s.pos,osric);return;
+            }
+            if(dialogos>=5)return pausa('O painel do Osric não abriu após 5 tentativas. Confira se há uma janela sobre o NPC.');
+            // O primeiro clique pode só aproximar o herói. Alterne o rótulo
+            // visível com o ponto de interação da gravação após a chegada.
+            const gravado=perto && (!npc || dialogos%2===1);
+            const clicou=(gravado && ui.falarOsric?.(s.pos)) || (npc && ui.campo(s.pos,null,npc)) ||
+                (!gravado && perto && ui.falarOsric?.(s.pos));
+            dialogos++;
+            dizer((clicou?'falando com Osric':'clique no Osric bloqueado')+' · '+dialogos+'/5');
+            aguardarOsric=t+3000;espera=t+1500;
         }
         // Um chefe pode interromper a conferência, mas não autoriza outro pagamento.
         function parar(){
             if(trocando)ui.cancelarTroca?.();
             trocando=false;fimDesde=null;semClique=0;posicao='';parado=0;
-            buscando=false;procuras=0;travado=0;viuBarra=false;premioAnterior=null;semAlvoDesde=0;radar?.limpar();inicioRadar=null;deslocamento=null;passos=0;ignorarAte=0;ritmo=estimador();lote=0;coletaPronta=false;estavelDesde=null;ate.clear();espera=0;etapa='';anterior=null;alvo=null;verificada=false;falhas=0;estado='pausado';}
+            buscando=false;procuras=dialogos=aguardarOsric=0;travado=0;viuBarra=false;premioAnterior=null;semAlvoDesde=0;radar?.limpar();inicioRadar=null;deslocamento=null;passos=0;ignorarAte=0;ritmo=estimador();lote=0;coletaPronta=false;estavelDesde=null;ate.clear();espera=0;etapa='';anterior=null;alvo=null;verificada=false;falhas=0;estado='pausado';}
         function passo(nome, ms, acao, max=4){
             const t=agora();
             if(etapa!==nome){etapa=nome;desde=t;tentativas=0;}
@@ -11163,7 +11204,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                     const loja=s.mina && (!verificada || buscando || pendente || quebra) ? ui.ferreiro?.() : null;
                     if(quebra || pendente || buscando || (loja && precisa(loja)) || (s.info && !s.info.sem && precisa(s.info))){
                         if(!buscando){
-                            buscando=true;alvo=deslocamento=anterior=null;verificada=false;
+                            buscando=true;dialogos=aguardarOsric=0;alvo=deslocamento=anterior=null;verificada=false;
                             lote=falhas=0;ritmo=estimador();viuBarra=false;
                         }
                         return reparar(s,t,loja);
@@ -11280,9 +11321,8 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                     if(!destino){
                         if(lote)return passo('conferindo XP após varredura',1000,ui.abrir,12);
                         if(t-fimDesde<2200)return;
-                        if(runtime.config.alternarMina!==false && ui.trocarServidor){
+                        if(runtime.config.alternarMina!==false && ui.trocarServidor && podeTrocar()){
                             if(t<proximaTroca){dizer('área examinada · aguardando troca de servidor');return;}
-                            if(!podeTrocar()){dizer('área examinada · aguardando favorito');return;}
                             trocando=true;return rodarTroca(t);
                         }
                         rota.reiniciar();fimDesde=null;espera=t+1000;
@@ -11322,7 +11362,12 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             runtime.canAct('chefesMineracao') && !runtime.emEncontro() && livre();
         const motor=criar(runtime,ui,agora,radar,{modo:'chefesMineracao',permitido,
             podeCacar:()=>permitido() && proximaConsulta-agora()>6000 && !agenda?.chefes?.some(c=>c.vivo),
-            podeTrocar:()=>permitido() && proximaConsulta-agora()>5000 && (!agenda?.chefes?.some(c=>c.vivo)),
+            // A consulta ocorre 10 s antes do nascimento. Use o horário real do favorito.
+            podeTrocar:()=>{
+                const limite=agora()+60000;
+                return permitido() && agenda?.pronta && agenda.chefes.length>0 &&
+                    agenda.chefes.every(c=>!c.vivo && Number.isFinite(c.proximoEm) && c.proximoEm>limite);
+            },
             aposTroca:()=>interromper(),
             aoPausar(motivo){
                 suspensa=motivo;interromper();
@@ -11902,7 +11947,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
 
         const descricoes = {
             mineracao: 'Menu → Profissões → Minas Profundas. Varre o 1º andar até 185,116. Confere nível, XP e durabilidade. Conserto opcional com Osric e troca de servidor após examinar a região.',
-            chefesMineracao: 'Memoriza o horário de cada favorito e interrompe a mineração 10 s antes do próximo. Varre a mina até 185,116 e pode trocar servidor ao final. Eventos aleatórios e horários desconhecidos recebem nova consulta. Uma falha suspende somente a mineração e continua buscando chefes; pause e ligue para tentar novamente. Usa a mesma build nas duas atividades e não distribui pontos.',
+            chefesMineracao: 'Memoriza o horário de cada favorito e interrompe a mineração 10 s antes do próximo. Varre a mina até 185,116. Só troca de servidor se faltar mais de 1 minuto para o próximo favorito. Eventos aleatórios e horários desconhecidos recebem nova consulta. Uma falha suspende somente a mineração e continua buscando chefes; pause e ligue para tentar novamente. Usa a mesma build nas duas atividades e não distribui pontos.',
             chefesDungeon: 'Confere os chefes favoritos. Se algum estiver vivo ou nascer em até 3 min, espera e entra. Se não, faz uma Dungeon inteira da lista abaixo e, ao sair, confere os favoritos de novo. Sem chaves, fica só nos chefes globais até o dia seguinte. A build vale para chefes e Dungeon.',
             chefesPesca: 'Prioriza os favoritos. Pesca nas folgas com a build deste modo e para 10 s antes do próximo chefe. Ao acabar a isca, segue só nos chefes. Início e fim pelo ntfy se os avisos estiverem ligados.',
             chefesXP: 'Prioriza os chefes globais favoritos. Na espera, usa o mesmo motor de Upar: mapa automático ou fixo, progressão, grupo, spots, skills, buffs e poções. Distribui pontos pelo plano do Upar na mesma build, fora da luta com o chefe.',
@@ -12093,7 +12138,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.32.0';
+    const VERSAO = '3.32.1';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',

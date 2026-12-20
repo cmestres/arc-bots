@@ -45,3 +45,32 @@ test('o chefe interrompe a ida ao Osric e um pagamento sem confirmação não se
     h.permitir(true);h.rodar(1);assert.equal(h.pago,1);
     h.motor.parar();h.rodar(10);assert.equal(h.pago,1);assert.match(h.pausas[0],/sem confirmação/);
 });
+
+test('após a aproximação, tenta o ponto gravado e espera o comando tardio no próprio profBox',()=>{
+    let t=0,pos=[33,20],abriu=0,pagos=0,fechou=0,aproximou=0,interacoes=0;
+    const logs=[],pausas=[];
+    const doc={defaultView:{getComputedStyle:()=>({visibility:'visible'})},querySelectorAll:()=>[]};
+    const base={ownerDocument:doc,getClientRects:()=>abriu?[1]:[],getAttribute:()=>null,querySelector:()=>null};
+    const forjar={...base,innerText:'Forjar',click:()=>assert.fail('clicou em Forjar')};
+    const consertar={...base,innerText:'Consertar · 3.200 ouro',click:()=>pagos++};
+    const prof={...base,get innerText(){return 'Ferreiro ! × OSRIC · MINERAÇÃO · NV 5 SUA PICARETA Durabilidade '+(pagos?89:0)+' / 89';},
+        querySelectorAll:sel=>sel==='div,span' && t-abriu>=2500 && !pagos?[consertar]:[forjar]};
+    doc.querySelector=sel=>sel==='#profBox'?prof:null;
+    const ui={ferreiro:interfaceJogo(doc).ferreiro,
+        ler:()=>({mina:true,pos,el:abriu?prof:null,info:{dur:pagos?89:0,max:89},t:abriu?prof.innerText:''}),
+        campo(){aproximou++;pos=[20,12];return true;},
+        falarOsric(){interacoes++;abriu=t;return true;},
+        fechar(){fechou++;abriu=0;return true;}};
+    const rt={config:{consertarPicareta:true,tetoConserto:3200},log:m=>logs.push(m),status(){},pausar:m=>pausas.push(m),
+        prepararColeta:()=>true,canAct:()=>true};
+    const m=criar(rt,ui,()=>t,{osric:()=>({x:510,y:240})},{modo:'chefesMineracao'});
+    for(let i=0;i<40&&!fechou&&!pausas.length;i++){t+=500;m.tick();}
+    assert.deepEqual(pausas,[]);assert.equal(aproximou,1);assert.equal(interacoes,1);
+    assert.equal(fechou,1);assert.equal(pagos,1);
+    assert.ok(logs.some(m=>m.includes('89/89')));
+});
+
+test('informa preço e limite sem autorizar um reparo mais caro',()=>{
+    const h=simular({preco:'3.560'});h.rodar(8);
+    assert.equal(h.pago,0);assert.match(h.pausas[0],/3560.*3200/);
+});
