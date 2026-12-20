@@ -123,7 +123,8 @@ test('bot de Dungeon segue o modelo depois do combate e aceita Dungeons só com 
     assert.ok(passo.indexOf('if (perto && pd < 220)') < passo.indexOf('if (seguirModelo(C)) return;'));
     assert.ok(passo.indexOf('if (seguirModelo(C)) return;') < passo.indexOf('const L = listaAlvos(C);'));
     assert.match(src, /if \(!suportada\(cfg\.dungeon\)\) \{ log/);
-    assert.match(src, /modelos\.listar\(\)\.filter\(m => !SUPORTADAS\.includes\(m\.chave\)\)/);
+    assert.match(src, /get dungeons\(\)/);
+    assert.match(src, /' · sem rota · mapeie'/);
     const apr = fs.readFileSync(path.join(__dirname, '..', 'unificado', 'aprendizado.js'), 'utf8');
     assert.match(apr, /Salvar como modelo da Dungeon/);
     const completo = fs.readFileSync(path.join(__dirname, '..', 'ARC-Bot-Completo.user.js'), 'utf8');

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot de Dungeons
 // @namespace    arc-bot-dungeons
-// @version      1.5.0
+// @version      1.5.1
 // @description  Faz as dungeons sozinho: pega moedas, baús, alavancas (na ordem certa), runas, câmara secreta e chefe; entra de novo até acabar as chaves e avisa no ntfy.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -68,7 +68,8 @@
 
   // ====================== LOG / NTFY ======================
   if (RT) {
-    cfg.dungeon = suportada(RT.config.dungeon) ? RT.config.dungeon : SUPORTADAS[0];
+    // Mantém a escolha mesmo sem rota: o ciclo avisa que é preciso mapear, em vez de trocar de Dungeon calado.
+    cfg.dungeon = RT.config.dungeon || SUPORTADAS[0];
     cfg.maxRuns = 0; cfg.assist = false; cfg.pararReliquia = RT.config.pararReliquia;
     for (const [destino, fonte] of [['hpPct', 'hp'], ['mpPct', 'mp'], ['stPct', 'res'], ['skillsChefe', 'skills'], ['buffsChefe', 'buffs']]) {
       Object.defineProperty(cfg, destino, { get: () => RT.core.cfg[fonte] });
@@ -961,8 +962,16 @@
   }
   if (RT) {
     RT.registrar('dungeon', {
-      dungeons: [...SUPORTADAS.map(id => ({ id, nome: DUNGEONS[id].nome + (modeloDe(id) ? ' · rota gravada' : '') })),
-        ...(modelos ? modelos.listar().filter(m => !SUPORTADAS.includes(m.chave)).map(m => ({ id: m.chave, nome: m.nome + ' · rota gravada' })) : [])],
+      // 1.5.1: todas as Dungeons do jogo aparecem, para poder mapear as que ainda não têm rota.
+      get dungeons() {
+        const lista = listaDgs() || {};
+        const ids = [...new Set([...SUPORTADAS, ...Object.keys(lista), ...(modelos ? modelos.listar().map(m => m.chave) : [])])];
+        return ids.map(id => {
+          const nome = lista[id]?.nome || DUNGEONS[id]?.nome || modeloDe(id)?.nome || id;
+          const situacao = modeloDe(id) ? ' · rota gravada' : SUPORTADAS.includes(id) ? ' · automático' : ' · sem rota · mapeie';
+          return { id, nome: nome + situacao };
+        });
+      },
       modelos, MOD,
       emEncontro: naDungeon,
       resumo: () => est.ok + ' concluídas · ' + est.falhas + ' incompletas · ' + pct() + '%',

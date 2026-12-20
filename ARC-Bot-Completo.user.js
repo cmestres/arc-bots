@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.30.4
+// @version      3.30.5
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -8027,7 +8027,8 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
 
   // ====================== LOG / NTFY ======================
   if (RT) {
-    cfg.dungeon = suportada(RT.config.dungeon) ? RT.config.dungeon : SUPORTADAS[0];
+    // Mantém a escolha mesmo sem rota: o ciclo avisa que é preciso mapear, em vez de trocar de Dungeon calado.
+    cfg.dungeon = RT.config.dungeon || SUPORTADAS[0];
     cfg.maxRuns = 0; cfg.assist = false; cfg.pararReliquia = RT.config.pararReliquia;
     for (const [destino, fonte] of [['hpPct', 'hp'], ['mpPct', 'mp'], ['stPct', 'res'], ['skillsChefe', 'skills'], ['buffsChefe', 'buffs']]) {
       Object.defineProperty(cfg, destino, { get: () => RT.core.cfg[fonte] });
@@ -8920,8 +8921,16 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
   }
   if (RT) {
     RT.registrar('dungeon', {
-      dungeons: [...SUPORTADAS.map(id => ({ id, nome: DUNGEONS[id].nome + (modeloDe(id) ? ' · rota gravada' : '') })),
-        ...(modelos ? modelos.listar().filter(m => !SUPORTADAS.includes(m.chave)).map(m => ({ id: m.chave, nome: m.nome + ' · rota gravada' })) : [])],
+      // 1.5.1: todas as Dungeons do jogo aparecem, para poder mapear as que ainda não têm rota.
+      get dungeons() {
+        const lista = listaDgs() || {};
+        const ids = [...new Set([...SUPORTADAS, ...Object.keys(lista), ...(modelos ? modelos.listar().map(m => m.chave) : [])])];
+        return ids.map(id => {
+          const nome = lista[id]?.nome || DUNGEONS[id]?.nome || modeloDe(id)?.nome || id;
+          const situacao = modeloDe(id) ? ' · rota gravada' : SUPORTADAS.includes(id) ? ' · automático' : ' · sem rota · mapeie';
+          return { id, nome: nome + situacao };
+        });
+      },
       modelos, MOD,
       emEncontro: naDungeon,
       resumo: () => est.ok + ' concluídas · ' + est.falhas + ' incompletas · ' + pct() + '%',
@@ -11606,7 +11615,19 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         }
         // 3.30.3: a gravação de Dungeon fica só em Modo → Dungeon → Mapear esta Dungeon.
         opcao($('arc-modo-escolha'), 'gravacao', 'Gravação de rotina');
-        for (const dg of runtime.motores.dungeon?.dungeons || []) opcao($('arc-modo-dg'), dg.id, dg.nome);
+        // A lista vem do jogo e pode chegar depois do painel: redesenha quando muda, sem perder a escolha.
+        let assinaturaDgs = '';
+        function preencherDgs() {
+            const lista = runtime.motores.dungeon?.dungeons || [];
+            const assinatura = JSON.stringify(lista);
+            if (assinatura === assinaturaDgs) return;
+            assinaturaDgs = assinatura;
+            const sel = $('arc-modo-dg'), atual = sel.value || runtime.config.dungeon;
+            sel.innerHTML = '';
+            for (const dg of lista) opcao(sel, dg.id, dg.nome);
+            if ([...(sel.options || sel.children || [])].some(o => o.value === atual)) sel.value = atual;
+        }
+        preencherDgs();
         const mapas = runtime.motores.mapa?.mapas || [];
         for (const m of mapas) opcao($('arc-modo-fixo'), m[0], m[1] + ' · Nv ' + m[2]);
         // ---------- Modelos de Dungeon: rota gravada, importar, exportar, apagar e remapear ----------
@@ -11837,6 +11858,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             $('arc-modo-mensagem').textContent = salvo ? 'Sessão encerrada. Relatório final solicitado ao navegador.' : 'Bot pausado. Sem sessão de auditoria ativa.';
         });
         function atualizarEstado() {
+            preencherDgs();
             const atividade = runtime.atividadeAtual();
             const motor = runtime.motores[atividade];
             $('arc-modo-atual').textContent = runtime.MODOS[cfg.modo] + (cfg.modo === 'rotina' ? ' → ' + runtime.MODOS[atividade] : '') + (runtime.farmPocoesAtiva?.() && cfg.modo !== 'rotina' ? ' → Farmar poções' : '') + ' · ' + (runtime.core.cfg.ligado ? 'ligado' : 'pausado') + (motor?.resumo ? ' · ' + motor.resumo() : '');
@@ -11927,7 +11949,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.30.4';
+    const VERSAO = '3.30.5';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',

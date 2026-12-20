@@ -2,6 +2,12 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## 3.30.5
+
+- **Todas as Dungeons do jogo** aparecem em **Modo → Dungeon**, lidas da lista do próprio jogo (Cripta, Galeria, Castelo, Fornalha, Marés, Tumba, Gruta, Necrópole, Raízes e Bosque). Cada uma mostra a situação: **rota gravada**, **automático** ou **sem rota · mapeie**.
+- Para mapear não é preciso selecionar a Dungeon: o gravador identifica em qual você entrou e salva o modelo para ela. Escolher uma Dungeon sem rota e ligar o modo Dungeon não troca mais para a Fornalha sem avisar: o bot para e pede o mapeamento.
+- Dungeons 1.5.1. Atualize o Bot Completo e recarregue.
+
 ## 3.30.4
 
 - Passo a passo de mapeamento no painel. Em **Modo → Dungeon → Como mapear**: clique em **Mapear esta Dungeon** fora da Dungeon, entre nela (a gravação começa sozinha), faça a partida inteira até os 100% e o baú, saia e clique em **Salvar como modelo da Dungeon** e em **Voltar ao bot**. O painel de gravação mostra em que etapa você está. Grave uma partida só por modelo. Atualize o Bot Completo e recarregue.

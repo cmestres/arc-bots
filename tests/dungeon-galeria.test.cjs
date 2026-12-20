@@ -61,11 +61,13 @@ function dungeon(dungeon = 'galeria') {
     return { s, M, V, runtime, root, doc, api, reproduzir, rota };
 }
 
-test('Galeria aparece no seletor, preserva a seleção e mantém dungeons não mapeadas bloqueadas', () => {
+test('Galeria aparece no seletor, preserva a seleção e dungeons sem rota ficam escolhidas, mas bloqueadas', () => {
     const h = dungeon();
     assert.equal(h.api.cfg.dungeon, 'galeria');
-    assert.equal(h.runtime.motor.dungeons.map(d => d.nome).join('|'), 'Fornalha de Brasgor|Galeria Esquecida|Tumba do Faraó Esquecido');
-    assert.equal(dungeon('naomapeada').api.cfg.dungeon, 'fornalha');
+    assert.equal(h.runtime.motor.dungeons.map(d => d.nome).join('|'),
+        'Fornalha de Brasgor · automático|Galeria Esquecida · automático|Tumba do Faraó Esquecido · automático');
+    // Sem rota: a escolha é mantida (o ciclo avisa para mapear) em vez de trocar para a Fornalha calado.
+    assert.equal(dungeon('naomapeada').api.cfg.dungeon, 'naomapeada');
 });
 
 test('mapa gravado mantém a câmara secreta fechada até A1 e A2, com rotas reais da zona 1', () => {

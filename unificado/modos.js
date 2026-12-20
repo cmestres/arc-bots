@@ -176,7 +176,19 @@
         }
         // 3.30.3: a gravação de Dungeon fica só em Modo → Dungeon → Mapear esta Dungeon.
         opcao($('arc-modo-escolha'), 'gravacao', 'Gravação de rotina');
-        for (const dg of runtime.motores.dungeon?.dungeons || []) opcao($('arc-modo-dg'), dg.id, dg.nome);
+        // A lista vem do jogo e pode chegar depois do painel: redesenha quando muda, sem perder a escolha.
+        let assinaturaDgs = '';
+        function preencherDgs() {
+            const lista = runtime.motores.dungeon?.dungeons || [];
+            const assinatura = JSON.stringify(lista);
+            if (assinatura === assinaturaDgs) return;
+            assinaturaDgs = assinatura;
+            const sel = $('arc-modo-dg'), atual = sel.value || runtime.config.dungeon;
+            sel.innerHTML = '';
+            for (const dg of lista) opcao(sel, dg.id, dg.nome);
+            if ([...(sel.options || sel.children || [])].some(o => o.value === atual)) sel.value = atual;
+        }
+        preencherDgs();
         const mapas = runtime.motores.mapa?.mapas || [];
         for (const m of mapas) opcao($('arc-modo-fixo'), m[0], m[1] + ' · Nv ' + m[2]);
         // ---------- Modelos de Dungeon: rota gravada, importar, exportar, apagar e remapear ----------
@@ -407,6 +419,7 @@
             $('arc-modo-mensagem').textContent = salvo ? 'Sessão encerrada. Relatório final solicitado ao navegador.' : 'Bot pausado. Sem sessão de auditoria ativa.';
         });
         function atualizarEstado() {
+            preencherDgs();
             const atividade = runtime.atividadeAtual();
             const motor = runtime.motores[atividade];
             $('arc-modo-atual').textContent = runtime.MODOS[cfg.modo] + (cfg.modo === 'rotina' ? ' → ' + runtime.MODOS[atividade] : '') + (runtime.farmPocoesAtiva?.() && cfg.modo !== 'rotina' ? ' → Farmar poções' : '') + ' · ' + (runtime.core.cfg.ligado ? 'ligado' : 'pausado') + (motor?.resumo ? ' · ' + motor.resumo() : '');
