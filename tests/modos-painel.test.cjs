@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { montar } = require('../unificado/modos.js');
+const { montar, textoEntradaBaixaVida } = require('../unificado/modos.js');
 const { criarRuntime, CHAVE } = require('../unificado/runtime.js');
 
 // DOM mínimo: exercita os controles e seus eventos sem abrir o Chrome do operador.
@@ -123,7 +123,15 @@ test('T3/Evento no Chefes + Upar fica oculto nos outros modos e salva desligado 
         assert.equal(h.$('arc-chefesxp-baixa-vida').checked, false);
         h.$('arc-chefesxp-baixa-vida').checked = true; h.$('arc-modo-aplicar').click();
         assert.equal(h.runtime.core.cfg.entrarBaixaVida, true); assert.equal(salvamentos, 1); assert.equal(recargas, 1);
+        assert.equal(h.$('arc-chefesxp-baixa-vida-resultado').textContent, 'Nenhuma entrada em T3/Evento registrada.');
     } finally { global.location = anterior; }
+});
+
+test('indicador T3/Evento mostra nome, HP, horário e resultado sem confundir clique com entrada', () => {
+    const base = { nome: 'Cristalith', hp: 50, solicitadaEm: Date.UTC(2026, 11, 20, 12, 0, 0) };
+    assert.match(textoEntradaBaixaVida({ ...base, estado: 'solicitada' }), /solicitada; aguardando arena: Cristalith · HP 50% · \d{2}:\d{2}:\d{2}/);
+    assert.match(textoEntradaBaixaVida({ ...base, estado: 'confirmada', confirmadaEm: Date.UTC(2026, 11, 20, 12, 0, 2) }), /confirmada na arena: Cristalith · HP 50%/);
+    assert.match(textoEntradaBaixaVida({ ...base, estado: 'nao_confirmada' }), /não confirmada em 30 s: Cristalith · HP 50% · clique às/);
 });
 test('aplicar mapa fixo acima do nível é recusado; um mapa válido pausa, salva e recarrega', () => {
     const h = painel(); let recargas = 0;

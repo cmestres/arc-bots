@@ -12,7 +12,7 @@ Em **Funções**, ative **Comprar poções no Magnus** para repor vida, mana e r
 
 Em **Modo → Chefes + Dungeon**, escolha a Dungeon e aplique. O bot confere os favoritos: com algum vivo ou nascendo em até 3 minutos, espera e entra no chefe. Sem isso, faz uma Dungeon inteira e, ao sair, confere de novo. Quando as chaves acabam, segue só nos chefes globais até o dia seguinte.
 
-## Dungeon com rota gravada · 3.36.0
+## Dungeon com rota gravada · 3.37.0
 
 1. **Modo → Dungeon**, escolha a Dungeon e clique em **Mapear esta Dungeon** (ou **Apagar e remapear**, se já houver rota). O jogo recarrega no Aprendizado.
 2. Entre na Dungeon (a gravação começa sozinha, ● Gravando) e faça a partida inteira manualmente, até os 100% e o baú. Saia da Dungeon antes de salvar. Grave uma partida só por modelo. Em **Ajuda durante a gravação**, escolha se o bot toma poções, solta skills e liga o Automático nas lutas enquanto você anda. No fim, clique em **Salvar como modelo da Dungeon** e em **Voltar ao bot**.
@@ -20,7 +20,7 @@ Em **Modo → Chefes + Dungeon**, escolha a Dungeon e aplique. O bot confere os 
 
 Em Dungeon e Chefes + Dungeon, novos modelos guardam as ativações de alavancas e as destruições observadas pelo gravador. Os modelos anteriores continuam válidos. O bot procura alavancas junto ao trecho gravado e usa os objetos do mapa na Tumba. Se precisar remapear, exporte primeiro uma cópia da rota atual.
 
-### Planejador de objetivos · 3.36.0
+### Planejador de objetivos · 3.37.0
 
 Nas Dungeons com perfil automático, o bot lê o estado do próprio jogo a cada passo: alavancas ativas, vida dos quebráveis, paredes do minimapa, baús marcados e o texto **Falta** do HUD. A partir disso, escolhe o próximo objetivo alcançável. Nada é dado por feito sem a confirmação do jogo.
 
@@ -226,7 +226,7 @@ O Alerta de Chat usa palavras-chave configuráveis, envia pelo ntfy a conversa d
 - **Builds na Rotina:** escolhidas pela atividade em execução, não pela categoria. Chefes/Upar/Mapa usam suas builds de combate; Dungeon e Pescaria usam as builds de coleta. Os controles de agenda só aparecem quando Rotina completa está selecionada.
 - **Farm de poções e spot salvo:** farm de poções é uma função de fundo ativada em **Funções**, não um Modo. Com a compra desativada, quando alguma poção fica abaixo de 50, interrompe temporariamente a atividade e caça até **500 de vida, mana e resistência**, retomando a atividade anterior. Em **Ajustes → Farm de poções**, escolha o mapa ou vá até um ponto e clique em **Salvar spot atual**. O mesmo ponto também é usado por **Upar e Chefes + Upar** sempre que o personagem estiver nesse mapa: ele vai às coordenadas e permanece ali, sem trocar por disputa ou baixo XP. Em outros mapas ou sem spot válido, usa a escolha automática e não viaja até o mapa salvo só por essa regra.
 - **Chefes de mapa:** limite diário configurável, com `0 = ilimitado`. Conta somente chefes cuja derrota foi confirmada pelo jogo. O contador reinicia às **00:00 de Brasília (`America/Sao_Paulo`)**, independentemente do fuso do computador.
-- **T3/Evento com pouca vida:** em **Modo → Chefes + Upar → Entrar em T3/Evento com HP ≤ 70% (mesmo sem favorito)**, o bot entra nesses chefes quando a vida estiver em 70% ou menos. O checkbox fica **desmarcado (false) por padrão** e aparece somente nesse modo. Favoritos continuam primeiro; sem favorito disponível, consulta T3 e depois Evento. Respeita ignorados, HP ausente, botões bloqueados e regras do jogo. Após não encontrar candidato, volta a Favoritos e aguarda 5 segundos antes de nova varredura.
+- **T3/Evento com pouca vida:** em **Modo → Chefes + Upar → Entrar em T3/Evento com HP ≤ 70% (mesmo sem favorito)**, o bot entra nesses chefes quando a vida estiver em 70% ou menos. O checkbox fica **desmarcado (false) por padrão** e aparece somente nesse modo. Favoritos continuam primeiro; sem favorito disponível, consulta T3 e depois Evento. Respeita ignorados, HP ausente, botões bloqueados e regras do jogo. Após não encontrar candidato, volta a Favoritos e aguarda 5 segundos antes de nova varredura. Desde a 3.36.0, ao lado da opção aparece a última tentativa com nome, HP e horário: **solicitada**, **confirmada na arena correta** ou **não confirmada após 30 s**. Esse resultado fica salvo no navegador; a confirmação também pode gerar aviso ntfy. Marcar o checkbox exige **Aplicar modo e recarregar** ou Play/F8.
 - **Notificações:** venda concluída no leilão e essência coletada têm filtros próprios e só disparam para o seu personagem (“Você” ou o nick exato). Anunciar um item não conta como venda; mensagens de terceiros são ignoradas. Se o jogo emitir “Você ganhou… no sorteio” e “Rodada…: seu nick ganhou…” para a mesma essência, somente um aviso é enviado; a deduplicação considera minuto, nome e quantidade.
 - **Builds:** Upar, Chefes globais e Chefes de mapa usam Build 1 por padrão; Dungeon e Pescaria usam Build 2. Cada modo pode usar Build 1, 2 ou 3 (VIP). O painel informa a build exigida e a troca é confirmada em Menu → Habilidades antes de agir.
 - **Caçada:** Dungeon e Pescaria só iniciam depois de confirmar que a Caçada parou; a troca de build também é confirmada pela seleção ativa.

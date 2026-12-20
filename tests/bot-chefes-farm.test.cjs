@@ -110,6 +110,7 @@ function bot({ config = {}, sorteio = false, busy = false, hp = 30, mp = 100, re
     const source = fs.readFileSync(path.join(__dirname, '../ARC-Bot-de-Chefes.user.js'), 'utf8');
     vm.runInNewContext(source.replace(/\}\)\(\);\s*$/, `
       globalThis.api = { cfg, tick, procurarChefe, usarPocoes, usarHabilidades, lerChat, cuidarDosOvos, ligarCac, reporPocoes, rodarOvos,
+        registrarEntradaBaixaVida, confirmarEntradaBaixaVida, entradaBaixaVida: () => entradaBaixaVida,
         isBusy: () => comprando, setBusy: (v) => { comprando = v; }, setSearch: (fn) => { procurarChefe = fn; }, TICK_MS, SKILL_GAP_MS, POCAO_CD_MS };
     })();`), context);
     context.api.setBusy(busy);
@@ -726,6 +727,7 @@ test('T3 e Evento entram sem favorito até 70%, após priorizar favoritos e sem 
 
     a = ambiente(); a.linhas.t3 = [a.linha('T3 setenta', 70)]; a.avanca(); a.avanca();
     assert.ok(a.h.s.clicks.includes('join-T3 setenta'));
+    assert.deepEqual(JSON.parse(a.h.storage.get('arcBotEntradaBaixaVida')), { nome: 'T3 setenta', hp: 70, estado: 'solicitada', solicitadaEm: a.h.s.now });
 
     a = ambiente(); a.linhas.t3 = [a.linha('Acima', 71), a.linha('Ignorado', 60, { ignorado: true }), a.linha('Bloqueado', 65, { disabled: true })];
     a.linhas.ev = [a.linha('Evento', 70)]; a.avanca(); a.avanca(); a.avanca();
@@ -738,4 +740,32 @@ test('T3 e Evento entram sem favorito até 70%, após priorizar favoritos e sem 
     a.h.s.now += 5000; a.avanca(); assert.ok(a.h.s.clicks.includes('aba-t3'));
     a = ambiente(); a.h.api.cfg.entrarBaixaVida = false; a.avanca();
     assert.ok(!a.h.s.clicks.includes('aba-t3'));
+});
+
+test('indicador T3/Evento diferencia clique, arena correta, arena errada e timeout', () => {
+    function tentativa(nomeArena) {
+        const h = bot({ config: { ntfy: 'teste', avisos: true } });
+        const botao = h.el('join', 'Entrar'), row = h.el('row');
+        botao.closest = () => row;
+        row.getAttribute = nome => nome === 'data-boss-id' ? 'cristalith' : null;
+        row.querySelector = sel => sel === '.wb-pct' ? h.el('hp', '50%') : sel.includes('.wb-name') ? h.el('nome', 'Cristalith☆') : null;
+        const consulta = h.document.querySelector;
+        h.document.querySelector = sel => sel === '.rmp-mini' && nomeArena() !== null ? h.el('mini', '19,15\nChefe · ' + nomeArena()) : consulta(sel);
+        return { h, entrada: h.api.registrarEntradaBaixaVida(botao) };
+    }
+    let arena = null;
+    let t = tentativa(() => arena);
+    assert.equal(t.entrada.estado, 'solicitada'); assert.equal(t.entrada.hp, 50);
+    arena = 'Vulkaris'; t.h.s.now += 1000;
+    assert.equal(t.h.api.confirmarEntradaBaixaVida().estado, 'solicitada');
+    arena = 'Cristalith';
+    assert.equal(t.h.api.confirmarEntradaBaixaVida().estado, 'confirmada');
+    assert.equal(JSON.parse(t.h.storage.get('arcBotEntradaBaixaVida')).estado, 'confirmada');
+    assert.equal(t.h.s.requests.length, 1);
+
+    t = tentativa(() => null); t.h.s.now += 29999;
+    assert.equal(t.h.api.confirmarEntradaBaixaVida().estado, 'solicitada');
+    t.h.s.now += 1;
+    assert.equal(t.h.api.confirmarEntradaBaixaVida().estado, 'nao_confirmada');
+    assert.equal(JSON.parse(t.h.storage.get('arcBotEntradaBaixaVida')).estado, 'nao_confirmada');
 });
