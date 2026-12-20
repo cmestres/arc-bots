@@ -2,6 +2,15 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## 3.30.0
+
+- **Dungeon com rota gravada.** Em **Modo → Dungeon → Mapear esta Dungeon** (ou **Modo → Aprendizado de Dungeon**), entre na Dungeon e faça uma partida completa manualmente. No painel do Aprendizado, clique em **Salvar como modelo da Dungeon** e depois em **Voltar ao bot**. A partir daí o modo Dungeon refaz o seu trajeto, aperta os mesmos botões do HUD e repete os cliques no campo. Quando aparece monstro perto, luta como antes e depois retoma a rota. Se a rota travar ou terminar antes dos 100%, o modo automático assume o que faltar.
+- **Dungeons novas**: uma Dungeon que o bot ainda não sabia fazer passa a aparecer no seletor como **rota gravada** quando houver modelo dela.
+- **Exportar e importar** em Modo → Dungeon. Importa um modelo exportado por outro jogador ou o JSON bruto do Aprendizado. Arquivos fora do formato são recusados.
+- **Apagar e remapear** remove a rota gravada local e abre o Aprendizado para gravar de novo. **Seguir a rota gravada quando houver** pode ser desmarcado para voltar ao automático.
+- **Modelos compartilhados**: arquivos colocados em `modelos-dg/` entram embutidos no script e aparecem para todos que atualizarem. Um modelo local tem prioridade sobre o embutido. Veja `modelos-dg/README.md`.
+- Dungeons 1.5.0. A rota é simplificada sem se afastar mais de 28 px do trajeto gravado (Tumba real: 1.663 amostras em 781 pontos, 22 px de desvio máximo). A reprodução foi testada com a gravação real da Tumba e em simulação; ainda não foi observada numa partida completa no jogo. Sem gastos novos; cada partida usa uma chave, como antes. Atualize o Bot Completo e recarregue.
+
 ## 3.29.1
 
 - **Chefes + Pescaria** só volta a pescar no mesmo dia depois de juntar **200 minhocas** na Caçada (antes 20). Atualize o Bot Completo e recarregue o jogo. Sem outras mudanças.

@@ -117,6 +117,16 @@
           <div id="arc-modo-dungeon">
             <label class="lin">Dungeon <select id="arc-modo-dg"></select></label>
             <label><input type="checkbox" id="arc-modo-reliquia"> Parar com os materiais da relíquia</label>
+            <div id="arc-dg-modelos">
+              <label><input type="checkbox" id="arc-dg-usar"> Seguir a rota gravada quando houver</label>
+              <p id="arc-dg-modelo"></p>
+              <div style="display:flex;gap:4px;flex-wrap:wrap">
+                <button class="bt" id="arc-dg-exportar">Exportar modelo</button>
+                <button class="bt" id="arc-dg-importar">Importar modelo</button>
+                <button class="bt" id="arc-dg-apagar">Apagar e remapear</button>
+              </div>
+              <input type="file" id="arc-dg-arquivo" accept=".json,application/json" hidden>
+            </div>
           </div>
           <div id="arc-modo-mapa">
             <input id="arc-modo-alvo" type="hidden" value="fixo">
@@ -159,6 +169,62 @@
         for (const dg of runtime.motores.dungeon?.dungeons || []) opcao($('arc-modo-dg'), dg.id, dg.nome);
         const mapas = runtime.motores.mapa?.mapas || [];
         for (const m of mapas) opcao($('arc-modo-fixo'), m[0], m[1] + ' · Nv ' + m[2]);
+        // ---------- Modelos de Dungeon: rota gravada, importar, exportar, apagar e remapear ----------
+        const armazemDg = runtime.motores.dungeon?.modelos || null;
+        const MOD = runtime.motores.dungeon?.MOD || globalThis.ARCDungeonModelo || null;
+        const paginaJogo = typeof unsafeWindow !== 'undefined' ? unsafeWindow : globalThis;
+        function desenharModelo(msg) {
+            const caixa = $('arc-dg-modelos');
+            if (!caixa) return;
+            if (!armazemDg || !MOD) { caixa.hidden = true; return; }
+            const m = armazemDg.obter($('arc-modo-dg').value);
+            $('arc-dg-usar').checked = armazemDg.usar();
+            $('arc-dg-exportar').disabled = !m;
+            $('arc-dg-apagar').textContent = m?.origem === 'local' ? 'Apagar e remapear' : 'Mapear esta Dungeon';
+            $('arc-dg-modelo').textContent = msg || (m
+                ? `Rota gravada · ${m.passos.length} passos · ${m.origem === 'embutido' ? 'compartilhada no script' : 'gravada ou importada aqui'}` +
+                  (m.criadoEm ? ' · ' + new Date(m.criadoEm).toLocaleDateString('pt-BR') : '')
+                : 'Sem rota gravada. O bot usa o modo automático. Use Mapear esta Dungeon para gravar uma partida manual.');
+        }
+        if (armazemDg && MOD) {
+            $('arc-dg-usar').addEventListener('change', () => { armazemDg.definirUso($('arc-dg-usar').checked); desenharModelo(); });
+            $('arc-dg-exportar').addEventListener('click', () => {
+                const m = armazemDg.obter($('arc-modo-dg').value);
+                if (!m) return;
+                const blob = new Blob([MOD.exportar(m)], { type: 'application/json' });
+                const a = doc.createElement('a');
+                a.href = URL.createObjectURL(blob); a.download = 'ARC-DG-modelo-' + m.chave + '.json';
+                doc.body.appendChild(a); a.click(); a.remove();
+                setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+            });
+            $('arc-dg-importar').addEventListener('click', () => $('arc-dg-arquivo').click());
+            $('arc-dg-arquivo').addEventListener('change', async () => {
+                const arquivo = $('arc-dg-arquivo').files?.[0];
+                $('arc-dg-arquivo').value = '';
+                if (!arquivo) return;
+                try {
+                    const m = MOD.importar(await arquivo.text(), { lista: paginaJogo.ARC_DUNGEON?.lista || {} });
+                    const antigo = armazemDg.obter(m.chave);
+                    if (antigo?.origem === 'local' && !confirm('Substituir a rota gravada de ' + antigo.nome + '?')) return;
+                    armazemDg.salvar(m);
+                    if (![...$('arc-modo-dg').options].some(o => o.value === m.chave)) opcao($('arc-modo-dg'), m.chave, m.nome + ' · rota gravada');
+                    $('arc-modo-dg').value = m.chave;
+                    desenharModelo(`Importado: ${m.nome} · ${m.passos.length} passos. Use Aplicar modo e recarregar.`);
+                } catch (e) { desenharModelo('Importação recusada: ' + e.message); }
+            });
+            $('arc-dg-apagar').addEventListener('click', () => {
+                const chave = $('arc-modo-dg').value, m = armazemDg.obter(chave);
+                const texto = m?.origem === 'local'
+                    ? `Apagar a rota gravada de ${m.nome} e abrir o Aprendizado para mapear de novo?`
+                    : 'Abrir o Aprendizado para mapear esta Dungeon? Entre nela e jogue a partida inteira manualmente.';
+                if (!confirm(texto)) return;
+                if (m?.origem === 'local') armazemDg.apagar(chave);
+                runtime.pausar();
+                runtime.encerrarAuditoria?.();
+                sessionStorage.setItem('arcAprendizadoAtivo', '1');
+                location.reload();
+            });
+        }
         opcao($('arc-campo-modo'),'automatico','Automático · lógica de progressão');
         opcao($('arc-campo-modo'),'fixo','Mapa fixo');
         for (const m of mapas) opcao($('arc-campo-fixo'),m[0],m[1]+' · Nv '+m[2]);
@@ -230,7 +296,7 @@
             upar: 'Caça e troca de mapa pelo nível. Usa os atalhos de skills e buffs de Ajustes, para qualquer classe. Mantém a build salva e tenta minerar jazidas visíveis de nível compatível com vida ≥ 85%.',
             gravacao: 'Demonstre uma rotina manual com o bot pausado. Registra posições, cliques e menus nesta aba. Marque etapas e baixe o JSON para análise.',
             aprendizado: 'Grava uma partida manual, inclusive a Tumba. Aplique antes de entrar. O bot fica inativo e o gravador começa sozinho ao detectar a Dungeon.',
-            dungeon: 'Repete a dungeon mapeada até acabar as chaves ou atingir a condição de parada. Rotas e mecânicas vêm do bot de Dungeons.',
+            dungeon: 'Repete a dungeon até acabar as chaves ou atingir a condição de parada. Com rota gravada, refaz o trajeto da sua partida manual e luta quando houver monstros; sem ela, usa o modo automático.',
             mapa: 'Repete o chefe do mapa escolhido. Usa o combate e as poções compartilhados.',
             pesca: 'Para a Caçada, vai à Enseada, lança, fisga e puxa somente na faixa verde. Para sem minhocas ou com mochila cheia.',
             rotina: 'Mistura atividades pela agenda. Só esta categoria troca automaticamente; a build segue a atividade em execução.',
@@ -256,6 +322,7 @@
             $('arc-modo-fixo-linha').hidden = false;
         }
         pagina.addEventListener('change', e => { if (e.target.id === 'arc-modo-escolha') atualizarEscolha();
+            if (e.target.id === 'arc-modo-dg') desenharModelo();
             if(e.target.id==='arc-campo-modo'||e.target.id==='arc-campo-fixo'){guardarCampo();mostrarCampo($('arc-modo-escolha').value);}
             if(e.target.id==='arc-up-ptFixa'&&e.target.checked)$('arc-up-grupo').checked=true;
             if(e.target.id==='arc-up-grupo'&&!e.target.checked)$('arc-up-ptFixa').checked=false;
@@ -334,7 +401,7 @@
         // Mostra a escolha de função logo ao abrir o painel.
         bot.querySelectorAll('.aba').forEach(el => el.classList.toggle('on', el === aba));
         bot.querySelectorAll('.pag').forEach(el => el.classList.toggle('on', el === pagina));
-        atualizarEscolha(); atualizarEstado(); setInterval(atualizarEstado, 2000);
+        atualizarEscolha(); atualizarEstado(); desenharModelo(); setInterval(atualizarEstado, 2000);
         // 3.28.5: uma falha ao trocar de atividade (ex.: dungeon ainda não carregada) não pode
         // interromper a agenda em silêncio. Registra no log no máximo uma vez a cada 5 min.
         let erroAgendaEm = 0;

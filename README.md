@@ -1,5 +1,13 @@
 # ARC Bot Completo
 
+## Dungeon com rota gravada · 3.30.0
+
+1. **Modo → Dungeon**, escolha a Dungeon e clique em **Mapear esta Dungeon** (ou **Apagar e remapear**, se já houver rota). O jogo recarrega no Aprendizado.
+2. Entre na Dungeon e faça a partida inteira manualmente. No fim, clique em **Salvar como modelo da Dungeon** e em **Voltar ao bot**.
+3. Aplique o modo Dungeon e ligue o bot. Ele refaz o trajeto e luta quando houver monstros; se travar, o automático termina.
+
+Use **Exportar modelo** para compartilhar e **Importar modelo** para usar o mapeamento de outro jogador. Modelos na pasta `modelos-dg/` do repositório vêm embutidos no script.
+
 ## Valtor, manutenção e poções · 3.29.0
 
 **Liberar banca sozinho** (Funções) reprecifica anúncios fora da média, renova o que está para voltar pelo Correio e, com a banca cheia, libera os encalhados. Ajuste em **Ajustes → Banca · dias sem vender** e **Banca · cancelar por rodada**. Os modos combinados param para vendas, ovos e poções. Sem ouro para poções, o bot farma poções no mapa mais fácil até 250 de cada e depois volta aos chefes. **Vida T3+** vale para todos os chefes globais T3 ou acima.

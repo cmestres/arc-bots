@@ -147,6 +147,7 @@
           button{font:inherit;background:#263a50;color:inherit;border:0;border-radius:6px;padding:5px 8px;cursor:pointer}
           button:hover{background:#395578}button:disabled{opacity:.5;cursor:default}
           #exportar{background:#69e3c4;color:#082127;font-weight:700;width:100%;margin:8px 0}
+          #modelo{background:#f0c870;color:#2a1d04;font-weight:700;width:100%;margin:0 0 8px}
           #erro{color:#ffd486}#estado{overflow-wrap:anywhere}nav button{flex:1}
         </style>
         <section><header>ARC · Aprendizado <button id="min" title="Recolher ou expandir">−</button></header>
@@ -154,6 +155,7 @@
           <p>Jogue manualmente. Marque um momento se quiser destacar uma interação.</p>
           <nav><button id="pausa">Pausar</button><button id="marcar">Marcar</button></nav>
           <button id="exportar">Finalizar e baixar JSON</button>
+          <button id="modelo" title="O bot de Dungeon passa a repetir esta rota">Salvar como modelo da Dungeon</button>
           <nav><button id="novo">Nova gravação</button><button id="voltar">Voltar ao bot</button></nav>
           <small>Gravação local nesta aba. Baixe antes de fechar.</small></div>
           <div id="erro" role="status"></div></section>`;
@@ -167,6 +169,7 @@
             $('pausa').textContent = run.ativo ? 'Pausar' : 'Retomar';
             $('marcar').disabled = !gravador.emCampo();
             $('exportar').disabled = !run.rota.length;
+            $('modelo').disabled = !run.rota.length;
             $('exportar').textContent = run.ativo ? 'Finalizar e baixar JSON' : 'Baixar JSON';
             $('erro').textContent = erro || aviso;
         }
@@ -232,6 +235,24 @@
             a.download = 'ARC-Dungeon-' + new Date(run.inicio).toISOString().replace(/[:.]/g, '-') + '.json';
             doc.body.appendChild(a); a.click(); a.remove();
             setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+            mostrar();
+        };
+        // Converte a gravação em modelo e guarda neste navegador. O bot de Dungeon passa a segui-lo.
+        $('modelo').onclick = () => {
+            tick();
+            const MOD = globalThis.ARCDungeonModelo;
+            if (!MOD) { erro = 'Módulo de modelos indisponível nesta versão.'; mostrar(); return; }
+            try {
+                if (gravador.run.ativo) gravador.alternar();
+                salvar();
+                const modelo = MOD.criarModelo(gravador.run, { lista: root.ARC_DUNGEON?.lista || {} });
+                const armazem = MOD.armazem(root.localStorage);
+                const antigo = armazem.obter(modelo.chave);
+                if (antigo?.origem === 'local' && !root.confirm('Substituir o modelo salvo de ' + antigo.nome + '?')) return;
+                armazem.salvar(modelo);
+                aviso = 'Modelo de ' + modelo.nome + ' salvo (' + modelo.passos.length + ' passos). Use Voltar ao bot e escolha a Dungeon no modo Dungeon.';
+                erro = '';
+            } catch (e) { erro = e.message; }
             mostrar();
         };
         $('novo').onclick = () => {

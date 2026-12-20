@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot de Dungeons
 // @namespace    arc-bot-dungeons
-// @version      1.4.3
+// @version      1.5.0
 // @description  Faz as dungeons sozinho: pega moedas, baús, alavancas (na ordem certa), runas, câmara secreta e chefe; entra de novo até acabar as chaves e avisa no ntfy.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -51,8 +51,13 @@
       ] },
   };
   const SUPORTADAS = Object.keys(DUNGEONS);
+  // Modelos gravados (Aprendizado) ou importados: a dungeon com modelo também pode ser repetida.
+  const MOD = globalThis.ARCDungeonModelo || null;
+  const modelos = MOD ? MOD.armazem(root.localStorage) : null;
+  const modeloDe = (k) => { try { return modelos?.obter(k) || null; } catch (e) { return null; } };
+  const suportada = (k) => SUPORTADAS.includes(k) || !!modeloDe(k);
   let cfg = Object.assign({}, cfgPadrao, lerJSON(CFG_KEY, {}));
-  if (!SUPORTADAS.includes(cfg.dungeon)) cfg.dungeon = SUPORTADAS[0];
+  if (!suportada(cfg.dungeon)) cfg.dungeon = SUPORTADAS[0];
   if (!RT && !cfg.ntfyTopico) { cfg.ntfyTopico = 'arc-dg-' + Math.random().toString(36).slice(2, 10); salvaCfg(); }
   function lerJSON(k, d) { try { return JSON.parse(root.localStorage.getItem(k)) || d; } catch (e) { return d; } }
   function salvaCfg() { try { root.localStorage.setItem(CFG_KEY, JSON.stringify(cfg)); } catch (e) {} }
@@ -63,7 +68,7 @@
 
   // ====================== LOG / NTFY ======================
   if (RT) {
-    cfg.dungeon = SUPORTADAS.includes(RT.config.dungeon) ? RT.config.dungeon : SUPORTADAS[0];
+    cfg.dungeon = suportada(RT.config.dungeon) ? RT.config.dungeon : SUPORTADAS[0];
     cfg.maxRuns = 0; cfg.assist = false; cfg.pararReliquia = RT.config.pararReliquia;
     for (const [destino, fonte] of [['hpPct', 'hp'], ['mpPct', 'mp'], ['stPct', 'res'], ['skillsChefe', 'skills'], ['buffsChefe', 'buffs']]) {
       Object.defineProperty(cfg, destino, { get: () => RT.core.cfg[fonte] });
@@ -670,6 +675,7 @@
     }
     if (agora() < D.lutaAte) { status = 'pegando drops'; return; } // deixa o automático pegar o que caiu
     if (C.d.auto) C.V.auto(false);
+    if (seguirModelo(C)) return;
     if (D.alvo?.t === 'peso') return controlarPeso(C, D.alvo);
 
     // chegou em cima do alvo. Baú não muda "ativa": confere pelo contador "Baús N/8" do HUD
@@ -729,6 +735,43 @@
     status = 'indo: ' + D.alvo.t + ' ' + D.alvo.id;
   }
 
+  // ---------- Rota gravada (modelo) ----------
+  // Segue o trajeto da partida manual. Lutas continuam com o bloco de combate acima.
+  // Terminada ou sem conseguir avançar, o motor automático assume o que faltar.
+  function botaoHud(textoBotao) {
+    const alvo = String(textoBotao || '').replace(/\s+/g, ' ').trim().toLowerCase();
+    const b = [...doc.querySelectorAll('.vt-chefe-hud button')].find(x => x.offsetParent !== null && !x.disabled &&
+      (x.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase().includes(alvo));
+    if (b) b.click();
+    return !!b;
+  }
+  function cliqueCampo(C, u, v) {
+    const cv = [...C.f.document.querySelectorAll('canvas')].sort((a, b) => b.clientWidth * b.clientHeight - a.clientWidth * a.clientHeight)[0];
+    if (!cv) return false;
+    const r = cv.getBoundingClientRect(), x = r.left + u * r.width, y = r.top + v * r.height;
+    const W = C.f;
+    const o = { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0, pointerId: 1, isPrimary: true };
+    for (const t of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'])
+      cv.dispatchEvent(t.startsWith('pointer') ? new W.PointerEvent(t, o) : new W.MouseEvent(t, o));
+    return true;
+  }
+  function seguirModelo(C) {
+    if (!MOD || !modelos?.usar() || D.reproFim) return false;
+    if (!D.repro) {
+      const m = modelos.porMapa(C.M.nome) || modeloDe(cfg.dungeon);
+      if (!m) { D.reproFim = 'sem'; return false; }
+      D.repro = MOD.criarReprodutor(m); D.reproNome = m.nome;
+      log('seguindo a rota gravada de ' + m.nome + ' (' + m.passos.length + ' passos' + (m.origem === 'embutido' ? ', modelo compartilhado' : '') + ')');
+    }
+    const r = D.repro.passo(C, { andaAte, segura, log, destravar: clicaDestravar, botao: botaoHud, clique: (u, v) => cliqueCampo(C, u, v) });
+    if (r === 'fim' || r === 'falhou') {
+      D.reproFim = r; D.rota = null; D.ultPos = null; segura([]);
+      log(r === 'fim' ? 'rota gravada concluída; o automático cuida do que faltar' : 'rota gravada travou; voltando ao modo automático');
+      return false;
+    }
+    status = 'rota gravada · ' + D.repro.progresso() + '% · ' + r;
+    return true;
+  }
   function sairDg() { const b = [...doc.querySelectorAll('.vt-chefe-hud button')].find(b => /^Sair/i.test(b.textContent.trim())); if (b) b.click(); }
 
   // ====================== ENTRAR NA DUNGEON ======================
@@ -745,7 +788,7 @@
 
   async function entrar() {
     const info = listaDgs()[cfg.dungeon]; if (!info) { log('dungeon desconhecida: ' + cfg.dungeon); return 'erro'; }
-    if (!SUPORTADAS.includes(cfg.dungeon)) { log(info.nome + ': o modo automático ainda não sabe fazer essa — use a Assistência (F7)'); return 'naosuportada'; }
+    if (!suportada(cfg.dungeon)) { log(info.nome + ': o modo automático ainda não sabe fazer essa — grave um modelo no Aprendizado ou use a Assistência (F7)'); return 'naosuportada'; }
     if (!await abreModal()) { log('não abriu a janela de dungeons'); return 'erro'; }
     const nome = info.nome.toUpperCase();
     const tiers = [...doc.querySelectorAll('*')].filter(e => e.children.length === 0 && e.offsetParent && /^TIER [1-4]$/i.test(e.textContent.trim()));
@@ -786,7 +829,7 @@
     if (!est.ligado || ocupado) return;
     try {
       if (naDungeon()) {
-        if (!D && !SUPORTADAS.includes(cfg.dungeon)) return terminar('Essa dungeon ainda não é suportada no automático (use a Assistência, F7).');
+        if (!D && !suportada(cfg.dungeon)) return terminar('Essa dungeon ainda não é suportada no automático (grave um modelo no Aprendizado ou use a Assistência, F7).');
         if (!D) { novaDg(); est.runs++; salvaEst(); }
         fase = 'dungeon'; passoDg(); return;
       }
@@ -918,7 +961,9 @@
   }
   if (RT) {
     RT.registrar('dungeon', {
-      dungeons: SUPORTADAS.map(id => ({ id, nome: DUNGEONS[id].nome })),
+      dungeons: [...SUPORTADAS.map(id => ({ id, nome: DUNGEONS[id].nome + (modeloDe(id) ? ' · rota gravada' : '') })),
+        ...(modelos ? modelos.listar().filter(m => !SUPORTADAS.includes(m.chave)).map(m => ({ id: m.chave, nome: m.nome + ' · rota gravada' })) : [])],
+      modelos, MOD,
       emEncontro: naDungeon,
       resumo: () => est.ok + ' concluídas · ' + est.falhas + ' incompletas · ' + pct() + '%',
       vida() {

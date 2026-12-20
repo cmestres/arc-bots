@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.29.1
+// @version      3.30.0
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -16,6 +16,210 @@
 // ==/UserScript==
 
 if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
+globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
+(function (factory) {
+    const api = factory();
+    if (typeof module === 'object' && module.exports) module.exports = api;
+    else globalThis.ARCDungeonModelo = api;
+})(function () {
+    'use strict';
+    // Modelos de Dungeon: uma partida manual gravada no Aprendizado vira uma rota que o bot repete.
+    // O modelo guarda só o trajeto do personagem, paradas, botões do HUD e cliques no campo.
+    const FORMATO = 'arc-dg-modelo-v1';
+    const CHAVE = 'arcDgModelosV1';
+    const PREF = 'arcDgModeloUsar';
+    const MAX_PASSOS = 5000;
+    const DIST_MIN = 8;           // px mínimos entre amostras antes da simplificação
+    const PARADA_MIN = 1500;      // ms parado que viram espera, quando algo mudou no mapa
+    const ESPERA_MAX = 8000;
+    const texto = (v, n = 80) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
+    const num = (v) => Number.isFinite(+v) ? Math.round(+v) : NaN;
+
+    // Chave da dungeon no jogo a partir do nome do mapa (ex.: dungeon_tumba → tumba).
+    function chaveDoMapa(mapa, lista = {}) {
+        const m = texto(mapa, 60).toLowerCase();
+        const chaves = Object.keys(lista || {});
+        for (const k of chaves) {
+            const info = lista[k] || {};
+            if (Object.values(info).some(v => typeof v === 'string' && v.toLowerCase() === m)) return k;
+        }
+        return chaves.find(k => m === 'dungeon_' + k.toLowerCase()) || chaves.find(k => m.includes(k.toLowerCase()))
+            || m.replace(/^dungeon_/, '') || '';
+    }
+
+    // Remove pontos intermediários de trechos quase retos (Douglas-Peucker, 12 px).
+    // Pontos com ação, espera, troca de andar e extremos são sempre mantidos.
+    function simplificar(passos, tolerancia = 12) {
+        const fixo = (p) => p.e || p.b || p.c;
+        const saida = [];
+        let trecho = [];
+        const fechar = () => {
+            if (trecho.length <= 2) { saida.push(...trecho); trecho = []; return; }
+            const manter = new Array(trecho.length).fill(false);
+            manter[0] = manter[trecho.length - 1] = true;
+            const pilha = [[0, trecho.length - 1]];
+            while (pilha.length) {
+                const [a, b] = pilha.pop();
+                const A = trecho[a], B = trecho[b], L = Math.hypot(B.x - A.x, B.y - A.y) || 1;
+                let maior = -1, idx = -1;
+                for (let i = a + 1; i < b; i++) {
+                    const d = Math.abs((B.y - A.y) * trecho[i].x - (B.x - A.x) * trecho[i].y + B.x * A.y - B.y * A.x) / L;
+                    if (d > maior) { maior = d; idx = i; }
+                }
+                if (maior > tolerancia || Math.hypot(B.x - A.x, B.y - A.y) > 400) { manter[idx] = true; pilha.push([a, idx], [idx, b]); }
+            }
+            trecho.forEach((p, i) => { if (manter[i]) saida.push(p); });
+            trecho = [];
+        };
+        for (const p of passos) {
+            if (fixo(p) || (trecho.length && trecho.at(-1).m !== p.m)) { trecho.push(p); fechar(); if (fixo(p)) continue; }
+            trecho.push(p);
+        }
+        fechar();
+        return saida.filter((p, i) => i === 0 || fixo(p) || p.m !== saida[i - 1].m || p.x !== saida[i - 1].x || p.y !== saida[i - 1].y);
+    }
+    // Converte a gravação do Aprendizado (arc-dungeon-v1) em modelo.
+    function criarModelo(run, { lista = {}, agora = Date.now, versao = '' } = {}) {
+        if (!run || run.formato !== 'arc-dungeon-v1' || !Array.isArray(run.rota) || !Array.isArray(run.mapas))
+            throw new Error('Arquivo não é uma gravação do Aprendizado de Dungeon.');
+        const ehDg = run.mapas.map(m => !!m?.dungeon);
+        const nomes = run.mapas.map(m => texto(m?.nome, 60));
+        const rota = run.rota.filter(r => Array.isArray(r) && ehDg[r[1]] && Number.isFinite(r[2]) && Number.isFinite(r[3]));
+        if (rota.length < 2) throw new Error('A gravação não tem trajeto dentro da Dungeon.');
+        const eventos = (Array.isArray(run.eventos) ? run.eventos : []).filter(e => ehDg[e?.mapa]);
+        const passos = [];
+        const add = (p) => { if (passos.length < MAX_PASSOS) passos.push(p); };
+        let ultimo = null;
+        for (let i = 0; i < rota.length; i++) {
+            const [ms, mi, x, y] = rota[i];
+            const prox = rota[i + 1];
+            const parado = prox && prox[1] === mi ? prox[0] - ms : 0;
+            const nesta = eventos.filter(e => e.ms >= ms && (!prox || e.ms < prox[0]));
+            const acoes = nesta.filter(e => e.tipo === 'botao_hud' || e.tipo === 'clique_canvas');
+            const mudouMapa = parado >= PARADA_MIN && nesta.some(e => e.tipo === 'estado' &&
+                Object.keys(e).some(k => /^(portas|objetos|passagens|regras)/.test(k)));
+            const longe = !ultimo || ultimo.m !== nomes[mi] || Math.hypot(x - ultimo.x, y - ultimo.y) >= DIST_MIN;
+            const fim = i === rota.length - 1 || !prox || prox[1] !== mi;
+            if (!(longe || acoes.length || mudouMapa || fim)) continue;
+            const p = { m: nomes[mi], x: Math.round(x), y: Math.round(y) };
+            if (mudouMapa) p.e = Math.min(ESPERA_MAX, Math.round(parado));
+            add(p); ultimo = p;
+            for (const a of acoes) {
+                if (a.tipo === 'botao_hud' && texto(a.acao)) add({ m: p.m, x: p.x, y: p.y, b: texto(a.acao, 60) });
+                if (a.tipo === 'clique_canvas' && Number.isFinite(a.u) && Number.isFinite(a.v))
+                    add({ m: p.m, x: p.x, y: p.y, c: [Math.round(a.u * 1000) / 1000, Math.round(a.v * 1000) / 1000] });
+            }
+        }
+        const mapa = nomes[rota[0][1]];
+        const info = run.mapas[rota[0][1]] || {};
+        passos.splice(0, passos.length, ...simplificar(passos));
+        const chave = chaveDoMapa(mapa, lista);
+        return validar({
+            formato: FORMATO, mapa, chave, nome: texto(lista?.[chave]?.nome || mapa, 60),
+            w: num(info.w), h: num(info.h), criadoEm: agora(), duracaoMs: Math.max(0, rota.at(-1)[0] - rota[0][0]),
+            versao: texto(versao, 20), passos,
+        });
+    }
+
+    // Valida e normaliza um modelo vindo de arquivo. Recusa qualquer coisa fora do formato.
+    function validar(obj) {
+        if (!obj || obj.formato !== FORMATO) throw new Error('Formato de modelo desconhecido.');
+        const mapa = texto(obj.mapa, 60), chave = texto(obj.chave, 40).toLowerCase().replace(/[^\w-]/g, '');
+        if (!mapa || !chave) throw new Error('Modelo sem mapa ou dungeon.');
+        if (!Array.isArray(obj.passos) || obj.passos.length < 2) throw new Error('Modelo sem rota.');
+        if (obj.passos.length > MAX_PASSOS) throw new Error('Modelo grande demais.');
+        const passos = obj.passos.map((p, i) => {
+            const x = num(p?.x), y = num(p?.y), m = texto(p?.m, 60);
+            if (!m || !Number.isFinite(x) || !Number.isFinite(y) || x < 0 || y < 0 || x > 50000 || y > 50000)
+                throw new Error('Passo ' + (i + 1) + ' inválido.');
+            const s = { m, x, y };
+            if (Number.isFinite(+p.e) && +p.e > 0) s.e = Math.min(ESPERA_MAX, Math.round(+p.e));
+            if (p.b != null && texto(p.b, 60)) s.b = texto(p.b, 60);
+            if (Array.isArray(p.c) && p.c.length === 2 && p.c.every(v => Number.isFinite(+v) && +v >= 0 && +v <= 1)) s.c = p.c.map(v => +v);
+            return s;
+        });
+        return { formato: FORMATO, mapa, chave, nome: texto(obj.nome || chave, 60), w: num(obj.w) || 0, h: num(obj.h) || 0,
+            criadoEm: num(obj.criadoEm) || 0, duracaoMs: num(obj.duracaoMs) || 0, versao: texto(obj.versao, 20), passos };
+    }
+    // Aceita um modelo ou uma gravação bruta do Aprendizado.
+    function importar(textoJson, opcoes) {
+        if (String(textoJson || '').length > 4000000) throw new Error('Arquivo grande demais.');
+        let obj; try { obj = JSON.parse(textoJson); } catch (_) { throw new Error('O arquivo não é JSON válido.'); }
+        return obj?.formato === 'arc-dungeon-v1' ? criarModelo(obj, opcoes) : validar(obj);
+    }
+
+    // Modelos embutidos vêm da pasta modelos-dg/ do repositório (build.py). Os locais têm prioridade.
+    function embutidos(lista = globalThis.ARC_DG_MODELOS_EMBUTIDOS) {
+        const saida = {};
+        for (const m of Array.isArray(lista) ? lista : []) {
+            try { const v = validar(m); saida[v.chave] = { ...v, origem: 'embutido' }; } catch (_) {}
+        }
+        return saida;
+    }
+    function armazem(storage, base = embutidos()) {
+        const ler = () => { try { const v = JSON.parse(storage.getItem(CHAVE) || '{}'); return v && typeof v === 'object' ? v : {}; } catch (_) { return {}; } };
+        const todos = () => {
+            const v = { ...base };
+            for (const [k, m] of Object.entries(ler())) v[k] = { ...m, origem: 'local' };
+            return v;
+        };
+        return {
+            listar: () => Object.values(todos()),
+            obter: (chave) => todos()[chave] || null,
+            embutido: (chave) => base[chave] || null,
+            porMapa: (mapa) => Object.values(todos()).find(m => m.mapa === mapa) || null,
+            salvar(modelo) { const v = ler(); v[modelo.chave] = validar(modelo); storage.setItem(CHAVE, JSON.stringify(v)); return v[modelo.chave]; },
+            // Apaga só a cópia local. Um modelo embutido continua disponível até outro substituí-lo.
+            apagar(chave) { const v = ler(); delete v[chave]; storage.setItem(CHAVE, JSON.stringify(v)); },
+            usar: () => storage.getItem(PREF) !== '0',
+            definirUso: (on) => storage.setItem(PREF, on ? '1' : '0'),
+        };
+    }
+    function exportar(modelo) { return JSON.stringify(validar(modelo), null, 1); }
+
+    // Segue a rota do modelo. Devolve 'andando', 'acao', 'esperando', 'mapa', 'fim' ou 'falhou'.
+    // As lutas ficam com o bot de Dungeon: ele só chama passo() quando não há monstro perto.
+    function criarReprodutor(modelo, agora = Date.now) {
+        const passos = modelo.passos;
+        let i = 0, desde = agora(), pulados = 0, esperaAte = 0, feito = false;
+        function avancar() { i++; desde = agora(); esperaAte = 0; feito = false; }
+        function passo(C, api) {
+            if (i >= passos.length) return 'fim';
+            let p = passos[i];
+            if (p.m !== C.M.nome) {
+                const j = passos.findIndex((q, k) => k > i && q.m === C.M.nome);
+                if (j < 0) { api.segura([]); return 'mapa'; }
+                i = j; desde = agora(); p = passos[i];
+            }
+            const dist = Math.hypot(p.x - C.px, p.y - C.py);
+            if (dist > 28) {
+                if (!api.andaAte(C, { x: p.x, y: p.y, id: 'rota' + i }, 'rota:' + i)) {
+                    // Sem caminho até este ponto: tenta o próximo. Muitos pulos devolvem o controle ao automático.
+                    if (++pulados > 8) return 'falhou';
+                    avancar(); return 'andando';
+                }
+                if (agora() - desde > 30000) {
+                    if (agora() - desde > 45000) { if (++pulados > 8) return 'falhou'; api.log('rota: ponto ' + (i + 1) + ' inalcançável, seguindo'); avancar(); }
+                    else api.destravar?.();
+                }
+                return 'andando';
+            }
+            api.segura([]);
+            if (!feito) {
+                feito = true;
+                if (p.b) { if (!api.botao(p.b)) api.log('rota: botão "' + p.b + '" não apareceu'); esperaAte = agora() + 700; return 'acao'; }
+                if (p.c) { api.clique(p.c[0], p.c[1]); esperaAte = agora() + 600; return 'acao'; }
+                if (p.e) { esperaAte = agora() + p.e; return 'esperando'; }
+            }
+            if (agora() < esperaAte) return 'esperando';
+            avancar();
+            return i >= passos.length ? 'fim' : 'andando';
+        }
+        return { passo, indice: () => i, total: passos.length, progresso: () => Math.round(100 * Math.min(i, passos.length) / passos.length) };
+    }
+    return { FORMATO, CHAVE, PREF, chaveDoMapa, criarModelo, validar, importar, exportar, embutidos, armazem, criarReprodutor };
+});
+
 (function (factory) {
     'use strict';
     const api = factory();
@@ -165,6 +369,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
           button{font:inherit;background:#263a50;color:inherit;border:0;border-radius:6px;padding:5px 8px;cursor:pointer}
           button:hover{background:#395578}button:disabled{opacity:.5;cursor:default}
           #exportar{background:#69e3c4;color:#082127;font-weight:700;width:100%;margin:8px 0}
+          #modelo{background:#f0c870;color:#2a1d04;font-weight:700;width:100%;margin:0 0 8px}
           #erro{color:#ffd486}#estado{overflow-wrap:anywhere}nav button{flex:1}
         </style>
         <section><header>ARC · Aprendizado <button id="min" title="Recolher ou expandir">−</button></header>
@@ -172,6 +377,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
           <p>Jogue manualmente. Marque um momento se quiser destacar uma interação.</p>
           <nav><button id="pausa">Pausar</button><button id="marcar">Marcar</button></nav>
           <button id="exportar">Finalizar e baixar JSON</button>
+          <button id="modelo" title="O bot de Dungeon passa a repetir esta rota">Salvar como modelo da Dungeon</button>
           <nav><button id="novo">Nova gravação</button><button id="voltar">Voltar ao bot</button></nav>
           <small>Gravação local nesta aba. Baixe antes de fechar.</small></div>
           <div id="erro" role="status"></div></section>`;
@@ -185,6 +391,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
             $('pausa').textContent = run.ativo ? 'Pausar' : 'Retomar';
             $('marcar').disabled = !gravador.emCampo();
             $('exportar').disabled = !run.rota.length;
+            $('modelo').disabled = !run.rota.length;
             $('exportar').textContent = run.ativo ? 'Finalizar e baixar JSON' : 'Baixar JSON';
             $('erro').textContent = erro || aviso;
         }
@@ -250,6 +457,24 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
             a.download = 'ARC-Dungeon-' + new Date(run.inicio).toISOString().replace(/[:.]/g, '-') + '.json';
             doc.body.appendChild(a); a.click(); a.remove();
             setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+            mostrar();
+        };
+        // Converte a gravação em modelo e guarda neste navegador. O bot de Dungeon passa a segui-lo.
+        $('modelo').onclick = () => {
+            tick();
+            const MOD = globalThis.ARCDungeonModelo;
+            if (!MOD) { erro = 'Módulo de modelos indisponível nesta versão.'; mostrar(); return; }
+            try {
+                if (gravador.run.ativo) gravador.alternar();
+                salvar();
+                const modelo = MOD.criarModelo(gravador.run, { lista: root.ARC_DUNGEON?.lista || {} });
+                const armazem = MOD.armazem(root.localStorage);
+                const antigo = armazem.obter(modelo.chave);
+                if (antigo?.origem === 'local' && !root.confirm('Substituir o modelo salvo de ' + antigo.nome + '?')) return;
+                armazem.salvar(modelo);
+                aviso = 'Modelo de ' + modelo.nome + ' salvo (' + modelo.passos.length + ' passos). Use Voltar ao bot e escolha a Dungeon no modo Dungeon.';
+                erro = '';
+            } catch (e) { erro = e.message; }
             mostrar();
         };
         $('novo').onclick = () => {
@@ -7448,6 +7673,210 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
     atualizar();
 })();
 
+globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
+(function (factory) {
+    const api = factory();
+    if (typeof module === 'object' && module.exports) module.exports = api;
+    else globalThis.ARCDungeonModelo = api;
+})(function () {
+    'use strict';
+    // Modelos de Dungeon: uma partida manual gravada no Aprendizado vira uma rota que o bot repete.
+    // O modelo guarda só o trajeto do personagem, paradas, botões do HUD e cliques no campo.
+    const FORMATO = 'arc-dg-modelo-v1';
+    const CHAVE = 'arcDgModelosV1';
+    const PREF = 'arcDgModeloUsar';
+    const MAX_PASSOS = 5000;
+    const DIST_MIN = 8;           // px mínimos entre amostras antes da simplificação
+    const PARADA_MIN = 1500;      // ms parado que viram espera, quando algo mudou no mapa
+    const ESPERA_MAX = 8000;
+    const texto = (v, n = 80) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
+    const num = (v) => Number.isFinite(+v) ? Math.round(+v) : NaN;
+
+    // Chave da dungeon no jogo a partir do nome do mapa (ex.: dungeon_tumba → tumba).
+    function chaveDoMapa(mapa, lista = {}) {
+        const m = texto(mapa, 60).toLowerCase();
+        const chaves = Object.keys(lista || {});
+        for (const k of chaves) {
+            const info = lista[k] || {};
+            if (Object.values(info).some(v => typeof v === 'string' && v.toLowerCase() === m)) return k;
+        }
+        return chaves.find(k => m === 'dungeon_' + k.toLowerCase()) || chaves.find(k => m.includes(k.toLowerCase()))
+            || m.replace(/^dungeon_/, '') || '';
+    }
+
+    // Remove pontos intermediários de trechos quase retos (Douglas-Peucker, 12 px).
+    // Pontos com ação, espera, troca de andar e extremos são sempre mantidos.
+    function simplificar(passos, tolerancia = 12) {
+        const fixo = (p) => p.e || p.b || p.c;
+        const saida = [];
+        let trecho = [];
+        const fechar = () => {
+            if (trecho.length <= 2) { saida.push(...trecho); trecho = []; return; }
+            const manter = new Array(trecho.length).fill(false);
+            manter[0] = manter[trecho.length - 1] = true;
+            const pilha = [[0, trecho.length - 1]];
+            while (pilha.length) {
+                const [a, b] = pilha.pop();
+                const A = trecho[a], B = trecho[b], L = Math.hypot(B.x - A.x, B.y - A.y) || 1;
+                let maior = -1, idx = -1;
+                for (let i = a + 1; i < b; i++) {
+                    const d = Math.abs((B.y - A.y) * trecho[i].x - (B.x - A.x) * trecho[i].y + B.x * A.y - B.y * A.x) / L;
+                    if (d > maior) { maior = d; idx = i; }
+                }
+                if (maior > tolerancia || Math.hypot(B.x - A.x, B.y - A.y) > 400) { manter[idx] = true; pilha.push([a, idx], [idx, b]); }
+            }
+            trecho.forEach((p, i) => { if (manter[i]) saida.push(p); });
+            trecho = [];
+        };
+        for (const p of passos) {
+            if (fixo(p) || (trecho.length && trecho.at(-1).m !== p.m)) { trecho.push(p); fechar(); if (fixo(p)) continue; }
+            trecho.push(p);
+        }
+        fechar();
+        return saida.filter((p, i) => i === 0 || fixo(p) || p.m !== saida[i - 1].m || p.x !== saida[i - 1].x || p.y !== saida[i - 1].y);
+    }
+    // Converte a gravação do Aprendizado (arc-dungeon-v1) em modelo.
+    function criarModelo(run, { lista = {}, agora = Date.now, versao = '' } = {}) {
+        if (!run || run.formato !== 'arc-dungeon-v1' || !Array.isArray(run.rota) || !Array.isArray(run.mapas))
+            throw new Error('Arquivo não é uma gravação do Aprendizado de Dungeon.');
+        const ehDg = run.mapas.map(m => !!m?.dungeon);
+        const nomes = run.mapas.map(m => texto(m?.nome, 60));
+        const rota = run.rota.filter(r => Array.isArray(r) && ehDg[r[1]] && Number.isFinite(r[2]) && Number.isFinite(r[3]));
+        if (rota.length < 2) throw new Error('A gravação não tem trajeto dentro da Dungeon.');
+        const eventos = (Array.isArray(run.eventos) ? run.eventos : []).filter(e => ehDg[e?.mapa]);
+        const passos = [];
+        const add = (p) => { if (passos.length < MAX_PASSOS) passos.push(p); };
+        let ultimo = null;
+        for (let i = 0; i < rota.length; i++) {
+            const [ms, mi, x, y] = rota[i];
+            const prox = rota[i + 1];
+            const parado = prox && prox[1] === mi ? prox[0] - ms : 0;
+            const nesta = eventos.filter(e => e.ms >= ms && (!prox || e.ms < prox[0]));
+            const acoes = nesta.filter(e => e.tipo === 'botao_hud' || e.tipo === 'clique_canvas');
+            const mudouMapa = parado >= PARADA_MIN && nesta.some(e => e.tipo === 'estado' &&
+                Object.keys(e).some(k => /^(portas|objetos|passagens|regras)/.test(k)));
+            const longe = !ultimo || ultimo.m !== nomes[mi] || Math.hypot(x - ultimo.x, y - ultimo.y) >= DIST_MIN;
+            const fim = i === rota.length - 1 || !prox || prox[1] !== mi;
+            if (!(longe || acoes.length || mudouMapa || fim)) continue;
+            const p = { m: nomes[mi], x: Math.round(x), y: Math.round(y) };
+            if (mudouMapa) p.e = Math.min(ESPERA_MAX, Math.round(parado));
+            add(p); ultimo = p;
+            for (const a of acoes) {
+                if (a.tipo === 'botao_hud' && texto(a.acao)) add({ m: p.m, x: p.x, y: p.y, b: texto(a.acao, 60) });
+                if (a.tipo === 'clique_canvas' && Number.isFinite(a.u) && Number.isFinite(a.v))
+                    add({ m: p.m, x: p.x, y: p.y, c: [Math.round(a.u * 1000) / 1000, Math.round(a.v * 1000) / 1000] });
+            }
+        }
+        const mapa = nomes[rota[0][1]];
+        const info = run.mapas[rota[0][1]] || {};
+        passos.splice(0, passos.length, ...simplificar(passos));
+        const chave = chaveDoMapa(mapa, lista);
+        return validar({
+            formato: FORMATO, mapa, chave, nome: texto(lista?.[chave]?.nome || mapa, 60),
+            w: num(info.w), h: num(info.h), criadoEm: agora(), duracaoMs: Math.max(0, rota.at(-1)[0] - rota[0][0]),
+            versao: texto(versao, 20), passos,
+        });
+    }
+
+    // Valida e normaliza um modelo vindo de arquivo. Recusa qualquer coisa fora do formato.
+    function validar(obj) {
+        if (!obj || obj.formato !== FORMATO) throw new Error('Formato de modelo desconhecido.');
+        const mapa = texto(obj.mapa, 60), chave = texto(obj.chave, 40).toLowerCase().replace(/[^\w-]/g, '');
+        if (!mapa || !chave) throw new Error('Modelo sem mapa ou dungeon.');
+        if (!Array.isArray(obj.passos) || obj.passos.length < 2) throw new Error('Modelo sem rota.');
+        if (obj.passos.length > MAX_PASSOS) throw new Error('Modelo grande demais.');
+        const passos = obj.passos.map((p, i) => {
+            const x = num(p?.x), y = num(p?.y), m = texto(p?.m, 60);
+            if (!m || !Number.isFinite(x) || !Number.isFinite(y) || x < 0 || y < 0 || x > 50000 || y > 50000)
+                throw new Error('Passo ' + (i + 1) + ' inválido.');
+            const s = { m, x, y };
+            if (Number.isFinite(+p.e) && +p.e > 0) s.e = Math.min(ESPERA_MAX, Math.round(+p.e));
+            if (p.b != null && texto(p.b, 60)) s.b = texto(p.b, 60);
+            if (Array.isArray(p.c) && p.c.length === 2 && p.c.every(v => Number.isFinite(+v) && +v >= 0 && +v <= 1)) s.c = p.c.map(v => +v);
+            return s;
+        });
+        return { formato: FORMATO, mapa, chave, nome: texto(obj.nome || chave, 60), w: num(obj.w) || 0, h: num(obj.h) || 0,
+            criadoEm: num(obj.criadoEm) || 0, duracaoMs: num(obj.duracaoMs) || 0, versao: texto(obj.versao, 20), passos };
+    }
+    // Aceita um modelo ou uma gravação bruta do Aprendizado.
+    function importar(textoJson, opcoes) {
+        if (String(textoJson || '').length > 4000000) throw new Error('Arquivo grande demais.');
+        let obj; try { obj = JSON.parse(textoJson); } catch (_) { throw new Error('O arquivo não é JSON válido.'); }
+        return obj?.formato === 'arc-dungeon-v1' ? criarModelo(obj, opcoes) : validar(obj);
+    }
+
+    // Modelos embutidos vêm da pasta modelos-dg/ do repositório (build.py). Os locais têm prioridade.
+    function embutidos(lista = globalThis.ARC_DG_MODELOS_EMBUTIDOS) {
+        const saida = {};
+        for (const m of Array.isArray(lista) ? lista : []) {
+            try { const v = validar(m); saida[v.chave] = { ...v, origem: 'embutido' }; } catch (_) {}
+        }
+        return saida;
+    }
+    function armazem(storage, base = embutidos()) {
+        const ler = () => { try { const v = JSON.parse(storage.getItem(CHAVE) || '{}'); return v && typeof v === 'object' ? v : {}; } catch (_) { return {}; } };
+        const todos = () => {
+            const v = { ...base };
+            for (const [k, m] of Object.entries(ler())) v[k] = { ...m, origem: 'local' };
+            return v;
+        };
+        return {
+            listar: () => Object.values(todos()),
+            obter: (chave) => todos()[chave] || null,
+            embutido: (chave) => base[chave] || null,
+            porMapa: (mapa) => Object.values(todos()).find(m => m.mapa === mapa) || null,
+            salvar(modelo) { const v = ler(); v[modelo.chave] = validar(modelo); storage.setItem(CHAVE, JSON.stringify(v)); return v[modelo.chave]; },
+            // Apaga só a cópia local. Um modelo embutido continua disponível até outro substituí-lo.
+            apagar(chave) { const v = ler(); delete v[chave]; storage.setItem(CHAVE, JSON.stringify(v)); },
+            usar: () => storage.getItem(PREF) !== '0',
+            definirUso: (on) => storage.setItem(PREF, on ? '1' : '0'),
+        };
+    }
+    function exportar(modelo) { return JSON.stringify(validar(modelo), null, 1); }
+
+    // Segue a rota do modelo. Devolve 'andando', 'acao', 'esperando', 'mapa', 'fim' ou 'falhou'.
+    // As lutas ficam com o bot de Dungeon: ele só chama passo() quando não há monstro perto.
+    function criarReprodutor(modelo, agora = Date.now) {
+        const passos = modelo.passos;
+        let i = 0, desde = agora(), pulados = 0, esperaAte = 0, feito = false;
+        function avancar() { i++; desde = agora(); esperaAte = 0; feito = false; }
+        function passo(C, api) {
+            if (i >= passos.length) return 'fim';
+            let p = passos[i];
+            if (p.m !== C.M.nome) {
+                const j = passos.findIndex((q, k) => k > i && q.m === C.M.nome);
+                if (j < 0) { api.segura([]); return 'mapa'; }
+                i = j; desde = agora(); p = passos[i];
+            }
+            const dist = Math.hypot(p.x - C.px, p.y - C.py);
+            if (dist > 28) {
+                if (!api.andaAte(C, { x: p.x, y: p.y, id: 'rota' + i }, 'rota:' + i)) {
+                    // Sem caminho até este ponto: tenta o próximo. Muitos pulos devolvem o controle ao automático.
+                    if (++pulados > 8) return 'falhou';
+                    avancar(); return 'andando';
+                }
+                if (agora() - desde > 30000) {
+                    if (agora() - desde > 45000) { if (++pulados > 8) return 'falhou'; api.log('rota: ponto ' + (i + 1) + ' inalcançável, seguindo'); avancar(); }
+                    else api.destravar?.();
+                }
+                return 'andando';
+            }
+            api.segura([]);
+            if (!feito) {
+                feito = true;
+                if (p.b) { if (!api.botao(p.b)) api.log('rota: botão "' + p.b + '" não apareceu'); esperaAte = agora() + 700; return 'acao'; }
+                if (p.c) { api.clique(p.c[0], p.c[1]); esperaAte = agora() + 600; return 'acao'; }
+                if (p.e) { esperaAte = agora() + p.e; return 'esperando'; }
+            }
+            if (agora() < esperaAte) return 'esperando';
+            avancar();
+            return i >= passos.length ? 'fim' : 'andando';
+        }
+        return { passo, indice: () => i, total: passos.length, progresso: () => Math.round(100 * Math.min(i, passos.length) / passos.length) };
+    }
+    return { FORMATO, CHAVE, PREF, chaveDoMapa, criarModelo, validar, importar, exportar, embutidos, armazem, criarReprodutor };
+});
+
 (function () {
   'use strict';
   const root = (typeof unsafeWindow !== 'undefined') ? unsafeWindow : window;
@@ -7488,8 +7917,13 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
       ] },
   };
   const SUPORTADAS = Object.keys(DUNGEONS);
+  // Modelos gravados (Aprendizado) ou importados: a dungeon com modelo também pode ser repetida.
+  const MOD = globalThis.ARCDungeonModelo || null;
+  const modelos = MOD ? MOD.armazem(root.localStorage) : null;
+  const modeloDe = (k) => { try { return modelos?.obter(k) || null; } catch (e) { return null; } };
+  const suportada = (k) => SUPORTADAS.includes(k) || !!modeloDe(k);
   let cfg = Object.assign({}, cfgPadrao, lerJSON(CFG_KEY, {}));
-  if (!SUPORTADAS.includes(cfg.dungeon)) cfg.dungeon = SUPORTADAS[0];
+  if (!suportada(cfg.dungeon)) cfg.dungeon = SUPORTADAS[0];
   if (!RT && !cfg.ntfyTopico) { cfg.ntfyTopico = 'arc-dg-' + Math.random().toString(36).slice(2, 10); salvaCfg(); }
   function lerJSON(k, d) { try { return JSON.parse(root.localStorage.getItem(k)) || d; } catch (e) { return d; } }
   function salvaCfg() { try { root.localStorage.setItem(CFG_KEY, JSON.stringify(cfg)); } catch (e) {} }
@@ -7500,7 +7934,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
 
   // ====================== LOG / NTFY ======================
   if (RT) {
-    cfg.dungeon = SUPORTADAS.includes(RT.config.dungeon) ? RT.config.dungeon : SUPORTADAS[0];
+    cfg.dungeon = suportada(RT.config.dungeon) ? RT.config.dungeon : SUPORTADAS[0];
     cfg.maxRuns = 0; cfg.assist = false; cfg.pararReliquia = RT.config.pararReliquia;
     for (const [destino, fonte] of [['hpPct', 'hp'], ['mpPct', 'mp'], ['stPct', 'res'], ['skillsChefe', 'skills'], ['buffsChefe', 'buffs']]) {
       Object.defineProperty(cfg, destino, { get: () => RT.core.cfg[fonte] });
@@ -8107,6 +8541,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
     }
     if (agora() < D.lutaAte) { status = 'pegando drops'; return; } // deixa o automático pegar o que caiu
     if (C.d.auto) C.V.auto(false);
+    if (seguirModelo(C)) return;
     if (D.alvo?.t === 'peso') return controlarPeso(C, D.alvo);
 
     // chegou em cima do alvo. Baú não muda "ativa": confere pelo contador "Baús N/8" do HUD
@@ -8166,6 +8601,43 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
     status = 'indo: ' + D.alvo.t + ' ' + D.alvo.id;
   }
 
+  // ---------- Rota gravada (modelo) ----------
+  // Segue o trajeto da partida manual. Lutas continuam com o bloco de combate acima.
+  // Terminada ou sem conseguir avançar, o motor automático assume o que faltar.
+  function botaoHud(textoBotao) {
+    const alvo = String(textoBotao || '').replace(/\s+/g, ' ').trim().toLowerCase();
+    const b = [...doc.querySelectorAll('.vt-chefe-hud button')].find(x => x.offsetParent !== null && !x.disabled &&
+      (x.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase().includes(alvo));
+    if (b) b.click();
+    return !!b;
+  }
+  function cliqueCampo(C, u, v) {
+    const cv = [...C.f.document.querySelectorAll('canvas')].sort((a, b) => b.clientWidth * b.clientHeight - a.clientWidth * a.clientHeight)[0];
+    if (!cv) return false;
+    const r = cv.getBoundingClientRect(), x = r.left + u * r.width, y = r.top + v * r.height;
+    const W = C.f;
+    const o = { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0, pointerId: 1, isPrimary: true };
+    for (const t of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'])
+      cv.dispatchEvent(t.startsWith('pointer') ? new W.PointerEvent(t, o) : new W.MouseEvent(t, o));
+    return true;
+  }
+  function seguirModelo(C) {
+    if (!MOD || !modelos?.usar() || D.reproFim) return false;
+    if (!D.repro) {
+      const m = modelos.porMapa(C.M.nome) || modeloDe(cfg.dungeon);
+      if (!m) { D.reproFim = 'sem'; return false; }
+      D.repro = MOD.criarReprodutor(m); D.reproNome = m.nome;
+      log('seguindo a rota gravada de ' + m.nome + ' (' + m.passos.length + ' passos' + (m.origem === 'embutido' ? ', modelo compartilhado' : '') + ')');
+    }
+    const r = D.repro.passo(C, { andaAte, segura, log, destravar: clicaDestravar, botao: botaoHud, clique: (u, v) => cliqueCampo(C, u, v) });
+    if (r === 'fim' || r === 'falhou') {
+      D.reproFim = r; D.rota = null; D.ultPos = null; segura([]);
+      log(r === 'fim' ? 'rota gravada concluída; o automático cuida do que faltar' : 'rota gravada travou; voltando ao modo automático');
+      return false;
+    }
+    status = 'rota gravada · ' + D.repro.progresso() + '% · ' + r;
+    return true;
+  }
   function sairDg() { const b = [...doc.querySelectorAll('.vt-chefe-hud button')].find(b => /^Sair/i.test(b.textContent.trim())); if (b) b.click(); }
 
   // ====================== ENTRAR NA DUNGEON ======================
@@ -8182,7 +8654,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
 
   async function entrar() {
     const info = listaDgs()[cfg.dungeon]; if (!info) { log('dungeon desconhecida: ' + cfg.dungeon); return 'erro'; }
-    if (!SUPORTADAS.includes(cfg.dungeon)) { log(info.nome + ': o modo automático ainda não sabe fazer essa — use a Assistência (F7)'); return 'naosuportada'; }
+    if (!suportada(cfg.dungeon)) { log(info.nome + ': o modo automático ainda não sabe fazer essa — grave um modelo no Aprendizado ou use a Assistência (F7)'); return 'naosuportada'; }
     if (!await abreModal()) { log('não abriu a janela de dungeons'); return 'erro'; }
     const nome = info.nome.toUpperCase();
     const tiers = [...doc.querySelectorAll('*')].filter(e => e.children.length === 0 && e.offsetParent && /^TIER [1-4]$/i.test(e.textContent.trim()));
@@ -8223,7 +8695,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
     if (!est.ligado || ocupado) return;
     try {
       if (naDungeon()) {
-        if (!D && !SUPORTADAS.includes(cfg.dungeon)) return terminar('Essa dungeon ainda não é suportada no automático (use a Assistência, F7).');
+        if (!D && !suportada(cfg.dungeon)) return terminar('Essa dungeon ainda não é suportada no automático (grave um modelo no Aprendizado ou use a Assistência, F7).');
         if (!D) { novaDg(); est.runs++; salvaEst(); }
         fase = 'dungeon'; passoDg(); return;
       }
@@ -8355,7 +8827,9 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
   }
   if (RT) {
     RT.registrar('dungeon', {
-      dungeons: SUPORTADAS.map(id => ({ id, nome: DUNGEONS[id].nome })),
+      dungeons: [...SUPORTADAS.map(id => ({ id, nome: DUNGEONS[id].nome + (modeloDe(id) ? ' · rota gravada' : '') })),
+        ...(modelos ? modelos.listar().filter(m => !SUPORTADAS.includes(m.chave)).map(m => ({ id: m.chave, nome: m.nome + ' · rota gravada' })) : [])],
+      modelos, MOD,
       emEncontro: naDungeon,
       resumo: () => est.ok + ' concluídas · ' + est.falhas + ' incompletas · ' + pct() + '%',
       vida() {
@@ -10980,6 +11454,16 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
           <div id="arc-modo-dungeon">
             <label class="lin">Dungeon <select id="arc-modo-dg"></select></label>
             <label><input type="checkbox" id="arc-modo-reliquia"> Parar com os materiais da relíquia</label>
+            <div id="arc-dg-modelos">
+              <label><input type="checkbox" id="arc-dg-usar"> Seguir a rota gravada quando houver</label>
+              <p id="arc-dg-modelo"></p>
+              <div style="display:flex;gap:4px;flex-wrap:wrap">
+                <button class="bt" id="arc-dg-exportar">Exportar modelo</button>
+                <button class="bt" id="arc-dg-importar">Importar modelo</button>
+                <button class="bt" id="arc-dg-apagar">Apagar e remapear</button>
+              </div>
+              <input type="file" id="arc-dg-arquivo" accept=".json,application/json" hidden>
+            </div>
           </div>
           <div id="arc-modo-mapa">
             <input id="arc-modo-alvo" type="hidden" value="fixo">
@@ -11022,6 +11506,62 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
         for (const dg of runtime.motores.dungeon?.dungeons || []) opcao($('arc-modo-dg'), dg.id, dg.nome);
         const mapas = runtime.motores.mapa?.mapas || [];
         for (const m of mapas) opcao($('arc-modo-fixo'), m[0], m[1] + ' · Nv ' + m[2]);
+        // ---------- Modelos de Dungeon: rota gravada, importar, exportar, apagar e remapear ----------
+        const armazemDg = runtime.motores.dungeon?.modelos || null;
+        const MOD = runtime.motores.dungeon?.MOD || globalThis.ARCDungeonModelo || null;
+        const paginaJogo = typeof unsafeWindow !== 'undefined' ? unsafeWindow : globalThis;
+        function desenharModelo(msg) {
+            const caixa = $('arc-dg-modelos');
+            if (!caixa) return;
+            if (!armazemDg || !MOD) { caixa.hidden = true; return; }
+            const m = armazemDg.obter($('arc-modo-dg').value);
+            $('arc-dg-usar').checked = armazemDg.usar();
+            $('arc-dg-exportar').disabled = !m;
+            $('arc-dg-apagar').textContent = m?.origem === 'local' ? 'Apagar e remapear' : 'Mapear esta Dungeon';
+            $('arc-dg-modelo').textContent = msg || (m
+                ? `Rota gravada · ${m.passos.length} passos · ${m.origem === 'embutido' ? 'compartilhada no script' : 'gravada ou importada aqui'}` +
+                  (m.criadoEm ? ' · ' + new Date(m.criadoEm).toLocaleDateString('pt-BR') : '')
+                : 'Sem rota gravada. O bot usa o modo automático. Use Mapear esta Dungeon para gravar uma partida manual.');
+        }
+        if (armazemDg && MOD) {
+            $('arc-dg-usar').addEventListener('change', () => { armazemDg.definirUso($('arc-dg-usar').checked); desenharModelo(); });
+            $('arc-dg-exportar').addEventListener('click', () => {
+                const m = armazemDg.obter($('arc-modo-dg').value);
+                if (!m) return;
+                const blob = new Blob([MOD.exportar(m)], { type: 'application/json' });
+                const a = doc.createElement('a');
+                a.href = URL.createObjectURL(blob); a.download = 'ARC-DG-modelo-' + m.chave + '.json';
+                doc.body.appendChild(a); a.click(); a.remove();
+                setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+            });
+            $('arc-dg-importar').addEventListener('click', () => $('arc-dg-arquivo').click());
+            $('arc-dg-arquivo').addEventListener('change', async () => {
+                const arquivo = $('arc-dg-arquivo').files?.[0];
+                $('arc-dg-arquivo').value = '';
+                if (!arquivo) return;
+                try {
+                    const m = MOD.importar(await arquivo.text(), { lista: paginaJogo.ARC_DUNGEON?.lista || {} });
+                    const antigo = armazemDg.obter(m.chave);
+                    if (antigo?.origem === 'local' && !confirm('Substituir a rota gravada de ' + antigo.nome + '?')) return;
+                    armazemDg.salvar(m);
+                    if (![...$('arc-modo-dg').options].some(o => o.value === m.chave)) opcao($('arc-modo-dg'), m.chave, m.nome + ' · rota gravada');
+                    $('arc-modo-dg').value = m.chave;
+                    desenharModelo(`Importado: ${m.nome} · ${m.passos.length} passos. Use Aplicar modo e recarregar.`);
+                } catch (e) { desenharModelo('Importação recusada: ' + e.message); }
+            });
+            $('arc-dg-apagar').addEventListener('click', () => {
+                const chave = $('arc-modo-dg').value, m = armazemDg.obter(chave);
+                const texto = m?.origem === 'local'
+                    ? `Apagar a rota gravada de ${m.nome} e abrir o Aprendizado para mapear de novo?`
+                    : 'Abrir o Aprendizado para mapear esta Dungeon? Entre nela e jogue a partida inteira manualmente.';
+                if (!confirm(texto)) return;
+                if (m?.origem === 'local') armazemDg.apagar(chave);
+                runtime.pausar();
+                runtime.encerrarAuditoria?.();
+                sessionStorage.setItem('arcAprendizadoAtivo', '1');
+                location.reload();
+            });
+        }
         opcao($('arc-campo-modo'),'automatico','Automático · lógica de progressão');
         opcao($('arc-campo-modo'),'fixo','Mapa fixo');
         for (const m of mapas) opcao($('arc-campo-fixo'),m[0],m[1]+' · Nv '+m[2]);
@@ -11093,7 +11633,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
             upar: 'Caça e troca de mapa pelo nível. Usa os atalhos de skills e buffs de Ajustes, para qualquer classe. Mantém a build salva e tenta minerar jazidas visíveis de nível compatível com vida ≥ 85%.',
             gravacao: 'Demonstre uma rotina manual com o bot pausado. Registra posições, cliques e menus nesta aba. Marque etapas e baixe o JSON para análise.',
             aprendizado: 'Grava uma partida manual, inclusive a Tumba. Aplique antes de entrar. O bot fica inativo e o gravador começa sozinho ao detectar a Dungeon.',
-            dungeon: 'Repete a dungeon mapeada até acabar as chaves ou atingir a condição de parada. Rotas e mecânicas vêm do bot de Dungeons.',
+            dungeon: 'Repete a dungeon até acabar as chaves ou atingir a condição de parada. Com rota gravada, refaz o trajeto da sua partida manual e luta quando houver monstros; sem ela, usa o modo automático.',
             mapa: 'Repete o chefe do mapa escolhido. Usa o combate e as poções compartilhados.',
             pesca: 'Para a Caçada, vai à Enseada, lança, fisga e puxa somente na faixa verde. Para sem minhocas ou com mochila cheia.',
             rotina: 'Mistura atividades pela agenda. Só esta categoria troca automaticamente; a build segue a atividade em execução.',
@@ -11119,6 +11659,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
             $('arc-modo-fixo-linha').hidden = false;
         }
         pagina.addEventListener('change', e => { if (e.target.id === 'arc-modo-escolha') atualizarEscolha();
+            if (e.target.id === 'arc-modo-dg') desenharModelo();
             if(e.target.id==='arc-campo-modo'||e.target.id==='arc-campo-fixo'){guardarCampo();mostrarCampo($('arc-modo-escolha').value);}
             if(e.target.id==='arc-up-ptFixa'&&e.target.checked)$('arc-up-grupo').checked=true;
             if(e.target.id==='arc-up-grupo'&&!e.target.checked)$('arc-up-ptFixa').checked=false;
@@ -11197,7 +11738,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
         // Mostra a escolha de função logo ao abrir o painel.
         bot.querySelectorAll('.aba').forEach(el => el.classList.toggle('on', el === aba));
         bot.querySelectorAll('.pag').forEach(el => el.classList.toggle('on', el === pagina));
-        atualizarEscolha(); atualizarEstado(); setInterval(atualizarEstado, 2000);
+        atualizarEscolha(); atualizarEstado(); desenharModelo(); setInterval(atualizarEstado, 2000);
         // 3.28.5: uma falha ao trocar de atividade (ex.: dungeon ainda não carregada) não pode
         // interromper a agenda em silêncio. Registra no log no máximo uma vez a cada 5 min.
         let erroAgendaEm = 0;
@@ -11273,7 +11814,7 @@ if (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.29.1';
+    const VERSAO = '3.30.0';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 from pathlib import Path
 import re
 
@@ -17,6 +18,15 @@ def module_source(path: Path) -> str:
 
 def build() -> str:
     gravacao = (ROOT / "unificado/gravacao.js").read_text(encoding="utf-8").strip()
+    dg_modelo = (ROOT / "unificado/dg-modelo.js").read_text(encoding="utf-8").strip()
+    embutidos = []
+    for arquivo in sorted((ROOT / "modelos-dg").glob("*.json")):
+        dados = json.loads(arquivo.read_text(encoding="utf-8"))
+        if dados.get("formato") != "arc-dg-modelo-v1":
+            raise RuntimeError(f"{arquivo.name}: não é um modelo arc-dg-modelo-v1")
+        embutidos.append(dados)
+    modelos = ("globalThis.ARC_DG_MODELOS_EMBUTIDOS = "
+               + json.dumps(embutidos, ensure_ascii=False, separators=(",", ":")) + ";\n" + dg_modelo)
     aprendizado = (ROOT / "unificado/aprendizado.js").read_text(encoding="utf-8").strip()
     painel = (ROOT / "unificado/painel.js").read_text(encoding="utf-8").strip()
     bot = module_source(ROOT / "ARC-Bot-de-Chefes.user.js")
@@ -61,10 +71,10 @@ def build() -> str:
 // @connect      127.0.0.1
 // @run-at       document-idle
 // ==/UserScript=="""
-    normal = "\n\n".join([runtime, painel, bot, farm, preparo, leveling, dungeon, observer, chat, fishing, mining, pursuit, notifications, modes, integration])
+    normal = "\n\n".join([runtime, painel, bot, farm, preparo, leveling, modelos, dungeon, observer, chat, fishing, mining, pursuit, notifications, modes, integration])
     # O gravador é exclusivo. Nenhum temporizador do bot roda durante uma partida manual.
     return (metadata + "\n\nif (sessionStorage.getItem('arcAprendizadoAtivo') === '1') {\n"
-            + aprendizado + "\n} else if (sessionStorage.getItem('arcAprendizadoAtivo') === 'rotina') {\n"
+            + modelos + "\n\n" + aprendizado + "\n} else if (sessionStorage.getItem('arcAprendizadoAtivo') === 'rotina') {\n"
             + gravacao + "\n} else {\n" + normal + "\n}\n")
 
 
