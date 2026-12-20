@@ -36,9 +36,14 @@ Nas Dungeons com perfil automático, o bot lê o estado do próprio jogo a cada 
 
 Use **Exportar modelo** para compartilhar e **Importar modelo** para usar o mapeamento de outro jogador. Modelos na pasta `modelos-dg/` do repositório vêm embutidos no script.
 
-## Valtor, Ferreiro e manutenção · 3.38.2
+## Valtor, Ferreiro e manutenção · 3.38.3
 
-**Anunciar no Valtor** aceita somente **T2 Épico ou Lendário A/B** e **T3 Épico A/B**. **T3 Lendário A/B fica guardado**. Todo o restante vai ao **Ferreiro** quando **Vender restante no Ferreiro** está ligado. Continuam protegidos itens melhores que o equipado, exceções, itens bloqueados pelo jogo e refinados no Ferreiro. O tier é lido do `ITEM_DATA` do jogo, não do nome.
+Em **Vendas → Perfil deste personagem**, escolha uma regra reutilizável, salva separadamente pelo nick:
+
+- **Tradicional:** Valtor anuncia Raro/Épico/Lendário A/B de qualquer tier; Ferreiro vende somente comuns.
+- **Tiers:** Valtor aceita somente **T2 Épico ou Lendário A/B** e **T3 Épico A/B**. **T3 Lendário A/B fica guardado** e todo o restante vai ao **Ferreiro**.
+
+O Caio é migrado para **Tiers**; os demais começam em **Tradicional**, mas podem escolher Tiers no painel. Se o nick não puder ser lido e não houver escolha salva, vale Tradicional. Continuam protegidos itens melhores que o equipado, exceções, itens bloqueados pelo jogo e refinados no Ferreiro. O tier é lido do `ITEM_DATA` do jogo, não do nome.
 
 **Liberar banca sozinho** (Funções) cancela e reanuncia os anúncios 30% ou mais abaixo da média (os acima da média ficam), renova o que está para voltar pelo Correio e, com a banca cheia, libera os encalhados. Ajuste em **Ajustes → Banca · dias sem vender** e **Banca · cancelar por rodada**. Os modos combinados param para vendas, ovos e poções. Sem ouro para poções, o bot farma poções no mapa mais fácil até 250 de cada e depois volta aos chefes. **Vida T3+** vale para todos os chefes globais T3 ou acima.
 

@@ -2,6 +2,13 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## 3.38.3
+
+- **A regra por tier virou um perfil reutilizável por qualquer personagem.** Em **Vendas → Perfil deste personagem**, escolha **Tradicional** ou **Tiers**. A escolha é salva separadamente pelo nick e vale após recarregar, sem alterar os outros personagens.
+- **Tiers:** Valtor aceita somente T2 Épico/Lendário A/B e T3 Épico A/B; T3 Lendário A/B fica guardado; o restante vai ao Ferreiro. **Tradicional:** preserva o comportamento anterior, com Raro/Épico/Lendário A/B no Valtor e somente comuns no Ferreiro.
+- O Caio é migrado para Tiers. Os demais começam em Tradicional, inclusive quando o nick não pode ser lido e não existe escolha salva. Não há necessidade de editar o código nem recarregar ao trocar o perfil.
+- Atualize o Completo e recarregue. Chefes 2.16.6 incluído. Testes cobrem a matriz de itens, troca pelo painel, isolamento entre nicks e persistência. Vendas são irreversíveis; confira o perfil antes de ligar.
+
 ## 3.38.2
 
 - **Nova separação das vendas por tier, raridade e categoria**, lendo `ITEM_DATA.tier` do jogo. O Valtor aceita somente **T2 Épico/Lendário A ou B** e **T3 Épico A ou B**. Raros não são mais anunciados.

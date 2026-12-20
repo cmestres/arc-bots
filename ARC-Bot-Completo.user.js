@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.38.2
+// @version      3.38.3
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -1316,7 +1316,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     // ficam na página de verdade (unsafeWindow). Sem isso o bot não enxergava a categoria e não vendia nada.
     const JOGO = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
 
-    const VERSAO = '2.16.5';
+    const VERSAO = '2.16.6';
     const RT = globalThis.ARCCompletoRuntime;
     const TITULO_ORIG = document.title;
     // ===================== AJUSTES =====================
@@ -1343,8 +1343,8 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         farmPocoesMapa: 'portal4',
         farmPocoesSpot: null,
         avisos: true,
-        vendaLeilao: true,       // T2 Épico/Lendário e T3 Épico, Cat. A/B, no Valtor por ouro
-        vendaFerreiro: true,     // vende no Ferreiro os equipamentos fora das regras do Valtor
+        vendaLeilao: true,       // perfil Tradicional ou Tiers, escolhido por personagem em Vendas
+        vendaFerreiro: true,     // Tradicional: comuns; Tiers: equipamentos fora das regras do Valtor
         vendaIntervalo: 10,      // minutos entre rodadas de venda
         descontoMercado: 5,      // % abaixo da média do mercado
         bancaAuto: true,         // 2.13.0: reprecifica e libera vagas da banca do Valtor
@@ -2437,8 +2437,32 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         return { id, rar: rar || '', cat: cat || '', classes, nome: d ? d.name : id, tier: Number(d?.tier) || 0,
             noSell: !!(d && (d.noSell || d.semTroca)), equip: String(pbid).includes('#') };
     }
-    function destinoVenda(it) {
+    const PERFIS_VENDAS_KEY = 'arcBotVendasPerfisV1';
+    let perfisVendas = {};
+    try { const salvo = JSON.parse(localStorage.getItem(PERFIS_VENDAS_KEY) || '{}'); if (salvo && typeof salvo === 'object' && !Array.isArray(salvo)) perfisVendas = salvo; } catch (e) {}
+    function nickVendas() {
+        try { return String(JOGO.ArcChar?.get?.()?.nick || JOGO.ARC_PLAZA?.me?.()?.nick || '').trim().toLowerCase(); }
+        catch (e) { return ''; }
+    }
+    function perfilVendaAtual() {
+        const nick = nickVendas(), salvo = perfisVendas[nick];
+        if (salvo === 'tiers' || salvo === 'tradicional') return salvo;
+        return nick === 'caio' ? 'tiers' : 'tradicional';
+    }
+    function definirPerfilVendas(perfil) {
+        const nick = nickVendas();
+        if (!nick || !['tiers', 'tradicional'].includes(perfil)) return false;
+        perfisVendas[nick] = perfil;
+        try { localStorage.setItem(PERFIS_VENDAS_KEY, JSON.stringify(perfisVendas)); } catch (e) {}
+        pulados.clear();
+        return true;
+    }
+    function destinoVenda(it, perfil = perfilVendaAtual()) {
         const ab = /^[AB]$/.test(it.cat);
+        if (perfil !== 'tiers') {
+            if (ab && ['RARO', 'ÉPICO', 'LENDÁRIO'].includes(it.rar)) return 'leilao';
+            return it.rar === 'COMUM' ? 'ferreiro' : 'guardar';
+        }
         if (it.tier === 3 && it.rar === 'LENDÁRIO' && ab) return 'guardar';
         if (ab && ((it.tier === 2 && ['ÉPICO', 'LENDÁRIO'].includes(it.rar)) || (it.tier === 3 && it.rar === 'ÉPICO'))) return 'leilao';
         return 'ferreiro';
@@ -2641,10 +2665,10 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         let vendidos = 0;
         const r = await percorrerMochila(p, async (el, it) => {
             if (!it.equip || it.noSell || pulados.has(el.dataset.pbid)) return false;
-            const destino = destinoVenda(it);
+            const perfil = perfilVendaAtual(), destino = destinoVenda(it, perfil);
             if (destino === 'guardar') { pulados.add(el.dataset.pbid); return false; }
             if (destino !== 'ferreiro') return false;
-            if (ehExcecao(it)) { pulados.add(el.dataset.pbid); return false; }
+            if (perfil === 'tiers' && ehExcecao(it)) { pulados.add(el.dataset.pbid); return false; }
             if (/\+\d/.test(txtV(el))) { pulados.add(el.dataset.pbid); return false; }      // refinado (+N): não vende no Ferreiro
             if (melhorQueEquipado(el.dataset.pbid, it)) return guardar(el, it, 'da sua classe e melhor que o equipado');
             const antes = todos('.char-inv-item[data-pbid]', p).length;
@@ -2655,7 +2679,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             pulados.add(el.dataset.pbid); return false;
         });
         fecharServico();
-        if (vendidos) evento(`Ferreiro: vendi ${vendidos} item(ns) fora das regras do Valtor`);
+        if (vendidos) evento(`Ferreiro: vendi ${vendidos} item(ns) ${perfilVendaAtual() === 'tiers' ? 'fora das regras do Valtor' : 'comum(ns)'}`);
         return r === 'chefe' ? -1 : vendidos;
     }
     async function anunciarNoValtor() {
@@ -2669,9 +2693,9 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         let resultado = 'ok';
         // 3.38.1: primeiro os itens que a manutenção acabou de cancelar, para a vaga liberada não ir para outro item.
         const prioritarios = canceladosAgora.splice(0);
-        const passadas = [];
-        for (const rar of ['LENDÁRIO', 'ÉPICO']) if (prioritarios.some((n) => n.endsWith(' ' + RAR_NOME[rar]))) passadas.push({ rar, so: prioritarios });
-        for (const rar of ['LENDÁRIO', 'ÉPICO']) passadas.push({ rar, so: null });
+        const passadas = [], raridades = perfilVendaAtual() === 'tiers' ? ['LENDÁRIO', 'ÉPICO'] : ['LENDÁRIO', 'ÉPICO', 'RARO'];
+        for (const rar of raridades) if (prioritarios.some((n) => n.endsWith(' ' + RAR_NOME[rar]))) passadas.push({ rar, so: prioritarios });
+        for (const rar of raridades) passadas.push({ rar, so: null });
         for (const { rar, so } of passadas) {
             resultado = await percorrerMochila(p, async (el, it) => {
                 if (!it.equip || it.rar !== rar || it.noSell || pulados.has(el.dataset.pbid)) return false;
@@ -2750,7 +2774,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             baseNasceu = ultimoNasceu();
             if (!chefeChamando()) { status('vendendo: equipando os melhores'); await equiparMelhores(); }
             if (cfg.vendaLeilao && !chefeChamando()) { status('vendendo: anunciando no Valtor'); await anunciarNoValtor(); }
-            if (cfg.vendaFerreiro && !chefeChamando()) { status('vendendo: restante no Ferreiro'); await venderNoFerreiro(); }
+            if (cfg.vendaFerreiro && !chefeChamando()) { status(perfilVendaAtual() === 'tiers' ? 'vendendo: restante no Ferreiro' : 'vendendo: comuns no Ferreiro'); await venderNoFerreiro(); }
             if (baseNasceu !== null && ultimoNasceu() !== baseNasceu) { evento('chefe nasceu: parei as vendas'); ultimo['busca'] = 0; }
             if (guardados.length) evento(`guardei ${guardados.length} item(ns) da sua classe melhores que o equipado: ${guardados.slice(0, 3).join(', ')}${guardados.length > 3 ? '…' : ''}`);
             salvarRel();
@@ -3053,14 +3077,17 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
  </div>
  <div class="pag" data-p="func" id="arcbot-func"></div>
  <div class="pag" data-p="venda">
+  <div class="sec">Perfil deste personagem</div>
+  <div class="fld"><span>Regra de vendas</span><select id="arc-perfil-vendas"><option value="tradicional">Tradicional · Raro+ A/B e comuns</option><option value="tiers">Tiers · T2/T3 e restante</option></select></div>
+  <p id="arc-perfil-vendas-desc"></p>
   <div class="sec">Preço</div>
   <div class="fld"><span>Abaixo da média do mercado (%)</span><input type="number" min="0" max="50" data-cfg="descontoMercado"></div>
   <div class="fld" title="Com a banca cheia, libera anúncios parados há mais dias que isso"><span>Banca · dias sem vender</span><input type="number" min="1" max="7" data-cfg="bancaDias"></div>
   <div class="fld" title="Máximo de anúncios cancelados em cada rodada de vendas"><span>Banca · cancelar por rodada</span><input type="number" min="0" max="20" data-cfg="bancaMaxCancel"></div>
   <div class="sec">Sem ninguém vendendo (tabela, em ouro)</div>
-  <div class="fld"><span>Categoria B · Épico</span><input type="number" data-cfg="precoB"></div>
+  <div class="fld"><span>Categoria B · Raro/Épico</span><input type="number" data-cfg="precoB"></div>
   <div class="fld"><span>Categoria B · Lendário</span><input type="number" data-cfg="precoBLend"></div>
-  <div class="fld"><span>Categoria A · Épico</span><input type="number" data-cfg="precoA"></div>
+  <div class="fld"><span>Categoria A · Raro/Épico</span><input type="number" data-cfg="precoA"></div>
   <div class="fld"><span>Categoria A · Lendário</span><input type="number" data-cfg="precoALend"></div>
   <div class="fld"><span>Vender a cada (min)</span><input type="number" min="3" data-cfg="vendaIntervalo"></div>
   <div class="sec">Exceções — nunca vender</div><div id="arcbot-exc"></div>
@@ -3174,9 +3201,9 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         ['farmarPocoes', 'Farmar poções até 500', 'função de fundo; usa mapa/spot de Ajustes e retoma a atividade'],
         ['cacada', 'Manter a Caçada ligada', 'religa se cair e sobe a dificuldade'],
         ['ovos', 'Chocar ovos (Fox)', 'até 6 prontos + 6 novos por visita, a cada 5 min'],
-        ['vendaLeilao', 'Anunciar no Valtor', 'T2 Épico/Lendário e T3 Épico · A/B · por ouro'],
+        ['vendaLeilao', 'Anunciar no Valtor', 'conforme o perfil escolhido em Vendas'],
         ['bancaAuto', 'Liberar banca sozinho', 'reanuncia os muito abaixo da média, renova perto de expirar e libera encalhados'],
-        ['vendaFerreiro', 'Vender restante no Ferreiro', 'preserva T3 Lendário A/B, exceções e melhores equipados'],
+        ['vendaFerreiro', 'Vender no Ferreiro', 'Tradicional: comuns · Tiers: restante'],
         ['avisos', 'Avisos no celular (ntfy)', 'drops, mochila cheia, recarga, CAPTCHA'],
         ['avisarVendaLeilao', 'Avisar venda concluída no leilão', 'somente venda confirmada, não anúncio'],
         ['avisarEssencia', 'Avisar essência coletada', 'nome e quantidade quando o jogo confirmar'],
@@ -3222,6 +3249,19 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         });
         inp.addEventListener('keydown', (e) => e.stopPropagation(), true);    // não deixa a digitação virar tecla do jogo
     });
+    const perfilVendasSelect = $('arc-perfil-vendas');
+    function atualizarPerfilVendas() {
+        const tiers = perfilVendaAtual() === 'tiers';
+        perfilVendasSelect.value = tiers ? 'tiers' : 'tradicional';
+        $('arc-perfil-vendas-desc').textContent = tiers
+            ? 'Valtor: T2 Épico/Lendário e T3 Épico A/B. Guarda T3 Lendário A/B. Ferreiro: restante.'
+            : 'Valtor: Raro/Épico/Lendário A/B de qualquer tier. Ferreiro: somente comuns.';
+    }
+    perfilVendasSelect.addEventListener('change', () => {
+        if (definirPerfilVendas(perfilVendasSelect.value)) evento('Perfil de vendas de ' + nickVendas() + ': ' + perfilVendaAtual());
+        atualizarPerfilVendas();
+    });
+    atualizarPerfilVendas();
     $('arcbot-dif').value = String(cfg.cacadaDif || 0);
     $('arcbot-dif').addEventListener('change', (e) => {
         cfg.cacadaDif = +e.target.value; salvar();
@@ -12812,7 +12852,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.38.2';
+    const VERSAO = '3.38.3';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',

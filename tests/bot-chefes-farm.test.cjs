@@ -6,12 +6,13 @@ const vm = require('node:vm');
 const { criarRuntime } = require('../unificado/runtime.js');
 
 function bot({ config = {}, sorteio = false, busy = false, hp = 30, mp = 100, res = 100, ovos = false, cacada = false,
-    prontos = 2, vagas = 2, estoque = 20, fecharOvos = false, demoraOvos = 0, individuais = true, todosUm = false, runtime, relatorio = null } = {}) {
+    prontos = 2, vagas = 2, estoque = 20, fecharOvos = false, demoraOvos = 0, individuais = true, todosUm = false, runtime, relatorio = null, armazenamento = null } = {}) {
     const s = { now: 20000, hp, mp, res, clicks: [], requests: [], mensagens: [], prontos, vagas, estoque, huntActive: false,
         ovosAberto: false, abaOvos: false, ovosAte: 0, agenda: [], chefeChamando: false, consultasChat: 0, intervalos: [], presas: 0 };
     const storage = new Map([['arcBotCfg', JSON.stringify({ ligado: true, farmVer: 283,
         ovos: false, cacada: false, entrarChefes: false, vendaLeilao: false, vendaFerreiro: false, ...config })]]);
     if (relatorio) storage.set('arcBotRel', JSON.stringify(relatorio));
+    if (armazenamento) for (const [k, v] of armazenamento) storage.set(k, v);
     const el = (nome, text = '') => ({
         innerText: text, textContent: text, value: '', style: {}, title: '', disabled: false, children: [], childNodes: [], listeners: new Map(),
         classList: { values: new Set(), contains(c) { return this.values.has(c); }, add(c) { this.values.add(c); }, remove(c) { this.values.delete(c); }, toggle() {} },
@@ -113,7 +114,7 @@ function bot({ config = {}, sorteio = false, busy = false, hp = 30, mp = 100, re
       globalThis.api = { cfg, tick, procurarChefe, usarPocoes, usarHabilidades, lerChat, cuidarDosOvos, ligarCac, reporPocoes, rodarOvos,
         registrarEntradaBaixaVida, confirmarEntradaBaixaVida, entradaBaixaVida: () => entradaBaixaVida,
         acompanharLuta, fecharLuta, atualizarPainel, desenharRelatorio, rel: () => rel,
-        infoItem, destinoVenda,
+        infoItem, destinoVenda, perfilVendaAtual, definirPerfilVendas,
         isBusy: () => comprando, setBusy: (v) => { comprando = v; }, setSearch: (fn) => { procurarChefe = fn; }, TICK_MS, SKILL_GAP_MS, POCAO_CD_MS };
     })();`), context);
     context.api.setBusy(busy);
@@ -732,14 +733,16 @@ test('Fox respeita a opção e o intervalo nos modos de coleta, sobrevivência, 
 test('vendas: somente T2 Épico/Lendário e T3 Épico A/B vão ao Valtor; T3 Lendário A/B é guardado', () => {
     const h = bot(), dados = {}, categorias = {};
     h.jogo.ITEM_DATA = dados;
+    h.jogo.ArcChar.get = () => ({ nick: 'Caio' });
     h.jogo.arcItemCategoria = id => categorias[id];
+    assert.equal(h.api.perfilVendaAtual(), 'tiers');
     const destinos = [];
     for (const tier of [1, 2, 3]) for (const rar of ['COMUM', 'RARO', 'ÉPICO', 'LENDÁRIO']) for (const cat of ['A', 'B', 'C']) {
         const id = `item_${tier}_${rar}_${cat}`;
         dados[id] = { name: id, tier }; categorias[id] = cat;
         const item = h.api.infoItem(id + '#' + rar);
         assert.equal(item.tier, tier, 'tier vem do ITEM_DATA do jogo');
-        destinos.push({ tier, rar, cat, destino: h.api.destinoVenda(item) });
+        destinos.push({ tier, rar, cat, destino: h.api.destinoVenda(item), legado: h.api.destinoVenda(item, 'tradicional') });
     }
     assert.equal(destinos.filter(x => x.destino === 'leilao').length, 6);
     assert.equal(destinos.filter(x => x.destino === 'guardar').length, 2);
@@ -748,7 +751,29 @@ test('vendas: somente T2 Épico/Lendário e T3 Épico A/B vão ao Valtor; T3 Len
         const esperado = x.tier === 3 && x.rar === 'LENDÁRIO' && x.cat !== 'C' ? 'guardar' :
             x.cat !== 'C' && ((x.tier === 2 && ['ÉPICO', 'LENDÁRIO'].includes(x.rar)) || (x.tier === 3 && x.rar === 'ÉPICO')) ? 'leilao' : 'ferreiro';
         assert.equal(x.destino, esperado, `T${x.tier} ${x.rar} ${x.cat}`);
+        const anterior = x.cat !== 'C' && ['RARO', 'ÉPICO', 'LENDÁRIO'].includes(x.rar) ? 'leilao' : x.rar === 'COMUM' ? 'ferreiro' : 'guardar';
+        assert.equal(x.legado, anterior, `perfil antigo: T${x.tier} ${x.rar} ${x.cat}`);
     }
+    h.jogo.ArcChar.get = () => ({ nick: 'VIRUS' });
+    assert.equal(h.api.perfilVendaAtual(), 'tradicional');
+    const seletor = h.ids.get('#arc-perfil-vendas');
+    seletor.value = 'tiers'; seletor.listeners.get('change')();
+    assert.equal(h.api.perfilVendaAtual(), 'tiers', 'outro personagem pode escolher o perfil novo');
+    h.jogo.ArcChar.get = () => ({ nick: 'Caio' });
+    assert.equal(h.api.perfilVendaAtual(), 'tiers', 'a escolha do VIRUS não altera o Caio');
+    seletor.value = 'tradicional'; seletor.listeners.get('change')();
+    h.jogo.ArcChar.get = () => ({ nick: 'VIRUS' });
+    assert.equal(h.api.perfilVendaAtual(), 'tiers', 'a escolha do Caio não altera o VIRUS');
+    assert.deepEqual(JSON.parse(h.storage.get('arcBotVendasPerfisV1')), { virus: 'tiers', caio: 'tradicional' });
+
+    const recarregado = bot({ armazenamento: [...h.storage] });
+    recarregado.jogo.ArcChar.get = () => ({ nick: 'VIRUS' });
+    assert.equal(recarregado.api.perfilVendaAtual(), 'tiers', 'escolha do VIRUS sobrevive à recarga');
+    recarregado.jogo.ArcChar.get = () => ({ nick: 'Caio' });
+    assert.equal(recarregado.api.perfilVendaAtual(), 'tradicional', 'escolha do Caio sobrevive separada');
+    recarregado.jogo.ArcChar.get = () => { throw new Error('sem leitura'); };
+    recarregado.jogo.ARC_PLAZA = { me: () => ({ nick: 'Unm4ker' }) };
+    assert.equal(recarregado.api.perfilVendaAtual(), 'tradicional', 'sem escolha salva, nick desconhecido usa o perfil antigo');
 });
 
 test('T3 e Evento entram sem favorito abaixo de 80%, após priorizar favoritos e sem alternar em loop', () => {
