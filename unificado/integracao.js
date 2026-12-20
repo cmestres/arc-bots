@@ -60,7 +60,7 @@
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.34.0';
+    const VERSAO = '3.35.0';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',
@@ -209,6 +209,7 @@
                 || mudou('arc-up-combateCampo', !!cfg.combateCampo, marcado)))
             || (['mineracao','chefesMineracao'].includes(selecionado) && (mudou('arc-min-srv', cfg.alternarMina!==false, marcado)
                 || mudou('arc-reparo', !!cfg.consertarPicareta, marcado)))
+            || (selecionado === 'chefesXP' && mudou('arc-chefesxp-baixa-vida', !!runtime.core?.cfg?.entrarBaixaVida, marcado))
             || mudou('arc-min-ferro', !!cfg.comprarFerro, marcado)
             || mudou('arc-modo-dg', cfg.dungeon)
             || mudou('arc-modo-offset', cfg.anteriores, numero)

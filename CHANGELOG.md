@@ -2,6 +2,12 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## 3.35.0
+
+- Atualize o Completo e recarregue. Inclui as novidades da main até 3.34.0. Em **Modo → Chefes + Upar**, o novo checkbox **Entrar em T3/Evento com HP ≤ 70%** permite entrar em chefes de T3 e da aba Evento com 70% ou menos de vida **mesmo sem favorito**. Fica **desmarcado (false) por padrão**.
+- Favoritos continuam em primeiro lugar. Sem favorito disponível, o bot consulta T3 e depois Evento; respeita chefes ignorados, HP ausente, botão desabilitado e as validações do jogo. Após uma varredura sem candidato, volta a Favoritos e aguarda 5 segundos antes de repetir, sem alternar abas em loop.
+- Chefes 2.15.0 incluído no Completo e preserva as correções da 2.13.2. O teste de `procurarChefe` cobre prioridade de favorito, T3, Evento, HP exatamente 70%, HP acima, ignorado, desabilitado, retorno e pausa da varredura.
+
 ## 3.34.0
 
 - **Dungeon e Chefes + Dungeon** retomam o mesmo passo após um bloqueio. Novas gravações preservam retornos em linha reta e registram alavancas ativadas e quebráveis destruídos quando o jogo informa a mudança. Rotas antigas continuam disponíveis.

@@ -267,6 +267,17 @@ test('desligar/ligar clicam o botão liga só quando precisa', () => {
     assert.equal(responderComando('/reload', doc, st).recarregar, true);
 });
 
+test('Play aplica a opção T3/Evento pendente no Chefes + Upar', () => {
+    const { doc } = documento(), acoes = [];
+    doc.ids.set('arc-modo-escolha', { value: 'chefesXP' });
+    doc.ids.set('arc-chefesxp-baixa-vida', { checked: true });
+    doc.ids.set('arc-modo-aplicar', { click: () => acoes.push('aplicar') });
+    const rt = { config: { modo: 'chefesXP' }, core: { cfg: { entrarBaixaVida: false } }, pausar: () => acoes.push('pausar') };
+    assert.equal(aplicarModoPendente(doc, rt), true); assert.deepEqual(acoes, ['pausar', 'aplicar']);
+    rt.core.cfg.entrarBaixaVida = true;
+    assert.equal(aplicarModoPendente(doc, rt), false);
+});
+
 test('Play detecta quando apenas o plano de pontos mudou no Upar', () => {
     const { doc } = documento();
     const cfg = { modo: 'upar', presetFarm: 'original' };

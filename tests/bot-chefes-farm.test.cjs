@@ -109,7 +109,7 @@ function bot({ config = {}, sorteio = false, busy = false, hp = 30, mp = 100, re
     };
     const source = fs.readFileSync(path.join(__dirname, '../ARC-Bot-de-Chefes.user.js'), 'utf8');
     vm.runInNewContext(source.replace(/\}\)\(\);\s*$/, `
-      globalThis.api = { cfg, tick, usarPocoes, usarHabilidades, lerChat, cuidarDosOvos, ligarCac, reporPocoes, rodarOvos,
+      globalThis.api = { cfg, tick, procurarChefe, usarPocoes, usarHabilidades, lerChat, cuidarDosOvos, ligarCac, reporPocoes, rodarOvos,
         isBusy: () => comprando, setBusy: (v) => { comprando = v; }, setSearch: (fn) => { procurarChefe = fn; }, TICK_MS, SKILL_GAP_MS, POCAO_CD_MS };
     })();`), context);
     context.api.setBusy(busy);
@@ -689,4 +689,48 @@ test('Fox respeita a opção e o intervalo nos modos de coleta, sobrevivência, 
         await new Promise(resolve=>setImmediate(resolve));
         assert.equal(h.s.prontos,1,modo);
     }
+});
+
+test('T3 e Evento entram sem favorito até 70%, após priorizar favoritos e sem alternar em loop', () => {
+    function ambiente() {
+        const h = bot({ config: { entrarChefes: true, entrarBaixaVida: true, comprarPocoes: false, ovos: false } });
+        const fav = h.el('fav'), t3 = h.el('t3'), ev = h.el('ev'); fav.classList.add('on');
+        let atual = 'fav';
+        const linhas = { fav: [], t3: [], ev: [] };
+        function linha(nome, hp, { disabled = false, ignorado = false } = {}) {
+            const botao = h.el('join-' + nome, 'Entrar'); botao.disabled = disabled;
+            const row = h.el('row-' + nome);
+            row.querySelector = sel => sel === '.wb-join' ? botao : sel === '.wb-pct' ? (hp == null ? null : h.el('pct', hp + '%')) :
+                sel.includes('.wb-name') || ['.wb-nome', '[data-boss-name]', 'strong'].includes(sel) ? h.el('nome-' + nome, nome) : null;
+            botao.closest = () => row;
+            if (ignorado) h.storage.set('arcBotChefesIgnorados', JSON.stringify({ ['nome:' + nome.toLowerCase()]: { ate: null } }));
+            return row;
+        }
+        for (const [nome, tab] of [['fav', fav], ['t3', t3], ['ev', ev]]) tab.click = () => {
+            atual = nome; fav.classList[nome === 'fav' ? 'add' : 'remove']('on'); h.s.clicks.push('aba-' + nome);
+        };
+        fav.querySelectorAll = sel => sel === 'button' ? linhas.fav.map(l => l.querySelector('.wb-join')) : [];
+        const query = h.document.querySelector, all = h.document.querySelectorAll;
+        h.document.querySelector = sel => sel === '.wb-tab-fav' ? fav : sel === '.wb-tab-t3' ? t3 : sel === '.wb-tab-ev' ? ev : query(sel);
+        h.document.querySelectorAll = sel => sel === '#wbRows .wb-row.alive' ? linhas[atual] : all(sel);
+        return { h, linhas, linha, avanca: () => { h.s.now += 1000; h.api.procurarChefe(); } };
+    }
+    let a = ambiente();
+    a.linhas.fav = [a.linha('Favorito', 50)]; a.avanca();
+    assert.ok(a.h.s.clicks.includes('join-Favorito')); assert.ok(!a.h.s.clicks.includes('aba-t3'));
+
+    a = ambiente(); a.linhas.t3 = [a.linha('T3 setenta', 70)]; a.avanca(); a.avanca();
+    assert.ok(a.h.s.clicks.includes('join-T3 setenta'));
+
+    a = ambiente(); a.linhas.t3 = [a.linha('Acima', 71), a.linha('Ignorado', 60, { ignorado: true }), a.linha('Bloqueado', 65, { disabled: true })];
+    a.linhas.ev = [a.linha('Evento', 70)]; a.avanca(); a.avanca(); a.avanca();
+    assert.ok(a.h.s.clicks.includes('aba-ev')); assert.ok(a.h.s.clicks.includes('join-Evento'));
+    assert.ok(!a.h.s.clicks.includes('join-Acima')); assert.ok(!a.h.s.clicks.includes('join-Ignorado')); assert.ok(!a.h.s.clicks.includes('join-Bloqueado'));
+
+    a = ambiente(); a.linhas.t3 = [a.linha('Sem HP', null)]; a.avanca(); a.avanca(); a.avanca();
+    assert.ok(a.h.s.clicks.includes('aba-fav')); a.h.s.clicks = []; a.avanca();
+    assert.ok(!a.h.s.clicks.includes('aba-t3'), 'aguarda 5 s antes de nova varredura');
+    a.h.s.now += 5000; a.avanca(); assert.ok(a.h.s.clicks.includes('aba-t3'));
+    a = ambiente(); a.h.api.cfg.entrarBaixaVida = false; a.avanca();
+    assert.ok(!a.h.s.clicks.includes('aba-t3'));
 });

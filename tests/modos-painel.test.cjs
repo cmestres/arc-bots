@@ -111,6 +111,20 @@ test('PT fixa fica desligada por padrão, exige gerenciar grupo e é salva ao ap
         assert.equal(salvo.ptFixa, true); assert.equal(salvo.grupo, true); assert.equal(recargas, 1);
     } finally { global.location = anterior; }
 });
+test('T3/Evento no Chefes + Upar fica oculto nos outros modos e salva desligado por padrão', () => {
+    const h = painel(); let recargas = 0, salvamentos = 0;
+    const anterior = global.location; global.location = { reload() { recargas++; } };
+    h.runtime.core.salvarConfig = () => { salvamentos++; };
+    try {
+        h.$('arc-modo-escolha').value = 'upar'; h.$('arc-modos').listeners.change({ target: h.$('arc-modo-escolha') });
+        assert.equal(h.$('arc-chefesxp-baixa-vida-op').hidden, true);
+        h.$('arc-modo-escolha').value = 'chefesXP'; h.$('arc-modos').listeners.change({ target: h.$('arc-modo-escolha') });
+        assert.equal(h.$('arc-chefesxp-baixa-vida-op').hidden, false);
+        assert.equal(h.$('arc-chefesxp-baixa-vida').checked, false);
+        h.$('arc-chefesxp-baixa-vida').checked = true; h.$('arc-modo-aplicar').click();
+        assert.equal(h.runtime.core.cfg.entrarBaixaVida, true); assert.equal(salvamentos, 1); assert.equal(recargas, 1);
+    } finally { global.location = anterior; }
+});
 test('aplicar mapa fixo acima do nível é recusado; um mapa válido pausa, salva e recarrega', () => {
     const h = painel(); let recargas = 0;
     const anterior = global.location; global.location = { reload() { recargas++; } };

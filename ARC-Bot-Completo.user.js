@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.34.0
+// @version      3.35.0
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -1291,7 +1291,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     // ficam na página de verdade (unsafeWindow). Sem isso o bot não enxergava a categoria e não vendia nada.
     const JOGO = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
 
-    const VERSAO = '2.13.2';
+    const VERSAO = '2.15.0';
     const RT = globalThis.ARCCompletoRuntime;
     const TITULO_ORIG = document.title;
     // ===================== AJUSTES =====================
@@ -1309,6 +1309,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         avisarEssencia: true,
         mochilaAviso: 90,        // v1.4: avisa no celular quando a mochila passar desse %
         entrarChefes: true,      // v2.0: chaves liga/desliga de cada função (aba Funções do painel)
+        entrarBaixaVida: false,   // T3/Evento com HP ≤70%, mesmo sem favorito
         usarSkills: true,
         perseguirChefes: false,
         usarPocoes: true,
@@ -1776,6 +1777,30 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         try { api.fechar?.(); } catch (_) {}
         return RT.dgIniciar(d.motivo);
     }
+    let buscaBaixaVida = null, proximaBaixaVida = 0;
+    function botaoBaixaVida() {
+        for (const linha of todos('#wbRows .wb-row.alive')) {
+            const hp = parseInt(txt(linha.querySelector('.wb-pct')), 10), botao = linha.querySelector('.wb-join');
+            if (Number.isFinite(hp) && hp <= 70 && visivel(botao) && !botao.disabled && !chefeIgnorado(botao)) return botao;
+        }
+        return null;
+    }
+    function iniciarBuscaBaixaVida() {
+        if (!cfg.entrarBaixaVida || Date.now() < proximaBaixaVida) return false;
+        buscaBaixaVida = 't3'; clicar(document.querySelector('.wb-tab-t3'));
+        status('procurando T3/Evento com HP ≤ 70%'); return true;
+    }
+    function continuarBuscaBaixaVida() {
+        if (!buscaBaixaVida) return null;
+        const botao = botaoBaixaVida(); if (botao) return botao;
+        if (buscaBaixaVida === 't3') {
+            buscaBaixaVida = 'ev'; clicar(document.querySelector('.wb-tab-ev'));
+        } else {
+            buscaBaixaVida = null; proximaBaixaVida = Date.now() + 5000;
+            clicar(document.querySelector('.wb-tab-fav'));
+        }
+        return null;
+    }
     function procurarChefe() {
         if (!pode('busca', BUSCA_MS)) return;
 
@@ -1801,9 +1826,11 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         }
 
         const fav = abaFavoritos();
-        if (fav && !fav.classList.contains('on')) { clicar(fav); return; }
+        if (!cfg.entrarBaixaVida && buscaBaixaVida) { buscaBaixaVida = null; clicar(fav); return; }
+        if (fav && !fav.classList.contains('on') && !buscaBaixaVida) { clicar(fav); return; }
 
-        const entrar = botaoEntrar();
+        const varrendo = buscaBaixaVida;
+        const entrar = varrendo ? continuarBuscaBaixaVida() : botaoEntrar();
         if (entrar) {
             if (xp) {
                 xp.interromper();
@@ -1811,10 +1838,12 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             }
             clicar(entrar);
             entradas++;
-            status('chefe favorito no campo: entrando');
+            if (varrendo) buscaBaixaVida = null;
+            status(varrendo ? 'chefe T3/Evento com HP ≤ 70%: entrando' : 'chefe favorito no campo: entrando');
         } else {
+            if (!varrendo && iniciarBuscaBaixaVida()) return;
             if (xp) {
-                xp.aguardar(() => cfg.entrarChefes && !naArena() && !sorteioAberto() && !captchaDesde &&
+                xp.aguardar(() => cfg.entrarChefes && !naArena() && !sorteioAberto() && !captchaDesde && !buscaBaixaVida &&
                     (['chefesMineracao','chefesPesca'].includes(RT?.atividadeAtual()) ? !listaAberta() :
                         !(listaAberta() && (!abaFavoritos()?.classList.contains('on') || botaoEntrar()))));
                 return;
@@ -11955,6 +11984,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
           <div id="arc-farm-op">
             <label class="lin">Pontos<select id="arc-farm-plano" style="max-width:70%"></select></label>
             <p id="arc-farm-aviso"></p>
+            <label class="lin" id="arc-chefesxp-baixa-vida-op"><span>Entrar em T3/Evento com HP ≤ 70% (mesmo sem favorito)</span><input type="checkbox" id="arc-chefesxp-baixa-vida"></label>
           </div>
           <div id="arc-campo-op">
             <label class="lin">Mapa de caça <select id="arc-campo-modo"></select></label>
@@ -12174,6 +12204,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         $('arc-up-criarGrupo').checked = !!cfg.criarGrupo;
         $('arc-up-trocarServidor').checked = !!cfg.trocarServidor;
         $('arc-up-combateCampo').checked = !!cfg.combateCampo;
+        $('arc-chefesxp-baixa-vida').checked = !!runtime.core?.cfg?.entrarBaixaVida;
 
         const descricoes = {
             mineracao: 'Menu → Profissões → Minas Profundas. Varre o 1º andar até 185,116. Confere nível, XP e durabilidade. Conserto opcional com Osric e troca de servidor após examinar a região.',
@@ -12194,6 +12225,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         function atualizarEscolha() {
             const modo = $('arc-modo-escolha').value;
             $('arc-farm-op').hidden = !['upar','chefesXP'].includes(modo);
+            $('arc-chefesxp-baixa-vida-op').hidden = modo !== 'chefesXP';
             $('arc-campo-op').hidden = !['upar','chefesXP'].includes(modo);
             mostrarCampo(modo);
             $('arc-reparo-op').hidden = $('arc-min-srv-op').hidden = !['mineracao', 'chefesMineracao'].includes(modo);
@@ -12249,6 +12281,8 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                 const nivel = runtime.motores.mapa?.nivel() || 0;
                 if ($('arc-modo-escolha').value === 'mapa' && mapa && !mapas.some(m => m[0] === mapa && m[2] <= nivel)) throw new Error('Esse mapa exige um nível maior.');
                 if (campos[modo]?.modo === 'fixo' && !mapas.some(m => m[0] === campos[modo].mapa && m[2] <= nivel)) throw new Error('Escolha um mapa fixo válido e liberado para o nível do personagem.');
+                runtime.core.cfg.entrarBaixaVida = $('arc-chefesxp-baixa-vida').checked;
+                runtime.core.salvarConfig?.();
                 runtime.salvar({
                     alternarMina: $('arc-min-srv').checked, consertarPicareta: $('arc-reparo').checked,
                     campos,
@@ -12365,7 +12399,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.34.0';
+    const VERSAO = '3.35.0';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',
@@ -12514,6 +12548,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                 || mudou('arc-up-combateCampo', !!cfg.combateCampo, marcado)))
             || (['mineracao','chefesMineracao'].includes(selecionado) && (mudou('arc-min-srv', cfg.alternarMina!==false, marcado)
                 || mudou('arc-reparo', !!cfg.consertarPicareta, marcado)))
+            || (selecionado === 'chefesXP' && mudou('arc-chefesxp-baixa-vida', !!runtime.core?.cfg?.entrarBaixaVida, marcado))
             || mudou('arc-min-ferro', !!cfg.comprarFerro, marcado)
             || mudou('arc-modo-dg', cfg.dungeon)
             || mudou('arc-modo-offset', cfg.anteriores, numero)

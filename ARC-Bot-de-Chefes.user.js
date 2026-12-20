@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot de Chefes
 // @namespace    arc-bot-chefes
-// @version      2.13.2
+// @version      2.15.0
 // @description  Entra nos chefes favoritos (prioridade total), usa buffs e poções, mantém a Caçada, choca ovos, vende itens no Valtor e no Ferreiro, e pausa e avisa no celular quando aparece captcha.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -22,7 +22,7 @@
     // ficam na página de verdade (unsafeWindow). Sem isso o bot não enxergava a categoria e não vendia nada.
     const JOGO = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
 
-    const VERSAO = '2.13.2';
+    const VERSAO = '2.15.0';
     const RT = globalThis.ARCCompletoRuntime;
     const TITULO_ORIG = document.title;
     // ===================== AJUSTES =====================
@@ -40,6 +40,7 @@
         avisarEssencia: true,
         mochilaAviso: 90,        // v1.4: avisa no celular quando a mochila passar desse %
         entrarChefes: true,      // v2.0: chaves liga/desliga de cada função (aba Funções do painel)
+        entrarBaixaVida: false,   // T3/Evento com HP ≤70%, mesmo sem favorito
         usarSkills: true,
         perseguirChefes: false,
         usarPocoes: true,
@@ -507,6 +508,30 @@
         try { api.fechar?.(); } catch (_) {}
         return RT.dgIniciar(d.motivo);
     }
+    let buscaBaixaVida = null, proximaBaixaVida = 0;
+    function botaoBaixaVida() {
+        for (const linha of todos('#wbRows .wb-row.alive')) {
+            const hp = parseInt(txt(linha.querySelector('.wb-pct')), 10), botao = linha.querySelector('.wb-join');
+            if (Number.isFinite(hp) && hp <= 70 && visivel(botao) && !botao.disabled && !chefeIgnorado(botao)) return botao;
+        }
+        return null;
+    }
+    function iniciarBuscaBaixaVida() {
+        if (!cfg.entrarBaixaVida || Date.now() < proximaBaixaVida) return false;
+        buscaBaixaVida = 't3'; clicar(document.querySelector('.wb-tab-t3'));
+        status('procurando T3/Evento com HP ≤ 70%'); return true;
+    }
+    function continuarBuscaBaixaVida() {
+        if (!buscaBaixaVida) return null;
+        const botao = botaoBaixaVida(); if (botao) return botao;
+        if (buscaBaixaVida === 't3') {
+            buscaBaixaVida = 'ev'; clicar(document.querySelector('.wb-tab-ev'));
+        } else {
+            buscaBaixaVida = null; proximaBaixaVida = Date.now() + 5000;
+            clicar(document.querySelector('.wb-tab-fav'));
+        }
+        return null;
+    }
     function procurarChefe() {
         if (!pode('busca', BUSCA_MS)) return;
 
@@ -532,9 +557,11 @@
         }
 
         const fav = abaFavoritos();
-        if (fav && !fav.classList.contains('on')) { clicar(fav); return; }
+        if (!cfg.entrarBaixaVida && buscaBaixaVida) { buscaBaixaVida = null; clicar(fav); return; }
+        if (fav && !fav.classList.contains('on') && !buscaBaixaVida) { clicar(fav); return; }
 
-        const entrar = botaoEntrar();
+        const varrendo = buscaBaixaVida;
+        const entrar = varrendo ? continuarBuscaBaixaVida() : botaoEntrar();
         if (entrar) {
             if (xp) {
                 xp.interromper();
@@ -542,10 +569,12 @@
             }
             clicar(entrar);
             entradas++;
-            status('chefe favorito no campo: entrando');
+            if (varrendo) buscaBaixaVida = null;
+            status(varrendo ? 'chefe T3/Evento com HP ≤ 70%: entrando' : 'chefe favorito no campo: entrando');
         } else {
+            if (!varrendo && iniciarBuscaBaixaVida()) return;
             if (xp) {
-                xp.aguardar(() => cfg.entrarChefes && !naArena() && !sorteioAberto() && !captchaDesde &&
+                xp.aguardar(() => cfg.entrarChefes && !naArena() && !sorteioAberto() && !captchaDesde && !buscaBaixaVida &&
                     (['chefesMineracao','chefesPesca'].includes(RT?.atividadeAtual()) ? !listaAberta() :
                         !(listaAberta() && (!abaFavoritos()?.classList.contains('on') || botaoEntrar()))));
                 return;
