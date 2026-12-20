@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot de Chefes
 // @namespace    arc-bot-chefes
-// @version      2.16.4
+// @version      2.16.5
 // @description  Entra nos chefes favoritos (prioridade total), usa buffs e poções, mantém a Caçada, choca ovos, vende itens no Valtor e no Ferreiro, e pausa e avisa no celular quando aparece captcha.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -22,7 +22,7 @@
     // ficam na página de verdade (unsafeWindow). Sem isso o bot não enxergava a categoria e não vendia nada.
     const JOGO = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
 
-    const VERSAO = '2.16.4';
+    const VERSAO = '2.16.5';
     const RT = globalThis.ARCCompletoRuntime;
     const TITULO_ORIG = document.title;
     // ===================== AJUSTES =====================
@@ -49,8 +49,8 @@
         farmPocoesMapa: 'portal4',
         farmPocoesSpot: null,
         avisos: true,
-        vendaLeilao: true,       // v2.0: anuncia Raro/Épico/Lendário Cat. A/B no Valtor, por ouro
-        vendaFerreiro: true,     // v2.0: vende equipamentos comuns (verdes) no Ferreiro
+        vendaLeilao: true,       // T2 Épico/Lendário e T3 Épico, Cat. A/B, no Valtor por ouro
+        vendaFerreiro: true,     // vende no Ferreiro os equipamentos fora das regras do Valtor
         vendaIntervalo: 10,      // minutos entre rodadas de venda
         descontoMercado: 5,      // % abaixo da média do mercado
         bancaAuto: true,         // 2.13.0: reprecifica e libera vagas da banca do Valtor
@@ -1118,7 +1118,7 @@
     }
 
     // ===================== VENDAS (v2.0) =====================
-    // Enquanto espera chefe: anuncia no Valtor (por OURO) os equipamentos Raro/Épico/Lendário de Categoria A/B
+    // Enquanto espera chefe: anuncia no Valtor (por OURO) T2 Épico/Lendário e T3 Épico de Categoria A/B
     // e vende no Ferreiro os equipamentos Comuns (verdes). Trabalha em rodadas curtas e PARA NA HORA se
     // aparecer chefe ("Lutar agora") — o chefe sempre tem prioridade.
     //  • Preço: se outros vendem o mesmo item, usa a média de mercado (em ouro) que o jogo mostra, menos o desconto (%).
@@ -1140,7 +1140,14 @@
         let cat = '', classes = null;
         try { cat = typeof JOGO.arcItemCategoria === 'function' ? JOGO.arcItemCategoria(id) : ''; } catch (e) {}
         try { classes = typeof JOGO.classesForItem === 'function' ? JOGO.classesForItem(id) : null; } catch (e) {}
-        return { id, rar: rar || '', cat: cat || '', classes, nome: d ? d.name : id, noSell: !!(d && (d.noSell || d.semTroca)), equip: String(pbid).includes('#') };
+        return { id, rar: rar || '', cat: cat || '', classes, nome: d ? d.name : id, tier: Number(d?.tier) || 0,
+            noSell: !!(d && (d.noSell || d.semTroca)), equip: String(pbid).includes('#') };
+    }
+    function destinoVenda(it) {
+        const ab = /^[AB]$/.test(it.cat);
+        if (it.tier === 3 && it.rar === 'LENDÁRIO' && ab) return 'guardar';
+        if (ab && ((it.tier === 2 && ['ÉPICO', 'LENDÁRIO'].includes(it.rar)) || (it.tier === 3 && it.rar === 'ÉPICO'))) return 'leilao';
+        return 'ferreiro';
     }
     // a regra de exceção bate? (classe '' = qualquer; cat '' = A ou B; rar '' = qualquer)
     function ehExcecao(it) {
@@ -1339,7 +1346,11 @@
         if (!p || !/Ferreiro/.test(txtV(p))) { fecharServico(); return 0; }
         let vendidos = 0;
         const r = await percorrerMochila(p, async (el, it) => {
-            if (!it.equip || it.rar !== 'COMUM' || it.noSell || pulados.has(el.dataset.pbid)) return false;
+            if (!it.equip || it.noSell || pulados.has(el.dataset.pbid)) return false;
+            const destino = destinoVenda(it);
+            if (destino === 'guardar') { pulados.add(el.dataset.pbid); return false; }
+            if (destino !== 'ferreiro') return false;
+            if (ehExcecao(it)) { pulados.add(el.dataset.pbid); return false; }
             if (/\+\d/.test(txtV(el))) { pulados.add(el.dataset.pbid); return false; }      // refinado (+N): não vende no Ferreiro
             if (melhorQueEquipado(el.dataset.pbid, it)) return guardar(el, it, 'da sua classe e melhor que o equipado');
             const antes = todos('.char-inv-item[data-pbid]', p).length;
@@ -1350,7 +1361,7 @@
             pulados.add(el.dataset.pbid); return false;
         });
         fecharServico();
-        if (vendidos) evento(`Ferreiro: vendi ${vendidos} item(ns) comum(ns)`);
+        if (vendidos) evento(`Ferreiro: vendi ${vendidos} item(ns) fora das regras do Valtor`);
         return r === 'chefe' ? -1 : vendidos;
     }
     async function anunciarNoValtor() {
@@ -1365,12 +1376,14 @@
         // 3.38.1: primeiro os itens que a manutenção acabou de cancelar, para a vaga liberada não ir para outro item.
         const prioritarios = canceladosAgora.splice(0);
         const passadas = [];
-        for (const rar of ['LENDÁRIO', 'ÉPICO', 'RARO']) if (prioritarios.some((n) => n.endsWith(' ' + RAR_NOME[rar]))) passadas.push({ rar, so: prioritarios });
-        for (const rar of ['LENDÁRIO', 'ÉPICO', 'RARO']) passadas.push({ rar, so: null });
+        for (const rar of ['LENDÁRIO', 'ÉPICO']) if (prioritarios.some((n) => n.endsWith(' ' + RAR_NOME[rar]))) passadas.push({ rar, so: prioritarios });
+        for (const rar of ['LENDÁRIO', 'ÉPICO']) passadas.push({ rar, so: null });
         for (const { rar, so } of passadas) {
             resultado = await percorrerMochila(p, async (el, it) => {
-                if (!it.equip || it.rar !== rar || !/^[AB]$/.test(it.cat) || it.noSell || pulados.has(el.dataset.pbid)) return false;
-                if (so && !ehCancelado(so, it)) return false;
+                if (!it.equip || it.rar !== rar || it.noSell || pulados.has(el.dataset.pbid)) return false;
+                const destino = destinoVenda(it);
+                if (destino === 'guardar') { pulados.add(el.dataset.pbid); return false; }
+                if (destino !== 'leilao' || (so && !ehCancelado(so, it))) return false;
                 if (ehExcecao(it)) { pulados.add(el.dataset.pbid); return false; }
                 if (melhorQueEquipado(el.dataset.pbid, it)) return guardar(el, it, 'da sua classe e melhor que o equipado');
                 const [n, max] = banca();
@@ -1443,7 +1456,7 @@
             baseNasceu = ultimoNasceu();
             if (!chefeChamando()) { status('vendendo: equipando os melhores'); await equiparMelhores(); }
             if (cfg.vendaLeilao && !chefeChamando()) { status('vendendo: anunciando no Valtor'); await anunciarNoValtor(); }
-            if (cfg.vendaFerreiro && !chefeChamando()) { status('vendendo: comuns no Ferreiro'); await venderNoFerreiro(); }
+            if (cfg.vendaFerreiro && !chefeChamando()) { status('vendendo: restante no Ferreiro'); await venderNoFerreiro(); }
             if (baseNasceu !== null && ultimoNasceu() !== baseNasceu) { evento('chefe nasceu: parei as vendas'); ultimo['busca'] = 0; }
             if (guardados.length) evento(`guardei ${guardados.length} item(ns) da sua classe melhores que o equipado: ${guardados.slice(0, 3).join(', ')}${guardados.length > 3 ? '…' : ''}`);
             salvarRel();
@@ -1751,9 +1764,9 @@
   <div class="fld" title="Com a banca cheia, libera anúncios parados há mais dias que isso"><span>Banca · dias sem vender</span><input type="number" min="1" max="7" data-cfg="bancaDias"></div>
   <div class="fld" title="Máximo de anúncios cancelados em cada rodada de vendas"><span>Banca · cancelar por rodada</span><input type="number" min="0" max="20" data-cfg="bancaMaxCancel"></div>
   <div class="sec">Sem ninguém vendendo (tabela, em ouro)</div>
-  <div class="fld"><span>Categoria B · Raro/Épico</span><input type="number" data-cfg="precoB"></div>
+  <div class="fld"><span>Categoria B · Épico</span><input type="number" data-cfg="precoB"></div>
   <div class="fld"><span>Categoria B · Lendário</span><input type="number" data-cfg="precoBLend"></div>
-  <div class="fld"><span>Categoria A · Raro/Épico</span><input type="number" data-cfg="precoA"></div>
+  <div class="fld"><span>Categoria A · Épico</span><input type="number" data-cfg="precoA"></div>
   <div class="fld"><span>Categoria A · Lendário</span><input type="number" data-cfg="precoALend"></div>
   <div class="fld"><span>Vender a cada (min)</span><input type="number" min="3" data-cfg="vendaIntervalo"></div>
   <div class="sec">Exceções — nunca vender</div><div id="arcbot-exc"></div>
@@ -1867,9 +1880,9 @@
         ['farmarPocoes', 'Farmar poções até 500', 'função de fundo; usa mapa/spot de Ajustes e retoma a atividade'],
         ['cacada', 'Manter a Caçada ligada', 'religa se cair e sobe a dificuldade'],
         ['ovos', 'Chocar ovos (Fox)', 'até 6 prontos + 6 novos por visita, a cada 5 min'],
-        ['vendaLeilao', 'Anunciar no Valtor', 'Raro/Épico/Lendário · Categoria A e B · por ouro'],
+        ['vendaLeilao', 'Anunciar no Valtor', 'T2 Épico/Lendário e T3 Épico · A/B · por ouro'],
         ['bancaAuto', 'Liberar banca sozinho', 'reanuncia os muito abaixo da média, renova perto de expirar e libera encalhados'],
-        ['vendaFerreiro', 'Vender comuns no Ferreiro', 'equipamentos verdes'],
+        ['vendaFerreiro', 'Vender restante no Ferreiro', 'preserva T3 Lendário A/B, exceções e melhores equipados'],
         ['avisos', 'Avisos no celular (ntfy)', 'drops, mochila cheia, recarga, CAPTCHA'],
         ['avisarVendaLeilao', 'Avisar venda concluída no leilão', 'somente venda confirmada, não anúncio'],
         ['avisarEssencia', 'Avisar essência coletada', 'nome e quantidade quando o jogo confirmar'],
@@ -1941,7 +1954,7 @@
     });
     $('ex-add').addEventListener('click', () => {
         const r = { classe: $('ex-cl').value, cat: $('ex-cat').value, rar: $('ex-rar').value };
-        if (!r.classe && !r.cat && !r.rar && !confirm('Essa exceção bloqueia TODAS as vendas no Valtor. Continuar?')) return;
+        if (!r.classe && !r.cat && !r.rar && !confirm('Essa exceção bloqueia TODAS as vendas no Valtor e no Ferreiro. Continuar?')) return;
         cfg.excecoes = cfg.excecoes || []; cfg.excecoes.push(r); salvar(); desenharExc();
     });
     $('arcbot-vender').addEventListener('click', () => {

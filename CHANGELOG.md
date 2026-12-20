@@ -2,6 +2,13 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## 3.38.2
+
+- **Nova separação das vendas por tier, raridade e categoria**, lendo `ITEM_DATA.tier` do jogo. O Valtor aceita somente **T2 Épico/Lendário A ou B** e **T3 Épico A ou B**. Raros não são mais anunciados.
+- **T3 Lendário A ou B fica guardado** e não vai ao Valtor nem ao Ferreiro. Todo equipamento fora dessas regras vai ao Ferreiro, inclusive T1, outras categorias e demais raridades.
+- Itens melhores que o equipado, exceções e bloqueados pelo jogo continuam protegidos; refinados não são vendidos no Ferreiro. Itens elegíveis ao Valtor não são desviados ao Ferreiro por banca cheia ou falha de anúncio.
+- Atualize o Completo e recarregue. Chefes 2.16.5 incluído. Vendas são ações irreversíveis; revise os itens guardados antes de ligar. Sem mudanças em builds, tiers de personagem, pontos ou preços configurados.
+
 ## 3.38.1
 
 - **Banca do Valtor:** o item que a manutenção da banca cancela volta à venda antes dos outros itens da mochila, pela média menos 5%. Antes, a vaga liberada era ocupada pelo primeiro item da mochila e o item cancelado ficava esperando outra vaga. Visto no jogo com a 3.38.0: o Cajado Sombrio foi cancelado e o Talismã Celeste ocupou a vaga.

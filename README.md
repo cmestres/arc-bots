@@ -36,7 +36,9 @@ Nas Dungeons com perfil automático, o bot lê o estado do próprio jogo a cada 
 
 Use **Exportar modelo** para compartilhar e **Importar modelo** para usar o mapeamento de outro jogador. Modelos na pasta `modelos-dg/` do repositório vêm embutidos no script.
 
-## Valtor, manutenção e poções · 3.29.0
+## Valtor, Ferreiro e manutenção · 3.38.2
+
+**Anunciar no Valtor** aceita somente **T2 Épico ou Lendário A/B** e **T3 Épico A/B**. **T3 Lendário A/B fica guardado**. Todo o restante vai ao **Ferreiro** quando **Vender restante no Ferreiro** está ligado. Continuam protegidos itens melhores que o equipado, exceções, itens bloqueados pelo jogo e refinados no Ferreiro. O tier é lido do `ITEM_DATA` do jogo, não do nome.
 
 **Liberar banca sozinho** (Funções) cancela e reanuncia os anúncios 30% ou mais abaixo da média (os acima da média ficam), renova o que está para voltar pelo Correio e, com a banca cheia, libera os encalhados. Ajuste em **Ajustes → Banca · dias sem vender** e **Banca · cancelar por rodada**. Os modos combinados param para vendas, ovos e poções. Sem ouro para poções, o bot farma poções no mapa mais fácil até 250 de cada e depois volta aos chefes. **Vida T3+** vale para todos os chefes globais T3 ou acima.
 

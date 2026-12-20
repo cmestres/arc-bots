@@ -113,10 +113,11 @@ function bot({ config = {}, sorteio = false, busy = false, hp = 30, mp = 100, re
       globalThis.api = { cfg, tick, procurarChefe, usarPocoes, usarHabilidades, lerChat, cuidarDosOvos, ligarCac, reporPocoes, rodarOvos,
         registrarEntradaBaixaVida, confirmarEntradaBaixaVida, entradaBaixaVida: () => entradaBaixaVida,
         acompanharLuta, fecharLuta, atualizarPainel, desenharRelatorio, rel: () => rel,
+        infoItem, destinoVenda,
         isBusy: () => comprando, setBusy: (v) => { comprando = v; }, setSearch: (fn) => { procurarChefe = fn; }, TICK_MS, SKILL_GAP_MS, POCAO_CD_MS };
     })();`), context);
     context.api.setBusy(busy);
-    return { s, api: context.api, document, el, ids, storage, vida, mana, resistencia, skills, put, mensagem: (texto) => el('mensagem', texto) };
+    return { s, api: context.api, document, jogo: window, el, ids, storage, vida, mana, resistencia, skills, put, mensagem: (texto) => el('mensagem', texto) };
 }
 
 test('as poções continuam na espera, no sorteio e enquanto uma tarefa de fundo está ocupada', () => {
@@ -725,6 +726,28 @@ test('Fox respeita a opção e o intervalo nos modos de coleta, sobrevivência, 
         h.s.prontos=1;h.s.now+=2100;verificar();
         await new Promise(resolve=>setImmediate(resolve));
         assert.equal(h.s.prontos,1,modo);
+    }
+});
+
+test('vendas: somente T2 Épico/Lendário e T3 Épico A/B vão ao Valtor; T3 Lendário A/B é guardado', () => {
+    const h = bot(), dados = {}, categorias = {};
+    h.jogo.ITEM_DATA = dados;
+    h.jogo.arcItemCategoria = id => categorias[id];
+    const destinos = [];
+    for (const tier of [1, 2, 3]) for (const rar of ['COMUM', 'RARO', 'ÉPICO', 'LENDÁRIO']) for (const cat of ['A', 'B', 'C']) {
+        const id = `item_${tier}_${rar}_${cat}`;
+        dados[id] = { name: id, tier }; categorias[id] = cat;
+        const item = h.api.infoItem(id + '#' + rar);
+        assert.equal(item.tier, tier, 'tier vem do ITEM_DATA do jogo');
+        destinos.push({ tier, rar, cat, destino: h.api.destinoVenda(item) });
+    }
+    assert.equal(destinos.filter(x => x.destino === 'leilao').length, 6);
+    assert.equal(destinos.filter(x => x.destino === 'guardar').length, 2);
+    assert.equal(destinos.filter(x => x.destino === 'ferreiro').length, 28);
+    for (const x of destinos) {
+        const esperado = x.tier === 3 && x.rar === 'LENDÁRIO' && x.cat !== 'C' ? 'guardar' :
+            x.cat !== 'C' && ((x.tier === 2 && ['ÉPICO', 'LENDÁRIO'].includes(x.rar)) || (x.tier === 3 && x.rar === 'ÉPICO')) ? 'leilao' : 'ferreiro';
+        assert.equal(x.destino, esperado, `T${x.tier} ${x.rar} ${x.cat}`);
     }
 });
 
