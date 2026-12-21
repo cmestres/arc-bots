@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.41.0
+// @version      3.42.0
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -879,6 +879,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     const DIA_KEY = 'arcCompletoDiarioV1';
     const FARM_KEY = 'arcCompletoFarmPocoesV1';
     const DG_KEY = 'arcChefesDungeonV1';
+    const PP_KEY = 'arcPepitaFaseV1';
     const MODOS = { globais: 'Chefes globais', chefesXP: 'Chefes + Upar', chefesMineracao: 'Chefes + Mineração', chefesPesca: 'Chefes + Pescaria', chefesDungeon: 'Chefes + Dungeon', upar: 'Upar', sobrevivencia: 'Sobrevivência', pocoes: 'Farmar poções', dungeon: 'Dungeon', mapa: 'Chefes de mapa', pesca: 'Pescaria', mineracao: 'Mineração', pepita: 'Minerar (pepita)', rotina: 'Rotina completa' };
     function diaBrasilia(data = new Date()) {
         const partes = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(data);
@@ -967,7 +968,14 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         try { dg = { ...dg, ...(JSON.parse(storage.getItem(DG_KEY) || '{}') || {}) }; } catch (_) {}
         if (dg.fase !== 'dungeon') dg.fase = 'globais';
         const salvarDg = () => { try { storage.setItem(DG_KEY, JSON.stringify(dg)); } catch (_) {} };
-        const atividade = () => farmPocoes ? 'pocoes' : modoBase() === 'chefesDungeon' ? dg.fase : modoBase();
+        // 3.42.0: Minerar (pepita) pesca quando falta ouro para o conserto e volta a minerar.
+        let pp = { fase: 'mina', fimPesca: 0 };
+        try { pp = { ...pp, ...(JSON.parse(storage.getItem(PP_KEY) || '{}') || {}) }; } catch (_) {}
+        if (pp.fase !== 'pesca') pp.fase = 'mina';
+        const salvarPp = () => { try { storage.setItem(PP_KEY, JSON.stringify(pp)); } catch (_) {} };
+        const PESCA_DE_NOVO_MS = 15 * 60000;
+        const atividade = () => farmPocoes ? 'pocoes' : modoBase() === 'chefesDungeon' ? dg.fase
+            : modoBase() === 'pepita' && pp.fase === 'pesca' ? 'pesca' : modoBase();
         const api = {
             config, MODOS, motores, atividadeAtual: atividade, modoBase, diaBrasilia,
             // ---------- Chefes + Dungeon ----------
@@ -990,6 +998,21 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                 const mudou = dg.fase !== 'globais';
                 dg.fase = 'globais'; if (mudou) geracao++; salvarDg();
                 api.log('Chefes + Dungeon · conferindo os chefes' + (motivo ? ' · ' + motivo : ''));
+                return true;
+            },
+            // ---------- Minerar (pepita) ----------
+            pepitaFase: () => pp.fase,
+            // Recusa se a última pescaria terminou há menos de 15 min: evita ir e voltar sem ouro novo.
+            pepitaPescar(motivo = '', agora = Date.now()) {
+                if (modoBase() !== 'pepita' || pp.fase === 'pesca' || (pp.fimPesca && agora - pp.fimPesca < PESCA_DE_NOVO_MS)) return false;
+                pp.fase = 'pesca'; geracao++; salvarPp();
+                api.log('Minerar (pepita) · indo pescar' + (motivo ? ' · ' + motivo : ''));
+                return true;
+            },
+            pepitaVoltar(motivo = '', agora = Date.now()) {
+                if (pp.fase !== 'pesca') return false;
+                pp.fase = 'mina'; pp.fimPesca = agora; geracao++; salvarPp();
+                api.log('Minerar (pepita) · voltando à mineração' + (motivo ? ' · ' + motivo : ''));
                 return true;
             },
             farmPocoesAtiva: () => farmPocoes,
@@ -1058,6 +1081,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                 api.pausar();
                 farmPocoes = false; farmForcado = null; storage.removeItem?.(FARM_KEY);
                 dg.fase = 'globais'; salvarDg();
+                pp.fase = 'mina'; pp.fimPesca = 0; salvarPp();
                 // O recarregamento descarta rotas e tarefas pendentes do modo anterior.
                 storage.setItem(CHAVE, JSON.stringify(proxima));
                 return proxima;
@@ -11022,6 +11046,8 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         function concluir(motivo, fim = false) {
             if (fim) diario?.fim(motivo);
             if (aoParar) aoParar(motivo);
+            // 3.42.0: a pescaria de Minerar (pepita) termina voltando à mineração, sem desligar o bot.
+            else if (modo === 'pesca' && runtime.modoBase?.() === 'pepita' && runtime.pepitaVoltar?.(motivo)) parar();
             else { runtime.pausar(motivo); parar(); }
         }
         const mapa = () => getMapa();
@@ -11861,6 +11887,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                 abertura='não encontrei o botão Menu nem a abertura de Profissões';
             },
             diagnosticoAbertura:()=>abertura,
+            minhocas(){try{const n=jogo?.ArcChar?.countItems?.('minhoca');return Number.isFinite(n)?n:null;}catch{return null;}},
             // Saldo da carteira no HUD. null quando ilegível: nunca bloqueia um conserto por falta de leitura.
             ouro(){
                 const v=texto(doc.querySelector('.rhb-ouro b')).replace(/\./g,'');
@@ -11950,6 +11977,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     // até 10 por dia e por conta. A carteira é a prova; o chat só serve sem leitura dela.
     const VALORES_PEPITA=[8000,11000,14000,25000];
     const LIMITE_PEPITAS=10;
+    const MINHOCAS_PESCA=100;
     function criarContadorPepitas({memoria=null,agora=Date.now,dia=d=>d.toISOString().slice(0,10),personagem=()=>''}={}){
         const CHAVE='arc_pepitas_dia';
         const ler=()=>{try{const v=JSON.parse(memoria?.getItem(CHAVE)||'{}');return v&&typeof v==='object'?v:{};}catch{return {};}};
@@ -12075,7 +12103,17 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         function semOuro(saldo,valor,loja){
             buscando=false;procuras=dialogos=aguardarOsric=0;marchaOsric=null;
             if(loja?.el)ui.fechar(loja.el);
-            return pausa('Ouro insuficiente para consertar a picareta: '+fmt(saldo)+' de '+fmt(valor)+'. Nenhum ouro gasto.');
+            const msg='Ouro insuficiente para consertar a picareta: '+fmt(saldo)+' de '+fmt(valor)+'. Nenhum ouro gasto.';
+            // Minerar (pepita): com mais de 100 minhocas, pesca até acabar e volta a minerar.
+            // Sem minhocas, ou ainda sem ouro depois da pescaria, desliga e avisa no celular.
+            if(limitePepitas){
+                const n=ui.minhocas?.();
+                if(Number.isFinite(n) && n>MINHOCAS_PESCA && runtime.pepitaPescar?.(msg+' '+n+' minhocas na mochila.')){
+                    dizer('sem ouro para o conserto · pescando '+n+' minhocas');return;
+                }
+                runtime.core?.notificar?.('ARC: mineração parada sem ouro',msg+(Number.isFinite(n)?' Minhocas: '+n+'.':''),'warning',4);
+            }
+            return pausa(msg);
         }
         const automatico=()=>runtime.config.consertarPicareta===true;
         const precisa=d=>d.dur===0;
@@ -13212,7 +13250,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
 
         const descricoes = {
             mineracao: 'Menu → Profissões → Minas Profundas. Varre as regiões compatíveis do 1º andar. Confere nível, XP e durabilidade. Conserto opcional com Osric e troca de servidor após examinar a região.',
-            pepita: 'Minera para ganhar pepitas de ouro (8, 11, 14 ou 25 mil cada). Conta as pepitas do dia pelo ouro que entra na carteira, prioriza a pepita que nasce no chão e desliga o bot ao completar as 10 pepitas do dia (limite do jogo), com aviso no celular. A contagem volta a zero à meia-noite de Brasília. Mesmas opções de conserto, servidor e nível da Mineração.',
+            pepita: 'Minera para ganhar pepitas de ouro (8, 11, 14 ou 25 mil cada). Conta as pepitas do dia pelo ouro que entra na carteira, prioriza a pepita que nasce no chão e desliga o bot ao completar as 10 pepitas do dia (limite do jogo), com aviso no celular. Sem ouro para consertar a picareta, pesca se houver mais de 100 minhocas e volta a minerar quando elas acabam; sem minhocas, ou ainda sem ouro depois, desliga e avisa no celular. A contagem volta a zero à meia-noite de Brasília. Mesmas opções de conserto, servidor e nível da Mineração.',
             chefesMineracao: 'Memoriza o horário de cada favorito e interrompe a mineração 10 s antes do próximo. Varre a mina até 185,116. Só troca de servidor se faltar mais de 1 minuto para o próximo favorito. Eventos aleatórios e horários desconhecidos recebem nova consulta. Uma falha suspende somente a mineração e continua buscando chefes; a mineração tenta de novo após 10 min. Usa a mesma build nas duas atividades e não distribui pontos.',
             chefesDungeon: 'Confere os chefes favoritos. Se algum estiver vivo ou nascer em até 3 min, espera e entra. Se não, faz uma Dungeon inteira da lista abaixo e, ao sair, confere os favoritos de novo. Sem chaves, fica só nos chefes globais até o dia seguinte. A build vale para chefes e Dungeon.',
             chefesPesca: 'Prioriza os favoritos. Pesca nas folgas com a build deste modo e para 10 s antes do próximo chefe. Ao acabar a isca, segue só nos chefes. Início e fim pelo ntfy se os avisos estiverem ligados.',
@@ -13318,7 +13356,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             preencherDgs();
             const atividade = runtime.atividadeAtual();
             const motor = runtime.motores[atividade];
-            $('arc-modo-atual').textContent = runtime.MODOS[cfg.modo] + (cfg.modo === 'rotina' ? ' → ' + runtime.MODOS[atividade] : '') + (runtime.farmPocoesAtiva?.() && cfg.modo !== 'rotina' ? ' → Farmar poções' : '') + ' · ' + (runtime.core.cfg.ligado ? 'ligado' : 'pausado') + (motor?.resumo ? ' · ' + motor.resumo() : '');
+            $('arc-modo-atual').textContent = runtime.MODOS[cfg.modo] + (cfg.modo === 'rotina' || (cfg.modo === 'pepita' && atividade === 'pesca') ? ' → ' + runtime.MODOS[atividade] : '') + (runtime.farmPocoesAtiva?.() && cfg.modo !== 'rotina' ? ' → Farmar poções' : '') + ' · ' + (runtime.core.cfg.ligado ? 'ligado' : 'pausado') + (motor?.resumo ? ' · ' + motor.resumo() : '');
             $('arc-modo-build-atual').textContent = cfg.modo === 'sobrevivencia' ? 'Sem troca de build.' : cfg.modo === 'rotina'
                 ? `Build por atividade: ${runtime.MODOS[atividade]} = Build ${runtime.buildNecessaria()} · Chefes/farm ${cfg.builds.globais} · Dungeon ${cfg.builds.dungeon} · Pesca ${cfg.builds.pesca} · Mineração ${cfg.builds.mineracao}`
                 : `Build exigida: Build ${runtime.buildNecessaria()} · troca automática em Menu → Habilidades`;
@@ -13407,7 +13445,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.41.0';
+    const VERSAO = '3.42.0';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',

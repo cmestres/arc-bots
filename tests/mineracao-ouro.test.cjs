@@ -148,3 +148,66 @@ test('Minerar (pepita) não começa se as 10 de hoje já saíram, e respeita o a
     g.msgs.push('Você já pegou o limite de pepitas de hoje');g.tick();
     assert.match(g.pausas[0],/O jogo avisou que as pepitas de hoje acabaram/);
 });
+
+// ===== 3.42.0: sem ouro no Minerar (pepita), pesca e volta =====
+const {criarRuntime}=require('../unificado/runtime.js');
+const {criarPesca}=require('../unificado/pesca.js');
+function runtimePepita(){
+    const mem=new Map([['arcCompletoModosV1',JSON.stringify({modo:'pepita'})]]);
+    const storage={getItem:k=>mem.get(k)??null,setItem:(k,v)=>mem.set(k,String(v)),removeItem:k=>mem.delete(k)};
+    const rt=criarRuntime({storage});
+    const logs=[];let pausado=false;
+    rt.registrarCore({cfg:{ligado:true},bloqueado:()=>false,pausar(){pausado=true;this.cfg.ligado=false;},log:m=>logs.push(m),status(){},notificar(){}});
+    return {rt,logs,get pausado(){return pausado;}};
+}
+test('runtime: Minerar (pepita) troca para pesca e volta, sem repetir a ida em 15 min',()=>{
+    const {rt}=runtimePepita();
+    assert.equal(rt.config.modo,'pepita');
+    assert.equal(rt.atividadeAtual(),'pepita');
+    assert.equal(rt.pepitaPescar('sem ouro',1000),true);
+    assert.equal(rt.atividadeAtual(),'pesca');
+    assert.equal(rt.canAct('pesca'),true);
+    assert.equal(rt.pepitaVoltar('sem minhocas',5000),true);
+    assert.equal(rt.atividadeAtual(),'pepita');
+    assert.equal(rt.pepitaPescar('',5000+60000),false,'logo depois não pesca de novo');
+    assert.equal(rt.pepitaPescar('',5000+15*60000),true);
+});
+test('pescaria de Minerar (pepita) termina voltando à mineração, sem desligar o bot',()=>{
+    const {rt,pausado}=runtimePepita();
+    rt.pepitaPescar('teste',1000);
+    const doc={querySelector:()=>null};
+    const p=criarPesca({runtime:rt,doc,diario:{fim(){}},getMapa:()=>({ativa:()=>false,para(){}}),getVT:()=>({}),getSala:()=>null,getMinhocas:()=>0,now:(()=>{let t=0;return()=>t+=1000;})()});
+    for(let i=0;i<5;i++)p.tick();
+    assert.equal(rt.atividadeAtual(),'pepita');
+    assert.equal(pausado,false);
+});
+function semOuroPepita(minhocas,pescar=true){
+    let tempo=0,painel=true,aberto=false;const pausas=[],avisos=[],idas=[];
+    const doc={body:{},defaultView:{getComputedStyle:()=>({visibility:'visible'})}};
+    const elemento=texto=>({innerText:texto,ownerDocument:doc,getClientRects:()=>aberto?[1]:[],closest:()=>null,getAttribute:()=>null,querySelector:()=>null});
+    const janela=elemento('');
+    Object.defineProperty(janela,'innerText',{get:()=>'Ferreiro OSRIC · MINERAÇÃO · NV 3 SUA PICARETA Picareta de Ferro Durabilidade 0 / 81 Próxima Forjar'});
+    const botao={...elemento('Consertar · 3.240 ouro'),parentElement:janela,click(){assert.fail('pagou sem ouro');}};
+    doc.querySelectorAll=()=>[botao];
+    const ui={ferreiro:interfaceJogo(doc).ferreiro,ouro:()=>2716,minhocas:()=>minhocas,
+        ler:()=>({mina:true,pos:[20,12],el:painel?{}:null,info:painel?{dur:0,max:81,xp:10,nv:3}:null}),
+        abrir(){painel=true;},fechar(){painel=aberto=false;return true;},
+        campo(o,p,npc){if(npc?.osric)aberto=true;return true;}};
+    const rt={config:{consertarPicareta:true},status(){},log(){},canAct:()=>!pausas.length&&!idas.length,prepararColeta:()=>true,prepararModo:()=>true,
+        pausar:m=>pausas.push(m),pepitaPescar:m=>{if(!pescar)return false;idas.push(m);return true;},core:{notificar:(...a)=>avisos.push(a)}};
+    const motor=criar(rt,ui,()=>tempo,{ler:()=>[],osric:()=>({osric:true}),limpar(){},ocupado:()=>false},{modo:'pepita',limitePepitas:10});
+    for(let i=0;i<10&&!pausas.length&&!idas.length;i++){motor.tick();tempo+=2000;}
+    return {pausas,avisos,idas};
+}
+test('sem ouro e com mais de 100 minhocas, vai pescar em vez de desligar',()=>{
+    const h=semOuroPepita(250);
+    assert.equal(h.idas.length,1);assert.match(h.idas[0],/250 minhocas/);
+    assert.deepEqual(h.pausas,[]);assert.equal(h.avisos.length,0);
+});
+test('sem ouro e sem minhocas (ou já pescou), desliga e avisa no celular',()=>{
+    for(const [n,pescar] of [[100,true],[null,true],[500,false]]){
+        const h=semOuroPepita(n,pescar);
+        assert.equal(h.idas.length,0);assert.match(h.pausas[0],/Ouro insuficiente/);
+        assert.equal(h.avisos.length,1);assert.equal(h.avisos[0][0],'ARC: mineração parada sem ouro');
+    }
+});

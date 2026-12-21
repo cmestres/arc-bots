@@ -167,6 +167,8 @@
         function concluir(motivo, fim = false) {
             if (fim) diario?.fim(motivo);
             if (aoParar) aoParar(motivo);
+            // 3.42.0: a pescaria de Minerar (pepita) termina voltando à mineração, sem desligar o bot.
+            else if (modo === 'pesca' && runtime.modoBase?.() === 'pepita' && runtime.pepitaVoltar?.(motivo)) parar();
             else { runtime.pausar(motivo); parar(); }
         }
         const mapa = () => getMapa();
