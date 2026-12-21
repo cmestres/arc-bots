@@ -2,6 +2,11 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## 3.42.3
+
+- **Minerar (pepita) troca de servidor só com a tela vazia:** antes, um Ferro que estava sendo minerado por outro jogador, recém-minerado ou com o clique recusado contava como "acabou", e o bot trocava de servidor com Ferro ainda na tela. Agora espera enquanto houver Ferro na tela e só troca depois de 4 s sem nenhum. Se o Ferro da tela ficar indisponível por 90 s seguidos, troca mesmo assim.
+- Atualize o Bot Completo e recarregue. Sem mudanças em builds, tiers, pontos ou gastos de ouro.
+
 ## 3.42.2
 
 - **Minerar (pepita) fica na entrada da mina, no Ferro:** o modo minera só o Ferro Nv 1 que aparece na tela da entrada, perto do Osric, em vez de atravessar a mina atrás de Prata e outras jazidas maiores. O Ferro é o mais rápido e o mais comum, e cada jazida terminada é uma chance de pepita.

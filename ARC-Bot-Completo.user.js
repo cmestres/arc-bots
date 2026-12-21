@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.42.2
+// @version      3.42.3
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -12023,7 +12023,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     }
     function criar(runtime, ui, agora=Date.now, radar=null, {modo='mineracao',permitido=()=>true,aoPausar=null,podeTrocar=()=>true,podeCacar=()=>true,aposTroca=()=>{},contador=null,limitePepitas=0}={}) {
         let nivelRota=null,rota=varredura(1),ultimaFicha=0,personagem='';
-        let trocando=false,proximaTroca=0,fimDesde=null,semClique=0;
+        let trocando=false,proximaTroca=0,fimDesde=null,semClique=0,ocupadoDesde=null;
         let bloqueios=[],recuperouCaminho=false,recuperouXP=false,semRadarDesde=null;
         let avisoColetaDesde=null,avisoColetaAntigo=false;
         // 3.42.2: Minerar (pepita) fica só no Ferro Nv 1 do salão inicial. É a jazida mais
@@ -12238,7 +12238,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         // enviado. Cada retomada refaz apenas a aproximação/abertura necessária.
         function parar(){
             if(trocando)ui.cancelarTroca?.();
-            trocando=false;fimDesde=null;semClique=0;posicao='';parado=0;
+            trocando=false;fimDesde=ocupadoDesde=null;semClique=0;posicao='';parado=0;
             recuperouCaminho=recuperouXP=false;semRadarDesde=avisoColetaDesde=null;avisoColetaAntigo=false;
             if(pendente)pendente.t=null;
             saldoAnterior=null;
@@ -12479,7 +12479,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                         if(!ui.campo(s.pos,null,{...r,y:r.y-10})){
                             bloquearJazida(r,ponto,t,10000);continue;
                         }
-                        fimDesde=null;semClique=0;
+                        fimDesde=null;semClique=0;ocupadoDesde=null;
                         premioAnterior=premioAntes;viuBarra=false;semAlvoDesde=0;
                         ritmo.iniciar(t);alvo={...r,ponto};ultimoTentado={...alvo,t};passos=0;etapa='';partida=parado=t;posicao=s.pos.join(',');espera=t+210;
                         recuperouCaminho=false;travado=0;
@@ -12496,7 +12496,17 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                     // 3.42.3: Minerar (pepita) não sai da entrada da mina. Sem Ferro na tela,
                     // troca de servidor e recomeça; não anda atrás de outros minérios.
                     if(limitePepitas){
-                        if(t-fimDesde<1500)return;
+                        // 3.42.3: Ferro ainda na tela (sendo minerado por outro jogador, recém-minerado
+                        // ou com o clique recusado) segura a troca; só troca com a tela vazia por 4 s,
+                        // ou depois de 90 s com o Ferro da tela sempre indisponível.
+                        if(visiveis.length){
+                            if(ocupadoDesde===null)ocupadoDesde=t;
+                            if(t-ocupadoDesde<90000){
+                                fimDesde=null;espera=t+800;
+                                dizer('Ferro na tela ocupado · aguardando antes de trocar de servidor');return;
+                            }
+                        }else ocupadoDesde=null;
+                        if(t-fimDesde<4000)return;
                         if(lote)return passo('conferindo XP antes de trocar de servidor',1000,ui.abrir,12);
                         if(ui.trocarServidor && podeTrocar() && t>=proximaTroca){trocando=true;return rodarTroca(t);}
                         if(distancia(s.pos,ENTRADA_PEPITA)>6 && (ui.andar?ui.andar(s.pos,ENTRADA_PEPITA):ui.campo(s.pos,ENTRADA_PEPITA))){
@@ -13487,7 +13497,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.42.2';
+    const VERSAO = '3.42.3';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',

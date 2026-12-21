@@ -271,3 +271,19 @@ test('Minerar (pepita) sem Ferro na tela troca de servidor em vez de andar, mesm
     // Ao menos 20 s entre as trocas.
     assert.ok(trocas<=Math.ceil(t/20000)+1,String(trocas));
 });
+test('Minerar (pepita) não troca de servidor enquanto ainda há Ferro na tela, mesmo bloqueado',()=>{
+    let t=0,painel=false,trocas=0,ferro=true;const estados=[];
+    const ui={ouro:()=>50000,novasMensagens:()=>[],
+        ler:()=>({mina:true,pos:[25,25],el:painel?{}:null,info:painel?{dur:50,max:81,nv:3,xp:1386}:null}),
+        abrir(){painel=true;},fechar(){painel=false;return true;},prepararPainel:()=>true,
+        campo:()=>false,                       // clique recusado: a jazida fica bloqueada
+        andar:()=>true,alcance:()=>[18,10],trocarServidor(){trocas++;return 'confirmada';},cancelarTroca(){}};
+    const radar={ler:()=>ferro?[{s:'Jazida de Ferro',nv:1,x:60,y:80,t,dist:5}]:[],limpar(){},ocupado:()=>false,disponivel:()=>true};
+    const rt={config:{},log(){},status:m=>estados.push(m),canAct:()=>true,prepararColeta:()=>true,prepararModo:()=>true,pausar(){},core:{cfg:{}}};
+    const motor=criar(rt,ui,()=>t,radar,{modo:'pepita',limitePepitas:10});
+    for(let i=0;i<300;i++){motor.tick();t+=210;}      // ~63 s com Ferro na tela
+    assert.equal(trocas,0,estados.slice(-4).join('\n'));
+    ferro=false;
+    for(let i=0;i<60;i++){motor.tick();t+=210;}       // tela vazia por ~12 s
+    assert.equal(trocas,1);
+});
