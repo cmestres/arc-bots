@@ -2,6 +2,12 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## 3.40.0
+
+- **O bot continua rodando com a aba do jogo escondida.** O Chrome limita uma aba em segundo plano a um passo por minuto, e o jogo praticamente para: o VIRUS passou a noite de 20 para 21/12 sem upar porque outra aba ficou na frente. Agora, com o bot ligado, a página toca um tom de 30 Hz quase sem volume, que você não ouve, e o Chrome deixa de limitar a aba. Testado no jogo: 7 min com a aba escondida, o bot seguiu caçando e o personagem subiu de nível. A aba mostra o ícone de som enquanto o bot está ligado; desligado, o áudio para.
+- Se o Chrome não deixar o áudio começar sozinho, o log pede um clique na página do jogo. Se a aba mesmo assim for limitada, o bot avisa no celular (no máximo uma vez a cada 30 min).
+- Atualize o Bot Completo e recarregue. Sem mudanças em builds, tiers, pontos, ouro ou vendas.
+
 ## 3.39.3
 
 - **Mineração e Chefes + Mineração:** acrescentam os salões avançados demonstrados com Mineração Nv 7, incluindo a região leste até (196,97) e a região sul até (110,149). A varredura adicional fica disponível a partir do Nv 6 e se adapta ao tamanho da tela e à posição atual.
