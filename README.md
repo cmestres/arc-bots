@@ -1,5 +1,14 @@
 # ARC Bot Completo
 
+## Minerar (pepita) · 3.41.0
+
+Escolha **Minerar (pepita)** em Modo e clique em **Aplicar modo e recarregar**. O bot minera como no modo Mineração (mesmas opções de conserto, troca de servidor e nível máximo), mas o objetivo são as **pepitas de ouro**: o jogo paga 8, 11, 14 ou 25 mil direto na carteira, até 10 por dia e por conta.
+
+- Conta uma pepita quando a carteira sobe exatamente um desses valores. Outros ganhos e o conserto não contam. Se a carteira não puder ser lida, usa a mensagem da pepita no chat.
+- Uma pepita que nasce no chão tem prioridade sobre qualquer jazida.
+- Ao completar 10 pepitas no dia, ou quando o jogo avisar que as de hoje acabaram, desliga o bot e manda um aviso no celular (com o ntfy configurado). O painel mostra **pepitas hoje N/10**.
+- A contagem fica salva por personagem neste navegador e volta a zero à meia-noite de Brasília. Pepitas pegas em outro navegador ou personagem da mesma conta não entram na conta do bot, então o jogo pode encerrar antes.
+
 ## Escolha de party ao upar · 3.39.0
 
 Em **Ajustes → Grupo ao upar**, desmarque **Trocar automaticamente para uma party melhor** para manter a party atual. Vale em **Upar** e **Chefes + Upar**, inclusive quando essas atividades são executadas na Rotina. A mudança é salva na hora, sem pausar nem recarregar, e vale também para uma comparação ou troca de servidor ainda não confirmada.
