@@ -577,3 +577,7 @@ py -3.12 -m unittest discover -s tests -p "test_*.py"
 ```
 
 O PDF e `audit/evidencia-observada.json` documentam as rodadas anteriores, sem novas alegações de teste ao vivo. O ZIP contém as fontes atuais e o manifesto de hashes.
+
+## Aba do jogo em segundo plano
+
+Desde a 3.40.0, com o bot ligado, a página toca um som de 30 Hz quase sem volume para o Chrome não limitar a aba quando ela fica escondida atrás de outra. A aba mostra o ícone de som. Se o log pedir, clique uma vez na página do jogo para o áudio começar. Se a aba ainda assim for limitada, o bot avisa no celular.

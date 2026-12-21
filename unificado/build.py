@@ -51,6 +51,7 @@ def build() -> str:
     mining = (ROOT / "unificado/mineracao.js").read_text(encoding="utf-8").strip()
     pursuit = (ROOT / "unificado/perseguicao.js").read_text(encoding="utf-8").strip()
     notifications = (ROOT / "unificado/notificacoes.js").read_text(encoding="utf-8").strip()
+    background = (ROOT / "unificado/segundo-plano.js").read_text(encoding="utf-8").strip()
     match = re.search(r"const VERSAO = '([^']+)'", integration)
     if not match:
         raise RuntimeError("Versão unificada não encontrada em unificado/integracao.js.")
@@ -71,7 +72,7 @@ def build() -> str:
 // @connect      127.0.0.1
 // @run-at       document-idle
 // ==/UserScript=="""
-    normal = "\n\n".join([runtime, painel, bot, farm, preparo, leveling, modelos, dungeon, observer, chat, fishing, mining, pursuit, notifications, modes, integration])
+    normal = "\n\n".join([runtime, painel, bot, farm, preparo, leveling, modelos, dungeon, observer, chat, fishing, mining, pursuit, notifications, background, modes, integration])
     # O gravador é exclusivo. Nenhum temporizador do bot roda durante uma partida manual.
     return (metadata + "\n\nif (sessionStorage.getItem('arcAprendizadoAtivo') === '1' || localStorage.getItem('arcDgMapeandoV1') === '1') {\n"
             + modelos + "\n\n" + aprendizado + "\n} else if (sessionStorage.getItem('arcAprendizadoAtivo') === 'rotina') {\n"
