@@ -2,6 +2,10 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## Sem nova versão — pesquisa acadêmica (fase 2, laboratório local)
+
+- Implementa experimento HTTP restrito ao loopback, livro-caixa fictício, validação independente de invariantes, geração reproduzível de 1.500 casos e comparação de 3.000 decisões. Inclui métricas, relatório JSON, testes e documentação. Não altera userscript, painel, OCR, builds, tiers, pontos, gastos ou integrações; não implementa evasão nem detecção real do ARC MMO.
+
 ## Sem nova versão — pesquisa acadêmica (fase 1)
 
 - Amplia o laboratório isolado para cinco hipóteses, com 15 ensaios sintéticos, interrupção segura, diário encadeado e exportação JSON. Sem nova versão do bot ou alteração do userscript, painel, builds, tiers, pontos e gastos de ouro; sem detector ou mecanismo de evasão.
