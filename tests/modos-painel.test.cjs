@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { montar, textoEntradaBaixaVida } = require('../unificado/modos.js');
-const { criarRuntime, CHAVE } = require('../unificado/runtime.js');
+const { criarRuntime, normalizarConfig, CHAVE } = require('../unificado/runtime.js');
 
 // DOM mínimo: exercita os controles e seus eventos sem abrir o Chrome do operador.
 class El {
@@ -30,8 +30,7 @@ class El {
     addEventListener(tipo, fn) { this.listeners[tipo] = fn; }
     click() { this.listeners.click?.({ target: this }); }
 }
-function painel() {
-    const valores = new Map();
+function painel(valores = new Map()) {
     const runtime = criarRuntime({ storage: { getItem: k => valores.get(k), setItem: (k, v) => valores.set(k, v) } });
     const cfg = { ligado: true };
     runtime.registrarCore({ cfg, pausar() { cfg.ligado = false; }, log() {}, emEncontro: () => false });
@@ -92,6 +91,54 @@ test('Chefes + Mineração mostra compra opcional e salva modo e build sem troca
         assert.equal(salvo.modo, 'chefesMineracao'); assert.equal(salvo.builds.chefesMineracao, 2);
         assert.equal(salvo.builds.globais, 1); assert.equal(salvo.builds.mineracao, 2);
         assert.equal(salvo.comprarFerro, false); assert.equal(recargas, 1);
+    } finally { global.location = anterior; }
+});
+
+test('nível máximo de minério é automático por padrão e aceita apenas inteiros de 0 a 100', () => {
+    for (const v of [undefined, null, -1, 101, 2.5, '3.5', Infinity, NaN, true, 'invalido']) {
+        assert.equal(normalizarConfig({ nivelMaxMinerio: v }).nivelMaxMinerio, 0);
+    }
+    for (const v of [0, 1, 7, 100, '3', '100']) {
+        assert.equal(normalizarConfig({ nivelMaxMinerio: v }).nivelMaxMinerio, Number(v));
+    }
+});
+
+test('limite de minério é compartilhado pelos modos que mineram e persiste ao trocar de modo', () => {
+    let h = painel();
+    const anterior = global.location;
+    global.location = { reload() {} };
+    try {
+        let select = h.$('arc-min-nivel');
+        const trocar = modo => {
+            h.$('arc-modo-escolha').value = modo;
+            h.$('arc-modos').listeners.change({ target: h.$('arc-modo-escolha') });
+        };
+        assert.equal(select.value, '0');
+        assert.equal(select.children.length, 101);
+        assert.equal(select.children[0].textContent, 'Automático');
+        for(const modo of ['mineracao', 'chefesMineracao', 'upar', 'chefesXP', 'rotina']){
+            trocar(modo);
+            assert.equal(h.$('arc-min-nivel-op').hidden, false, modo);
+        }
+        trocar('mineracao');
+        select.value = '3';
+        h.$('arc-modo-aplicar').click();
+        assert.equal(JSON.parse(h.valores.get(CHAVE)).nivelMaxMinerio, 3);
+        h=painel(h.valores);
+        select=h.$('arc-min-nivel');
+        assert.equal(h.runtime.config.nivelMaxMinerio, 3);
+        assert.equal(select.value, '3');
+        trocar('pesca');
+        assert.equal(h.$('arc-min-nivel-op').hidden, true);
+        h.$('arc-modo-aplicar').click();
+        assert.equal(JSON.parse(h.valores.get(CHAVE)).nivelMaxMinerio, 3);
+        h=painel(h.valores);
+        select=h.$('arc-min-nivel');
+        trocar('chefesMineracao');
+        assert.equal(select.value, '3');
+        select.value = '0';
+        h.$('arc-modo-aplicar').click();
+        assert.equal(JSON.parse(h.valores.get(CHAVE)).nivelMaxMinerio, 0);
     } finally { global.location = anterior; }
 });
 

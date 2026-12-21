@@ -103,7 +103,7 @@ const prova=criar({...rt,canAct:()=>true,prepararColeta:()=>true,pausar:m=>asser
 ()=>ms,{ler:()=>lista,ocupado:()=>false,limpar(){}});
 prova.tick();ms=1200;prova.tick();ms=2000;prova.tick();ms=3000;prova.tick();ms=3400;prova.tick();
 assert(acoes[0][0]);assert(!acoes[0][1]);
-lista=[{nv:2,x:330,y:300,s:'Jazida de Jade',dist:12},{nv:1,x:640,y:593,s:'Jazida de Ferro',dist:90}];
+lista=[{nv:2,x:330,y:300,s:'Jazida de Jade',dist:12,t:4500},{nv:1,x:640,y:593,s:'Jazida de Ferro',dist:90,t:4500}];
 ms=4500;prova.tick();assert.equal(acoes[1][1].y,583);assert.equal(acoes[1][1].nv,1);
 assert.match(prova.resumo(),/tentativa 1/);
 console.log('OK: deslocamento não conta, centro da jazida, filtro de nível');

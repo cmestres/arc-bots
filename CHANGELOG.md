@@ -2,6 +2,13 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## 3.40.2
+
+- **Minério · nível máximo** em Modo. Escolha Automático (padrão, usa a profissão) ou um Nv de 1 a 100. O limite selecionado restringe as jazidas e a região de busca, e também vale para coletas oportunistas no Upar. A autorização continua limitada pelo nível real da profissão.
+- **Mineração e Chefes + Mineração:** uma jazida sem movimento, barra ou recompensa libera a tentativa em cerca de 2,2 s e fica temporariamente bloqueada para procurar outra. Se o deslocamento ou a leitura do campo falhar, o bot refaz o percurso ou reconecta o radar. Um aviso antigo de coleta sem barra deixa de bloquear a busca após 20 s.
+- Depois de uma troca de servidor indisponível, o bot volta a varrer o servidor atual enquanto aguarda a próxima oportunidade. A coleta com barra ativa, os reparos e a prioridade dos favoritos continuam protegidos. A coleta oportunista também encerra antes uma tentativa sem resposta.
+- Atualize o Bot Completo, selecione o limite em Modo e clique em Aplicar modo e recarregar. Sem mudanças em builds, tiers, distribuição de pontos ou gastos de ouro.
+
 ## 3.40.1
 
 - **Mineração e Chefes + Mineração:** a autorização para coletar depende do nível e do XP da ficha de Mineração do personagem atual. A ficha é relida a cada 30 segundos entre ações, e a troca de personagem invalida a leitura anterior.

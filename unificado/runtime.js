@@ -27,6 +27,8 @@
         return dentro ? config.agendaModo : config.agendaFora;
     }
     function normalizarConfig(valor = {}) {
+        const bruto = valor.nivelMaxMinerio;
+        const maxMinerio = (typeof bruto === 'number' || (typeof bruto === 'string' && /^\d+$/.test(bruto))) ? Number(bruto) : 0;
         return {
             modo: valor.modo !== 'pocoes' && Object.hasOwn(MODOS, valor.modo) ? valor.modo : 'globais',
             rotinaAtividade: Object.hasOwn(MODOS, valor.rotinaAtividade) && !['rotina', 'pocoes', 'sobrevivencia'].includes(valor.rotinaAtividade) ? valor.rotinaAtividade : 'globais',
@@ -48,6 +50,7 @@
             consertarPicareta: valor.consertarPicareta === true,
             alternarMina: valor.alternarMina !== false,
             comprarFerro: valor.comprarFerro === true,
+            nivelMaxMinerio: Number.isInteger(maxMinerio) && maxMinerio >= 0 && maxMinerio <= 100 ? maxMinerio : 0,
             agendaAtiva: valor.agendaAtiva === true,
             agendaInicio: /^([01]\d|2[0-3]):[0-5]\d$/.test(valor.agendaInicio || '') ? valor.agendaInicio : '12:00',
             agendaFim: /^([01]\d|2[0-3]):[0-5]\d$/.test(valor.agendaFim || '') ? valor.agendaFim : '20:00',

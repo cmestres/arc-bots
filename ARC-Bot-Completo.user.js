@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.40.1
+// @version      3.40.2
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -898,6 +898,8 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         return dentro ? config.agendaModo : config.agendaFora;
     }
     function normalizarConfig(valor = {}) {
+        const bruto = valor.nivelMaxMinerio;
+        const maxMinerio = (typeof bruto === 'number' || (typeof bruto === 'string' && /^\d+$/.test(bruto))) ? Number(bruto) : 0;
         return {
             modo: valor.modo !== 'pocoes' && Object.hasOwn(MODOS, valor.modo) ? valor.modo : 'globais',
             rotinaAtividade: Object.hasOwn(MODOS, valor.rotinaAtividade) && !['rotina', 'pocoes', 'sobrevivencia'].includes(valor.rotinaAtividade) ? valor.rotinaAtividade : 'globais',
@@ -919,6 +921,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             consertarPicareta: valor.consertarPicareta === true,
             alternarMina: valor.alternarMina !== false,
             comprarFerro: valor.comprarFerro === true,
+            nivelMaxMinerio: Number.isInteger(maxMinerio) && maxMinerio >= 0 && maxMinerio <= 100 ? maxMinerio : 0,
             agendaAtiva: valor.agendaAtiva === true,
             agendaInicio: /^([01]\d|2[0-3]):[0-5]\d$/.test(valor.agendaInicio || '') ? valor.agendaInicio : '12:00',
             agendaFim: /^([01]\d|2[0-3]):[0-5]\d$/.test(valor.agendaFim || '') ? valor.agendaFim : '20:00',
@@ -11225,12 +11228,19 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         }
     }
     // A entrada fica junto à borda. Deixa margem para as rochas ao redor dos extremos.
+    function pontoJazida(pos,r){
+        if(!pos || !Number.isFinite(r.x) || !Number.isFinite(r.y))return null;
+        const escala=19.2*(Number(r.c?.ownerDocument?.defaultView?.VT_MAPA?.ks)||1.3);
+        if(!r.c?.clientWidth || !r.c?.clientHeight)return [pos[0]+r.x/escala,pos[1]+r.y/escala];
+        return [Math.max(0,pos[0]-r.c.clientWidth/(2*escala))+r.x/escala,
+            Math.max(0,pos[1]-r.c.clientHeight/(2*escala))+r.y/escala];
+    }
     function naRegiao(pos,r,nivel=5){
         if(!r.c?.clientWidth || !r.c?.clientHeight)return true;
         if(r.x<24 || r.y-10<24 || r.x>r.c.clientWidth-24 || r.y-10>r.c.clientHeight-24)return false;
-        const escala=19.2*(Number(r.c.ownerDocument?.defaultView?.VT_MAPA?.ks)||1.3);
-        const x=Math.max(0,pos[0]-r.c.clientWidth/(2*escala))+r.x/escala;
-        const y=Math.max(0,pos[1]-r.c.clientHeight/(2*escala))+r.y/escala;
+        const ponto=pontoJazida(pos,r);
+        if(!ponto)return false;
+        const [x,y]=ponto;
         if(nivel<=2)return x>=inicio[0]-8 && x<=65 && y>=osric[1] && y<=55;
         if(x>=inicio[0]-8 && x<=fim[0]+6 && y>=osric[1] && y<=fim[1]+6)return true;
         // A margem inclui rochas visíveis nas laterais do corredor gravado,
@@ -11275,6 +11285,10 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     }
     const norm = s => String(s || '').replace(/\s+/g,' ').trim();
     const nivelValido=n=>Number.isSafeInteger(n) && n>0;
+    function limiteMinerio(nivel,teto){
+        if(!nivelValido(nivel))return null;
+        return nivelValido(teto)?Math.min(nivel,teto):nivel;
+    }
     const niveisIniciais={ferro:1,jade:2,granada:2};
     function nivelPeloNome(s){
         const m=norm(s).match(/^Jazida (?:de |da |do )?(Ferro|Jade|Granada)$/i);
@@ -11337,9 +11351,10 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         }
         return saida;
     }
-    function escolherRara(lista,info){
-        if(!info || !nivelValido(info.nv) || info.sem || !(info.dur>0))return null;
-        return lista.filter(j=>jazidaCompativel(j,info.nv)).sort((a,b)=>a.dist-b.dist)[0] || null;
+    function escolherRara(lista,info,teto=0){
+        const limite=limiteMinerio(info?.nv,teto);
+        if(!limite || info.sem || !(info.dur>0))return null;
+        return lista.filter(j=>jazidaCompativel(j,limite)).sort((a,b)=>a.dist-b.dist)[0] || null;
     }
     // OCR local por comparação de palavras e dígitos. Somente o canvas do campo.
     function lerImagem(rgba,w,h,c,modelos,ferreiro=false,escuro=false){
@@ -11540,6 +11555,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     }
     function criarOportunista(rt,ui,radar,now=Date.now){
         let ate=0,proxima=0,leitura=0,info=null,alvo=null,mapa='',tentativas=0,personagem='';
+        let iniciouAlvo=0,paradoEm=0,posAlvo='',premioAntes=null,viuBarra=false;
         function parar(){ate=proxima=leitura=tentativas=0;info=alvo=null;mapa='';radar.limpar();}
         function sair(msg,ms=30000){
             if(msg)rt.log('Mineração · '+msg);
@@ -11554,11 +11570,22 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             if(local!==mapa){parar();mapa=local;}
             if(hp<85)return alvo?sair('Vida baixa. Voltando ao combate.'):false;
             if(t<proxima)return false;
-            if(ate && t<ate){rt.status('Minerando · '+alvo.s+' · Nv '+alvo.nv);return true;}
             const lista=radar.ler();
             if(!alvo && !tentativas && !lista.length)return false;
             const s=ui.ler();
             if(s.stop)return sair(s.stop,180000);
+            if(alvo && ate){
+                const pos=s.pos?.join(',');
+                if(pos && pos!==posAlvo){posAlvo=pos;paradoEm=t;}
+                const barra=!!radar.ocupado?.();
+                const ativo=barra || (s.ocupado && t-iniciouAlvo<20000);
+                if(ativo && t-iniciouAlvo<45000){
+                    viuBarra=true;rt.status('Minerando · '+alvo.s+' · Nv '+alvo.nv);return true;
+                }
+                const terminou=viuBarra || (s.premio && s.premio!==premioAntes);
+                if(!terminou && t<ate && t-paradoEm<2200)return true;
+                ate=0;
+            }
             if(alvo || !info || t-leitura>60000 || tentativas){
                 if(!s.el){
                     if(++tentativas>4)return sair('Não consegui conferir a profissão. Retomando o up.',120000);
@@ -11581,11 +11608,12 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                 proxima=t+600;return true;
             }
             if(s.el || s.mina || s.praca || !s.pos || info.xp===null)return false;
-            const p=escolherRara(lista,info);
+            const p=escolherRara(lista,info,rt.config?.nivelMaxMinerio);
             if(!p)return false;
             if(desligar()){proxima=t+400;return true;}
+            premioAntes=s.premio;
             if(!ui.campo(s.pos,null,p))return sair('',5000);
-            alvo=p;ate=t+15000;
+            alvo=p;ate=t+15000;iniciouAlvo=paradoEm=t;posAlvo=s.pos.join(',');viuBarra=false;
             rt.log('Mineração · '+p.s+' Nv '+p.nv+' no mapa de up · profissão Nv '+info.nv);
             return true;
         }
@@ -11900,6 +11928,31 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     function criar(runtime, ui, agora=Date.now, radar=null, {modo='mineracao',permitido=()=>true,aoPausar=null,podeTrocar=()=>true,podeCacar=()=>true,aposTroca=()=>{}}={}) {
         let nivelRota=null,rota=varredura(1),ultimaFicha=0,personagem='';
         let trocando=false,proximaTroca=0,fimDesde=null,semClique=0;
+        let bloqueios=[],recuperouCaminho=false,recuperouXP=false,semRadarDesde=null;
+        let avisoColetaDesde=null,avisoColetaAntigo=false;
+        function ajustarRota(nv){
+            const limite=limiteMinerio(nv,runtime.config.nivelMaxMinerio);
+            if(!limite || nivelRota===limite)return;
+            nivelRota=limite;rota=varredura(limite);fimDesde=null;semAlvoDesde=0;
+            runtime.log('Mineração · profissão Nv '+nv+' · buscando minérios até Nv '+limite+
+                (limite>=6?' · incluindo os salões avançados':''));
+        }
+        function bloquearJazida(r,ponto,t,ms){
+            bloqueios=bloqueios.filter(b=>b.ate>t);
+            bloqueios.push({ponto,nome:r.s,ate:t+ms});
+        }
+        function jazidaBloqueada(r,pos,t){
+            const ponto=pontoJazida(pos,r);
+            return bloqueios.some(b=>b.ate>t &&
+                (ponto && b.ponto?distancia(ponto,b.ponto)<=2.5:b.nome===r.s));
+        }
+        function recuperarCaminho(t,motivo){
+            if(recuperouCaminho)return pausa(motivo+' Confira o caminho ou janelas sobre o mapa.');
+            recuperouCaminho=true;travado=semClique=0;deslocamento=null;posicao='';
+            radar?.limpar();inicioRadar=null;rota.reiniciar();fimDesde=null;semAlvoDesde=0;
+            dizer('refazendo busca após falha de deslocamento');espera=t+1000;
+            runtime.log('Mineração · '+motivo+' Reiniciando a busca.');
+        }
         function rodarTroca(t){
             if(runtime.config.alternarMina===false){
                 ui.cancelarTroca?.();trocando=false;return;
@@ -11913,6 +11966,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             trocando=false;proximaTroca=resultado==='confirmada'?0:t+60000;
             rota.reiniciar();parar();espera=t+2500;
             if(resultado==='confirmada'){
+                bloqueios=[];
                 runtime.log('Mineração · servidor alterado. Conferindo mapa, ferramenta e favoritos.');
                 aposTroca();
             }else runtime.log('Mineração · troca indisponível. Nova varredura neste servidor.');
@@ -12015,6 +12069,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         function parar(){
             if(trocando)ui.cancelarTroca?.();
             trocando=false;fimDesde=null;semClique=0;posicao='';parado=0;
+            recuperouCaminho=recuperouXP=false;semRadarDesde=avisoColetaDesde=null;avisoColetaAntigo=false;
             if(pendente)pendente.t=null;
             procuras=dialogos=aguardarOsric=0;marchaOsric=null;
             travado=0;viuBarra=false;premioAnterior=null;semAlvoDesde=0;radar?.limpar();inicioRadar=null;deslocamento=null;passos=0;ignorarAte=0;ritmo=estimador();lote=0;coletaPronta=false;estavelDesde=null;ate.clear();espera=0;etapa='';anterior=null;alvo=null;verificada=false;falhas=0;estado='pausado';}
@@ -12039,7 +12094,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                         // Uma troca de personagem invalida a ficha e qualquer
                         // operação pendente pertencente à personagem anterior.
                         parar();ui.cancelar?.();
-                        nivelRota=null;rota=varredura(1);ultimaFicha=0;
+                        nivelRota=null;rota=varredura(1);ultimaFicha=0;bloqueios=[];
                         buscando=false;pendente=null;avisoAtendido=false;ultimoAvisoQuebra=0;confirmadoEm=-Infinity;
                         compra=false;
                     }
@@ -12096,8 +12151,22 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                 }
                 if(problema)return pausa(s.stop);
                 if(!s.mina && (alvo || lote))return pausa('Saiu das Minas durante a coleta.');
+                if(nivelValido(anterior?.nv))ajustarRota(anterior.nv);
+                bloqueios=bloqueios.filter(b=>b.ate>t);
                 const visiveis=radar && s.mina ? radar.ler(!alvo && !s.el).filter(r=>
-                    jazidaCompativel(r,anterior?.nv) && naRegiao(s.pos,r,nivelRota||1)) : [];
+                    jazidaCompativel(r,limiteMinerio(anterior?.nv,runtime.config.nivelMaxMinerio)) &&
+                    naRegiao(s.pos,r,nivelRota||1)) : [];
+                const barraAtiva=!!radar?.ocupado();
+                if(!s.ocupado || barraAtiva){
+                    avisoColetaDesde=s.ocupado?t:null;avisoColetaAntigo=false;
+                }else{
+                    if(avisoColetaDesde===null)avisoColetaDesde=t;
+                    if(radar && t-avisoColetaDesde>=20000 && !avisoColetaAntigo){
+                        avisoColetaAntigo=true;
+                        runtime.log('Mineração · aviso de coleta antigo, sem barra recente; conferindo o campo.');
+                    }
+                }
+                const emColeta=barraAtiva || (s.ocupado && !avisoColetaAntigo);
                 if(visiveis.length && radar && !alvo && !deslocamento && podeLog<t){
                     runtime.log('Mineração · '+(visiveis[0].ocr?'OCR':'Texto')+' · '+visiveis.length+' visíveis · '+visiveis[0].s+' Nv '+visiveis[0].nv);
                     podeLog=t+15000;
@@ -12105,29 +12174,36 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                 if(radar && inicioRadar===null && s.mina)inicioRadar=t;
                 if(deslocamento){
                     if(posicao!==s.pos.join(',')){posicao=s.pos.join(',');parado=t;}
-                    const avistou=visiveis.some(r=>t-r.t<180);
-                    if(!avistou && t-partida<18000 && t-parado<(origemBusca===posicao?1050:420))return;
+                    const avistou=visiveis.some(r=>t-r.t<180 && !jazidaBloqueada(r,s.pos,t));
+                    const chegou=distancia(s.pos,deslocamento)<=2.5;
+                    if(!avistou && !chegou && t-partida<18000 && t-parado<1600)return;
                     if(avistou)parado=t-300;
-                    travado=!avistou && origemBusca===posicao ? travado+1 : 0;
-                    if(travado)rota.bloquear(deslocamento);
-                    if(travado>=5)return pausa('Personagem imóvel após cinco tentativas. Confira o caminho.');
+                    if(avistou || chegou){travado=0;recuperouCaminho=false;}
+                    else {travado++;rota.bloquear(deslocamento);}
+                    if(travado>=5)return recuperarCaminho(t,'Personagem não alcançou cinco destinos.');
                     deslocamento=null;
                 }
                 if(alvo){
                     if(posicao!==s.pos.join(',')){posicao=s.pos.join(',');parado=t;}
                     // Espera a aproximação e a canalização. Não troca de alvo em movimento.
                     const perto=!!radar || Math.hypot(alvo[0]-s.pos[0],alvo[1]-s.pos[1])<=3;
-                    const ativo=s.ocupado || radar?.ocupado();
-                    if(ativo){
+                    if(emColeta){
                         viuBarra=true;
-                        if(t-partida>25000)return pausa('Coleta ainda em curso. Confira o mapa.');
+                        if(t-partida>45000)return pausa('Coleta ainda em curso há 45 s. Confira o mapa.');
                         return;
                     }
                     const terminou=viuBarra || (s.premio && s.premio!==premioAnterior);
-                    if(!terminou && t-partida<15000 && t-parado<(perto?5000:2800))return;
+                    const limiteParado=radar?2200:(perto?5000:2800);
+                    if(!terminou && t-partida<15000 && t-parado<limiteParado)return;
                     if(t-parado<250)return;
                     if(!radar)ate.set(alvo,t+90000);
-                    else {ultimoAlvo=alvo.s;ignorarAte=t+450;}
+                    else {
+                        ultimoAlvo=alvo.s;ignorarAte=t+450;
+                        if(!terminou){
+                            bloquearJazida(alvo,alvo.ponto,t,20000);
+                            runtime.log('Mineração · sem resposta da jazida '+alvo.s+'; tentando outro alvo.');
+                        }
+                    }
                     viuBarra=false;
                     alvo=null;lote++;
                 }
@@ -12159,20 +12235,19 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                     if(anterior && lote){
                         ritmo.medir(anterior,d,lote,t);
                         const ok=ganho(anterior,d);
-                        if(ok){total++;falhas=0;}
+                        if(ok){total++;falhas=0;recuperouXP=false;}
                         else falhas+=lote;
                         runtime.log('Mineração · '+lote+' tentativa(s) · '+(ok?'ganho de XP confirmado':'sem ganho de XP')+' · XP '+d.xp+ritmo.resumo(d,0));
                         lote=0;
                     }
-                    // A ficha é a fonte do nível real. Ao subir de nível,
-                    // setores já vistos podem ter novas jazidas elegíveis.
-                    if(Number.isSafeInteger(d.nv) && d.nv>0 && nivelRota!==d.nv){
-                        nivelRota=d.nv;rota=varredura(nivelRota);fimDesde=null;semAlvoDesde=0;
-                        runtime.log('Mineração · área de busca atualizada para Nv '+nivelRota+
-                            (nivelRota>=6?' · incluindo os salões avançados':''));
-                    }
+                    ajustarRota(d.nv);
                     anterior={...d};
-                    if(falhas>=4)return pausa(falhas+' tentativas sem XP. Confira as jazidas, a mochila e o limite por hora.');
+                    if(falhas>=4){
+                        if(!radar || recuperouXP)return pausa(falhas+' tentativas sem XP. Confira as jazidas, a mochila e o limite por hora.');
+                        recuperouXP=true;falhas=0;
+                        radar.limpar();inicioRadar=null;rota.reiniciar();fimDesde=null;semAlvoDesde=0;
+                        runtime.log('Mineração · sem XP confirmado. Refazendo a leitura do campo antes de tentar novamente.');
+                    }
                     if(!ui.fechar(s.el))return pausa('Feche o painel Profissões para continuar.');
                     verificada=true;ultimaFicha=t;etapa='';espera=t+350;return;
                 }
@@ -12182,38 +12257,52 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                     etapa='indo ao Grumbar';espera=t+12000;return;
                 }
                 if(etapa==='indo ao Grumbar' && !s.el)return pausa('Abra Profissões com o Grumbar na Praça (114,42).');
-                const nivelConferido=nivelValido(anterior?.nv);
-                const p=s.mina && verificada && nivelConferido && !radar ? escolher(s.pos,ate,t,anterior.nv) : null;
+                const nivelConferido=limiteMinerio(anterior?.nv,runtime.config.nivelMaxMinerio);
+                if(radar && emColeta && !s.el){dizer('aguardando fim da coleta');return;}
+                const p=s.mina && verificada && nivelConferido && !radar ? escolher(s.pos,ate,t,nivelConferido) : null;
                 if(!s.mina || !verificada || !nivelConferido || t-ultimaFicha>=30000 || ritmo.conferir(anterior,lote,t,!radar && !p,0))
                     return passo('Menu → Profissões',1000,ui.abrir,12);
                 if(!runtime.prepararModo())return passo('preparando build',800,()=>{},12);
                 // Entre duas jazidas o motor pode retomar antes do próximo tick de Chefes.
-                if(!s.ocupado && !radar?.ocupado() && runtime.core?.checarServicos?.())return;
+                if(!emColeta && runtime.core?.checarServicos?.())return;
                 // Aqui não há painel de profissão, reparo, servidor ou coleta em andamento.
-                if(manterOndas && !s.ocupado && !radar?.ocupado() && podeCacar() && runtime.core.manterOndasNaColeta?.())return;
+                if(manterOndas && !emColeta && podeCacar() && runtime.core.manterOndasNaColeta?.())return;
                 if(radar){
-                    if(t-inicioRadar<900 || radar.ocupado() || s.ocupado)return;
+                    if(t-inicioRadar<900 || emColeta)return;
+                    if(radar.disponivel && !radar.disponivel()){
+                        fimDesde=null;
+                        if(semRadarDesde===null)semRadarDesde=t;
+                        if(t-semRadarDesde>=4000){
+                            radar.limpar();inicioRadar=null;semRadarDesde=t;
+                            dizer('reconectando leitura do campo');
+                            runtime.log('Mineração · leitura do campo indisponível. Reconectando radar.');
+                        }else dizer('aguardando leitura do campo');
+                        return;
+                    }
+                    semRadarDesde=null;
                     if(!nivelValido(anterior?.nv))return passo('conferindo nível da Mineração',1000,ui.abrir,12);
                     if(deslocamento===null && posicao && posicao!==s.pos.join(',')){posicao=s.pos.join(',');parado=t;return;}
                     if(t-parado<250)return;
-                    const candidatas=visiveis.filter(r=>!(r.s===ultimoAlvo && t<ignorarAte && r.dist<110))
+                    const candidatas=visiveis.filter(r=>!jazidaBloqueada(r,s.pos,t) &&
+                        !(r.s===ultimoAlvo && t<ignorarAte && r.dist<110))
                         .sort((a,b)=>a.dist-b.dist);
                     for(const r of candidatas){
                         // O centro da rocha fica cerca de 45 px abaixo da linha do nome.
-                        if(!ui.campo(s.pos,null,{...r,y:r.y-10}))continue;
+                        const ponto=pontoJazida(s.pos,r),premioAntes=s.premio;
+                        if(!ui.campo(s.pos,null,{...r,y:r.y-10})){
+                            bloquearJazida(r,ponto,t,10000);continue;
+                        }
                         fimDesde=null;semClique=0;
-                        premioAnterior=s.premio;viuBarra=false;semAlvoDesde=0;
-                        ritmo.iniciar(t);alvo=r;passos=0;etapa='';partida=parado=t;posicao=s.pos.join(',');espera=t+210;
+                        premioAnterior=premioAntes;viuBarra=false;semAlvoDesde=0;
+                        ritmo.iniciar(t);alvo={...r,ponto};passos=0;etapa='';partida=parado=t;posicao=s.pos.join(',');espera=t+210;
+                        recuperouCaminho=false;travado=0;
                         dizer((r.ocr?'OCR · ':'')+r.s+' Nv '+r.nv+' · alvo visível · tentativa '+(lote+1));return;
                     }
                     if(candidatas.length){
-                        fimDesde=null;
-                        if(++semClique>=8)return pausa('Jazida visível sem acesso. Confira se há janelas sobre o mapa.');
-                        espera=t+400;return;
+                        fimDesde=null;dizer('jazidas sem acesso momentâneo · buscando outro setor');
                     }
                     if(!semAlvoDesde)semAlvoDesde=t;
                     if(t<ignorarAte || t-semAlvoDesde<300)return;
-                    if(radar.disponivel && !radar.disponivel()){fimDesde=null;dizer('aguardando leitura do campo');return;}
                     if(fimDesde===null)fimDesde=t;
                     // Não confundir um intervalo entre leituras do canvas com uma região esgotada.
                     if(t-fimDesde<400 && passos>0)return;
@@ -12221,17 +12310,17 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                     if(!destino){
                         if(lote)return passo('conferindo XP após varredura',1000,ui.abrir,12);
                         if(t-fimDesde<2200)return;
-                        if(runtime.config.alternarMina!==false && ui.trocarServidor && podeTrocar()){
-                            if(t<proximaTroca){dizer('área examinada · aguardando troca de servidor');return;}
+                        if(runtime.config.alternarMina!==false && ui.trocarServidor && podeTrocar() && t>=proximaTroca &&
+                            !visiveis.some(r=>jazidaBloqueada(r,s.pos,t))){
                             trocando=true;return rodarTroca(t);
                         }
                         rota.reiniciar();fimDesde=null;espera=t+1000;
-                        dizer('área examinada · reiniciando busca');return;
+                        dizer(t<proximaTroca?'troca ainda indisponível · buscando neste servidor':'área examinada · reiniciando busca');return;
                     }
                     origemBusca=s.pos.join(',');
                     if(!(ui.andar?ui.andar(s.pos,destino):ui.campo(s.pos,destino))){
                         rota.bloquear(destino);
-                        if(++semClique>=8)return pausa('Sem acesso ao percurso. Confira a janela do jogo.');
+                        if(++semClique>=8)return recuperarCaminho(t,'O deslocamento foi recusado repetidamente.');
                         espera=t+500;return;
                     }
                     semClique=0;fimDesde=null;semAlvoDesde=0;
@@ -12251,7 +12340,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         function cancelarTroca(){
             if(trocando){ui.cancelarTroca?.();trocando=false;fimDesde=null;}
         }
-        return {tick,parar,cancelarTroca,emReparo:()=>!!(buscando || pendente),ocupado:()=>!!(trocando || buscando || pendente || alvo),resumo:()=>estado+' · '+total+(total===1?' lote com XP':' lotes com XP')+(anterior?ritmo.resumo(anterior,lote):'')};
+        return {tick,parar,cancelarTroca,emReparo:()=>!!(buscando || pendente),ocupado:()=>!!(trocando || buscando || pendente || alvo),resumo:()=>estado+' · '+total+(total===1?' lote com XP':' lotes com XP')+(nivelRota?' · minérios até Nv '+nivelRota:'')+(anterior?ritmo.resumo(anterior,lote):'')};
     }
     function criarEsperaChefes(runtime,ui,agora=Date.now,radar=null){
         const TEMPO_CONTROLE=3000;
@@ -12744,6 +12833,10 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
           <label class="lin" id="arc-min-srv-op"><span>Trocar servidor após varrer a região (solo)</span><input type="checkbox" id="arc-min-srv"></label>
           <label class="lin" id="arc-reparo-op"><span>Consertar picareta quebrada com Osric (sem limite de ouro)</span><input type="checkbox" id="arc-reparo"></label>
           <label class="lin" id="arc-min-op"><span>Comprar a primeira picareta de ferro (5.000 de ouro)</span><input type="checkbox" id="arc-min-ferro"></label>
+          <div id="arc-min-nivel-op">
+            <label class="lin">Minério · nível máximo <select id="arc-min-nivel"></select></label>
+            <p>Automático acompanha o nível da profissão. Um limite fixo seleciona jazidas até esse nível, respeitando o nível real de mineração.</p>
+          </div>
           <div id="arc-farm-op">
             <label class="lin">Pontos<select id="arc-farm-plano" style="max-width:70%"></select></label>
             <p id="arc-farm-aviso"></p>
@@ -12826,6 +12919,8 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             opcao($('arc-modo-escolha'), id, nome);
             if (!['rotina', 'pocoes', 'sobrevivencia'].includes(id)) pagina.querySelectorAll('.arc-agenda-modo').forEach(select => opcao(select, id, nome));
         }
+        opcao($('arc-min-nivel'), '0', 'Automático');
+        for (let nv = 1; nv <= 100; nv++) opcao($('arc-min-nivel'), String(nv), 'Nv ' + nv);
         // 3.30.3: a gravação de Dungeon fica só em Modo → Dungeon → Mapear esta Dungeon.
         opcao($('arc-modo-escolha'), 'gravacao', 'Gravação de rotina');
         // A lista vem do jogo e pode chegar depois do painel: redesenha quando muda, sem perder a escolha.
@@ -12971,6 +13066,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         $('arc-min-srv').checked = cfg.alternarMina !== false;
         $('arc-reparo').checked = !!cfg.consertarPicareta;
         $('arc-min-ferro').checked = !!cfg.comprarFerro;
+        $('arc-min-nivel').value = String(cfg.nivelMaxMinerio || 0);
         $('arc-up-grupo').checked = !!cfg.grupo;
         $('arc-up-ptFixa').checked = !!cfg.ptFixa;
         $('arc-up-criarGrupo').checked = !!cfg.criarGrupo;
@@ -12979,7 +13075,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         $('arc-chefesxp-baixa-vida').checked = !!runtime.core?.cfg?.entrarBaixaVida;
 
         const descricoes = {
-            mineracao: 'Menu → Profissões → Minas Profundas. Varre o 1º andar até 185,116. Confere nível, XP e durabilidade. Conserto opcional com Osric e troca de servidor após examinar a região.',
+            mineracao: 'Menu → Profissões → Minas Profundas. Varre as regiões compatíveis do 1º andar. Confere nível, XP e durabilidade. Conserto opcional com Osric e troca de servidor após examinar a região.',
             chefesMineracao: 'Memoriza o horário de cada favorito e interrompe a mineração 10 s antes do próximo. Varre a mina até 185,116. Só troca de servidor se faltar mais de 1 minuto para o próximo favorito. Eventos aleatórios e horários desconhecidos recebem nova consulta. Uma falha suspende somente a mineração e continua buscando chefes; pause e ligue para tentar novamente. Usa a mesma build nas duas atividades e não distribui pontos.',
             chefesDungeon: 'Confere os chefes favoritos. Se algum estiver vivo ou nascer em até 3 min, espera e entra. Se não, faz uma Dungeon inteira da lista abaixo e, ao sair, confere os favoritos de novo. Sem chaves, fica só nos chefes globais até o dia seguinte. A build vale para chefes e Dungeon.',
             chefesPesca: 'Prioriza os favoritos. Pesca nas folgas com a build deste modo e para 10 s antes do próximo chefe. Ao acabar a isca, segue só nos chefes. Início e fim pelo ntfy se os avisos estiverem ligados.',
@@ -13002,6 +13098,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             mostrarCampo(modo);
             $('arc-reparo-op').hidden = $('arc-min-srv-op').hidden = !['mineracao', 'chefesMineracao'].includes(modo);
             $('arc-min-op').hidden = !['mineracao', 'chefesMineracao'].includes(modo);
+            $('arc-min-nivel-op').hidden = !['mineracao', 'chefesMineracao', 'upar', 'chefesXP', 'rotina'].includes(modo);
             $('arc-modo-dungeon').hidden = !['dungeon', 'chefesDungeon'].includes(modo); $('arc-modo-mapa').hidden = modo !== 'mapa';
             $('arc-modo-build').value = String(cfg.builds[modo] || 1);
             if(['upar','chefesXP'].includes(modo))preencherPontos();
@@ -13057,6 +13154,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                 runtime.core.salvarConfig?.();
                 runtime.salvar({
                     alternarMina: $('arc-min-srv').checked, consertarPicareta: $('arc-reparo').checked,
+                    nivelMaxMinerio: $('arc-min-nivel').value,
                     campos,
                     grupo: $('arc-up-grupo').checked,
                     ptFixa: $('arc-up-ptFixa').checked,
@@ -13172,7 +13270,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.40.1';
+    const VERSAO = '3.40.2';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',
