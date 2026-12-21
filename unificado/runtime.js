@@ -8,6 +8,7 @@
     const DIA_KEY = 'arcCompletoDiarioV1';
     const FARM_KEY = 'arcCompletoFarmPocoesV1';
     const DG_KEY = 'arcChefesDungeonV1';
+    const PP_KEY = 'arcPepitaFaseV1';
     const MODOS = { globais: 'Chefes globais', chefesXP: 'Chefes + Upar', chefesMineracao: 'Chefes + Mineração', chefesPesca: 'Chefes + Pescaria', chefesDungeon: 'Chefes + Dungeon', upar: 'Upar', sobrevivencia: 'Sobrevivência', pocoes: 'Farmar poções', dungeon: 'Dungeon', mapa: 'Chefes de mapa', pesca: 'Pescaria', mineracao: 'Mineração', pepita: 'Minerar (pepita)', rotina: 'Rotina completa' };
     function diaBrasilia(data = new Date()) {
         const partes = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(data);
@@ -96,7 +97,14 @@
         try { dg = { ...dg, ...(JSON.parse(storage.getItem(DG_KEY) || '{}') || {}) }; } catch (_) {}
         if (dg.fase !== 'dungeon') dg.fase = 'globais';
         const salvarDg = () => { try { storage.setItem(DG_KEY, JSON.stringify(dg)); } catch (_) {} };
-        const atividade = () => farmPocoes ? 'pocoes' : modoBase() === 'chefesDungeon' ? dg.fase : modoBase();
+        // 3.42.0: Minerar (pepita) pesca quando falta ouro para o conserto e volta a minerar.
+        let pp = { fase: 'mina', fimPesca: 0 };
+        try { pp = { ...pp, ...(JSON.parse(storage.getItem(PP_KEY) || '{}') || {}) }; } catch (_) {}
+        if (pp.fase !== 'pesca') pp.fase = 'mina';
+        const salvarPp = () => { try { storage.setItem(PP_KEY, JSON.stringify(pp)); } catch (_) {} };
+        const PESCA_DE_NOVO_MS = 15 * 60000;
+        const atividade = () => farmPocoes ? 'pocoes' : modoBase() === 'chefesDungeon' ? dg.fase
+            : modoBase() === 'pepita' && pp.fase === 'pesca' ? 'pesca' : modoBase();
         const api = {
             config, MODOS, motores, atividadeAtual: atividade, modoBase, diaBrasilia,
             // ---------- Chefes + Dungeon ----------
@@ -119,6 +127,21 @@
                 const mudou = dg.fase !== 'globais';
                 dg.fase = 'globais'; if (mudou) geracao++; salvarDg();
                 api.log('Chefes + Dungeon · conferindo os chefes' + (motivo ? ' · ' + motivo : ''));
+                return true;
+            },
+            // ---------- Minerar (pepita) ----------
+            pepitaFase: () => pp.fase,
+            // Recusa se a última pescaria terminou há menos de 15 min: evita ir e voltar sem ouro novo.
+            pepitaPescar(motivo = '', agora = Date.now()) {
+                if (modoBase() !== 'pepita' || pp.fase === 'pesca' || (pp.fimPesca && agora - pp.fimPesca < PESCA_DE_NOVO_MS)) return false;
+                pp.fase = 'pesca'; geracao++; salvarPp();
+                api.log('Minerar (pepita) · indo pescar' + (motivo ? ' · ' + motivo : ''));
+                return true;
+            },
+            pepitaVoltar(motivo = '', agora = Date.now()) {
+                if (pp.fase !== 'pesca') return false;
+                pp.fase = 'mina'; pp.fimPesca = agora; geracao++; salvarPp();
+                api.log('Minerar (pepita) · voltando à mineração' + (motivo ? ' · ' + motivo : ''));
                 return true;
             },
             farmPocoesAtiva: () => farmPocoes,
@@ -187,6 +210,7 @@
                 api.pausar();
                 farmPocoes = false; farmForcado = null; storage.removeItem?.(FARM_KEY);
                 dg.fase = 'globais'; salvarDg();
+                pp.fase = 'mina'; pp.fimPesca = 0; salvarPp();
                 // O recarregamento descarta rotas e tarefas pendentes do modo anterior.
                 storage.setItem(CHAVE, JSON.stringify(proxima));
                 return proxima;

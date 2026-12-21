@@ -2,6 +2,11 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## 3.42.0
+
+- **Minerar (pepita) sem ouro:** quando a picareta quebra e falta ouro para o conserto, o bot confere as minhocas. Com mais de 100, pesca até acabar e volta a minerar sozinho (o painel mostra **Minerar (pepita) → Pescaria**). Sem minhocas, ou se depois da pescaria ainda faltar ouro, desliga e manda aviso no celular. Uma nova ida à pescaria só acontece 15 minutos depois da anterior.
+- Atualize o Bot Completo e recarregue. Sem mudanças em builds, tiers, pontos ou gastos de ouro.
+
 ## 3.41.0
 
 - **Novo modo Minerar (pepita):** minera para ganhar pepitas de ouro (8, 11, 14 ou 25 mil cada, até 10 por dia no jogo). O bot conta cada pepita pelo ouro que entra na carteira, prioriza a pepita que nasce no chão e, ao completar as 10 do dia ou quando o jogo avisar que acabaram, desliga e manda aviso no celular. O painel mostra **pepitas hoje N/10**. A contagem é por personagem e volta a zero à meia-noite de Brasília.

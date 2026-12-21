@@ -674,6 +674,7 @@
                 abertura='não encontrei o botão Menu nem a abertura de Profissões';
             },
             diagnosticoAbertura:()=>abertura,
+            minhocas(){try{const n=jogo?.ArcChar?.countItems?.('minhoca');return Number.isFinite(n)?n:null;}catch{return null;}},
             // Saldo da carteira no HUD. null quando ilegível: nunca bloqueia um conserto por falta de leitura.
             ouro(){
                 const v=texto(doc.querySelector('.rhb-ouro b')).replace(/\./g,'');
@@ -763,6 +764,7 @@
     // até 10 por dia e por conta. A carteira é a prova; o chat só serve sem leitura dela.
     const VALORES_PEPITA=[8000,11000,14000,25000];
     const LIMITE_PEPITAS=10;
+    const MINHOCAS_PESCA=100;
     function criarContadorPepitas({memoria=null,agora=Date.now,dia=d=>d.toISOString().slice(0,10),personagem=()=>''}={}){
         const CHAVE='arc_pepitas_dia';
         const ler=()=>{try{const v=JSON.parse(memoria?.getItem(CHAVE)||'{}');return v&&typeof v==='object'?v:{};}catch{return {};}};
@@ -888,7 +890,17 @@
         function semOuro(saldo,valor,loja){
             buscando=false;procuras=dialogos=aguardarOsric=0;marchaOsric=null;
             if(loja?.el)ui.fechar(loja.el);
-            return pausa('Ouro insuficiente para consertar a picareta: '+fmt(saldo)+' de '+fmt(valor)+'. Nenhum ouro gasto.');
+            const msg='Ouro insuficiente para consertar a picareta: '+fmt(saldo)+' de '+fmt(valor)+'. Nenhum ouro gasto.';
+            // Minerar (pepita): com mais de 100 minhocas, pesca até acabar e volta a minerar.
+            // Sem minhocas, ou ainda sem ouro depois da pescaria, desliga e avisa no celular.
+            if(limitePepitas){
+                const n=ui.minhocas?.();
+                if(Number.isFinite(n) && n>MINHOCAS_PESCA && runtime.pepitaPescar?.(msg+' '+n+' minhocas na mochila.')){
+                    dizer('sem ouro para o conserto · pescando '+n+' minhocas');return;
+                }
+                runtime.core?.notificar?.('ARC: mineração parada sem ouro',msg+(Number.isFinite(n)?' Minhocas: '+n+'.':''),'warning',4);
+            }
+            return pausa(msg);
         }
         const automatico=()=>runtime.config.consertarPicareta===true;
         const precisa=d=>d.dur===0;

@@ -7,6 +7,7 @@ Escolha **Minerar (pepita)** em Modo e clique em **Aplicar modo e recarregar**. 
 - Conta uma pepita quando a carteira sobe exatamente um desses valores. Outros ganhos e o conserto não contam. Se a carteira não puder ser lida, usa a mensagem da pepita no chat.
 - Uma pepita que nasce no chão tem prioridade sobre qualquer jazida.
 - Ao completar 10 pepitas no dia, ou quando o jogo avisar que as de hoje acabaram, desliga o bot e manda um aviso no celular (com o ntfy configurado). O painel mostra **pepitas hoje N/10**.
+- Sem ouro para consertar a picareta quebrada: com mais de 100 minhocas, o bot pesca até acabar as minhocas e volta a minerar. Sem minhocas, ou se depois da pescaria ainda faltar ouro, desliga e manda aviso no celular. Uma nova ida à pescaria só acontece 15 minutos depois da anterior.
 - A contagem fica salva por personagem neste navegador e volta a zero à meia-noite de Brasília. Pepitas pegas em outro navegador ou personagem da mesma conta não entram na conta do bot, então o jogo pode encerrar antes.
 
 ## Escolha de party ao upar · 3.39.0
