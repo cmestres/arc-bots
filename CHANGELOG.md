@@ -2,6 +2,11 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## 3.39.2
+
+- **Mineração e Chefes + Mineração:** o leitor visual reconhece jazidas até Nv 9 e títulos maiores, como Ouro Rúnico. A coleta respeita o nível real da profissão e a região mapeada. Um personagem com Mineração Nv 7 pode coletar jazidas reconhecidas até Nv 7.
+- Atualize o Bot Completo e recarregue. Sem mudanças em builds, tiers, pontos ou gastos de ouro.
+
 ## 3.39.1
 
 - **Upar e Chefes + Upar** com Follow ou `@vem` mantêm o grupo e farmam na faixa de nível do personagem quando o líder está fora de um campo de XP ou o destino dele está inacessível. O bot volta a seguir quando o campo fica disponível. O mapa fixo manual continua prioritário no Follow comum.

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.39.1
+// @version      3.39.2
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -11293,11 +11293,14 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                     }
                 }
                 if(inicio>=0 && (x-fim>8 || x===w)){
-                    if(n>=84 && fim-inicio>61 && fim-inicio<165){
+                    // Títulos como "Jazida de Ouro Rúnico" são maiores que os
+                    // nomes das jazidas iniciais, principalmente com zoom.
+                    const largura=fim-inicio+1;
+                    if(n>=84 && largura>62 && largura<=(ferreiro?165:220)){
                         const cx=Math.round((inicio+fim)/2);
                         const grupo=grupos.findLast(p=>Math.abs(p.x-cx)<12 && y-p.y<10);
-                        if(!grupo)grupos.push({x:cx,y,n});
-                        else if(grupo.n<n)Object.assign(grupo,{x:cx,y,n});
+                        if(!grupo)grupos.push({x:cx,y,n,largura});
+                        else if(grupo.n<n)Object.assign(grupo,{x:cx,y,n,largura});
                     }
                     inicio=-1;n=0;
                 }
@@ -11320,8 +11323,9 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                     return [{c,x:g.x,y:oficio.d+38}];
                 continue;
             }
-            const titulo=linha(g.y-12,g.y+2,79);
-            if(titulo.width<68 || titulo.width>158 || titulo.height<6 || titulo.height>16)continue;
+            const raioTitulo=Math.max(79,Math.ceil(g.largura/2)+6);
+            const titulo=linha(g.y-12,g.y+2,raioTitulo);
+            if(titulo.width<68 || titulo.width>220 || titulo.height<6 || titulo.height>16)continue;
             const nv=linha(titulo.d+2,titulo.d+16,31);
             if(nv.width<14 || nv.width>38 || nv.height<4 || nv.n<18 || Math.abs((nv.l+nv.r)/2-g.x)>7)continue;
             function comparar(b,tipos){
@@ -11345,7 +11349,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                 modelos.diag=nome.nome+Math.round(nome.nota*100)+' N'+nivel.nome+' '+Math.round(nivel.nota*100);
             }
             let req={Ferro:1,Granada:2,Jade:2}[nome.nome],rotulo='Jazida de '+nome.nome;
-            if(nivel.nome>=3 && nivel.nome<=5 && nivel.nota>=.57 && modelos.prefixos){
+            if(nivel.nome>=3 && nivel.nome<=9 && nivel.nota>=.57 && modelos.prefixos){
                 // Nas salas seguintes a gravação não traz os nomes dos minérios.
                 // Confere o prefixo Jazida e o nível em vez de assumir que são Ferro.
                 const prefixo=modelos.prefixos.some(m=>{
@@ -11387,7 +11391,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                 }
                 for(const nome of ['Ferro','Granada','Jade'])for(const f of ['Georgia','Arial','serif'])for(const tam of [11,12,13,14,15,16,17])
                     modelo(modelos.nomes,nome,'Jazida de '+nome,'bold '+tam+'px '+f);
-                for(const n of [1,2,3,4,5])for(const f of ['Arial','Georgia','Verdana'])for(const tam of [8,9,10,11,12])
+                for(const n of [1,2,3,4,5,6,7,8,9])for(const f of ['Arial','Georgia','Verdana'])for(const tam of [8,9,10,11,12])
                     modelo(modelos.niveis,n,'NV '+n,'bold '+tam+'px '+f);
             }
             const w=c.clientWidth,h=c.clientHeight;
@@ -12970,7 +12974,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.39.1';
+    const VERSAO = '3.39.2';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',
