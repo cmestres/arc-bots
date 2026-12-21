@@ -237,3 +237,20 @@ test('no HD2D o clique no Osric usa a câmera do jogo, não o ponto gravado do 2
     assert.equal(ui.falarOsric([19,11]),true);
     assert.equal(Math.round(eventos.find(e=>e.type==='click').clientX),Math.round(394*1.3));
 });
+
+// ===== 3.42.2: Minerar (pepita) só no Ferro Nv 1 =====
+test('Minerar (pepita) mira só o Ferro Nv 1 do salão inicial, mesmo com a profissão mais alta',()=>{
+    let t=0,painel=false;const estados=[],logs=[];
+    const ui={ouro:()=>50000,novasMensagens:()=>[],
+        ler:()=>({mina:true,pos:[25,25],el:painel?{}:null,info:painel?{dur:50,max:81,nv:3,xp:1386}:null}),
+        abrir(){painel=true;},fechar(){painel=false;return true;},prepararPainel:()=>true,campo:()=>true,andar:()=>true,alcance:()=>[18,10]};
+    const radar={ler:()=>[{s:'Jazida de Prata',nv:3,x:40,y:60,t,dist:5},{s:'Jazida de Ferro',nv:1,x:200,y:60,t,dist:50}],limpar(){},ocupado:()=>false,disponivel:()=>true};
+    const rt={config:{nivelMaxMinerio:0},log:m=>logs.push(m),status:m=>estados.push(m),canAct:()=>true,prepararColeta:()=>true,prepararModo:()=>true,
+        pausar(){},core:{cfg:{}}};
+    const motor=criar(rt,ui,()=>t,radar,{modo:'pepita',limitePepitas:10});
+    for(let i=0;i<40;i++){motor.tick();t+=210;}
+    const alvos=estados.filter(e=>/alvo visível/.test(e));
+    assert.ok(alvos.length>0,estados.slice(-5).join('\n'));
+    assert.ok(alvos.every(e=>/Ferro Nv 1/.test(e)),alvos.join('\n'));
+    assert.ok(logs.some(l=>/buscando minérios até Nv 1/.test(l)));
+});

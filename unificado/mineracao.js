@@ -811,8 +811,11 @@
         let trocando=false,proximaTroca=0,fimDesde=null,semClique=0;
         let bloqueios=[],recuperouCaminho=false,recuperouXP=false,semRadarDesde=null;
         let avisoColetaDesde=null,avisoColetaAntigo=false;
+        // 3.42.2: Minerar (pepita) fica só no Ferro Nv 1 do salão inicial. É a jazida mais
+        // rápida e abundante perto do Osric, e cada jazida terminada é uma chance de pepita.
+        const tetoMinerio=()=>limitePepitas?1:runtime.config.nivelMaxMinerio;
         function ajustarRota(nv){
-            const limite=limiteMinerio(nv,runtime.config.nivelMaxMinerio);
+            const limite=limiteMinerio(nv,tetoMinerio());
             if(!limite || nivelRota===limite)return;
             nivelRota=limite;rota=varredura(limite);fimDesde=null;semAlvoDesde=0;
             runtime.log('Mineração · profissão Nv '+nv+' · buscando minérios até Nv '+limite+
@@ -1107,7 +1110,7 @@
                 if(nivelValido(anterior?.nv))ajustarRota(anterior.nv);
                 bloqueios=bloqueios.filter(b=>b.ate>t);
                 const visiveis=radar && s.mina ? radar.ler(!alvo && !s.el).filter(r=>
-                    jazidaCompativel(r,limiteMinerio(anterior?.nv,runtime.config.nivelMaxMinerio)) &&
+                    jazidaCompativel(r,limiteMinerio(anterior?.nv,tetoMinerio())) &&
                     naRegiao(s.pos,r,nivelRota||1)) : [];
                 const barraAtiva=!!radar?.ocupado();
                 if(!s.ocupado || barraAtiva){
@@ -1221,7 +1224,7 @@
                     etapa='indo ao Grumbar';espera=t+12000;return;
                 }
                 if(etapa==='indo ao Grumbar' && !s.el)return pausa('Abra Profissões com o Grumbar na Praça (114,42).');
-                const nivelConferido=limiteMinerio(anterior?.nv,runtime.config.nivelMaxMinerio);
+                const nivelConferido=limiteMinerio(anterior?.nv,tetoMinerio());
                 if(radar && emColeta && !s.el){dizer('aguardando fim da coleta');return;}
                 const p=s.mina && verificada && nivelConferido && !radar ? escolher(s.pos,ate,t,nivelConferido) : null;
                 if(!s.mina || !verificada || !nivelConferido || t-ultimaFicha>=30000 || ritmo.conferir(anterior,lote,t,!radar && !p,0))
