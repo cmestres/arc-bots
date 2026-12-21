@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.40.2
+// @version      3.40.3
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -11528,7 +11528,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                     obs=function(s,x,y){
                         try{
                             if(typeof s==='string' && /^minerando/i.test(s))minerando=Date.now();
-                            if(typeof s==='string' && /^(Osric$|Ferreiro$|Jazida |Nv\.?\s*\d)/i.test(s.trim())){
+                            if(typeof s==='string' && /^(Osric$|Ferreiro$|Jazida |Pepita|Nv\.?\s*\d)/i.test(s.trim())){
                                 const m=this.getTransform(), tx=(m.a*x+m.c*y+m.e)*c.clientWidth/c.width, ty=(m.b*x+m.d*y+m.f)*c.clientHeight/c.height;
                                 linhas.unshift({c,s:norm(s),x:tx,y:ty,t:Date.now()});
                                 if(linhas.length>96)linhas.pop();
@@ -11551,7 +11551,13 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                 l.s==='Ferreiro' && l.c===n.c && Math.abs(l.t-n.t)<30 && Math.abs(l.x-n.x)<6 && l.y-n.y>=8 && l.y-n.y<=26));
             return nome ? {...nome,y:nome.y+55} : leitor?.ler(true)[0];
         }
-        return {ler,limpar,osric,disponivel:()=>!!ctx?.canvas?.isConnected || !!doc.querySelector('#vtCampo')?.contentDocument?.querySelector('canvas')?.clientWidth,diag:()=>leitor?.diag(),ocupado:()=>Date.now()-minerando<280};
+        // Rótulo de pepita desenhado no campo nos últimos 400 ms (sem nível).
+        function pepita(){
+            ler();
+            const p=linhas.find(n=>/^Pepita\b/i.test(n.s) && Date.now()-n.t<400);
+            return p?{...p,nv:0,pepita:true,y:p.y+55,dist:Math.hypot(p.x-p.c.clientWidth/2,p.y+55-p.c.clientHeight/2)}:null;
+        }
+        return {ler,limpar,osric,pepita,disponivel:()=>!!ctx?.canvas?.isConnected || !!doc.querySelector('#vtCampo')?.contentDocument?.querySelector('canvas')?.clientWidth,diag:()=>leitor?.diag(),ocupado:()=>Date.now()-minerando<280};
     }
     function criarOportunista(rt,ui,radar,now=Date.now){
         let ate=0,proxima=0,leitura=0,info=null,alvo=null,mapa='',tentativas=0,personagem='';
@@ -11664,7 +11670,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         const vis = e => !!e && !e.hidden && e.getClientRects().length && e.ownerDocument.defaultView.getComputedStyle(e).visibility!=='hidden';
         const botoes = (r=doc) => [...r.querySelectorAll('button,[role="button"],.rtp-it')].filter(e=>!e.closest('#arcbot') && vis(e));
         const botao = (re,r) => botoes(r).find(e=>[texto(e),e.title,e.getAttribute('aria-label')].some(t=>re.test(norm(t))));
-        let abertura='aguardando Profissões',abriuEm=-Infinity;
+        let abertura='aguardando Profissões',abriuEm=-Infinity,vistas=null;
         function painel(){
             const atual=doc.querySelector('#profBox');
             if(vis(atual))return atual;
@@ -11855,6 +11861,21 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                 abertura='não encontrei o botão Menu nem a abertura de Profissões';
             },
             diagnosticoAbertura:()=>abertura,
+            // Saldo da carteira no HUD. null quando ilegível: nunca bloqueia um conserto por falta de leitura.
+            ouro(){
+                const v=texto(doc.querySelector('.rhb-ouro b')).replace(/\./g,'');
+                return /^\d{1,12}$/.test(v)?+v:null;
+            },
+            // Mensagens novas do chat do sistema (cada linha é contada uma vez).
+            // A primeira leitura só marca o histórico já existente.
+            novasMensagens(){
+                const linhas=[...doc.querySelectorAll('#hudSysMsgs .fc-msg')];
+                const primeira=!vistas;
+                if(primeira)vistas=new WeakSet();
+                const novas=[];
+                for(const l of linhas){if(vistas.has(l))continue;vistas.add(l);if(!primeira)novas.push(texto(l));}
+                return novas;
+            },
             prepararPainel(el){
                 const min=[...el.querySelectorAll('button.fx')].find(b=>/^Mineração(?:\s|Nv|$)/i.test(texto(b.querySelector('.fx-top b')||b)));
                 if(vis(min) && !min.classList.contains('on')){min.click();return false;}
@@ -11979,7 +12000,32 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         let lote=0, partida=0, parado=0, posicao='', coletaPronta=false, estavelDesde=null;
         const ate=new Map();
         function dizer(m){if(m!==estado){estado=m;runtime.status('Mineração · '+m);}}
-        function pausa(m){dizer(m);if(aoPausar)aoPausar(m);else runtime.pausar('Mineração · '+m);}
+        function pausa(m){esperasSemXP=0;dizer(m);if(aoPausar)aoPausar(m);else runtime.pausar('Mineração · '+m);}
+        // 3.40.3: falhas avisadas pelo jogo ("não está cedendo") e pepitas de ouro.
+        let esperasSemXP=0,custoConserto=0,pepitas=0,ultimoTentado=null,semCeder=0;
+        const fmt=n=>Number(n).toLocaleString('pt-BR');
+        // A falha acontece até no Ferro Nv 1 (é sorteio do jogo, e três falhas
+        // desmoronam a rocha). Só a rocha que falhou fica de lado por 1 min.
+        function naoCedeu(t){
+            const r=ultimoTentado;
+            if(!r || t-r.t>20000)return;
+            semCeder++;ultimoTentado=null;
+            if(r.ponto)bloquearJazida(r,r.ponto,t,60000);
+        }
+        function lerChat(t){
+            for(const linha of ui.novasMensagens?.()||[]){
+                if(/n[ãa]o est[áa] cedendo/i.test(linha))naoCedeu(t);
+                else if(/pepita/i.test(linha) && /ouro/i.test(linha)){
+                    pepitas++;
+                    runtime.log('Mineração · pepita de ouro ('+pepitas+' nesta sessão): '+linha.slice(0,90));
+                }
+            }
+        }
+        function semOuro(saldo,valor,loja){
+            buscando=false;procuras=dialogos=aguardarOsric=0;marchaOsric=null;
+            if(loja?.el)ui.fechar(loja.el);
+            return pausa('Ouro insuficiente para consertar a picareta: '+fmt(saldo)+' de '+fmt(valor)+'. Nenhum ouro gasto.');
+        }
         const automatico=()=>runtime.config.consertarPicareta===true;
         const precisa=d=>d.dur===0;
         let buscando=false,pendente=null,procuras=0,dialogos=0,aguardarOsric=0,marchaOsric=null;
@@ -12011,6 +12057,9 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                 espera=t+1000;
                 return;
             }
+            const saldo=ui.ouro?.();
+            if(!loja && custoConserto && Number.isSafeInteger(saldo) && saldo<custoConserto)
+                return semOuro(saldo,custoConserto,null);
             if(loja){
                 if(ferramentaInteira(loja))return concluirReparo(t,loja,loja);
                 const {b,valor,dur,max}=loja;
@@ -12018,6 +12067,9 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                     return passo('aguardando botão Consertar e durabilidade zero no Ferreiro',750,()=>{},20);
                 if(!Number.isSafeInteger(valor) || valor<1)
                     return pausa('Preço ilegível no botão Consertar do Osric. Nenhum ouro gasto.');
+                custoConserto=valor;
+                // O jogo recusa o pagamento sem saldo e o bot ficava esperando a confirmação.
+                if(Number.isSafeInteger(saldo) && saldo<valor)return semOuro(saldo,valor,loja);
                 if(!permitido() || !runtime.canAct(modo))return;
                 pendente={t};espera=t+3000;
                 dizer('aguardando confirmação do conserto · '+valor+' de ouro');
@@ -12072,7 +12124,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             recuperouCaminho=recuperouXP=false;semRadarDesde=avisoColetaDesde=null;avisoColetaAntigo=false;
             if(pendente)pendente.t=null;
             procuras=dialogos=aguardarOsric=0;marchaOsric=null;
-            travado=0;viuBarra=false;premioAnterior=null;semAlvoDesde=0;radar?.limpar();inicioRadar=null;deslocamento=null;passos=0;ignorarAte=0;ritmo=estimador();lote=0;coletaPronta=false;estavelDesde=null;ate.clear();espera=0;etapa='';anterior=null;alvo=null;verificada=false;falhas=0;estado='pausado';}
+            travado=0;viuBarra=false;premioAnterior=null;semAlvoDesde=0;radar?.limpar();inicioRadar=null;deslocamento=null;passos=0;ignorarAte=0;ritmo=estimador();lote=semCeder=0;coletaPronta=false;estavelDesde=null;ate.clear();espera=0;etapa='';anterior=null;alvo=null;verificada=false;falhas=0;estado='pausado';}
         function passo(nome, ms, acao, max=4){
             const t=agora();
             // 3.38.0: mais de 45 s sem passar pela mesma etapa recomeça a conta (antes pausava na segunda leitura vazia).
@@ -12100,6 +12152,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                     }
                     personagem=atual;
                 }
+                lerChat(agora());
                 if(agora()<espera)return;
                 if(trocando)return rodarTroca(agora());
                 const s=ui.ler(!!alvo), t=agora();
@@ -12205,6 +12258,8 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                         }
                     }
                     viuBarra=false;
+                    // A pepita do chão rende ouro, não XP: não conta como tentativa sem XP.
+                    if(alvo.pepita){semCeder++;runtime.log('Mineração · pepita de ouro no chão minerada.');}
                     alvo=null;lote++;
                 }
                 if(s.el){
@@ -12235,21 +12290,30 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                     if(anterior && lote){
                         ritmo.medir(anterior,d,lote,t);
                         const ok=ganho(anterior,d);
-                        if(ok){total++;falhas=0;recuperouXP=false;}
-                        else falhas+=lote;
-                        runtime.log('Mineração · '+lote+' tentativa(s) · '+(ok?'ganho de XP confirmado':'sem ganho de XP')+' · XP '+d.xp+ritmo.resumo(d,0));
-                        lote=0;
+                        if(ok){total++;falhas=0;recuperouXP=false;esperasSemXP=0;}
+                        // Tentativas que o jogo recusou ("não está cedendo") não indicam campo esgotado.
+                        else falhas+=Math.max(0,lote-semCeder);
+                        runtime.log('Mineração · '+lote+' tentativa(s)'+(semCeder?' ('+semCeder+' sem ceder)':'')+' · '+(ok?'ganho de XP confirmado':'sem ganho de XP')+' · XP '+d.xp+ritmo.resumo(d,0));
+                        lote=semCeder=0;
                     }
                     ajustarRota(d.nv);
                     anterior={...d};
+                    let descanso=0;
                     if(falhas>=4){
-                        if(!radar || recuperouXP)return pausa(falhas+' tentativas sem XP. Confira as jazidas, a mochila e o limite por hora.');
+                        // Jazidas são disputadas e renascem com o tempo. Antes de desligar,
+                        // refaz a leitura e espera o campo renascer até três vezes (≈6 min).
+                        if(!radar || (recuperouXP && esperasSemXP>=3))
+                            return pausa(falhas+' tentativas sem XP. Confira as jazidas, a mochila e o limite por hora.');
+                        if(recuperouXP){esperasSemXP++;descanso=120000;}
                         recuperouXP=true;falhas=0;
                         radar.limpar();inicioRadar=null;rota.reiniciar();fimDesde=null;semAlvoDesde=0;
-                        runtime.log('Mineração · sem XP confirmado. Refazendo a leitura do campo antes de tentar novamente.');
+                        runtime.log(descanso?'Mineração · sem XP de novo. Aguardando 2 min para as jazidas renascerem ('+esperasSemXP+'/3).':
+                            'Mineração · sem XP confirmado. Refazendo a leitura do campo antes de tentar novamente.');
                     }
                     if(!ui.fechar(s.el))return pausa('Feche o painel Profissões para continuar.');
-                    verificada=true;ultimaFicha=t;etapa='';espera=t+350;return;
+                    verificada=true;ultimaFicha=t+descanso;etapa='';espera=t+(descanso||350);
+                    if(descanso)dizer('sem XP · aguardando as jazidas renascerem ('+esperasSemXP+'/3)');
+                    return;
                 }
                 if(s.praca && etapa==='grumbar'){
                     if(Math.hypot(s.pos[0]-114,s.pos[1]-42)<5)return pausa('Fale com Grumbar para liberar Comprar picareta.');
@@ -12286,6 +12350,9 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                     const candidatas=visiveis.filter(r=>!jazidaBloqueada(r,s.pos,t) &&
                         !(r.s===ultimoAlvo && t<ignorarAte && r.dist<110))
                         .sort((a,b)=>a.dist-b.dist);
+                    // Pepita no chão (feixe dourado) vale 8 a 25 mil de ouro: vem antes de qualquer jazida.
+                    const pepita=s.mina?radar.pepita?.():null;
+                    if(pepita && !jazidaBloqueada(pepita,s.pos,t))candidatas.unshift(pepita);
                     for(const r of candidatas){
                         // O centro da rocha fica cerca de 45 px abaixo da linha do nome.
                         const ponto=pontoJazida(s.pos,r),premioAntes=s.premio;
@@ -12294,9 +12361,9 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                         }
                         fimDesde=null;semClique=0;
                         premioAnterior=premioAntes;viuBarra=false;semAlvoDesde=0;
-                        ritmo.iniciar(t);alvo={...r,ponto};passos=0;etapa='';partida=parado=t;posicao=s.pos.join(',');espera=t+210;
+                        ritmo.iniciar(t);alvo={...r,ponto};ultimoTentado={...alvo,t};passos=0;etapa='';partida=parado=t;posicao=s.pos.join(',');espera=t+210;
                         recuperouCaminho=false;travado=0;
-                        dizer((r.ocr?'OCR · ':'')+r.s+' Nv '+r.nv+' · alvo visível · tentativa '+(lote+1));return;
+                        dizer(r.pepita?'pepita de ouro no chão · minerando':(r.ocr?'OCR · ':'')+r.s+' Nv '+r.nv+' · alvo visível · tentativa '+(lote+1));return;
                     }
                     if(candidatas.length){
                         fimDesde=null;dizer('jazidas sem acesso momentâneo · buscando outro setor');
@@ -12340,11 +12407,14 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         function cancelarTroca(){
             if(trocando){ui.cancelarTroca?.();trocando=false;fimDesde=null;}
         }
-        return {tick,parar,cancelarTroca,emReparo:()=>!!(buscando || pendente),ocupado:()=>!!(trocando || buscando || pendente || alvo),resumo:()=>estado+' · '+total+(total===1?' lote com XP':' lotes com XP')+(nivelRota?' · minérios até Nv '+nivelRota:'')+(anterior?ritmo.resumo(anterior,lote):'')};
+        return {tick,parar,cancelarTroca,emReparo:()=>!!(buscando || pendente),ocupado:()=>!!(trocando || buscando || pendente || alvo),resumo:()=>estado+' · '+total+(total===1?' lote com XP':' lotes com XP')+(pepitas?' · '+pepitas+(pepitas===1?' pepita':' pepitas'):'')+(nivelRota?' · minérios até Nv '+nivelRota:'')+(anterior?ritmo.resumo(anterior,lote):'')};
     }
     function criarEsperaChefes(runtime,ui,agora=Date.now,radar=null){
         const TEMPO_CONTROLE=3000;
-        let livre=null,controleAte=0,suspensa='',consultando=false,proximaConsulta=0;
+        let livre=null,controleAte=0,suspensa='',suspensaEm=0,consultando=false,proximaConsulta=0;
+        // 3.40.3: uma suspensão não dura a noite toda. Os chefes seguem e a
+        // mineração tenta de novo após 10 min (sem ouro, só com saldo para o conserto).
+        const NOVA_TENTATIVA=600000;
         let agenda=null,ultimoControle=null,preferencia=null,favoritos=new Set();
         // O controlador continua ativo sem abrir janelas. Sua autorização e
         // o prazo memorizado do próximo chefe são independentes.
@@ -12369,9 +12439,17 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             },
             aposTroca:()=>interromper(),
             aoPausar(motivo){
-                suspensa=motivo;interromper();
-                runtime.log('Mineração suspensa · '+motivo+' · continuando os chefes globais. Pause e ligue para tentar novamente.');
+                suspensa=motivo;suspensaEm=agora();interromper();
+                runtime.log('Mineração suspensa · '+motivo+' · continuando os chefes globais. Nova tentativa em 10 min.');
             }});
+        function retomarSuspensa(){
+            if(!suspensa || agora()-suspensaEm<NOVA_TENTATIVA)return;
+            const custo=+suspensa.match(/ de ([\d.]+)\. Nenhum ouro/)?.[1]?.replace(/\./g,'');
+            const saldo=ui.ouro?.();
+            if(custo && Number.isSafeInteger(saldo) && saldo<custo){suspensaEm=agora();return;}
+            runtime.log('Mineração · nova tentativa após a suspensão: '+suspensa);
+            suspensa='';
+        }
         function interromper(){
             const ativo=!!livre || consultando;
             livre=null;controleAte=0;consultando=false;proximaConsulta=0;agenda=null;
@@ -12429,6 +12507,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                     return;
                 }
                 consultando=false;proximaConsulta=plano.consultarEm;controleAte=t+TEMPO_CONTROLE;
+                retomarSuspensa();
                 if(ui.fecharChefes && !ui.fecharChefes()){
                     suspensa='Não consegui fechar a lista de chefes. Feche a janela e pause/ligue para tentar novamente.';
                     interromper();runtime.log('Mineração suspensa · '+suspensa);runtime.status('Mineração suspensa · '+suspensa);return;
@@ -13270,7 +13349,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.40.2';
+    const VERSAO = '3.40.3';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',

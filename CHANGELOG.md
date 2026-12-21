@@ -2,6 +2,14 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## 3.40.3
+
+- **Conserto com Osric:** antes de clicar em **Consertar**, o bot compara o preço com o ouro da carteira. Sem saldo, não clica, não volta ao Osric a cada ciclo e avisa quanto falta (antes clicava, o jogo recusava e o bot ficava preso esperando a confirmação).
+- **Mineração e Chefes + Mineração:** sem XP no campo, o bot refaz a leitura e espera 2 minutos para as jazidas renascerem, até três vezes, antes de pausar. As tentativas em que o jogo avisa "essa jazida não está cedendo" não contam como campo esgotado, e a rocha que falhou fica de lado por 1 minuto. O aviso aparece até no Ferro Nv 1, então nenhum tipo de minério é descartado.
+- **Chefes + Mineração:** uma suspensão da mineração não dura mais até você pausar e ligar. Os chefes seguem, e a mineração tenta de novo depois de 10 minutos. Sem ouro para o conserto, a nova tentativa espera a carteira cobrir o preço.
+- **Pepitas de ouro:** uma pepita no chão tem prioridade sobre qualquer jazida, e as pepitas que caem ao terminar uma jazida aparecem no registro e no resumo da Mineração.
+- Atualize o Bot Completo e recarregue. Sem mudanças em builds, tiers, pontos ou outros gastos de ouro.
+
 ## 3.40.2
 
 - **Minério · nível máximo** em Modo. Escolha Automático (padrão, usa a profissão) ou um Nv de 1 a 100. O limite selecionado restringe as jazidas e a região de busca, e também vale para coletas oportunistas no Upar. A autorização continua limitada pelo nível real da profissão.

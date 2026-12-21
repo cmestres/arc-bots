@@ -115,7 +115,9 @@ Os dados ficam no armazenamento de sessão desta aba, separados do aprendizado d
 
 Em **Mineração** ou **Chefes + Mineração**, marque **Consertar picareta quebrada com Osric (sem limite de ouro)** e clique em **Aplicar modo e recarregar**. A opção começa desligada em novas instalações.
 
-Ao detectar a quebra, o bot procura Osric no primeiro salão das Minas e verifica o preço de **Consertar**. Não usa **Forjar**. Após o clique, confere se a durabilidade aumentou. Os favoritos continuam prioritários. O bot só paga se conseguir ler um preço positivo. Se o NPC não abrir ou o comando demorar para carregar, o bot faz tentativas limitadas antes do pagamento. Em Chefes + Mineração, uma falha suspende somente a mineração. Antes de recarregar, confira qualquer pagamento pendente no jogo.
+Ao detectar a quebra, o bot procura Osric no primeiro salão das Minas e verifica o preço de **Consertar**. Não usa **Forjar**. Após o clique, confere se a durabilidade aumentou. Os favoritos continuam prioritários. O bot só paga se conseguir ler um preço positivo. Se o NPC não abrir ou o comando demorar para carregar, o bot faz tentativas limitadas antes do pagamento. Antes de clicar, o bot compara o preço com o ouro da carteira: sem saldo, não clica em **Consertar** e avisa quanto falta. Em Chefes + Mineração, uma falha suspende somente a mineração, e o bot tenta minerar de novo depois de 10 minutos (sem ouro para o conserto, só quando a carteira cobrir o preço). Antes de recarregar, confira qualquer pagamento pendente no jogo.
+
+Sem XP no campo, o bot refaz a leitura e espera as jazidas renascerem 2 minutos por vez, até três vezes, antes de pausar. Quando o jogo avisa que a jazida **não está cedendo**, o bot deixa essa rocha de lado por 1 minuto e não conta a falha como campo esgotado. Uma **pepita de ouro** no chão tem prioridade sobre qualquer jazida, e as pepitas que caem ao terminar uma jazida aparecem no registro e no resumo da Mineração.
 
 [Como escolher a distribuição de pontos no Upar](#pontos-no-modo-upar) · [Histórico de mudanças](CHANGELOG.md)
 
