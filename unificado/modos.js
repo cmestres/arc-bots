@@ -354,6 +354,7 @@
             globais: 'Entra nos favoritos dos chefes globais, com o fluxo já existente.',
             sobrevivencia: 'Usa poções e, se ativados, compra no Magnus e choca ovos na Fox. Ative Tomar poções em Funções e defina os limites em Ajustes → Poções. Zero desativa o recurso. O automático do jogo continua sob seu controle.',
             upar: 'Caça e troca de mapa pelo nível. Usa os atalhos de skills e buffs de Ajustes, para qualquer classe. Mantém a build salva e tenta minerar jazidas visíveis de nível compatível com vida ≥ 85%.',
+            evento: 'Upa no campo como no modo Upar, usando o Automático nativo. Não usa poções, skills, buffs, cartas, vendas, ovos nem distribuição de pontos pelo bot. Consulta somente a aba Evento e entra no chefe quando ele estiver com HP < 90% (89% entra; 90% não). Favoritos e T3 não têm prioridade neste modo.',
             gravacao: 'Demonstre uma rotina manual com o bot pausado. Registra posições, cliques e menus nesta aba. Marque etapas e baixe o JSON para análise.',
             aprendizado: 'Grava uma partida manual, inclusive a Tumba. Aplique antes de entrar. O bot fica inativo e o gravador começa sozinho ao detectar a Dungeon.',
             dungeon: 'Repete a dungeon até acabar as chaves ou atingir a condição de parada. Com rota gravada, refaz o trajeto da sua partida manual e luta quando houver monstros; sem ela, usa o modo automático.',

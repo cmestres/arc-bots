@@ -2,6 +2,13 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## 3.43.0
+
+- **Novo modo Evento:** upa no campo com o mesmo motor do Upar e o Automático nativo. Não usa poções, skills, buffs, cartas, vendas, ovos nem distribuição de pontos pelo bot, mesmo com essas opções ligadas globalmente.
+- A busca é exclusiva da aba **Evento**, sem prioridade de Favoritos ou T3. O bot entra somente com **HP < 90%**: 89% entra, 90% não. Entre os bosses, o campo continua farmando.
+- O modo tem build própria (padrão Build 1) e não oferece pontos ou mapa fixo. CAPTCHA, conexão e as regras normais de grupo do Upar permanecem ativos.
+- Atualize o Completo, escolha **Modo → Evento**, aplique e ligue. Chefes 2.17.0 e Upar 0.34.0 incluídos. Testes cobrem o painel, entrada no limite, ausência de ações automáticas e uso do Automático nativo. A entrada real ainda precisa de um Evento disponível no jogo.
+
 ## 3.42.3
 
 - **Minerar (pepita) troca de servidor só com a tela vazia:** antes, um Ferro que estava sendo minerado por outro jogador, recém-minerado ou com o clique recusado contava como "acabou", e o bot trocava de servidor com Ferro ainda na tela. Agora espera enquanto houver Ferro na tela e só troca depois de 4 s sem nenhum. Se o Ferro da tela ficar indisponível por 90 s seguidos, troca mesmo assim.

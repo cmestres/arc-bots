@@ -1,5 +1,11 @@
 # ARC Bot Completo
 
+## Evento · 3.43.0
+
+Escolha **Modo → Evento**, confira a build e clique em **Aplicar modo e recarregar**. Depois ligue o bot. Ele upa no campo pelo mesmo motor do Upar e mantém o **Automático nativo**, mas não usa poções, skills, buffs, cartas, vendas, ovos nem distribuição de pontos pelo bot, mesmo se essas opções estiverem ligadas nos outros modos.
+
+Na espera, consulta somente a aba **Evento**. Entra no chefe quando o HP estiver **abaixo de 90%**: 89% entra; 90% não. Favoritos e chefes T3 não têm prioridade nesse modo. CAPTCHA e a proteção de conexão continuam ativos. Não há opção de pontos ou mapa fixo nesse modo.
+
 ## Minerar (pepita) · 3.41.0
 
 Escolha **Minerar (pepita)** em Modo e clique em **Aplicar modo e recarregar**. O bot minera como no modo Mineração (mesmas opções de conserto, troca de servidor e nível máximo), mas o objetivo são as **pepitas de ouro**: o jogo paga 8, 11, 14 ou 25 mil direto na carteira, até 10 por dia e por conta.
@@ -284,6 +290,7 @@ A Pescaria usa os estados expostos pelo próprio jogo: `#pescaHud` para ações 
 | Modo | Comportamento e opções |
 |---|---|
 | **Upar** | Escolha mapa automático pela progressão ou mapa fixo. Procura spots, caça, entrega missões e enfrenta o chefe necessário ao acesso. Usa os atalhos de Chefes em qualquer classe. A [distribuição de pontos](#pontos-no-modo-upar) depende da opção escolhida. Equipamentos e barra ficam manuais. Gerencia grupos, compara servidores e pode ativar Modo Combate conforme as opções salvas. |
+| **Evento** | Upa com o motor do Upar e o Automático nativo, sem poções, skills, buffs, cartas, vendas, ovos ou pontos pelo bot. Consulta só Evento e entra com HP < 90%. |
 | **Chefes + Upar** | Prioriza os favoritos e usa o mesmo motor atual de campo do Upar na espera, com escolha própria de mapa automático ou fixo, grupo, spots, habilidades, buffs e poções. Usa o preset do Upar quando a build coincide. |
 | **Chefes + Mineração** | Prioriza os favoritos globais e minera no primeiro andar das Minas Profundas durante a espera. Uma falha na mineração suspende só a coleta. Usa build própria, com compra inicial de picareta opcional. |
 | **Chefes globais** | Mantém o fluxo de favoritos, entrada, combate, sorteio e vendas do Bot de Chefes. Selecione os favoritos no jogo e habilite as funções desejadas no painel. |

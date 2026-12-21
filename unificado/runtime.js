@@ -9,7 +9,7 @@
     const FARM_KEY = 'arcCompletoFarmPocoesV1';
     const DG_KEY = 'arcChefesDungeonV1';
     const PP_KEY = 'arcPepitaFaseV1';
-    const MODOS = { globais: 'Chefes globais', chefesXP: 'Chefes + Upar', chefesMineracao: 'Chefes + Mineração', chefesPesca: 'Chefes + Pescaria', chefesDungeon: 'Chefes + Dungeon', upar: 'Upar', sobrevivencia: 'Sobrevivência', pocoes: 'Farmar poções', dungeon: 'Dungeon', mapa: 'Chefes de mapa', pesca: 'Pescaria', mineracao: 'Mineração', pepita: 'Minerar (pepita)', rotina: 'Rotina completa' };
+    const MODOS = { globais: 'Chefes globais', chefesXP: 'Chefes + Upar', chefesMineracao: 'Chefes + Mineração', chefesPesca: 'Chefes + Pescaria', chefesDungeon: 'Chefes + Dungeon', upar: 'Upar', evento: 'Evento', sobrevivencia: 'Sobrevivência', pocoes: 'Farmar poções', dungeon: 'Dungeon', mapa: 'Chefes de mapa', pesca: 'Pescaria', mineracao: 'Mineração', pepita: 'Minerar (pepita)', rotina: 'Rotina completa' };
     function diaBrasilia(data = new Date()) {
         const partes = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(data);
         const valor = Object.fromEntries(partes.filter(p => p.type !== 'literal').map(p => [p.type, p.value]));
@@ -90,7 +90,7 @@
             farmForcado = farmPocoes && salvoFarm?.forcado?.mapa ? salvoFarm.forcado : null;
         } catch (_) {}
         // O farm automático por falta de ouro sobrevive à recarga também nos modos combinados.
-        if (config.modo === 'sobrevivencia' || (!farmForcado && ['chefesXP', 'chefesMineracao', 'chefesPesca', 'chefesDungeon'].includes(config.modo === 'rotina' ? config.rotinaAtividade : config.modo))) { farmPocoes = false; farmForcado = null; }
+        if (['sobrevivencia', 'evento'].includes(config.modo) || (!farmForcado && ['chefesXP', 'chefesMineracao', 'chefesPesca', 'chefesDungeon'].includes(config.modo === 'rotina' ? config.rotinaAtividade : config.modo))) { farmPocoes = false; farmForcado = null; }
         const modoBase = () => config.modo === 'rotina' ? config.rotinaAtividade : config.modo;
         // Chefes + Dungeon alterna entre as fases 'globais' e 'dungeon'. A fase sobrevive à recarga.
         let dg = { fase: 'globais', semChaves: '', bloqueioAte: 0 };
@@ -151,7 +151,7 @@
             iniciarFarmPocoes(opcoes = {}) {
                 const forcado = opcoes.forcado ? { mapa: String(opcoes.mapa || ''), nome: String(opcoes.nome || opcoes.mapa || ''), alvo: Math.max(50, Math.min(500, Math.trunc(Number(opcoes.alvo) || 250))) } : null;
                 if (config.modo === 'sobrevivencia' || !core?.cfg.ligado) return false;
-                if (forcado ? !forcado.mapa : (['chefesXP', 'chefesMineracao', 'chefesPesca'].includes(atividade()) || modoBase() === 'chefesDungeon' || !core.cfg.farmarPocoes)) return false;
+                if (atividade() === 'evento' || (forcado ? !forcado.mapa : (['chefesXP', 'chefesMineracao', 'chefesPesca'].includes(atividade()) || modoBase() === 'chefesDungeon' || !core.cfg.farmarPocoes))) return false;
                 if (farmPocoes) return true;
                 farmPocoes = true; farmForcado = forcado; geracao++;
                 storage.setItem(FARM_KEY, JSON.stringify({ ativo: true, forcado }));
@@ -193,9 +193,9 @@
             pausar(motivo) { core?.pausar(); api.sync(); if (motivo) api.log(motivo); },
             status(mensagem) { core?.status(mensagem); },
             log(mensagem) { core?.log(mensagem); },
-            atacar() { if (core?.cfg.usarSkills && core.cfg.ligado && !core.bloqueado()) core.atacar(); },
-            manutencao() { return !!core?.manutencao(); },
-            emEncontro() { return ['globais', 'chefesXP', 'chefesMineracao', 'chefesPesca'].includes(atividade()) ? !!core?.emEncontro() : !!motores[atividade()]?.emEncontro?.(); },
+            atacar() { if (atividade() !== 'evento' && core?.cfg.usarSkills && core.cfg.ligado && !core.bloqueado()) core.atacar(); },
+            manutencao() { return atividade() !== 'evento' && !!core?.manutencao(); },
+            emEncontro() { return ['globais', 'chefesXP', 'chefesMineracao', 'chefesPesca', 'evento'].includes(atividade()) ? !!core?.emEncontro() : !!motores[atividade()]?.emEncontro?.(); },
             ativarPontosManuais() {
                 // Revoga o gasto inclusive para rotinas que já passaram por um await.
                 config.presetFarm = 'manual';

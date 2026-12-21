@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.42.3
+// @version      3.43.0
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -880,7 +880,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     const FARM_KEY = 'arcCompletoFarmPocoesV1';
     const DG_KEY = 'arcChefesDungeonV1';
     const PP_KEY = 'arcPepitaFaseV1';
-    const MODOS = { globais: 'Chefes globais', chefesXP: 'Chefes + Upar', chefesMineracao: 'Chefes + Mineração', chefesPesca: 'Chefes + Pescaria', chefesDungeon: 'Chefes + Dungeon', upar: 'Upar', sobrevivencia: 'Sobrevivência', pocoes: 'Farmar poções', dungeon: 'Dungeon', mapa: 'Chefes de mapa', pesca: 'Pescaria', mineracao: 'Mineração', pepita: 'Minerar (pepita)', rotina: 'Rotina completa' };
+    const MODOS = { globais: 'Chefes globais', chefesXP: 'Chefes + Upar', chefesMineracao: 'Chefes + Mineração', chefesPesca: 'Chefes + Pescaria', chefesDungeon: 'Chefes + Dungeon', upar: 'Upar', evento: 'Evento', sobrevivencia: 'Sobrevivência', pocoes: 'Farmar poções', dungeon: 'Dungeon', mapa: 'Chefes de mapa', pesca: 'Pescaria', mineracao: 'Mineração', pepita: 'Minerar (pepita)', rotina: 'Rotina completa' };
     function diaBrasilia(data = new Date()) {
         const partes = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(data);
         const valor = Object.fromEntries(partes.filter(p => p.type !== 'literal').map(p => [p.type, p.value]));
@@ -961,7 +961,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             farmForcado = farmPocoes && salvoFarm?.forcado?.mapa ? salvoFarm.forcado : null;
         } catch (_) {}
         // O farm automático por falta de ouro sobrevive à recarga também nos modos combinados.
-        if (config.modo === 'sobrevivencia' || (!farmForcado && ['chefesXP', 'chefesMineracao', 'chefesPesca', 'chefesDungeon'].includes(config.modo === 'rotina' ? config.rotinaAtividade : config.modo))) { farmPocoes = false; farmForcado = null; }
+        if (['sobrevivencia', 'evento'].includes(config.modo) || (!farmForcado && ['chefesXP', 'chefesMineracao', 'chefesPesca', 'chefesDungeon'].includes(config.modo === 'rotina' ? config.rotinaAtividade : config.modo))) { farmPocoes = false; farmForcado = null; }
         const modoBase = () => config.modo === 'rotina' ? config.rotinaAtividade : config.modo;
         // Chefes + Dungeon alterna entre as fases 'globais' e 'dungeon'. A fase sobrevive à recarga.
         let dg = { fase: 'globais', semChaves: '', bloqueioAte: 0 };
@@ -1022,7 +1022,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             iniciarFarmPocoes(opcoes = {}) {
                 const forcado = opcoes.forcado ? { mapa: String(opcoes.mapa || ''), nome: String(opcoes.nome || opcoes.mapa || ''), alvo: Math.max(50, Math.min(500, Math.trunc(Number(opcoes.alvo) || 250))) } : null;
                 if (config.modo === 'sobrevivencia' || !core?.cfg.ligado) return false;
-                if (forcado ? !forcado.mapa : (['chefesXP', 'chefesMineracao', 'chefesPesca'].includes(atividade()) || modoBase() === 'chefesDungeon' || !core.cfg.farmarPocoes)) return false;
+                if (atividade() === 'evento' || (forcado ? !forcado.mapa : (['chefesXP', 'chefesMineracao', 'chefesPesca'].includes(atividade()) || modoBase() === 'chefesDungeon' || !core.cfg.farmarPocoes))) return false;
                 if (farmPocoes) return true;
                 farmPocoes = true; farmForcado = forcado; geracao++;
                 storage.setItem(FARM_KEY, JSON.stringify({ ativo: true, forcado }));
@@ -1064,9 +1064,9 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             pausar(motivo) { core?.pausar(); api.sync(); if (motivo) api.log(motivo); },
             status(mensagem) { core?.status(mensagem); },
             log(mensagem) { core?.log(mensagem); },
-            atacar() { if (core?.cfg.usarSkills && core.cfg.ligado && !core.bloqueado()) core.atacar(); },
-            manutencao() { return !!core?.manutencao(); },
-            emEncontro() { return ['globais', 'chefesXP', 'chefesMineracao', 'chefesPesca'].includes(atividade()) ? !!core?.emEncontro() : !!motores[atividade()]?.emEncontro?.(); },
+            atacar() { if (atividade() !== 'evento' && core?.cfg.usarSkills && core.cfg.ligado && !core.bloqueado()) core.atacar(); },
+            manutencao() { return atividade() !== 'evento' && !!core?.manutencao(); },
+            emEncontro() { return ['globais', 'chefesXP', 'chefesMineracao', 'chefesPesca', 'evento'].includes(atividade()) ? !!core?.emEncontro() : !!motores[atividade()]?.emEncontro?.(); },
             ativarPontosManuais() {
                 // Revoga o gasto inclusive para rotinas que já passaram por um await.
                 config.presetFarm = 'manual';
@@ -1343,7 +1343,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     // ficam na página de verdade (unsafeWindow). Sem isso o bot não enxergava a categoria e não vendia nada.
     const JOGO = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
 
-    const VERSAO = '2.16.8';
+    const VERSAO = '2.17.0';
     const RT = globalThis.ARCCompletoRuntime;
     const TITULO_ORIG = document.title;
     // ===================== AJUSTES =====================
@@ -1568,6 +1568,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         return !visivel(document.querySelector('.wbr-in')) && !visivel(document.getElementById('wbrRound'));
     }
     function usarPocoes() {
+        if (RT?.atividadeAtual() === 'evento') return;
         const hp = porcentagem('rpv-hp');
         if (!(hp > 0)) return; // poções não ressuscitam o herói
         const tipos = [
@@ -1625,6 +1626,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         return false;
     }
     function usarHabilidades() {
+        if (RT?.atividadeAtual() === 'evento') return;
         if (!pode('qualquer-skill', SKILL_GAP_MS)) return;          // uma por vez, pra o jogo não engolir o clique
         try {
             if (usarCartaPronta()) return;
@@ -1777,14 +1779,14 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         if (janelaChefeAberta() && pode('fechar', 1500)) clicar(document.querySelector('.wb-abox .wb-x'));
     }
 
-    const modoGlobal = () => !RT || ['globais', 'chefesXP', 'chefesMineracao', 'chefesPesca'].includes(RT.atividadeAtual());
+    const modoGlobal = () => !RT || ['globais', 'chefesXP', 'chefesMineracao', 'chefesPesca', 'evento'].includes(RT.atividadeAtual());
     function campoXP() {
         const modo = RT?.atividadeAtual();
         if (modo === 'chefesPesca') {
             const pesca = RT.motores.chefesPesca;
             return pesca?.somenteChefes() ? null : pesca;
         }
-        return ['chefesXP', 'chefesMineracao'].includes(modo) ? RT.motores[modo] : null;
+        return ['chefesXP', 'chefesMineracao', 'evento'].includes(modo) ? RT.motores[modo] : null;
     }
     let entradaXPAte = 0;
     function concluirProgressaoCampo() {
@@ -1797,6 +1799,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     // 2.13.0: nos modos combinados a espera para em intervalos para vendas, ovos e poções,
     // do mesmo jeito que para pelo chefe. Antes nada disso rodava e a mochila e a banca enchiam.
     function manutencaoMista() {
+        if (RT?.atividadeAtual() === 'evento') return false;
         if (!RT || comprando || captchaDesde || naArena() || sorteioAberto() || listaAberta()) return false;
         const xp = campoXP();
         if (xp?.ocupado?.()) return false;          // aguarda a fisgada, coleta, troca ou conserto
@@ -1858,10 +1861,10 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         }
         return entradaBaixaVida;
     }
-    function botaoBaixaVida() {
+    function botaoBaixaVida(limite = 80) {
         for (const linha of todos('#wbRows .wb-row.alive')) {
             const hp = parseInt(txt(linha.querySelector('.wb-pct')), 10), botao = linha.querySelector('.wb-join');
-            if (Number.isFinite(hp) && hp < 80 && visivel(botao) && !botao.disabled && !chefeIgnorado(botao)) return botao;
+            if (Number.isFinite(hp) && hp < limite && visivel(botao) && !botao.disabled && !chefeIgnorado(botao)) return botao;
         }
         return null;
     }
@@ -1880,6 +1883,21 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             clicar(document.querySelector('.wb-tab-fav'));
         }
         return null;
+    }
+    function procurarEvento(xp) {
+        const ev = document.querySelector('.wb-tab-ev');
+        if (!ev) { status('aguardando a aba Evento carregar'); return; }
+        if (!ev.classList.contains('on')) { clicar(ev); status('procurando chefe de Evento com HP < 90%'); return; }
+        const entrar = botaoBaixaVida(90);
+        if (!entrar) {
+            status('aguardando chefe de Evento com HP < 90%');
+            xp?.aguardar(() => cfg.entrarChefes && !naArena() && !sorteioAberto() && !captchaDesde &&
+                !(listaAberta() && botaoBaixaVida(90)));
+            return;
+        }
+        if (xp) { xp.interromper(); entradaXPAte = Date.now() + 7000; }
+        clicar(entrar); entradas++;
+        status('chefe de Evento com HP < 90%: entrando');
     }
     function procurarChefe() {
         if (!pode('busca', BUSCA_MS)) return;
@@ -1904,6 +1922,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             }
             return;
         }
+        if (RT?.atividadeAtual() === 'evento') { procurarEvento(xp); return; }
 
         const fav = abaFavoritos();
         if (!cfg.entrarBaixaVida && buscaBaixaVida) { buscaBaixaVida = null; clicar(fav); return; }
@@ -2884,7 +2903,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     // Modos em que a Caçada fica sempre ligada (a chave do painel aparece travada).
     function cacadaObrigatoria() {
         const modo = RT?.atividadeAtual();
-        return !(RT && ['dungeon', 'pesca', 'mineracao', 'pepita', 'upar', 'pocoes', 'chefesXP', 'chefesMineracao', 'chefesPesca', 'sobrevivencia'].includes(modo));
+        return !(RT && ['dungeon', 'pesca', 'mineracao', 'pepita', 'upar', 'evento', 'pocoes', 'chefesXP', 'chefesMineracao', 'chefesPesca', 'sobrevivencia'].includes(modo));
     }
     function garantirCacadaSempreQuePossivel() {
         if (cfg.ligado && cacadaObrigatoria() && !cfg.cacada) { cfg.cacada = true; salvar(); try { desenharFuncoes(); } catch (_) {} }
@@ -2935,7 +2954,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             }
             fecharLuta();                      // saiu da arena: guarda o resultado no relatório
             autoLigadoNestaArena = false;      // saiu da arena: na próxima entrada liga de novo
-            if (['chefesXP', 'chefesMineracao'].includes(RT?.atividadeAtual()) || (RT?.atividadeAtual() === 'chefesPesca' && campoXP())) {
+            if (['chefesXP', 'chefesMineracao', 'evento'].includes(RT?.atividadeAtual()) || (RT?.atividadeAtual() === 'chefesPesca' && campoXP())) {
                 if (!cfg.entrarChefes) { campoXP()?.interromper(); if (checarServicos()) return; status('entrada em chefes desligada · ative em Funções'); return; }
                 if (manutencaoMista()) return;
                 procurarChefe();
@@ -2956,7 +2975,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         }
     }
     function vigiarSkillsGlobais() {
-        if (!cfg.ligado || !cfg.usarSkills || captchaDesde || comprando) return;
+        if (RT?.atividadeAtual() === 'evento' || !cfg.ligado || !cfg.usarSkills || captchaDesde || comprando) return;
         if (RT && (!modoGlobal() || RT.core.buildAtiva() !== RT.buildNecessaria())) return;
         if (naArena() && !sorteioAberto()) usarHabilidades();
     }
@@ -2976,7 +2995,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         for (const el of alvos) if (el) observarVida.observe(el, { attributeFilter: ['style'] });
     }
     function vigiarVida() {
-        const usar = cfg.usarPocoes || RT?.atividadeAtual() === 'chefesXP';
+        const usar = RT?.atividadeAtual() !== 'evento' && (cfg.usarPocoes || RT?.atividadeAtual() === 'chefesXP');
         sincronizarBarras(cfg.ligado && usar && !captchaDesde &&
             ['upar', 'sobrevivencia', 'chefesXP'].includes(RT?.atividadeAtual()));
         if (!cfg.ligado || !usar || captchaDesde) return;
@@ -3537,6 +3556,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         },
         checarServicos,
         manutencao() {
+            if (RT.atividadeAtual() === 'evento') return false;
             if (!cfg.ligado || comprando || captchaDesde || RT.emEncontro() || sorteioAberto()) return false;
             if (checarCompraPocoes()) return true;
             if (!cfg.comprarPocoes && cfg.farmarPocoes && pode('farm-pocoes', 5000) && faltando().length && RT.iniciarFarmPocoes?.()) return true;
@@ -5868,12 +5888,12 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
 (function () {
     'use strict';
     if (window.top !== window.self) return;     // só roda na página principal, nunca dentro do iframe do mapa
-    const VERSAO = '0.33.1';
+    const VERSAO = '0.34.0';
     const RT = globalThis.ARCCompletoRuntime;
-    const MODOS = ['upar', 'chefesXP', 'mapa', 'pocoes'];
+    const MODOS = ['upar', 'chefesXP', 'evento', 'mapa', 'pocoes'];
     let campoMisto = null, geracaoCampo = 0, tarefaCampo = null;
     let chefeProgressaoMisto = null;
-    const campoPermitido = () => RT?.atividadeAtual() !== 'chefesXP' || !!campoMisto?.permitido();
+    const campoPermitido = () => !['chefesXP', 'evento'].includes(RT?.atividadeAtual()) || !!campoMisto?.permitido();
 
     // ===================== AJUSTES =====================
     const PADRAO = {
@@ -7064,7 +7084,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
 
     // Grupo e progressão em campo. Todas as ações passam pela atividade Upar.
     const jogoUp=()=>typeof unsafeWindow==='undefined'?window:unsafeWindow;
-    const emUp=()=>cfg.ligado&&(!RT||['upar','chefesXP'].includes(RT.atividadeAtual())&&RT.canAct(RT.atividadeAtual()));
+    const emUp=()=>cfg.ligado&&(!RT||['upar','chefesXP','evento'].includes(RT.atividadeAtual())&&RT.canAct(RT.atividadeAtual()));
     const opcaoUp=k=>RT?RT.config[k]:cfg[k];
     const buscarPartyMelhor=()=>(RT?RT.core?.cfg?.buscarPartyMelhor:cfg.buscarPartyMelhor)!==false;
     const escolhaCampo=()=>RT?.config.campos?.[RT.atividadeAtual()] || {modo:'automatico',mapa:''};
@@ -8001,7 +8021,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     // Revogar a autorização invalida os awaits e cliques de uma tarefa de campo antiga.
     function criarEsperaChefes(motor) {
         let livre = null;
-        const permitido = () => !!livre && RT.canAct('chefesXP') &&
+        const permitido = () => !!livre && RT.canAct(['chefesXP', 'evento']) &&
             (!ocupado || !tarefaCampo || tarefaCampo.geracao === geracaoCampo) && livre();
         function interromper() {
             if (!livre) return;
@@ -8039,7 +8059,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             parar() { coletandoRara=false; RT.motores.mineracao?.raras?.parar(); pausaAuto = false; if (autoLigado()) botaoAuto()?.click(); },
         };
         campoMisto = criarEsperaChefes(motor);
-        RT.registrar('chefesXP', campoMisto);
+        RT.registrar('chefesXP', campoMisto); RT.registrar('evento', campoMisto);
         RT.registrar('upar', motor); RT.registrar('mapa', motor); RT.registrar('pocoes', motor);
         return;
     }
@@ -13310,6 +13330,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             globais: 'Entra nos favoritos dos chefes globais, com o fluxo já existente.',
             sobrevivencia: 'Usa poções e, se ativados, compra no Magnus e choca ovos na Fox. Ative Tomar poções em Funções e defina os limites em Ajustes → Poções. Zero desativa o recurso. O automático do jogo continua sob seu controle.',
             upar: 'Caça e troca de mapa pelo nível. Usa os atalhos de skills e buffs de Ajustes, para qualquer classe. Mantém a build salva e tenta minerar jazidas visíveis de nível compatível com vida ≥ 85%.',
+            evento: 'Upa no campo como no modo Upar, usando o Automático nativo. Não usa poções, skills, buffs, cartas, vendas, ovos nem distribuição de pontos pelo bot. Consulta somente a aba Evento e entra no chefe quando ele estiver com HP < 90% (89% entra; 90% não). Favoritos e T3 não têm prioridade neste modo.',
             gravacao: 'Demonstre uma rotina manual com o bot pausado. Registra posições, cliques e menus nesta aba. Marque etapas e baixe o JSON para análise.',
             aprendizado: 'Grava uma partida manual, inclusive a Tumba. Aplique antes de entrar. O bot fica inativo e o gravador começa sozinho ao detectar a Dungeon.',
             dungeon: 'Repete a dungeon até acabar as chaves ou atingir a condição de parada. Com rota gravada, refaz o trajeto da sua partida manual e luta quando houver monstros; sem ela, usa o modo automático.',
@@ -13497,7 +13518,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.42.3';
+    const VERSAO = '3.43.0';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',

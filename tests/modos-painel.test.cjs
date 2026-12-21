@@ -46,7 +46,7 @@ function painel(valores = new Map()) {
 test('painel abre na escolha de modo e mostra opções específicas sem duplicar a tela', () => {
     const h = painel();
     assert.equal(h.$('arc-modos').className, 'pag on');
-    assert.equal(h.$('arc-modo-escolha').children.length, 14);
+    assert.equal(h.$('arc-modo-escolha').children.length, 15);
     h.$('arc-modo-escolha').value = 'sobrevivencia';
     h.$('arc-modos').listeners.change({ target: h.$('arc-modo-escolha') });
     assert.equal(h.$('arc-modo-build').disabled, true);
@@ -180,6 +180,21 @@ test('indicador T3/Evento mostra nome, HP, horário e resultado sem confundir cl
     assert.match(textoEntradaBaixaVida({ ...base, estado: 'confirmada', confirmadaEm: Date.UTC(2026, 11, 20, 12, 0, 2) }), /confirmada na arena: Cristalith · HP 50%/);
     assert.match(textoEntradaBaixaVida({ ...base, estado: 'nao_confirmada' }), /não confirmada em 30 s: Cristalith · HP 50% · clique às/);
 });
+test('Evento aparece no painel com regra própria, sem opções de pontos ou mapa', () => {
+    const h = painel(), anterior = global.location; let recargas = 0;
+    global.location = { reload() { recargas++; } };
+    try {
+        h.$('arc-modo-escolha').value = 'evento'; h.$('arc-modos').listeners.change({ target: h.$('arc-modo-escolha') });
+        assert.match(h.$('arc-modo-descricao').textContent, /HP < 90%/);
+        assert.match(h.$('arc-modo-descricao').textContent, /Automático nativo/);
+        assert.equal(h.$('arc-farm-op').hidden, true); assert.equal(h.$('arc-campo-op').hidden, true);
+        assert.equal(h.$('arc-chefesxp-baixa-vida-op').hidden, true);
+        assert.equal(h.$('arc-modo-build').value, '1');
+        h.$('arc-modo-aplicar').click();
+        assert.equal(JSON.parse(h.valores.get(CHAVE)).modo, 'evento'); assert.equal(recargas, 1);
+    } finally { global.location = anterior; }
+});
+
 test('aplicar mapa fixo acima do nível é recusado; um mapa válido pausa, salva e recarrega', () => {
     const h = painel(); let recargas = 0;
     const anterior = global.location; global.location = { reload() { recargas++; } };

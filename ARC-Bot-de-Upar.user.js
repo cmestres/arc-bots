@@ -15,12 +15,12 @@
 (function () {
     'use strict';
     if (window.top !== window.self) return;     // só roda na página principal, nunca dentro do iframe do mapa
-    const VERSAO = '0.33.1';
+    const VERSAO = '0.34.0';
     const RT = globalThis.ARCCompletoRuntime;
-    const MODOS = ['upar', 'chefesXP', 'mapa', 'pocoes'];
+    const MODOS = ['upar', 'chefesXP', 'evento', 'mapa', 'pocoes'];
     let campoMisto = null, geracaoCampo = 0, tarefaCampo = null;
     let chefeProgressaoMisto = null;
-    const campoPermitido = () => RT?.atividadeAtual() !== 'chefesXP' || !!campoMisto?.permitido();
+    const campoPermitido = () => !['chefesXP', 'evento'].includes(RT?.atividadeAtual()) || !!campoMisto?.permitido();
 
     // ===================== AJUSTES =====================
     const PADRAO = {
@@ -1207,7 +1207,7 @@
 
     // Grupo e progressão em campo. Todas as ações passam pela atividade Upar.
     const jogoUp=()=>typeof unsafeWindow==='undefined'?window:unsafeWindow;
-    const emUp=()=>cfg.ligado&&(!RT||['upar','chefesXP'].includes(RT.atividadeAtual())&&RT.canAct(RT.atividadeAtual()));
+    const emUp=()=>cfg.ligado&&(!RT||['upar','chefesXP','evento'].includes(RT.atividadeAtual())&&RT.canAct(RT.atividadeAtual()));
     const opcaoUp=k=>RT?RT.config[k]:cfg[k];
     const buscarPartyMelhor=()=>(RT?RT.core?.cfg?.buscarPartyMelhor:cfg.buscarPartyMelhor)!==false;
     const escolhaCampo=()=>RT?.config.campos?.[RT.atividadeAtual()] || {modo:'automatico',mapa:''};
@@ -2144,7 +2144,7 @@
     // Revogar a autorização invalida os awaits e cliques de uma tarefa de campo antiga.
     function criarEsperaChefes(motor) {
         let livre = null;
-        const permitido = () => !!livre && RT.canAct('chefesXP') &&
+        const permitido = () => !!livre && RT.canAct(['chefesXP', 'evento']) &&
             (!ocupado || !tarefaCampo || tarefaCampo.geracao === geracaoCampo) && livre();
         function interromper() {
             if (!livre) return;
@@ -2182,7 +2182,7 @@
             parar() { coletandoRara=false; RT.motores.mineracao?.raras?.parar(); pausaAuto = false; if (autoLigado()) botaoAuto()?.click(); },
         };
         campoMisto = criarEsperaChefes(motor);
-        RT.registrar('chefesXP', campoMisto);
+        RT.registrar('chefesXP', campoMisto); RT.registrar('evento', campoMisto);
         RT.registrar('upar', motor); RT.registrar('mapa', motor); RT.registrar('pocoes', motor);
         return;
     }

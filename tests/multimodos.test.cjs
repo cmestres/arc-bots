@@ -128,7 +128,7 @@ test('upar não cria painel antigo e usa o combate compartilhado sem distribuir 
       entregarMissoes = async () => false;
       cuidarDoSpot = async () => globalThis.spotTestado = true;
       if (RT) { const motor = {`));
-    assert.deepEqual(Object.keys(h.runtime.motores), ['chefesXP', 'upar', 'mapa', 'pocoes']);
+    assert.deepEqual(Object.keys(h.runtime.motores), ['chefesXP', 'evento', 'upar', 'mapa', 'pocoes']);
     await h.context.upTeste.tarefas();
     assert.equal(h.context.spotTestado, true);
     h.context.upTeste.usarHabilidades(); assert.equal(h.acoes.ataque, 1);

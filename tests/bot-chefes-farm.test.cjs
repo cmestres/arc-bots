@@ -112,8 +112,9 @@ function bot({ config = {}, sorteio = false, busy = false, hp = 30, mp = 100, re
     const source = fs.readFileSync(path.join(__dirname, '../ARC-Bot-de-Chefes.user.js'), 'utf8');
     vm.runInNewContext(source.replace(/\}\)\(\);\s*$/, `
       globalThis.api = { cfg, tick, procurarChefe, usarPocoes, usarHabilidades, lerChat, cuidarDosOvos, ligarCac, reporPocoes, rodarOvos,
+        modoAtual: () => RT?.atividadeAtual?.(),
         registrarEntradaBaixaVida, confirmarEntradaBaixaVida, entradaBaixaVida: () => entradaBaixaVida,
-        acompanharLuta, fecharLuta, atualizarPainel, desenharRelatorio, rel: () => rel,
+        acompanharLuta, fecharLuta, atualizarPainel, desenharRelatorio, garantirAutomatico, rel: () => rel,
         infoItem, destinoVenda, perfilVendaAtual, definirPerfilVendas,
         isBusy: () => comprando, setBusy: (v) => { comprando = v; }, setSearch: (fn) => { procurarChefe = fn; }, TICK_MS, SKILL_GAP_MS, POCAO_CD_MS };
     })();`), context);
@@ -130,12 +131,12 @@ test('as poções continuam na espera, no sorteio e enquanto uma tarefa de fundo
 });
 
 test('a navegação de chefes globais inclui Chefes + Upar', () => {
-    for (const modo of ['upar', 'dungeon', 'mapa', 'globais', 'chefesXP']) {
+    for (const modo of ['upar', 'dungeon', 'mapa', 'globais', 'chefesXP', 'evento']) {
         const runtime = criarRuntime({ storage: { getItem: () => JSON.stringify({ modo }), setItem() {} } });
         runtime.prepararModo = () => true;
         const h = bot({ runtime, config: { entrarChefes: true } });
         let buscas = 0; h.api.setSearch(() => buscas++); h.api.tick();
-        assert.equal(buscas, ['globais', 'chefesXP'].includes(modo) ? 1 : 0);
+        assert.equal(buscas, ['globais', 'chefesXP', 'evento'].includes(modo) ? 1 : 0);
     }
 });
 
@@ -837,6 +838,38 @@ test('T3 e Evento entram sem favorito abaixo de 80%, após priorizar favoritos e
     a.h.s.now += 5000; a.avanca(); assert.ok(a.h.s.clicks.includes('aba-t3'));
     a = ambiente(); a.h.api.cfg.entrarBaixaVida = false; a.avanca();
     assert.ok(!a.h.s.clicks.includes('aba-t3'));
+});
+
+test('modo Evento entra somente no Evento abaixo de 90%, sem poções/skills e com Automático nativo', () => {
+    const runtime = criarRuntime({ storage: { getItem: () => JSON.stringify({ modo: 'evento' }), setItem() {} } });
+    const h = bot({ runtime, config: { entrarChefes: true, usarPocoes: true, usarSkills: true, ovos: true, comprarPocoes: true } });
+    let interrompido = 0, aguardando = 0;
+    runtime.registrar('evento', { acompanhar() {}, podeConsultar: () => true, consultar() {}, navegando: () => false,
+        interromper() { interrompido++; }, aguardar() { aguardando++; } });
+    const fav = h.el('fav'), ev = h.el('ev'), auto = h.el('auto'); ev.classList.add('on');
+    let linhas = [];
+    const consulta = h.document.querySelector, todas = h.document.querySelectorAll;
+    h.document.querySelector = sel => sel === '.wb-tab-fav' ? fav : sel === '.wb-tab-ev' ? ev : sel === 'button.rcb-auto' ? auto : consulta(sel);
+    h.document.querySelectorAll = sel => sel === '#wbRows .wb-row.alive' ? linhas : todas(sel);
+    function linha(nome, hp) {
+        const botao = h.el('join-' + nome, 'Entrar'), row = h.el('row-' + nome);
+        botao.closest = () => row;
+        row.querySelector = sel => sel === '.wb-join' ? botao : sel === '.wb-pct' ? h.el('hp', hp + '%') : sel.includes('.wb-name') ? h.el('nome', nome) : null;
+        return row;
+    }
+    linhas = [linha('Evento', 90)];
+    assert.equal(runtime.atividadeAtual(), 'evento'); assert.equal(h.api.modoAtual(), 'evento');
+    h.api.procurarChefe();
+    assert.equal(h.s.clicks.length, 0, '90% não entra e Favorito não tem prioridade: ' + JSON.stringify(h.s.clicks));
+    assert.equal(aguardando, 1);
+    linhas = [linha('Evento', 89)]; h.s.now += 1000;
+    h.api.procurarChefe();
+    assert.ok(h.s.clicks.includes('join-Evento')); assert.ok(!h.s.clicks.includes('join-Favorito'));
+    assert.equal(interrompido, 1);
+    h.s.clicks = []; h.api.usarPocoes(); h.api.usarHabilidades(); runtime.atacar();
+    assert.equal(h.s.clicks.length, 0, 'mesmo com as opções globais ligadas, poções e skills ficam bloqueadas');
+    assert.equal(runtime.manutencao(), false, 'vendas, ovos e manutenção não rodam no Evento');
+    h.api.garantirAutomatico(); assert.ok(h.s.clicks.includes('auto'), 'o Automático nativo continua sendo ligado');
 });
 
 test('indicador T3/Evento diferencia clique, arena correta, arena errada e timeout', () => {
