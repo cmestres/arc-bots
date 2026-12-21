@@ -211,3 +211,29 @@ test('sem ouro e sem minhocas (ou já pescou), desliga e avisa no celular',()=>{
         assert.equal(h.avisos.length,1);assert.equal(h.avisos[0][0],'ARC: mineração parada sem ouro');
     }
 });
+
+// ===== 3.42.1: Osric no visual HD2D =====
+test('no HD2D o clique no Osric usa a câmera do jogo, não o ponto gravado do 2D',()=>{
+    const eventos=[];
+    const estilo={getComputedStyle:()=>({visibility:'visible'})};
+    const wdoc={defaultView:estilo};
+    const c={clientWidth:2000,clientHeight:1000,ownerDocument:wdoc,isConnected:true,hidden:false,getClientRects:()=>[1],
+        getBoundingClientRect:()=>({left:0,top:0,width:2000,height:1000}),tagName:'CANVAS',dispatchEvent:e=>eventos.push(e)};
+    wdoc.querySelectorAll=()=>[c];wdoc.elementFromPoint=()=>c;
+    const P=[1/1000,0,0,0, 0,0,0,0, 0,-1/1000,1,0, -0.4,0.25,0,1];
+    const I=[1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1];
+    class Ev{constructor(type,o){Object.assign(this,o,{type});}}
+    const w={document:wdoc,innerWidth:2000,innerHeight:1000,PointerEvent:Ev,MouseEvent:Ev,
+        VT_MAPA:{nome:'minas_profundas',ks:1.3},VT_MP:{_dbg:()=>({x:368,y:215})},
+        VT_HD2D:{ativo:true,cam:{projectionMatrix:{elements:P},matrixWorldInverse:{elements:I},updateMatrixWorld(){}}}};
+    const f={contentWindow:w,hidden:false,ownerDocument:{defaultView:estilo},getClientRects:()=>[1],getBoundingClientRect:()=>({left:0,top:0})};
+    const doc={defaultView:estilo,querySelector:s=>s==='#vtCampo'?f:null,querySelectorAll:()=>[],elementFromPoint:()=>f};
+    const ui=interfaceJogo(doc,w);
+    assert.equal(ui.falarOsric([19,11]),true);
+    const clique=eventos.find(e=>e.type==='click');
+    assert.equal(Math.round(clique.clientX),1011);assert.equal(Math.round(clique.clientY),508);
+    // Sem HD2D volta ao ponto gravado (394,187 com a câmera presa no canto).
+    eventos.length=0;w.VT_HD2D.ativo=false;
+    assert.equal(ui.falarOsric([19,11]),true);
+    assert.equal(Math.round(eventos.find(e=>e.type==='click').clientX),Math.round(394*1.3));
+});
