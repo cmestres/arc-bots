@@ -1,0 +1,104 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const {criar,interfaceJogo,criarEsperaChefes}=require('../unificado/mineracao');
+
+// Mesmo cenário do Osric de conserto-osric.test.cjs, com saldo de ouro.
+function simular({preco='3.240',dur=0,saldo=null,modo='mineracao'}={}){
+    let tempo=0,aberto=false,painel=true,pago=0,pos=[32,29],viagens=0;
+    const pausas=[],logs=[];
+    const doc={body:{},defaultView:{getComputedStyle:()=>({visibility:'visible'})}};
+    const elemento=texto=>({innerText:texto,ownerDocument:doc,getClientRects:()=>aberto?[1]:[],
+        closest:()=>null,getAttribute:()=>null,querySelector:()=>null});
+    const janela=elemento('');
+    Object.defineProperty(janela,'innerText',{get:()=>'Ferreiro OSRIC · MINERAÇÃO · NV 3 SUA PICARETA Picareta de Ferro Durabilidade '+dur+' / 81 Próxima Forjar'});
+    const botao={...elemento('Consertar · '+preco+' ouro'),parentElement:janela,click(){pago++;}};
+    doc.querySelectorAll=()=>[botao];
+    const ui={ferreiro:interfaceJogo(doc).ferreiro,ouro:()=>saldo,
+        ler:()=>({mina:true,pos,el:painel?{}:null,info:painel?{dur,max:81,xp:10,nv:3}:null}),
+        abrir(){painel=true;},fechar(){painel=aberto=false;return true;},
+        campo(origem,p,npc){if(p && p[0]===20 && p[1]===12){viagens++;pos=p;}if(npc?.osric)aberto=true;return true;}};
+    const rt={config:{consertarPicareta:true},status(){},log:m=>logs.push(m),
+        canAct:()=>true,prepararColeta:()=>true,prepararModo:()=>true,pausar:m=>pausas.push(m)};
+    const motor=criar(rt,ui,()=>tempo,{ler:()=>[],osric:()=>({osric:true}),limpar(){},ocupado:()=>false},{modo});
+    return {pausas,logs,motor,get pago(){return pago;},get viagens(){return viagens;},
+        saldo(v){saldo=v;},rodar(n){for(let i=0;i<n&&!pausas.length;i++){motor.tick();tempo+=2000;}}};
+}
+
+test('sem ouro para o conserto não clica em Consertar e avisa o saldo',()=>{
+    const h=simular({saldo:2716});h.rodar(8);
+    assert.equal(h.pago,0);
+    assert.match(h.pausas[0],/Ouro insuficiente.*2\.716 de 3\.240\. Nenhum ouro gasto/);
+});
+test('com saldo suficiente ou ilegível o conserto segue como antes',()=>{
+    for(const saldo of [3240,50000,null]){
+        const h=simular({saldo});h.rodar(5);assert.equal(h.pago,1,String(saldo));
+    }
+});
+test('depois de ver o preço, não volta ao Osric enquanto falta ouro',()=>{
+    const h=simular({saldo:100});h.rodar(8);
+    assert.equal(h.viagens,1);h.pausas.length=0;
+    h.motor.parar();h.rodar(6);
+    assert.equal(h.viagens,1);assert.match(h.pausas[0],/Ouro insuficiente/);
+});
+
+test('interface lê a carteira do HUD e só as mensagens novas do chat',()=>{
+    const linhas=[{innerText:'06:08 ESSA JAZIDA NÃO ESTÁ CEDENDO'}];
+    const doc={defaultView:{getComputedStyle:()=>({visibility:'visible'})},
+        querySelector:sel=>sel==='.rhb-ouro b'?{innerText:'2.716'}:null,
+        querySelectorAll:sel=>sel==='#hudSysMsgs .fc-msg'?linhas:[]};
+    const ui=interfaceJogo(doc);
+    assert.equal(ui.ouro(),2716);
+    assert.deepEqual(ui.novasMensagens(),[]);
+    linhas.push({innerText:'Pepita de Ouro! +11.000 de ouro'});
+    assert.deepEqual(ui.novasMensagens(),['Pepita de Ouro! +11.000 de ouro']);
+    assert.deepEqual(ui.novasMensagens(),[]);
+});
+
+test('Chefes + Mineração tenta minerar de novo 10 min após uma suspensão, sem ouro só com saldo',()=>{
+    let t=0,saldo=1000,pago=0;const logs=[];
+    const loja={b:{click(){pago++;},getAttribute:()=>null,closest:()=>null},valor:3240,dur:0,max:81,el:{}};
+    const ui={ouro:()=>saldo,ferreiro:()=>loja,fechar:()=>true,cancelar(){},
+        agendaChefes:()=>({pronta:true,chefes:[{key:'a',nome:'A',vivo:false,proximoEm:t+3600000}]}),
+        fecharChefes:()=>true,favoritosAtuais:()=>null,
+        ler:()=>({mina:true,pos:[20,12],el:{},info:{dur:0,max:81,nv:3,xp:10}})};
+    const rt={config:{consertarPicareta:true},log:m=>logs.push(m),status(){},canAct:()=>true,emEncontro:()=>false,
+        prepararColeta:()=>true,prepararModo:()=>true};
+    const m=criarEsperaChefes(rt,ui,()=>t,null);
+    const ciclo=()=>{m.aguardar(()=>true);for(let i=0;i<6;i++){m.acompanhar();m.tick();t+=1000;}};
+    ciclo();
+    assert.equal(pago,0);assert.match(m.resumo(),/suspensa: Ouro insuficiente/);
+    t+=600001;ciclo();
+    assert.match(m.resumo(),/suspensa/,'sem saldo continua suspensa');assert.equal(pago,0);
+    saldo=5000;t+=600001;ciclo();
+    assert.ok(logs.some(l=>l.includes('nova tentativa')));
+    assert.equal(pago,1);
+});
+
+// Campo com uma jazida sempre visível que nunca rende XP.
+function campo({cedendo=false}={}){
+    let t=0,painel=false,cliques=0,pos=[25,25];const pausas=[],logs=[],estados=[],msgs=[];let vistas=0;
+    const ui={ouro:()=>50000,
+        novasMensagens(){const n=msgs.slice(vistas);vistas=msgs.length;return n;},
+        ler:()=>({mina:true,pos,el:painel?{}:null,info:painel?{dur:50,max:81,nv:3,xp:1386}:null}),
+        abrir(){painel=true;},fechar(){painel=false;return true;},prepararPainel:()=>true,
+        campo(_,p,r){if(r){cliques++;if(cedendo)msgs.push('ESSA JAZIDA NÃO ESTÁ CEDENDO — CONFIRA A PICARETA');}return true;},
+        andar:(_,p)=>{pos=p.slice(0,2);return true;},alcance:()=>[18,10]};
+    const radar={ler:()=>[{s:'Jazida de Ferro',nv:1,x:40+(cliques%4)*150,y:60,t,dist:10}],limpar(){},ocupado:()=>false,disponivel:()=>true};
+    const rt={config:{consertarPicareta:true,alternarMina:false},log:m=>logs.push(m),status:m=>estados.push(m),
+        canAct:()=>true,prepararColeta:()=>true,prepararModo:()=>true,pausar:m=>pausas.push(m),core:{cfg:{}}};
+    const motor=criar(rt,ui,()=>t,radar,{modo:'mineracao'});
+    return {pausas,logs,estados,get t(){return t;},rodar(ms){const fim=t+ms;while(t<fim && !pausas.length){motor.tick();t+=210;}}};
+}
+test('sem XP no campo espera as jazidas renascerem antes de desligar',()=>{
+    const h=campo();h.rodar(5*60000);
+    assert.deepEqual(h.pausas,[],'não desliga nos primeiros 5 min');
+    assert.ok(h.logs.some(l=>l.includes('Aguardando 2 min')));
+    h.rodar(20*60000);
+    assert.match(h.pausas[0]||'',/tentativas sem XP/);
+});
+test('jazidas que "não estão cedendo" não contam como campo esgotado',()=>{
+    const h=campo({cedendo:true});h.rodar(4*60000);
+    assert.deepEqual(h.pausas,[]);
+    assert.ok(!h.logs.some(l=>l.includes('Aguardando 2 min')),h.logs.slice(-5).join('\n'));
+    assert.ok(h.logs.some(l=>/sem ceder/.test(l)));
+});
