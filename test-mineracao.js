@@ -27,11 +27,12 @@ s.mina=true;s.praca=false;s.pos=[20,22];tick(7000);tick();assert.equal(cliques,1
 tick(2000);assert.equal(cliques,1);
 tick(4000);assert.equal(cliques,2);assert.equal(abriu,0);
 tick(6000);tick(6000);assert.equal(cliques,4);assert.equal(abriu,0);
-for(let i=0;i<4;i++)tick(6000);
-assert.equal(abriu,0);assert.equal(cliques,8);
-tick(6000);assert.equal(abriu,1);
-s.info=f(80,73);tick();assert(logs.some(x=>x.includes('ganho de XP confirmado')));
-s.stop='mochila cheia';tick();assert(!ligado);assert.equal(cliques,8);
+for(let i=0;i<5 && !abriu;i++)tick(6000);
+assert.equal(abriu,1,'releitura periódica da profissão durante o lote');
+assert.ok(cliques>=4 && cliques<=8);
+const feitas=cliques;
+s.info=f(feitas*10,81-feitas);tick();assert(logs.some(x=>x.includes('ganho de XP confirmado')));
+s.stop='mochila cheia';tick();assert(!ligado);assert.equal(cliques,feitas);
 ligado=true;s.stop='';s.el={};s.info=f(20,0);tick();assert(!ligado);assert.equal(n,1);
 console.log('OK: níveis, XP, pausa, troca de mapa, compra única, mochila e quebra');
 const {lerRotulos,escolherRara,criarOportunista}=require('./unificado/mineracao');

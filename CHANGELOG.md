@@ -2,6 +2,13 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## 3.40.1
+
+- **Mineração e Chefes + Mineração:** a autorização para coletar depende do nível e do XP da ficha de Mineração do personagem atual. A ficha é relida a cada 30 segundos entre ações, e a troca de personagem invalida a leitura anterior.
+- Níveis 1 e 2 buscam apenas o salão inicial e confirmam Ferro (Nv 1), Jade e Granada (Nv 2) pelo nome e pelo nível. Níveis mais altos usam as regiões já mapeadas. O OCR rejeita leituras ambíguas de nomes e dígitos. A busca caminha pela função nativa do mapa sem converter uma falha de movimento em clique de coleta.
+- A coleta oportunista no modo Upar também verifica a aba e o nível da profissão antes de selecionar uma jazida.
+- Atualize o Bot Completo e recarregue. Sem mudanças em builds, tiers, pontos ou gastos de ouro.
+
 ## 3.40.0
 
 - **O bot continua rodando com a aba do jogo escondida.** O Chrome limita uma aba em segundo plano a um passo por minuto, e o jogo praticamente para: o VIRUS passou a noite de 20 para 21/12 sem upar porque outra aba ficou na frente. Agora, com o bot ligado, a página toca um tom de 30 Hz quase sem volume, que você não ouve, e o Chrome deixa de limitar a aba. Testado no jogo: 7 min com a aba escondida, o bot seguiu caçando e o personagem subiu de nível. A aba mostra o ícone de som enquanto o bot está ligado; desligado, o áudio para.
