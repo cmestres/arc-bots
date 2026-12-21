@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="pt-BR"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'">
+<title>ARC • Auditoria de revisões</title>
+<style>
+*{box-sizing:border-box}body{margin:4vh auto;padding:0 5%;max-width:1020px;background:#102032;color:#f0f5fb;font:17px/1.55 system-ui}
+header,small{color:#84e3ce}h1{line-height:1.1;font-size:clamp(30px,5vw,48px)}section{margin:20px 0;background:#1c3146;padding:24px;border-radius:14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:16px}
+input,button{font:inherit;color:inherit;background:#112539;border:1px solid #7193ad;padding:10px;border-radius:7px;max-width:100%}
+input{width:100%;margin:6px 0 12px}button{cursor:pointer;margin:5px 3px}button:hover{border-color:white}button:disabled{opacity:.5;cursor:default}
+.primary{background:#87e4ce;color:#12332d;font-weight:650}h2{font-size:21px;margin-top:0}strong{display:block;font-size:28px;color:#87e4ce}#estado{color:#ffd591}
+@media print{body,section,strong,#estado,header{background:white;color:black}button,#entrada{display:none}}
+</style>
+<header>ARC · PESQUISA / AUDITORIA LOCAL</header>
+<h1>Revisões administrativas</h1>
+<p>Use uma única população e uma data de corte. Conte cada decisão original uma vez pelo estado mais recente. Exclua pedidos duplicados. Não insira identificadores de contas.</p>
+<section id="entrada"><h2>1. Importe o CSV ou preencha os quatro totais</h2>
+<button id="modelo">Baixar modelo CSV</button><button id="exemplo">Ver exemplo fictício</button><button id="limpar">Limpar</button>
+<input type="file" id="arquivo" accept=".csv,text/csv" aria-label="Importar CSV">
+<div class="grid">
+<label>Total de revisões<input id="total" inputmode="numeric" autocomplete="off"></label>
+<label>Decisões mantidas<input id="mantidas" inputmode="numeric" autocomplete="off"></label>
+<label>Decisões revertidas<input id="revertidas" inputmode="numeric" autocomplete="off"></label>
+<label>Pendentes<input id="pendentes" inputmode="numeric" autocomplete="off"></label>
+</div>
+<button class="primary" id="calcular">Conferir e calcular</button>
+</section>
+<section><h2>2. Resultado da auditoria</h2>
+<p id="estado" role="status">Aguardando contagens. Nenhum arquivo enviado.</p>
+<div id="painel" hidden>
+<p id="contagens"></p>
+<div class="grid"><div>Revisões concluídas<strong id="cobertura"></strong></div><div>Reversões entre concluídas<strong id="taxa"></strong></div><div>Faixa final possível<strong id="faixa"></strong></div></div>
+<p>O mínimo supõe que todas as pendentes sejam mantidas. O máximo supõe que todas sejam revertidas.</p>
+<button id="exportar">Salvar relatório JSON</button><button id="imprimir">Imprimir ou salvar PDF</button>
+</div></section>
+<p>Uma reversão pode decorrer de mudança de regra ou análise administrativa. A taxa de reversões não mede falsos positivos nem a probabilidade de detectar um script. Estes totais só descrevem as revisões informadas.</p>
+<small>Processamento local · Sem conexão ao jogo · Sem armazenamento automático</small>
+<script>
+'use strict';
+const campos=['total','mantidas','revertidas','pendentes'];
+const el=id=>document.getElementById(id);
+function lerCSV(texto){
+  const linhas=texto.replace(/^\uFEFF/,'').trim().split(/\r?\n/);
+  const sep=linhas[0].includes(';')?';':',';
+  if(linhas.length!==2||linhas[0].trim().toLowerCase()!==campos.join(sep))
+    throw Error('Use o cabeçalho do modelo e uma única linha de totais.');
+  return linhas[1].split(sep).map(v=>v.trim());
+}
+function auditar(valores){
+  if(valores.length!==4||valores.some(v=>!/^\d{1,12}$/.test(v))) throw Error('Preencha os quatro campos com inteiros não negativos de até 12 dígitos.');
+  const [total,mantidas,revertidas,pendentes]=valores.map(Number);
+  if(!total) throw Error('Informe pelo menos uma revisão.');
+  if(mantidas+revertidas+pendentes!==total) throw Error('A soma das três categorias deve coincidir com o total.');
+  const concluidas=mantidas+revertidas;
+  return {total,mantidas,revertidas,pendentes,concluidas,cobertura:concluidas/total,
+    reversoesEntreConcluidas:concluidas?revertidas/concluidas:null,
+    faixaFinal:[revertidas/total,(revertidas+pendentes)/total]};
+}
+const pct=x=>x===null?'Sem conclusão':x.toLocaleString('pt-BR',{style:'percent',maximumFractionDigits:2});
+let resultado=null,exemplo=false,versao=0;
+function invalidar(msg){
+  versao++;resultado=null;el('painel').hidden=true;el('estado').textContent=msg;
+}
+function preencher(v){campos.forEach((k,i)=>el(k).value=String(v[i]??''))}
+function calcular(){
+  invalidar('');
+  try{
+    const r=auditar(campos.map(k=>el(k).value.trim()));
+    const origem=exemplo?'EXEMPLO FICTÍCIO':'Contagens informadas pelo usuário, sem validação externa';
+    resultado={origem,escopo:'Revisões administrativas agregadas',unidade:'proporções de 0 a 1',...r};
+    el('estado').textContent=origem;
+    el('contagens').textContent=r.total+' revisões · '+r.mantidas+' mantidas · '+r.revertidas+' revertidas · '+r.pendentes+' pendentes';
+    el('cobertura').textContent=pct(r.cobertura);
+    el('taxa').textContent=pct(r.reversoesEntreConcluidas);
+    el('faixa').textContent=r.faixaFinal.map(pct).join(' a ');
+    el('painel').hidden=false;
+  }catch(e){invalidar(e.message)}
+}
+function salvar(nome,conteudo,tipo){
+  const url=URL.createObjectURL(new Blob([conteudo],{type:tipo}));
+  const a=document.createElement('a');a.href=url;a.download=nome;a.click();
+  setTimeout(()=>URL.revokeObjectURL(url),2000);
+}
+el('modelo').onclick=()=>salvar('modelo-revisoes.csv',campos.join(';')+'\r\n;;;\r\n','text/csv');
+el('exemplo').onclick=()=>{exemplo=true;el('arquivo').value='';preencher([100,75,5,20]);calcular()};
+el('limpar').onclick=()=>{exemplo=false;preencher([]);el('arquivo').value='';invalidar('Campos limpos.')};
+for(const k of campos)el(k).oninput=()=>{el('arquivo').value='';invalidar(exemplo?'Exemplo editado. Limpe antes de usar dados próprios.':'Dados alterados. Recalcule o resultado.')};
+el('calcular').onclick=calcular;
+el('arquivo').onchange=async()=>{
+ const f=el('arquivo').files[0];if(!f)return;el('arquivo').value='';
+ invalidar('Lendo arquivo local…');const v=versao;preencher([]);exemplo=false;
+ try{
+   if(f.size>2048)throw Error('Use somente uma linha de totais, com até 2 KB.');
+   const texto=await f.text();if(v!==versao)return;
+   const dados=lerCSV(texto);auditar(dados);preencher(dados);calcular();
+ }catch(e){if(v===versao)invalidar(e.message)}
+
+};
+el('exportar').onclick=()=>{if(resultado)salvar(exemplo?'exemplo-ficticio.json':'revisoes.json',JSON.stringify(resultado,null,2),'application/json')};
+el('imprimir').onclick=()=>{if(resultado)window.print()};
+</script></html>

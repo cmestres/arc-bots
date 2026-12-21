@@ -4,6 +4,8 @@
 
 ## Pesquisa sem nova versão
 
+- [Auditoria offline de revisões](pesquisa/arc-offline/revisoes.html) com CSV de totais administrativos, exportação JSON e cinco testes adicionais. Sem alterações no userscript.
+
 - [Relatório de evidências](pesquisa/arc-offline/RELATORIO.md), reprodução das métricas, limites dos casos inconclusivos e regressões de compatibilidade com o ARC 3.42.3. Sem alteração do userscript.
 
 - [Laboratório offline](pesquisa/arc-offline/README.md) para conferir relatórios da versão 3.42.3 e avaliar triagem temporal, erros de classificação e validação de operações com dados sintéticos. Sem alterações no userscript ou na configuração do jogador.

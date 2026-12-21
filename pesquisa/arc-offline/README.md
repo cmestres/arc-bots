@@ -1,8 +1,14 @@
 # ARC · Ensaio de detecção temporal
 
-Abra `index.html` com `laboratorio.js` e `avaliacao.js` na mesma pasta. Não exige instalação, conta ou conexão. Para os testes, execute `node --test laboratorio.test.cjs regressao.test.cjs` nesta pasta com Node.js 22 ou superior.
+Abra `index.html` com `laboratorio.js` e `avaliacao.js` na mesma pasta. Não exige instalação, conta ou conexão. Para os testes, execute `node --test laboratorio.test.cjs regressao.test.cjs revisoes.test.cjs` nesta pasta com Node.js 22 ou superior.
 
 Consulte o [relatório para a banca](RELATORIO.md), a [saída reproduzível](resultado.json) e as [referências do ARC](referencia.json). Execute `node evidencias.cjs` para reproduzir as contagens e os limites dos casos inconclusivos.
+
+## Auditoria prática de revisões administrativas
+
+Abra [revisoes.html](revisoes.html) localmente. Teste com **Ver exemplo fictício** e use **Limpar** antes de preencher dados próprios. No [modelo CSV](modelo-revisoes.csv), preencha a segunda linha com quatro totais de uma mesma população na mesma data de corte. Não use logs individuais. Se uma decisão tiver vários recursos, conte somente o último estado da decisão original. Uma revisão concluída deve estar em apenas uma das duas categorias finais.
+
+Importe o CSV ou digite as contagens. Salve o resultado em JSON ou use a impressão do navegador. A soma das categorias é validada, mas a origem das contagens não pode ser confirmada pelo formulário. Reversões não identificam automaticamente falsos positivos. Os registros de dungeons e o histórico de chefes não contêm os resultados administrativos necessários.
 
 ## Roteiro para a apresentação
 
