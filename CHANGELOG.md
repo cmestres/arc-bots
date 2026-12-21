@@ -4,6 +4,8 @@
 
 ## Sem nova versão — pesquisa acadêmica (fase 1)
 
+- Amplia o laboratório isolado para cinco hipóteses, com 15 ensaios sintéticos, interrupção segura, diário encadeado e exportação JSON. Sem nova versão do bot ou alteração do userscript, painel, builds, tiers, pontos e gastos de ouro; sem detector ou mecanismo de evasão.
+
 - Adiciona laboratório offline com amostras sintéticas e documentação de escopo para demonstrar limites de evidência observável. Não modifica o userscript, painel, detecção, builds, tiers, pontos, gastos ou integrações; sem ação de atualização do bot.
 
 ## 3.42.3
