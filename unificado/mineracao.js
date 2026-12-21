@@ -9,6 +9,8 @@
     // Jade e Granada no mesmo salão, habilitadas só com a profissão no Nv 2.
     const gemas = [[31,25.5,'Jade'],[28,31,'Jade'],[24.5,27.5,'Granada']];
     const osric=[20,12],inicio=[20,22],fim=[185,116];
+    // Ponto de clique do Osric no chão do HD2D (x, z do mundo), medido no jogo em 21/12 de duas posições.
+    const OSRIC_HD2D=[411,265];
     const distancia=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
     // Corredores e salões adicionais percorridos na gravação com Mineração
     // Nv 7. Os vértices delimitam a cobertura, sem impor a ordem da caminhada.
@@ -540,6 +542,20 @@
             if (!x) return false;
             x.click(); return true;
         }
+        // Converte um ponto do chão (x, z do mundo) em coordenadas do canvas pela
+        // câmera do HD2D. null quando o HD2D está desligado ou o ponto sai da tela.
+        function projetarHD2D(w,c,[x,z]){
+            const cam=w.VT_HD2D?.ativo ? w.VT_HD2D.cam : null;
+            const P=cam?.projectionMatrix?.elements, V=cam?.matrixWorldInverse?.elements;
+            if(!P || !V || P.length!==16 || V.length!==16)return null;
+            try{cam.updateMatrixWorld?.();}catch{}
+            const mul=(m,v)=>[0,1,2,3].map(i=>m[i]*v[0]+m[4+i]*v[1]+m[8+i]*v[2]+m[12+i]*v[3]);
+            const b=mul(P,mul(V,[x,0,z,1]));
+            if(!b[3])return null;
+            const px=(b[0]/b[3]+1)/2*c.clientWidth, py=(1-b[1]/b[3])/2*c.clientHeight;
+            if(!Number.isFinite(px) || !Number.isFinite(py) || px<24 || py<24 || px>c.clientWidth-24 || py>c.clientHeight-24)return null;
+            return [px,py];
+        }
         function campo(pos,p,rotulo,falar=false,soAndar=false) {
             const f = doc.querySelector('#vtCampo') || [...doc.querySelectorAll('iframe')].find(e=>vis(e)&&/valterra/.test(e.src));
             const w=f?.contentWindow;
@@ -564,6 +580,12 @@
                     const y=destino[1]*k-Math.max(0,d.y*k-r.height/2);
                     if(falar || (x>=24 && y>=24 && x<=r.width-24 && y<=r.height-24))rotulo={c,x,y};
                 }
+            }
+            // 3.42.1: no visual HD2D (câmera 3D ortográfica) o ponto gravado do 2D cai
+            // fora do Osric em janelas grandes. Projeta a posição do NPC pela câmera do jogo.
+            if(falar && w.VT_MAPA?.nome==='minas_profundas'){
+                const tela=projetarHD2D(w,c,OSRIC_HD2D);
+                if(tela)rotulo={c,x:tela[0],y:tela[1]};
             }
             if(falar && !rotulo)return false;
             if(rotulo && (rotulo.c.ownerDocument!==w.document || rotulo.c.isConnected===false ||
