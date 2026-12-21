@@ -2,6 +2,13 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## 3.42.2
+
+- **Minerar (pepita) fica na entrada da mina, no Ferro:** o modo minera só o Ferro Nv 1 que aparece na tela da entrada, perto do Osric, em vez de atravessar a mina atrás de Prata e outras jazidas maiores. O Ferro é o mais rápido e o mais comum, e cada jazida terminada é uma chance de pepita.
+- Quando o Ferro da tela acaba, o bot troca de servidor e recomeça na entrada, em loop, mesmo com **Trocar servidor após varrer a região** desmarcado (só neste modo). Fica ao menos 20 s em cada servidor. Se a troca não estiver disponível (por exemplo, em grupo), volta à entrada e espera o Ferro reaparecer.
+- Os modos Mineração e Chefes + Mineração continuam como estavam.
+- Atualize o Bot Completo e recarregue. Sem mudanças em builds, tiers, pontos ou gastos de ouro.
+
 ## 3.42.1
 
 - **Conserto com Osric no visual HD2D:** com o visual novo do jogo (câmera 3D) e janelas grandes, o clique gravado do visual antigo caía fora do Osric, e o bot pausava com "O painel do Osric não abriu após 5 tentativas". Agora o ponto do Osric é calculado pela câmera do próprio jogo. Testado no jogo de duas posições diferentes, com o painel do Ferreiro abrindo nas duas.

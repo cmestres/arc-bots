@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.42.1
+// @version      3.42.2
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -11224,6 +11224,8 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     const osric=[20,12],inicio=[20,22],fim=[185,116];
     // Ponto de clique do Osric no chão do HD2D (x, z do mundo), medido no jogo em 21/12 de duas posições.
     const OSRIC_HD2D=[411,265];
+    // Minerar (pepita): ponto de espera na entrada da mina, entre o Osric e o Ferro do salão inicial.
+    const ENTRADA_PEPITA=[24,22];
     const distancia=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
     // Corredores e salões adicionais percorridos na gravação com Mineração
     // Nv 7. Os vértices delimitam a cobertura, sem impor a ordem da caminhada.
@@ -12024,8 +12026,11 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         let trocando=false,proximaTroca=0,fimDesde=null,semClique=0;
         let bloqueios=[],recuperouCaminho=false,recuperouXP=false,semRadarDesde=null;
         let avisoColetaDesde=null,avisoColetaAntigo=false;
+        // 3.42.2: Minerar (pepita) fica só no Ferro Nv 1 do salão inicial. É a jazida mais
+        // rápida e abundante perto do Osric, e cada jazida terminada é uma chance de pepita.
+        const tetoMinerio=()=>limitePepitas?1:runtime.config.nivelMaxMinerio;
         function ajustarRota(nv){
-            const limite=limiteMinerio(nv,runtime.config.nivelMaxMinerio);
+            const limite=limiteMinerio(nv,tetoMinerio());
             if(!limite || nivelRota===limite)return;
             nivelRota=limite;rota=varredura(limite);fimDesde=null;semAlvoDesde=0;
             runtime.log('Mineração · profissão Nv '+nv+' · buscando minérios até Nv '+limite+
@@ -12048,7 +12053,8 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             runtime.log('Mineração · '+motivo+' Reiniciando a busca.');
         }
         function rodarTroca(t){
-            if(runtime.config.alternarMina===false){
+            // Minerar (pepita) sempre troca de servidor quando o Ferro da entrada acaba.
+            if(runtime.config.alternarMina===false && !limitePepitas){
                 ui.cancelarTroca?.();trocando=false;return;
             }
             const resultado=ui.trocarServidor(podeTrocar);
@@ -12057,7 +12063,8 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                 dizer('troca cancelada · continuando neste servidor');return;
             }
             if(resultado==='aguardando'){dizer('trocando servidor após a varredura');espera=t+350;return;}
-            trocando=false;proximaTroca=resultado==='confirmada'?0:t+60000;
+            // No Minerar (pepita), ao menos 20 s entre trocas: dá tempo de ler a tela nova.
+            trocando=false;proximaTroca=resultado==='confirmada'?(limitePepitas?t+20000:0):t+60000;
             rota.reiniciar();parar();espera=t+2500;
             if(resultado==='confirmada'){
                 bloqueios=[];
@@ -12320,7 +12327,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                 if(nivelValido(anterior?.nv))ajustarRota(anterior.nv);
                 bloqueios=bloqueios.filter(b=>b.ate>t);
                 const visiveis=radar && s.mina ? radar.ler(!alvo && !s.el).filter(r=>
-                    jazidaCompativel(r,limiteMinerio(anterior?.nv,runtime.config.nivelMaxMinerio)) &&
+                    jazidaCompativel(r,limiteMinerio(anterior?.nv,tetoMinerio())) &&
                     naRegiao(s.pos,r,nivelRota||1)) : [];
                 const barraAtiva=!!radar?.ocupado();
                 if(!s.ocupado || barraAtiva){
@@ -12434,7 +12441,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                     etapa='indo ao Grumbar';espera=t+12000;return;
                 }
                 if(etapa==='indo ao Grumbar' && !s.el)return pausa('Abra Profissões com o Grumbar na Praça (114,42).');
-                const nivelConferido=limiteMinerio(anterior?.nv,runtime.config.nivelMaxMinerio);
+                const nivelConferido=limiteMinerio(anterior?.nv,tetoMinerio());
                 if(radar && emColeta && !s.el){dizer('aguardando fim da coleta');return;}
                 const p=s.mina && verificada && nivelConferido && !radar ? escolher(s.pos,ate,t,nivelConferido) : null;
                 if(!s.mina || !verificada || !nivelConferido || t-ultimaFicha>=30000 || ritmo.conferir(anterior,lote,t,!radar && !p,0))
@@ -12486,6 +12493,19 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                     if(fimDesde===null)fimDesde=t;
                     // Não confundir um intervalo entre leituras do canvas com uma região esgotada.
                     if(t-fimDesde<400 && passos>0)return;
+                    // 3.42.3: Minerar (pepita) não sai da entrada da mina. Sem Ferro na tela,
+                    // troca de servidor e recomeça; não anda atrás de outros minérios.
+                    if(limitePepitas){
+                        if(t-fimDesde<1500)return;
+                        if(lote)return passo('conferindo XP antes de trocar de servidor',1000,ui.abrir,12);
+                        if(ui.trocarServidor && podeTrocar() && t>=proximaTroca){trocando=true;return rodarTroca(t);}
+                        if(distancia(s.pos,ENTRADA_PEPITA)>6 && (ui.andar?ui.andar(s.pos,ENTRADA_PEPITA):ui.campo(s.pos,ENTRADA_PEPITA))){
+                            fimDesde=null;semAlvoDesde=0;deslocamento=ENTRADA_PEPITA;passos++;partida=parado=t;posicao=s.pos.join(',');espera=t+360;
+                            dizer('voltando à entrada da mina');return;
+                        }
+                        fimDesde=null;espera=t+3000;
+                        dizer('sem Ferro na tela · aguardando a troca de servidor');return;
+                    }
                     const destino=rota.proximo(s.pos,ui.alcance?.());
                     if(!destino){
                         if(lote)return passo('conferindo XP após varredura',1000,ui.abrir,12);
@@ -13272,7 +13292,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
 
         const descricoes = {
             mineracao: 'Menu → Profissões → Minas Profundas. Varre as regiões compatíveis do 1º andar. Confere nível, XP e durabilidade. Conserto opcional com Osric e troca de servidor após examinar a região.',
-            pepita: 'Minera para ganhar pepitas de ouro (8, 11, 14 ou 25 mil cada). Conta as pepitas do dia pelo ouro que entra na carteira, prioriza a pepita que nasce no chão e desliga o bot ao completar as 10 pepitas do dia (limite do jogo), com aviso no celular. Sem ouro para consertar a picareta, pesca se houver mais de 100 minhocas e volta a minerar quando elas acabam; sem minhocas, ou ainda sem ouro depois, desliga e avisa no celular. A contagem volta a zero à meia-noite de Brasília. Mesmas opções de conserto, servidor e nível da Mineração.',
+            pepita: 'Minera para ganhar pepitas de ouro (8, 11, 14 ou 25 mil cada). Fica na entrada da mina, perto do Osric, minerando só o Ferro Nv 1 da tela: é a jazida mais rápida, e cada jazida terminada é uma chance de pepita. Quando o Ferro da tela acaba, troca de servidor e recomeça, em loop. Conta as pepitas do dia pelo ouro que entra na carteira, prioriza a pepita que nasce no chão e desliga o bot ao completar as 10 pepitas do dia (limite do jogo), com aviso no celular. Sem ouro para consertar a picareta, pesca se houver mais de 100 minhocas e volta a minerar quando elas acabam; sem minhocas, ou ainda sem ouro depois, desliga e avisa no celular. A contagem volta a zero à meia-noite de Brasília. Mesmas opções de conserto, servidor e nível da Mineração.',
             chefesMineracao: 'Memoriza o horário de cada favorito e interrompe a mineração 10 s antes do próximo. Varre a mina até 185,116. Só troca de servidor se faltar mais de 1 minuto para o próximo favorito. Eventos aleatórios e horários desconhecidos recebem nova consulta. Uma falha suspende somente a mineração e continua buscando chefes; a mineração tenta de novo após 10 min. Usa a mesma build nas duas atividades e não distribui pontos.',
             chefesDungeon: 'Confere os chefes favoritos. Se algum estiver vivo ou nascer em até 3 min, espera e entra. Se não, faz uma Dungeon inteira da lista abaixo e, ao sair, confere os favoritos de novo. Sem chaves, fica só nos chefes globais até o dia seguinte. A build vale para chefes e Dungeon.',
             chefesPesca: 'Prioriza os favoritos. Pesca nas folgas com a build deste modo e para 10 s antes do próximo chefe. Ao acabar a isca, segue só nos chefes. Início e fim pelo ntfy se os avisos estiverem ligados.',
@@ -13467,7 +13487,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.42.1';
+    const VERSAO = '3.42.2';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',
