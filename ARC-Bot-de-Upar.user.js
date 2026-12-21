@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot de Upar (Arqueira)
 // @namespace    arc-bot-upar
-// @version      0.33.0
+// @version      0.33.1
 // @description  Upa qualquer classe sozinho (perfil de cada classe): caça no mapa certo pro nível, distribui atributos e habilidades, troca de mapa, usa poções e habilidades.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -15,7 +15,7 @@
 (function () {
     'use strict';
     if (window.top !== window.self) return;     // só roda na página principal, nunca dentro do iframe do mapa
-    const VERSAO = '0.33.0';
+    const VERSAO = '0.33.1';
     const RT = globalThis.ARCCompletoRuntime;
     const MODOS = ['upar', 'chefesXP', 'mapa', 'pocoes'];
     let campoMisto = null, geracaoCampo = 0, tarefaCampo = null;
@@ -1306,10 +1306,10 @@
         const niveis=[nv,...presentes.map(x=>x.level)];
         return niveis.every(nivelValido)?Math.min(...niveis.map(Number)):null;
     }
-    function mapaAlvoPtFixa(nv){
+    function mapaAlvoPtFixa(nv,individual=false){
         const campo=escolhaCampo();
-        if(campo.modo==='fixo')return MAPAS.find(m=>m[0]===campo.mapa&&nv>=m[2])||null;
-        const base=ptFixaAtiva()?nivelBasePtFixa(nv):nv;
+        if(!individual&&campo.modo==='fixo')return MAPAS.find(m=>m[0]===campo.mapa&&nv>=m[2])||null;
+        const base=!individual&&ptFixaAtiva()?nivelBasePtFixa(nv):nv;
         if(!nivelValido(base))return null;
         for(let i=MAPAS.indexOf(mapaAlvo(base));i>=0;i--){
             const m=MAPAS[i],e=acesso(m);
@@ -1661,6 +1661,23 @@
         return mapaLider(l);
     }
     const segueGrupo=()=>!!memoriaUp()?.v.follow;
+    // O vínculo é preservado. Nunca substituir uma transferência ou uma reconexão em curso.
+    function farmDuranteFollow(f,nv){
+        if(!f||!nv||(!f.convocacao&&escolhaCampo().modo==='fixo'))return false;
+        if(f.transferencia&&Date.now()-f.transferencia.em<300000)return false;
+        const l=liderCampo(),grupo=G()?.party?.()?.id;
+        if(!l||l.nick!==f.nick||(f.grupo!=null&&grupo!==f.grupo))return false;
+        const eu=membros().find(x=>x.nick===G()?.you?.());
+        const origem=servidorMembro(eu?.serv)||servidorAtual(),serv=servidorMembro(l.serv);
+        if(!origem||!serv)return !mapaLider(l);
+        if(serv!==origem){
+            // @vem pode precisar mudar de servidor antes de conhecer a sala.
+            return !!(l.online&&(l.inHunt||(l.room&&!mapaLider(l))));
+        }
+        const dest=alvoLider(l);
+        return !dest||dest[2]>nv||acesso(dest)?.ok!==true;
+    }
+    let ultimoFarmFollow='';
     function follow(acao){
         const memo=memoriaUp();if(!memo)return 'Aguardando identificação do personagem.';
         const {v}=memo,l=liderCampo();
@@ -1679,7 +1696,8 @@
         if(!v.follow)return 'Follow desligado. O botão Seguir ativa o acompanhamento do líder.';
         const alvo=alvoLider(l)||mapaLider(l),eu=membros().find(x=>x.nick===G()?.you?.());
         const outroServ=!!(l&&eu&&l.serv&&eu.serv&&servidorMembro(l.serv)!==servidorMembro(eu.serv));
-        const estado=!emUp()?'Aguardando o modo Upar ligado.':outroServ?'Líder em '+servidorMembro(l.serv)+' · preparando troca de servidor.':!l||!alvo?'Aguardando o líder em um campo do mesmo servidor.':
+        const temporario=emUp()&&farmDuranteFollow(v.follow,nivel())&&mapaAlvoPtFixa(nivel(),true);
+        const estado=!emUp()?'Aguardando o modo Upar ligado.':temporario?'Farm por nível · '+temporario[1]+' · mantendo a party até o líder voltar a um campo acessível.':outroServ?'Líder em '+servidorMembro(l.serv)+' · preparando troca de servidor.':!l||!alvo?'Aguardando o líder em um campo do mesmo servidor.':
             alvo===campoUp()?'Farmando no mesmo campo.':acesso(alvo)?.ok!==true?'Campo bloqueado ou indisponível.':'Aguardando transferência para '+alvo[1]+'.';
         return 'Follow ligado · '+v.follow.nick+' · '+(alvo?.[1]||'campo indisponível')+'\n'+estado;
     }
@@ -1779,9 +1797,9 @@
         return true;
     }
     let ofertaChefe=null;
-    function limparOfertaForaDaFaixa(m,alvo,nv){
+    function limparOfertaForaDaFaixa(m,alvo,nv,temporario=false){
         const caixa=document.getElementById('cfmBox');
-        if(!m||m===alvo||nv<=m[3]||!visivel(caixa)||segueGrupo()){ofertaChefe=null;return false;}
+        if(!m||m===alvo||nv<=m[3]||!visivel(caixa)||(!temporario&&segueGrupo())){ofertaChefe=null;return false;}
         const nao=caixa.querySelector('#cfmNo'),sim=caixa.querySelector('#cfmYes'),t=txt(caixa);
         if(!/^Enfrentar o chefe do mapa .+\?/.test(t)||!t.includes('Tentativas hoje:')||txt(nao)!=='Cancelar'||txt(sim)!=='Enfrentar')return false;
         if(ofertaChefe?.caixa!==caixa||ofertaChefe.t!==t){ofertaChefe={caixa,t,inicio:Date.now()};return true;}
@@ -1797,8 +1815,25 @@
     }
     async function rotinaCampo(nv){
         if(!nv||!emUp()||naArenaChefe()||naLutaPainel()||G()?.hunt?.())return false;
-        const m=campoUp(),alvo=mapaAlvoPtFixa(nv),fixo=escolhaCampo().modo==='fixo';
-        if(memoriaUp()?.v.follow?.convocacao){
+        const m=campoUp(),memo=memoriaUp(),ordem=memo?.v.follow;
+        const temporario=farmDuranteFollow(ordem,nv);
+        const alvo=mapaAlvoPtFixa(nv,temporario),fixo=!temporario&&escolhaCampo().modo==='fixo';
+        const valido=()=>{
+            const atual=memoriaUp()?.v.follow;
+            return emUp()&&nivel()===nv&&atual?.nick===ordem?.nick&&atual?.grupo===ordem?.grupo&&
+                atual?.convocacao===ordem?.convocacao&&farmDuranteFollow(atual,nv)&&
+                !naArenaChefe()&&!naLutaPainel()&&!G()?.hunt?.()&&!jogoUp().ARC_PK?.emLuta?.()&&!visivel(document.getElementById('vtMorte'));
+        };
+        if(temporario){
+            if(ordem.ausente){delete ordem.ausente;memo.salvar();}
+            const chave=ordem.nick+'|'+alvo?.[0];
+            if(ultimoFarmFollow!==chave)log('Follow · '+ordem.nick+' sem campo acessível · mantendo a PT · farm por nível em '+(alvo?.[1]||'mapa pendente'));
+            ultimoFarmFollow=chave;
+        }else if(ultimoFarmFollow){
+            ultimoFarmFollow='';
+            if(ordem&&alvoLider(liderCampo()))log('Follow · retomando acompanhamento de '+ordem.nick);
+        }
+        if(!temporario&&ordem?.convocacao){
             if(jogoUp().ARC_PK?.emLuta?.()||visivel(document.getElementById('vtMorte')))return true;
             if(await acompanharLider(m,nv))return false;
         }
@@ -1811,10 +1846,11 @@
         if(!alvo||!MAPAS.length){
             return false;
         }
-        if(!fixo&&segueGrupo()&&await acompanharLider(m,nv))return false;
-        if(limparOfertaForaDaFaixa(m,alvo,nv))return true;
+        if(!temporario&&!fixo&&segueGrupo()&&await acompanharLider(m,nv))return false;
+        if(temporario&&!valido())return true;
+        if(limparOfertaForaDaFaixa(m,alvo,nv,temporario))return true;
         let ajudar=false;
-        if(m&&podeGrupo(m)){
+        if(!temporario&&m&&podeGrupo(m)){
             try{
                 if(convocarPtFixa(m,nv))return true;
                 if(await limparTerceirosOffline())return true;
@@ -1852,7 +1888,7 @@
             }
             return false;
         }
-        if(!podeMudarMapaPtFixa(alvo))return false;
+        if(!temporario&&!podeMudarMapaPtFixa(alvo))return false;
         const e=acesso(alvo),ant=anteriorDe(alvo);
         if(exigeChefe(e)&&m&&nv>m[3]&&m!==ant&&exigeChefe(acesso(seguinteDe(m)))&&chefeFeito(m)!==true){
             if(pode('chefe-faixa:'+m[0],60000)){
@@ -1864,7 +1900,8 @@
         if(e?.ok===false&&!exigeChefe(e))return false;
         if(!pode('teleporte:'+alvo[0],20000))return false;
         try{
-            const r=exigeChefe(e)?'chefe':await irParaMapa(alvo);
+            const r=exigeChefe(e)?'chefe':await irParaMapa(alvo,temporario?valido:undefined);
+            if(r==='cancelado'||(temporario&&!valido()))return true;
             if(r==='chefe'&&ant&&nv>=ant[3]&&emUp()&&chefeFeito(ant)!==true&&pode('chefe-faixa:'+ant[0],60000))await enfrentarChefe(ant);
             ultimoXpEm=Date.now();
         }catch(err){log('Teleporte · '+err.message);fecharMundo();}

@@ -2,6 +2,12 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## 3.39.1
+
+- **Upar e Chefes + Upar** com Follow ou `@vem` mantêm o grupo e farmam na faixa de nível do personagem quando o líder está fora de um campo de XP ou o destino dele está inacessível. O bot volta a seguir quando o campo fica disponível. O mapa fixo manual continua prioritário no Follow comum.
+- O log e `/follow status` indicam o farm temporário. O bot confere de novo o líder antes de confirmar a viagem e mantém as regras de acesso por chefe e de reencontro após troca de servidor.
+- Atualize o Bot Completo e recarregue a aba. Upar 0.33.1. Sem alterações nos presets, tiers, pontos, compras ou configuração padrão.
+
 ## 3.39.0
 
 - **Upar e Chefes + Upar:** nova opção em **Ajustes → Grupo ao upar → Trocar automaticamente para uma party melhor**, inclusive para essas atividades na Rotina. Começa marcada para preservar a configuração anterior; desmarque para manter a party atual, mesmo com XP baixo ou parceiros ausentes. A preferência é salva imediatamente, sem pausa ou recarga, e impede a confirmação de uma troca automática ainda pendente.

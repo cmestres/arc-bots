@@ -315,6 +315,30 @@ function prepararConvocacao(x){
   await x.rotinaCampo(34);x.avanca(30);await x.rotinaCampo(34);
   assert.equal(x.acoes.at(-1),'kick susuzinho','limpeza offline atual também vale em '+modo);
  }
+ for(const modo of ['upar','chefesXP'])for(const ordem of ['follow','vem']){
+  for(const sala of ['praca','chefe_cristalith','dungeon_tumba','caca','sem-sala']){
+   x=setup();x.modo=modo;x.nv=x.eu.level=251;x.RT.config.combateCampo=false;x.outros=[];
+   x.m=['cidade','Praça'];x.a.nick='Unm4ker';x.a.level=255;x.a.room=sala==='sem-sala'?null:sala;
+   x.a.inHunt=sala==='caca';x.follow(ordem);
+   await x.rotinaCampo(251);assert.deepEqual(x.acoes,['ir portal52'],modo+' '+ordem+' '+sala);
+   x.m=x.MAPAS.find(m=>m[0]==='portal52');x.avanca(95);await x.rotinaCampo(251);
+   assert.match(x.follow('status'),/Farm por nível · Geleira Eterna/);
+   assert.equal(x.memoriaUp().v.follow.nick,'Unm4ker');assert.equal(x.mensagens.length,0);
+   x.a.inHunt=false;x.a.room='portal51';await x.rotinaCampo(251);
+   assert.deepEqual(x.acoes,['ir portal52','ir portal51']);assert.equal(x.lista.length,2);
+  }
+  x=setup();x.modo=modo;x.a.room='praca';x.follow(ordem);delete x.a.serv;
+  await x.rotinaCampo(36);assert.deepEqual(x.acoes,['ir portal26']);
+  x=setup();x.modo=modo;x.a.room='portal52';x.follow(ordem);
+  await x.rotinaCampo(36);assert.deepEqual(x.acoes,['ir portal26']);
+  x=setup();x.modo=modo;x.a.room='chefe_taurgon';x.follow(ordem);
+  x.irParaMapa=async(m,valido)=>{assert.ok(valido());x.a.room='portal25';assert.ok(!valido());return 'cancelado';};
+  await x.rotinaCampo(36);assert.deepEqual(x.acoes,[]);
+  x=setup();x.modo=modo;x.a.room='praca';x.follow(ordem);x.naArenaChefe=()=>true;
+  await x.rotinaCampo(36);assert.deepEqual(x.acoes,[]);
+  x=setup();x.modo=modo;x.chefe=false;x.a.room='praca';x.follow(ordem);
+  await x.rotinaCampo(36);assert.deepEqual(x.acoes,['chefe portal25']);
+ }
  console.log('OK · grupo, penalidades, boss, sem chat, anúncio nativo só do líder, servidores, proteção PvP e pausa');
 })().catch(e=>{console.error(e);process.exitCode=1});
 
