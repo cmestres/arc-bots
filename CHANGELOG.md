@@ -2,6 +2,10 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## Sem nova versão — pesquisa acadêmica (fase 1)
+
+- Adiciona laboratório offline com amostras sintéticas e documentação de escopo para demonstrar limites de evidência observável. Não modifica o userscript, painel, detecção, builds, tiers, pontos, gastos ou integrações; sem ação de atualização do bot.
+
 ## 3.42.3
 
 - **Minerar (pepita) troca de servidor só com a tela vazia:** antes, um Ferro que estava sendo minerado por outro jogador, recém-minerado ou com o clique recusado contava como "acabou", e o bot trocava de servidor com Ferro ainda na tela. Agora espera enquanto houver Ferro na tela e só troca depois de 4 s sem nenhum. Se o Ferro da tela ficar indisponível por 90 s seguidos, troca mesmo assim.
