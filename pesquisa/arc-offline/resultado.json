@@ -1,0 +1,99 @@
+{
+  "base": "ARC Bot Completo 3.42.3",
+  "tipo": "Cenários construídos, sem observações do jogo",
+  "unidade": "Uma sessão sintética por linha",
+  "positivo": "Revisão",
+  "linhas": [
+    {
+      "id": "Rotina automática",
+      "origem": "Script",
+      "estado": "Revisão"
+    },
+    {
+      "id": "Exercício com metrônomo",
+      "origem": "Humana",
+      "estado": "Revisão"
+    },
+    {
+      "id": "Atividade livre",
+      "origem": "Humana",
+      "estado": "Sem alerta"
+    },
+    {
+      "id": "Tarefa programada",
+      "origem": "Script",
+      "estado": "Atenção"
+    },
+    {
+      "id": "Registro parcial",
+      "origem": "Script",
+      "estado": "Inconclusivo"
+    },
+    {
+      "id": "Tecla mantida",
+      "origem": "Humana",
+      "estado": "Inconclusivo"
+    }
+  ],
+  "contagens": {
+    "vp": 1,
+    "fp": 1,
+    "vn": 1,
+    "fn": 1,
+    "inc": 2
+  },
+  "inconclusivos": {
+    "humanas": 1,
+    "scripts": 1
+  },
+  "cobertura": {
+    "humanas": 0.6666666666666666,
+    "scripts": 0.6666666666666666
+  },
+  "limitesSeResolvidos": {
+    "falsosPositivos": [
+      0.3333333333333333,
+      0.6666666666666666
+    ],
+    "sensibilidade": [
+      0.3333333333333333,
+      0.6666666666666666
+    ],
+    "acuracia": [
+      0.3333333333333333,
+      0.6666666666666666
+    ]
+  },
+  "metricas": {
+    "Cobertura": {
+      "p": 0.6666666666666666,
+      "inf": 0.2999933151383995,
+      "sup": 0.9032285888942164
+    },
+    "Sensibilidade": {
+      "p": 0.5,
+      "inf": 0.09453120573423457,
+      "sup": 0.9054687942657654
+    },
+    "Taxa de falsos positivos": {
+      "p": 0.5,
+      "inf": 0.09453120573423457,
+      "sup": 0.9054687942657654
+    },
+    "Precisão dos alertas": {
+      "p": 0.5,
+      "inf": 0.09453120573423457,
+      "sup": 0.9054687942657654
+    },
+    "Especificidade": {
+      "p": 0.5,
+      "inf": 0.09453120573423457,
+      "sup": 0.9054687942657654
+    },
+    "Acurácia entre conclusivos": {
+      "p": 0.5,
+      "inf": 0.1500389891521544,
+      "sup": 0.8499610108478456
+    }
+  }
+}

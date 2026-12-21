@@ -1,6 +1,8 @@
 # ARC · Ensaio de detecção temporal
 
-Abra `index.html` com `laboratorio.js` na mesma pasta. Não exige instalação, conta ou conexão. Para os testes, execute `node --test laboratorio.test.cjs` nesta pasta com Node.js 22 ou superior.
+Abra `index.html` com `laboratorio.js` e `avaliacao.js` na mesma pasta. Não exige instalação, conta ou conexão. Para os testes, execute `node --test laboratorio.test.cjs regressao.test.cjs` nesta pasta com Node.js 22 ou superior.
+
+Consulte o [relatório para a banca](RELATORIO.md), a [saída reproduzível](resultado.json) e as [referências do ARC](referencia.json). Execute `node evidencias.cjs` para reproduzir as contagens e os limites dos casos inconclusivos.
 
 ## Roteiro para a apresentação
 

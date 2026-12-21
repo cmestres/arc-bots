@@ -21,3 +21,5 @@ const r=resumirARC({inicio:1000,chefes:Array.from({length:limite+1},()=>({pct:1}
 assert.equal(r.retidos,limite);
 assert.equal(r.ausentes,1);
 console.log('ARC '+versao+' | histórico de '+limite+' | fórmula presente em dois relatórios | contrato verificado');
+const {conferirFonte}=require('./evidencias.cjs');
+console.log(conferirFonte(fonte)+' referências de código conferidas na versão original.');

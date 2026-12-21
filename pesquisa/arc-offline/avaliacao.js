@@ -5,12 +5,13 @@ function proporcao(x,n) {
   const z=1.95996398454, p=x/n, d=1+z*z/n;
   const centro=(p+z*z/(2*n))/d;
   const raio=z*Math.sqrt((p*(1-p)+z*z/(4*n))/n)/d;
-  return {p,inf:Math.max(0,centro-raio),sup:Math.min(1,centro+raio)};
+  return {p,inf:x===0?0:Math.max(0,centro-raio),sup:x===n?1:Math.min(1,centro+raio)};
 }
 function metricas({vp,fp,vn,fn,inc}) {
   const valores=[vp,fp,vn,fn,inc];
   if (!valores.every(x=>Number.isSafeInteger(x)&&x>=0)) throw new TypeError('Contagem inválida');
   const n=vp+fp+vn+fn;
+  if(!Number.isSafeInteger(n+inc)) throw new RangeError('Total fora da faixa segura');
   return {
     'Cobertura':proporcao(n,n+inc),
     'Sensibilidade':proporcao(vp,vp+fn),

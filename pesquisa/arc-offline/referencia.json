@@ -1,0 +1,11 @@
+{
+  "4": "// @version      3.42.3",
+  "1963": "const HISTORICO_CHEFES_MAX = 50;",
+  "1967": "rel.chefesTotal = Math.max(rel.chefes.length, Number.isSafeInteger(rel.chefesTotal) && rel.chefesTotal >= 0 ? rel.chefesTotal : 0);",
+  "1968": "rel.chefes = rel.chefes.slice(-HISTORICO_CHEFES_MAX);",
+  "1998": "if (rel.chefes.length > HISTORICO_CHEFES_MAX) rel.chefes.shift();",
+  "3360": "const dur = Math.max(1, Math.round((Date.now() - rel.inicio) / 60000));",
+  "3375": "`<div class=\"lin\"><span>Chefes</span><span>${num(rel.chefesTotal)} no total · últimos ${ch.length} · dano médio ${media}% · ${primeiro}x em 1º</span></div>` +",
+  "13939": "const dur = Math.max(1, Math.round((Date.now() - rel.inicio) / 60000));",
+  "13943": "'Chefes: ' + ch.length + ' · dano médio ' + media + ' · ' + primeiro + 'x em 1º',"
+}

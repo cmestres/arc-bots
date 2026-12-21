@@ -60,6 +60,7 @@ function resumirARC(rel,agora) {
     !Array.isArray(rel.chefes)) throw new TypeError('Relatório inválido');
   const total=Math.max(rel.chefes.length,Number.isSafeInteger(rel.chefesTotal)&&rel.chefesTotal>=0?rel.chefesTotal:0);
   const historico=rel.chefes.slice(-50);
+  if(historico.some(c=>!c || (c.pct!=null && !Number.isFinite(c.pct)))) throw new TypeError('Dano inválido');
   const danos=historico.filter(c=>c.pct>0);
   return {total,retidos:historico.length,ausentes:total-historico.length,
     media:danos.length?(danos.reduce((a,c)=>a+c.pct,0)/danos.length).toFixed(1)+'%':'–',

@@ -18,7 +18,7 @@ footer{font-size:15px;color:#c1cede}h2{font-size:22px;margin-top:0}
 <div><table><thead><tr><th>Cenário</th><th>Origem</th><th>Decisões</th><th>Pontos</th><th>Triagem</th><th>Resultado</th></tr></thead><tbody id="linhas"></tbody></table></div>
 <p id="saldo"></p>
 Para esta comparação, só “Revisão” conta como positivo. “Atenção” fica abaixo desse nível. Casos inconclusivos ficam fora da contagem de acertos e erros.</section>
-<section><h2>Quanto tempo o relatório mostra?</h2>
+<section><h2>Quanto os dois casos pendentes mudam a conclusão?</h2><p>Há uma sessão humana e uma automatizada sem decisão. Entre as quatro conclusivas, são dois acertos. Se as duas pendentes forem resolvidas, haverá de dois a quatro acertos entre seis sessões.</p><output>33,3% a 66,7% de acurácia possível nestes seis exemplos</output><p>São limites aritméticos. A faixa não estima a probabilidade de detecção pelo jogo.</p></section><section><h2>Quanto tempo o relatório mostra?</h2>
 <output id="visor" for="tempo"></output>
 <input type="range" id="tempo" min="540" max="660" value="570" aria-label="Segundos transcorridos">
 O painel arredonda a duração da sessão. De 9min30s até antes de 10min30s, ele mostra 10 min. A janela de análise usa milissegundos, independentemente desse texto.</section>
