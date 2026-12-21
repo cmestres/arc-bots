@@ -254,3 +254,20 @@ test('Minerar (pepita) mira só o Ferro Nv 1 do salão inicial, mesmo com a prof
     assert.ok(alvos.every(e=>/Ferro Nv 1/.test(e)),alvos.join('\n'));
     assert.ok(logs.some(l=>/buscando minérios até Nv 1/.test(l)));
 });
+test('Minerar (pepita) sem Ferro na tela troca de servidor em vez de andar, mesmo com a troca desligada',()=>{
+    let t=0,painel=false,trocas=0,andou=0;const estados=[];
+    const ui={ouro:()=>50000,novasMensagens:()=>[],
+        ler:()=>({mina:true,pos:[25,25],el:painel?{}:null,info:painel?{dur:50,max:81,nv:3,xp:1386}:null}),
+        abrir(){painel=true;},fechar(){painel=false;return true;},prepararPainel:()=>true,campo:()=>true,
+        andar(){andou++;return true;},alcance:()=>[18,10],
+        trocarServidor(){trocas++;return 'confirmada';},cancelarTroca(){}};
+    const radar={ler:()=>[{s:'Jazida de Prata',nv:3,x:40,y:60,t,dist:5}],limpar(){},ocupado:()=>false,disponivel:()=>true};
+    const rt={config:{alternarMina:false},log(){},status:m=>estados.push(m),canAct:()=>true,prepararColeta:()=>true,prepararModo:()=>true,
+        pausar(){},core:{cfg:{}}};
+    const motor=criar(rt,ui,()=>t,radar,{modo:'pepita',limitePepitas:10});
+    for(let i=0;i<200;i++){motor.tick();t+=210;}
+    assert.ok(trocas>=1,estados.slice(-6).join('\n'));
+    assert.equal(andou,0,'não anda atrás de outros minérios');
+    // Ao menos 20 s entre as trocas.
+    assert.ok(trocas<=Math.ceil(t/20000)+1,String(trocas));
+});

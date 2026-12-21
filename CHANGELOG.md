@@ -4,7 +4,9 @@
 
 ## 3.42.2
 
-- **Minerar (pepita) fica no Ferro:** o modo minera só o Ferro Nv 1 do salão inicial, perto do Osric, em vez de atravessar a mina atrás de Prata e outras jazidas maiores. O Ferro é o mais rápido e o mais comum, e cada jazida terminada é uma chance de pepita. Os modos Mineração e Chefes + Mineração continuam como estavam.
+- **Minerar (pepita) fica na entrada da mina, no Ferro:** o modo minera só o Ferro Nv 1 que aparece na tela da entrada, perto do Osric, em vez de atravessar a mina atrás de Prata e outras jazidas maiores. O Ferro é o mais rápido e o mais comum, e cada jazida terminada é uma chance de pepita.
+- Quando o Ferro da tela acaba, o bot troca de servidor e recomeça na entrada, em loop, mesmo com **Trocar servidor após varrer a região** desmarcado (só neste modo). Fica ao menos 20 s em cada servidor. Se a troca não estiver disponível (por exemplo, em grupo), volta à entrada e espera o Ferro reaparecer.
+- Os modos Mineração e Chefes + Mineração continuam como estavam.
 - Atualize o Bot Completo e recarregue. Sem mudanças em builds, tiers, pontos ou gastos de ouro.
 
 ## 3.42.1

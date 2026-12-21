@@ -11,6 +11,8 @@
     const osric=[20,12],inicio=[20,22],fim=[185,116];
     // Ponto de clique do Osric no chão do HD2D (x, z do mundo), medido no jogo em 21/12 de duas posições.
     const OSRIC_HD2D=[411,265];
+    // Minerar (pepita): ponto de espera na entrada da mina, entre o Osric e o Ferro do salão inicial.
+    const ENTRADA_PEPITA=[24,22];
     const distancia=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
     // Corredores e salões adicionais percorridos na gravação com Mineração
     // Nv 7. Os vértices delimitam a cobertura, sem impor a ordem da caminhada.
@@ -838,7 +840,8 @@
             runtime.log('Mineração · '+motivo+' Reiniciando a busca.');
         }
         function rodarTroca(t){
-            if(runtime.config.alternarMina===false){
+            // Minerar (pepita) sempre troca de servidor quando o Ferro da entrada acaba.
+            if(runtime.config.alternarMina===false && !limitePepitas){
                 ui.cancelarTroca?.();trocando=false;return;
             }
             const resultado=ui.trocarServidor(podeTrocar);
@@ -847,7 +850,8 @@
                 dizer('troca cancelada · continuando neste servidor');return;
             }
             if(resultado==='aguardando'){dizer('trocando servidor após a varredura');espera=t+350;return;}
-            trocando=false;proximaTroca=resultado==='confirmada'?0:t+60000;
+            // No Minerar (pepita), ao menos 20 s entre trocas: dá tempo de ler a tela nova.
+            trocando=false;proximaTroca=resultado==='confirmada'?(limitePepitas?t+20000:0):t+60000;
             rota.reiniciar();parar();espera=t+2500;
             if(resultado==='confirmada'){
                 bloqueios=[];
@@ -1276,6 +1280,19 @@
                     if(fimDesde===null)fimDesde=t;
                     // Não confundir um intervalo entre leituras do canvas com uma região esgotada.
                     if(t-fimDesde<400 && passos>0)return;
+                    // 3.42.3: Minerar (pepita) não sai da entrada da mina. Sem Ferro na tela,
+                    // troca de servidor e recomeça; não anda atrás de outros minérios.
+                    if(limitePepitas){
+                        if(t-fimDesde<1500)return;
+                        if(lote)return passo('conferindo XP antes de trocar de servidor',1000,ui.abrir,12);
+                        if(ui.trocarServidor && podeTrocar() && t>=proximaTroca){trocando=true;return rodarTroca(t);}
+                        if(distancia(s.pos,ENTRADA_PEPITA)>6 && (ui.andar?ui.andar(s.pos,ENTRADA_PEPITA):ui.campo(s.pos,ENTRADA_PEPITA))){
+                            fimDesde=null;semAlvoDesde=0;deslocamento=ENTRADA_PEPITA;passos++;partida=parado=t;posicao=s.pos.join(',');espera=t+360;
+                            dizer('voltando à entrada da mina');return;
+                        }
+                        fimDesde=null;espera=t+3000;
+                        dizer('sem Ferro na tela · aguardando a troca de servidor');return;
+                    }
                     const destino=rota.proximo(s.pos,ui.alcance?.());
                     if(!destino){
                         if(lote)return passo('conferindo XP após varredura',1000,ui.abrir,12);
