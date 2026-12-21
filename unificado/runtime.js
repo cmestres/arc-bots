@@ -8,7 +8,7 @@
     const DIA_KEY = 'arcCompletoDiarioV1';
     const FARM_KEY = 'arcCompletoFarmPocoesV1';
     const DG_KEY = 'arcChefesDungeonV1';
-    const MODOS = { globais: 'Chefes globais', chefesXP: 'Chefes + Upar', chefesMineracao: 'Chefes + Mineração', chefesPesca: 'Chefes + Pescaria', chefesDungeon: 'Chefes + Dungeon', upar: 'Upar', sobrevivencia: 'Sobrevivência', pocoes: 'Farmar poções', dungeon: 'Dungeon', mapa: 'Chefes de mapa', pesca: 'Pescaria', mineracao: 'Mineração', rotina: 'Rotina completa' };
+    const MODOS = { globais: 'Chefes globais', chefesXP: 'Chefes + Upar', chefesMineracao: 'Chefes + Mineração', chefesPesca: 'Chefes + Pescaria', chefesDungeon: 'Chefes + Dungeon', upar: 'Upar', sobrevivencia: 'Sobrevivência', pocoes: 'Farmar poções', dungeon: 'Dungeon', mapa: 'Chefes de mapa', pesca: 'Pescaria', mineracao: 'Mineração', pepita: 'Minerar (pepita)', rotina: 'Rotina completa' };
     function diaBrasilia(data = new Date()) {
         const partes = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(data);
         const valor = Object.fromEntries(partes.filter(p => p.type !== 'literal').map(p => [p.type, p.value]));
@@ -57,7 +57,7 @@
             agendaModo: Object.hasOwn(MODOS, valor.agendaModo) && !['rotina', 'pocoes', 'sobrevivencia'].includes(valor.agendaModo) ? valor.agendaModo : 'globais',
             agendaFora: Object.hasOwn(MODOS, valor.agendaFora) && !['rotina', 'pocoes', 'sobrevivencia'].includes(valor.agendaFora) ? valor.agendaFora : 'upar',
             builds: Object.fromEntries(Object.keys(MODOS).map(modo => {
-                const padrao = ['dungeon', 'pesca', 'mineracao'].includes(modo) ? 2 : 1;
+                const padrao = ['dungeon', 'pesca', 'mineracao', 'pepita'].includes(modo) ? 2 : 1;
                 const escolhida = Math.trunc(Number(valor.builds?.[modo]) || padrao);
                 return [modo, Math.max(1, Math.min(3, escolhida))];
             })),

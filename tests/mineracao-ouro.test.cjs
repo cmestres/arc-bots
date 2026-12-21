@@ -102,3 +102,49 @@ test('jazidas que "não estão cedendo" não contam como campo esgotado',()=>{
     assert.ok(!h.logs.some(l=>l.includes('Aguardando 2 min')),h.logs.slice(-5).join('\n'));
     assert.ok(h.logs.some(l=>/sem ceder/.test(l)));
 });
+
+// ===== 3.41.0: modo Minerar (pepita) =====
+const {criarContadorPepitas}=require('../unificado/mineracao');
+function memoria(){const m=new Map();return {getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,String(v))};}
+
+test('contador de pepitas guarda o dia e o personagem, e zera no dia seguinte',()=>{
+    let t=Date.UTC(2026,11,21,12),nick='hitmaker';
+    const mem=memoria(),c=criarContadorPepitas({memoria:mem,agora:()=>t,personagem:()=>nick});
+    c.somar(8000);c.somar(25000);
+    assert.deepEqual(c.estado(),{dia:'2026-12-21',n:2,ouro:33000,cheio:false});
+    nick='virus';assert.equal(c.estado().n,0);
+    nick='hitmaker';t+=86400000;assert.equal(c.estado().n,0);
+});
+
+function modoPepita({inicio=0}={}){
+    let t=0,saldo=2716,painel=false;const pausas=[],logs=[],avisos=[],msgs=[];let vistas=0;
+    const mem=memoria(),contador=criarContadorPepitas({memoria:mem,agora:()=>t,personagem:()=>'hitmaker'});
+    for(let i=0;i<inicio;i++)contador.somar(8000);
+    const ui={ouro:()=>saldo,novasMensagens(){const n=msgs.slice(vistas);vistas=msgs.length;return n;},
+        ler:()=>({mina:true,pos:[25,25],el:painel?{}:null,info:painel?{dur:50,max:81,nv:3,xp:1386}:null}),
+        abrir(){painel=true;},fechar(){painel=false;return true;},prepararPainel:()=>true,campo:()=>true,andar:()=>true,alcance:()=>[18,10]};
+    const radar={ler:()=>[],limpar(){},ocupado:()=>false,disponivel:()=>true};
+    const rt={config:{},log:m=>logs.push(m),status(){},canAct:()=>!pausas.length,prepararColeta:()=>true,prepararModo:()=>true,
+        pausar:m=>pausas.push(m),core:{cfg:{},notificar:(...a)=>avisos.push(a)}};
+    const motor=criar(rt,ui,()=>t,radar,{modo:'pepita',contador,limitePepitas:10});
+    return {pausas,logs,avisos,contador,motor,msgs,ganhar(v){saldo+=v;},tick(n=1){for(let i=0;i<n;i++){motor.tick();t+=11000;}}};
+}
+test('Minerar (pepita) conta pela carteira e desliga ao completar 10 no dia',()=>{
+    const h=modoPepita({inicio:8});h.tick();
+    h.ganhar(11000);h.tick();
+    h.ganhar(500);h.tick();              // outro ganho de ouro não conta
+    h.ganhar(-3240);h.tick();            // conserto não conta
+    assert.equal(h.contador.estado().n,9);assert.deepEqual(h.pausas,[]);
+    h.ganhar(25000);h.tick(2);
+    assert.equal(h.contador.estado().n,10);
+    assert.match(h.pausas[0],/Minerar \(pepita\) · 10 pepitas hoje.*Limite diário atingido/);
+    assert.equal(h.avisos.length,1);
+    assert.ok(h.logs.some(l=>l.includes('pepita de ouro: +25.000 de ouro · 10/10 hoje')));
+});
+test('Minerar (pepita) não começa se as 10 de hoje já saíram, e respeita o aviso do jogo',()=>{
+    const h=modoPepita({inicio:10});h.tick();
+    assert.match(h.pausas[0],/10 pepitas hoje/);
+    const g=modoPepita();g.tick();
+    g.msgs.push('Você já pegou o limite de pepitas de hoje');g.tick();
+    assert.match(g.pausas[0],/O jogo avisou que as pepitas de hoje acabaram/);
+});

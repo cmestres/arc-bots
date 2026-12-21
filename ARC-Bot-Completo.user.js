@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.40.3
+// @version      3.41.0
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -879,7 +879,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     const DIA_KEY = 'arcCompletoDiarioV1';
     const FARM_KEY = 'arcCompletoFarmPocoesV1';
     const DG_KEY = 'arcChefesDungeonV1';
-    const MODOS = { globais: 'Chefes globais', chefesXP: 'Chefes + Upar', chefesMineracao: 'Chefes + Mineração', chefesPesca: 'Chefes + Pescaria', chefesDungeon: 'Chefes + Dungeon', upar: 'Upar', sobrevivencia: 'Sobrevivência', pocoes: 'Farmar poções', dungeon: 'Dungeon', mapa: 'Chefes de mapa', pesca: 'Pescaria', mineracao: 'Mineração', rotina: 'Rotina completa' };
+    const MODOS = { globais: 'Chefes globais', chefesXP: 'Chefes + Upar', chefesMineracao: 'Chefes + Mineração', chefesPesca: 'Chefes + Pescaria', chefesDungeon: 'Chefes + Dungeon', upar: 'Upar', sobrevivencia: 'Sobrevivência', pocoes: 'Farmar poções', dungeon: 'Dungeon', mapa: 'Chefes de mapa', pesca: 'Pescaria', mineracao: 'Mineração', pepita: 'Minerar (pepita)', rotina: 'Rotina completa' };
     function diaBrasilia(data = new Date()) {
         const partes = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(data);
         const valor = Object.fromEntries(partes.filter(p => p.type !== 'literal').map(p => [p.type, p.value]));
@@ -928,7 +928,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             agendaModo: Object.hasOwn(MODOS, valor.agendaModo) && !['rotina', 'pocoes', 'sobrevivencia'].includes(valor.agendaModo) ? valor.agendaModo : 'globais',
             agendaFora: Object.hasOwn(MODOS, valor.agendaFora) && !['rotina', 'pocoes', 'sobrevivencia'].includes(valor.agendaFora) ? valor.agendaFora : 'upar',
             builds: Object.fromEntries(Object.keys(MODOS).map(modo => {
-                const padrao = ['dungeon', 'pesca', 'mineracao'].includes(modo) ? 2 : 1;
+                const padrao = ['dungeon', 'pesca', 'mineracao', 'pepita'].includes(modo) ? 2 : 1;
                 const escolhida = Math.trunc(Number(valor.builds?.[modo]) || padrao);
                 return [modo, Math.max(1, Math.min(3, escolhida))];
             })),
@@ -1319,7 +1319,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     // ficam na página de verdade (unsafeWindow). Sem isso o bot não enxergava a categoria e não vendia nada.
     const JOGO = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
 
-    const VERSAO = '2.16.7';
+    const VERSAO = '2.16.8';
     const RT = globalThis.ARCCompletoRuntime;
     const TITULO_ORIG = document.title;
     // ===================== AJUSTES =====================
@@ -2860,7 +2860,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     // Modos em que a Caçada fica sempre ligada (a chave do painel aparece travada).
     function cacadaObrigatoria() {
         const modo = RT?.atividadeAtual();
-        return !(RT && ['dungeon', 'pesca', 'mineracao', 'upar', 'pocoes', 'chefesXP', 'chefesMineracao', 'chefesPesca', 'sobrevivencia'].includes(modo));
+        return !(RT && ['dungeon', 'pesca', 'mineracao', 'pepita', 'upar', 'pocoes', 'chefesXP', 'chefesMineracao', 'chefesPesca', 'sobrevivencia'].includes(modo));
     }
     function garantirCacadaSempreQuePossivel() {
         if (cfg.ligado && cacadaObrigatoria() && !cfg.cacada) { cfg.cacada = true; salvar(); try { desenharFuncoes(); } catch (_) {} }
@@ -3491,7 +3491,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         retomar() { if (!cfg.ligado) alternar(); },
         cuidandoOndas: () => cuidandoOndas,
         manterOndasNaColeta() {
-            if (!['mineracao', 'chefesMineracao', 'upar'].includes(RT.atividadeAtual()) ||
+            if (!['mineracao', 'pepita', 'chefesMineracao', 'upar'].includes(RT.atividadeAtual()) ||
                 !cacadaHabilitada() || comprando || !manutencaoPermitida() || RT.emEncontro()) return false;
             if (visivel(document.getElementById('cfmBox')) || visivel(document.querySelector('.srv-win'))) return false;
             if (!pode('ondas-coleta', 3000)) return false;
@@ -3504,7 +3504,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             return true;
         },
         prepararPesca() {
-            if (['mineracao', 'chefesMineracao'].includes(RT.atividadeAtual()))
+            if (['mineracao', 'pepita', 'chefesMineracao'].includes(RT.atividadeAtual()))
                 return cacadaHabilitada() || pararOndasParaAtividade('Mineração');
             if (RT.atividadeAtual() === 'dungeon') return pararOndasParaAtividade('Dungeon');
             // A pesca roda a cada 40 ms. Aguarde a atualização das ondas e da confirmação.
@@ -11946,7 +11946,30 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         const raio=Math.min(30,20+5*passos), f=Math.min(Math.max(0,dist-1),raio)/(dist||1);
         return [pos[0]+dx*f,pos[1]+dy*f];
     }
-    function criar(runtime, ui, agora=Date.now, radar=null, {modo='mineracao',permitido=()=>true,aoPausar=null,podeTrocar=()=>true,podeCacar=()=>true,aposTroca=()=>{}}={}) {
+    // 3.41.0: pepitas de ouro. O jogo paga 8, 11, 14 ou 25 mil direto na carteira,
+    // até 10 por dia e por conta. A carteira é a prova; o chat só serve sem leitura dela.
+    const VALORES_PEPITA=[8000,11000,14000,25000];
+    const LIMITE_PEPITAS=10;
+    function criarContadorPepitas({memoria=null,agora=Date.now,dia=d=>d.toISOString().slice(0,10),personagem=()=>''}={}){
+        const CHAVE='arc_pepitas_dia';
+        const ler=()=>{try{const v=JSON.parse(memoria?.getItem(CHAVE)||'{}');return v&&typeof v==='object'?v:{};}catch{return {};}};
+        const quem=()=>String(personagem()||'').trim().toLowerCase()||'?';
+        function estado(){
+            const d=dia(new Date(agora())),r=ler()[quem()];
+            return r && r.dia===d ? {dia:d,n:+r.n||0,ouro:+r.ouro||0,cheio:r.cheio===true} : {dia:d,n:0,ouro:0,cheio:false};
+        }
+        function gravar(r){
+            const v=ler();
+            for(const k of Object.keys(v))if(v[k]?.dia!==r.dia)delete v[k];
+            v[quem()]=r;
+            try{memoria?.setItem(CHAVE,JSON.stringify(v));}catch{}
+            return r;
+        }
+        return {estado,
+            somar(valor){const r=estado();r.n++;r.ouro+=valor;return gravar(r);},
+            encher(){const r=estado();r.cheio=true;return gravar(r);}};
+    }
+    function criar(runtime, ui, agora=Date.now, radar=null, {modo='mineracao',permitido=()=>true,aoPausar=null,podeTrocar=()=>true,podeCacar=()=>true,aposTroca=()=>{},contador=null,limitePepitas=0}={}) {
         let nivelRota=null,rota=varredura(1),ultimaFicha=0,personagem='';
         let trocando=false,proximaTroca=0,fimDesde=null,semClique=0;
         let bloqueios=[],recuperouCaminho=false,recuperouXP=false,semRadarDesde=null;
@@ -12002,7 +12025,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         function dizer(m){if(m!==estado){estado=m;runtime.status('Mineração · '+m);}}
         function pausa(m){esperasSemXP=0;dizer(m);if(aoPausar)aoPausar(m);else runtime.pausar('Mineração · '+m);}
         // 3.40.3: falhas avisadas pelo jogo ("não está cedendo") e pepitas de ouro.
-        let esperasSemXP=0,custoConserto=0,pepitas=0,ultimoTentado=null,semCeder=0;
+        let esperasSemXP=0,custoConserto=0,pepitas=0,ultimoTentado=null,semCeder=0,saldoAnterior=null,ultimaPepita=-Infinity;
         const fmt=n=>Number(n).toLocaleString('pt-BR');
         // A falha acontece até no Ferro Nv 1 (é sorteio do jogo, e três falhas
         // desmoronam a rocha). Só a rocha que falhou fica de lado por 1 min.
@@ -12012,14 +12035,42 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             semCeder++;ultimoTentado=null;
             if(r.ponto)bloquearJazida(r,r.ponto,t,60000);
         }
+        function registrarPepita(t,valor){
+            if(t-ultimaPepita<10000)return;
+            ultimaPepita=t;pepitas++;
+            const r=contador?.somar(valor);
+            runtime.log('Mineração · pepita de ouro: +'+fmt(valor)+' de ouro'+(r?' · '+r.n+'/'+LIMITE_PEPITAS+' hoje':''));
+        }
         function lerChat(t){
+            const saldo=ui.ouro?.();
+            if(Number.isSafeInteger(saldo)){
+                if(saldoAnterior!==null && VALORES_PEPITA.includes(saldo-saldoAnterior))registrarPepita(t,saldo-saldoAnterior);
+                saldoAnterior=saldo;
+            }
             for(const linha of ui.novasMensagens?.()||[]){
                 if(/n[ãa]o est[áa] cedendo/i.test(linha))naoCedeu(t);
-                else if(/pepita/i.test(linha) && /ouro/i.test(linha)){
-                    pepitas++;
-                    runtime.log('Mineração · pepita de ouro ('+pepitas+' nesta sessão): '+linha.slice(0,90));
+                else if(/pepita/i.test(linha)){
+                    if(/limite|m[áa]ximo|amanh[ãa]|por hoje|j[áa] pegou/i.test(linha)){
+                        contador?.encher();
+                        runtime.log('Mineração · o jogo avisou que as pepitas do dia acabaram.');
+                    }else if(!Number.isSafeInteger(saldo)){
+                        const valor=VALORES_PEPITA.find(v=>new RegExp('\\b'+fmt(v).replace('.','\\.')+'\\b').test(linha));
+                        if(valor)registrarPepita(t,valor);
+                    }
                 }
             }
+        }
+        // Minerar (pepita): desliga o bot ao completar o limite diário.
+        function limiteAtingido(){
+            if(!limitePepitas || !contador)return false;
+            const r=contador.estado();
+            if(r.n<limitePepitas && !r.cheio)return false;
+            const msg=(r.cheio && r.n<limitePepitas?'O jogo avisou que as pepitas de hoje acabaram':r.n+' pepitas hoje')+
+                (r.ouro?' · +'+fmt(r.ouro)+' de ouro':'')+'. Limite diário atingido; desliguei o bot.';
+            dizer(msg);
+            runtime.core?.notificar?.('ARC: pepitas do dia completas',msg,'moneybag',3);
+            runtime.pausar('Minerar (pepita) · '+msg);
+            return true;
         }
         function semOuro(saldo,valor,loja){
             buscando=false;procuras=dialogos=aguardarOsric=0;marchaOsric=null;
@@ -12123,6 +12174,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             trocando=false;fimDesde=null;semClique=0;posicao='';parado=0;
             recuperouCaminho=recuperouXP=false;semRadarDesde=avisoColetaDesde=null;avisoColetaAntigo=false;
             if(pendente)pendente.t=null;
+            saldoAnterior=null;
             procuras=dialogos=aguardarOsric=0;marchaOsric=null;
             travado=0;viuBarra=false;premioAnterior=null;semAlvoDesde=0;radar?.limpar();inicioRadar=null;deslocamento=null;passos=0;ignorarAte=0;ritmo=estimador();lote=semCeder=0;coletaPronta=false;estavelDesde=null;ate.clear();espera=0;etapa='';anterior=null;alvo=null;verificada=false;falhas=0;estado='pausado';}
         function passo(nome, ms, acao, max=4){
@@ -12153,6 +12205,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                     personagem=atual;
                 }
                 lerChat(agora());
+                if(limiteAtingido())return;
                 if(agora()<espera)return;
                 if(trocando)return rodarTroca(agora());
                 const s=ui.ler(!!alvo), t=agora();
@@ -12407,7 +12460,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         function cancelarTroca(){
             if(trocando){ui.cancelarTroca?.();trocando=false;fimDesde=null;}
         }
-        return {tick,parar,cancelarTroca,emReparo:()=>!!(buscando || pendente),ocupado:()=>!!(trocando || buscando || pendente || alvo),resumo:()=>estado+' · '+total+(total===1?' lote com XP':' lotes com XP')+(pepitas?' · '+pepitas+(pepitas===1?' pepita':' pepitas'):'')+(nivelRota?' · minérios até Nv '+nivelRota:'')+(anterior?ritmo.resumo(anterior,lote):'')};
+        return {tick,parar,cancelarTroca,emReparo:()=>!!(buscando || pendente),ocupado:()=>!!(trocando || buscando || pendente || alvo),resumo:()=>estado+' · '+total+(total===1?' lote com XP':' lotes com XP')+(limitePepitas&&contador?' · pepitas hoje '+contador.estado().n+'/'+limitePepitas:pepitas?' · '+pepitas+(pepitas===1?' pepita':' pepitas'):'')+(nivelRota?' · minérios até Nv '+nivelRota:'')+(anterior?ritmo.resumo(anterior,lote):'')};
     }
     function criarEsperaChefes(runtime,ui,agora=Date.now,radar=null){
         const TEMPO_CONTROLE=3000;
@@ -12530,19 +12583,23 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     function iniciar(doc,runtime){
         if(!runtime?.core || runtime.motores.mineracao)return;
         const jogo=typeof unsafeWindow!=='undefined'?unsafeWindow:doc.defaultView;
-        const ui=interfaceJogo(doc,jogo),radar=criarRadar(jogo?.document||doc,true),motor=criar(runtime,ui,Date.now,radar);
+        const ui=interfaceJogo(doc,jogo),radar=criarRadar(jogo?.document||doc,true);
+        let memoria=null;try{memoria=jogo?.localStorage||doc.defaultView?.localStorage||null;}catch{}
+        const contador=criarContadorPepitas({memoria,dia:runtime.diaBrasilia,personagem:ui.personagem});
+        const motor=criar(runtime,ui,Date.now,radar,{contador});
+        const pepita=criar(runtime,ui,Date.now,radar,{modo:'pepita',contador,limitePepitas:LIMITE_PEPITAS});
         // Compartilha a leitura da lista e um único ouvinte de nascimentos.
         runtime.agendaFavoritos={ler:ui.agendaChefes,fechar:ui.fecharChefes,atuais:ui.favoritosAtuais,planejar:planejarAgenda};
         motor.raras=criarOportunista(runtime,ui,criarRadar(doc));
         const misto=criarEsperaChefes(runtime,ui,Date.now,radar);
-        runtime.registrar('mineracao',motor);runtime.registrar('chefesMineracao',misto);
+        runtime.registrar('mineracao',motor);runtime.registrar('chefesMineracao',misto);runtime.registrar('pepita',pepita);
         if(typeof jogo?.ARC_NET?.on==='function')jogo.ARC_NET.on('boss.event',e=>{if(e?.type==='spawn'){
             misto.avisarNascimento(e.key);
             runtime.motores.chefesPesca?.avisarNascimento(e.key);
         }});
-        setInterval(motor.tick,210);setInterval(misto.tick,210);
+        setInterval(motor.tick,210);setInterval(misto.tick,210);setInterval(pepita.tick,210);
     }
-    return {varredura,naRegiao,setorBusca,passoBusca,nasMinas,lerImagem,motivoPausa,estimador,criarOportunista,criarEsperaChefes,lerAgendaChefes,planejarAgenda,lerRotulos,escolherRara,criar,iniciar,ficha,ganho,escolher,ferro,gemas,interfaceJogo};
+    return {criarContadorPepitas,VALORES_PEPITA,LIMITE_PEPITAS,varredura,naRegiao,setorBusca,passoBusca,nasMinas,lerImagem,motivoPausa,estimador,criarOportunista,criarEsperaChefes,lerAgendaChefes,planejarAgenda,lerRotulos,escolherRara,criar,iniciar,ficha,ganho,escolher,ferro,gemas,interfaceJogo};
 });
 
 (function(factory){
@@ -13155,7 +13212,8 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
 
         const descricoes = {
             mineracao: 'Menu → Profissões → Minas Profundas. Varre as regiões compatíveis do 1º andar. Confere nível, XP e durabilidade. Conserto opcional com Osric e troca de servidor após examinar a região.',
-            chefesMineracao: 'Memoriza o horário de cada favorito e interrompe a mineração 10 s antes do próximo. Varre a mina até 185,116. Só troca de servidor se faltar mais de 1 minuto para o próximo favorito. Eventos aleatórios e horários desconhecidos recebem nova consulta. Uma falha suspende somente a mineração e continua buscando chefes; pause e ligue para tentar novamente. Usa a mesma build nas duas atividades e não distribui pontos.',
+            pepita: 'Minera para ganhar pepitas de ouro (8, 11, 14 ou 25 mil cada). Conta as pepitas do dia pelo ouro que entra na carteira, prioriza a pepita que nasce no chão e desliga o bot ao completar as 10 pepitas do dia (limite do jogo), com aviso no celular. A contagem volta a zero à meia-noite de Brasília. Mesmas opções de conserto, servidor e nível da Mineração.',
+            chefesMineracao: 'Memoriza o horário de cada favorito e interrompe a mineração 10 s antes do próximo. Varre a mina até 185,116. Só troca de servidor se faltar mais de 1 minuto para o próximo favorito. Eventos aleatórios e horários desconhecidos recebem nova consulta. Uma falha suspende somente a mineração e continua buscando chefes; a mineração tenta de novo após 10 min. Usa a mesma build nas duas atividades e não distribui pontos.',
             chefesDungeon: 'Confere os chefes favoritos. Se algum estiver vivo ou nascer em até 3 min, espera e entra. Se não, faz uma Dungeon inteira da lista abaixo e, ao sair, confere os favoritos de novo. Sem chaves, fica só nos chefes globais até o dia seguinte. A build vale para chefes e Dungeon.',
             chefesPesca: 'Prioriza os favoritos. Pesca nas folgas com a build deste modo e para 10 s antes do próximo chefe. Ao acabar a isca, segue só nos chefes. Início e fim pelo ntfy se os avisos estiverem ligados.',
             chefesXP: 'Prioriza os chefes globais favoritos. Na espera, usa o mesmo motor de Upar: mapa automático ou fixo, progressão, grupo, spots, skills, buffs e poções. Distribui pontos pelo plano do Upar na mesma build, fora da luta com o chefe.',
@@ -13175,9 +13233,9 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             $('arc-chefesxp-baixa-vida-op').hidden = modo !== 'chefesXP';
             $('arc-campo-op').hidden = !['upar','chefesXP'].includes(modo);
             mostrarCampo(modo);
-            $('arc-reparo-op').hidden = $('arc-min-srv-op').hidden = !['mineracao', 'chefesMineracao'].includes(modo);
-            $('arc-min-op').hidden = !['mineracao', 'chefesMineracao'].includes(modo);
-            $('arc-min-nivel-op').hidden = !['mineracao', 'chefesMineracao', 'upar', 'chefesXP', 'rotina'].includes(modo);
+            $('arc-reparo-op').hidden = $('arc-min-srv-op').hidden = !['mineracao', 'pepita', 'chefesMineracao'].includes(modo);
+            $('arc-min-op').hidden = !['mineracao', 'pepita', 'chefesMineracao'].includes(modo);
+            $('arc-min-nivel-op').hidden = !['mineracao', 'pepita', 'chefesMineracao', 'upar', 'chefesXP', 'rotina'].includes(modo);
             $('arc-modo-dungeon').hidden = !['dungeon', 'chefesDungeon'].includes(modo); $('arc-modo-mapa').hidden = modo !== 'mapa';
             $('arc-modo-build').value = String(cfg.builds[modo] || 1);
             if(['upar','chefesXP'].includes(modo))preencherPontos();
@@ -13349,7 +13407,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.40.3';
+    const VERSAO = '3.41.0';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',
@@ -13496,7 +13554,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                 || mudou('arc-up-criarGrupo', !!cfg.criarGrupo, marcado)
                 || mudou('arc-up-trocarServidor', !!cfg.trocarServidor, marcado)
                 || mudou('arc-up-combateCampo', !!cfg.combateCampo, marcado)))
-            || (['mineracao','chefesMineracao'].includes(selecionado) && (mudou('arc-min-srv', cfg.alternarMina!==false, marcado)
+            || (['mineracao','pepita','chefesMineracao'].includes(selecionado) && (mudou('arc-min-srv', cfg.alternarMina!==false, marcado)
                 || mudou('arc-reparo', !!cfg.consertarPicareta, marcado)))
             || (selecionado === 'chefesXP' && mudou('arc-chefesxp-baixa-vida', !!runtime.core?.cfg?.entrarBaixaVida, marcado))
             || mudou('arc-min-ferro', !!cfg.comprarFerro, marcado)

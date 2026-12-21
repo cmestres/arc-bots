@@ -2,6 +2,13 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## 3.41.0
+
+- **Novo modo Minerar (pepita):** minera para ganhar pepitas de ouro (8, 11, 14 ou 25 mil cada, até 10 por dia no jogo). O bot conta cada pepita pelo ouro que entra na carteira, prioriza a pepita que nasce no chão e, ao completar as 10 do dia ou quando o jogo avisar que acabaram, desliga e manda aviso no celular. O painel mostra **pepitas hoje N/10**. A contagem é por personagem e volta a zero à meia-noite de Brasília.
+- Mineração também registra no log cada pepita reconhecida pela carteira.
+- Chefes 2.16.8: a Caçada é tratada no novo modo como na Mineração.
+- Atualize o Bot Completo, escolha **Minerar (pepita)** em Modo e clique em **Aplicar modo e recarregar**. Sem mudanças em builds, tiers, pontos ou gastos de ouro.
+
 ## 3.40.3
 
 - **Conserto com Osric:** antes de clicar em **Consertar**, o bot compara o preço com o ouro da carteira. Sem saldo, não clica, não volta ao Osric a cada ciclo e avisa quanto falta (antes clicava, o jogo recusava e o bot ficava preso esperando a confirmação).

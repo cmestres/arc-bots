@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot de Chefes
 // @namespace    arc-bot-chefes
-// @version      2.16.7
+// @version      2.16.8
 // @description  Entra nos chefes favoritos (prioridade total), usa buffs e poções, mantém a Caçada, choca ovos, vende itens no Valtor e no Ferreiro, e pausa e avisa no celular quando aparece captcha.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -22,7 +22,7 @@
     // ficam na página de verdade (unsafeWindow). Sem isso o bot não enxergava a categoria e não vendia nada.
     const JOGO = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
 
-    const VERSAO = '2.16.7';
+    const VERSAO = '2.16.8';
     const RT = globalThis.ARCCompletoRuntime;
     const TITULO_ORIG = document.title;
     // ===================== AJUSTES =====================
@@ -1563,7 +1563,7 @@
     // Modos em que a Caçada fica sempre ligada (a chave do painel aparece travada).
     function cacadaObrigatoria() {
         const modo = RT?.atividadeAtual();
-        return !(RT && ['dungeon', 'pesca', 'mineracao', 'upar', 'pocoes', 'chefesXP', 'chefesMineracao', 'chefesPesca', 'sobrevivencia'].includes(modo));
+        return !(RT && ['dungeon', 'pesca', 'mineracao', 'pepita', 'upar', 'pocoes', 'chefesXP', 'chefesMineracao', 'chefesPesca', 'sobrevivencia'].includes(modo));
     }
     function garantirCacadaSempreQuePossivel() {
         if (cfg.ligado && cacadaObrigatoria() && !cfg.cacada) { cfg.cacada = true; salvar(); try { desenharFuncoes(); } catch (_) {} }
@@ -2194,7 +2194,7 @@
         retomar() { if (!cfg.ligado) alternar(); },
         cuidandoOndas: () => cuidandoOndas,
         manterOndasNaColeta() {
-            if (!['mineracao', 'chefesMineracao', 'upar'].includes(RT.atividadeAtual()) ||
+            if (!['mineracao', 'pepita', 'chefesMineracao', 'upar'].includes(RT.atividadeAtual()) ||
                 !cacadaHabilitada() || comprando || !manutencaoPermitida() || RT.emEncontro()) return false;
             if (visivel(document.getElementById('cfmBox')) || visivel(document.querySelector('.srv-win'))) return false;
             if (!pode('ondas-coleta', 3000)) return false;
@@ -2207,7 +2207,7 @@
             return true;
         },
         prepararPesca() {
-            if (['mineracao', 'chefesMineracao'].includes(RT.atividadeAtual()))
+            if (['mineracao', 'pepita', 'chefesMineracao'].includes(RT.atividadeAtual()))
                 return cacadaHabilitada() || pararOndasParaAtividade('Mineração');
             if (RT.atividadeAtual() === 'dungeon') return pararOndasParaAtividade('Dungeon');
             // A pesca roda a cada 40 ms. Aguarde a atualização das ondas e da confirmação.
