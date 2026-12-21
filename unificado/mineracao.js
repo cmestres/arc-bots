@@ -10,24 +10,59 @@
     const gemas = [[31,25.5,'Jade'],[28,31,'Jade'],[24.5,27.5,'Granada']];
     const osric=[20,12],inicio=[20,22],fim=[185,116];
     const distancia=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+    // Corredores e salões adicionais percorridos na gravação com Mineração
+    // Nv 7. Os vértices delimitam a cobertura, sem impor a ordem da caminhada.
+    const trechosAvancados=[
+        [[35,26],[39,42],[42,50],[47,41],[54,30]],
+        [[173,23],[174,34],[182,47],[193,60],[193,82],[196,97],[195,99],[178,99],
+            [174,88],[171,88],[170,95],[178,97],[182,106],[182,116]],
+        [[182,116],[169,117],[158,128],[139,128],[136,123],[138,116],[134,106],[129,99],
+            [124,99],[123,108],[119,114],[115,123],[110,134],[103,141],[96,146],
+            [99,149],[110,149],[113,143],[122,137]]
+    ];
+    const margemAvancada=10;
+    function distanciaAoTrecho(p,a,b){
+        const dx=b[0]-a[0],dy=b[1]-a[1];
+        const f=Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/(dx*dx+dy*dy||1)));
+        return distancia(p,[a[0]+f*dx,a[1]+f*dy]);
+    }
+    function amostrarTrechos(area,trechos){
+        const presentes=new Set(area.map(p=>p.join(',')));
+        for(const linha of trechos){
+            for(let i=1;i<linha.length;i++){
+                const a=linha[i-1],b=linha[i];
+                const passos=Math.max(1,Math.ceil(distancia(a,b)/5));
+                for(let j=0;j<=passos;j++){
+                    const p=a.map((v,k)=>Math.round(v+(b[k]-v)*j/passos));
+                    const chave=p.join(',');
+                    if(!presentes.has(chave)){presentes.add(chave);area.push(p);}
+                }
+            }
+        }
+    }
     // A entrada fica junto à borda. Deixa margem para as rochas ao redor dos extremos.
-    function naRegiao(pos,r){
+    function naRegiao(pos,r,nivel=5){
         if(!r.c?.clientWidth || !r.c?.clientHeight)return true;
         if(r.x<24 || r.y-10<24 || r.x>r.c.clientWidth-24 || r.y-10>r.c.clientHeight-24)return false;
         const escala=19.2*(Number(r.c.ownerDocument?.defaultView?.VT_MAPA?.ks)||1.3);
         const x=Math.max(0,pos[0]-r.c.clientWidth/(2*escala))+r.x/escala;
         const y=Math.max(0,pos[1]-r.c.clientHeight/(2*escala))+r.y/escala;
-        return x>=inicio[0]-8 && x<=fim[0]+6 && y>=osric[1] && y<=fim[1]+6;
+        if(x>=inicio[0]-8 && x<=fim[0]+6 && y>=osric[1] && y<=fim[1]+6)return true;
+        // A margem inclui rochas visíveis nas laterais do corredor gravado,
+        // evitando habilitar todo o retângulo que contém os novos extremos.
+        return nivel>=6 && trechosAvancados.some(linha=>linha.some((b,i)=>i>0 &&
+            distanciaAoTrecho([x,y],linha[i-1],b)<=margemAvancada));
     }
     // Amostras de cobertura dos salões e do corredor. Não são destinos obrigatórios.
     // Cada leitura sem alvos elimina de uma vez toda a parte visível.
-    function varredura(){
+    function varredura(nivel=5){
         const area=[];
         for(let x=inicio[0];x<=fim[0];x+=5){
             const sul=x<130?42:x<160?62:fim[1];
             for(let y=inicio[1];y<sul;y+=5)area.push([x,y]);
             area.push([x,sul]);
         }
+        if(nivel>=6)amostrarTrechos(area,trechosAvancados);
         let pendentes=area.slice(),evitar=[];
         function proximo(pos,alcance=[18,10]){
             const [rx,ry]=alcance;
@@ -623,7 +658,7 @@
         return [pos[0]+dx*f,pos[1]+dy*f];
     }
     function criar(runtime, ui, agora=Date.now, radar=null, {modo='mineracao',permitido=()=>true,aoPausar=null,podeTrocar=()=>true,podeCacar=()=>true,aposTroca=()=>{}}={}) {
-        const rota=varredura();
+        let nivelRota=null,rota=varredura();
         let trocando=false,proximaTroca=0,fimDesde=null,semClique=0;
         function rodarTroca(t){
             if(runtime.config.alternarMina===false){
@@ -809,7 +844,7 @@
                 }
                 if(problema)return pausa(s.stop);
                 if(!s.mina && (alvo || lote))return pausa('Saiu das Minas durante a coleta.');
-                const visiveis=radar && s.mina ? radar.ler(!alvo && !s.el).filter(r=>naRegiao(s.pos,r)) : [];
+                const visiveis=radar && s.mina ? radar.ler(!alvo && !s.el).filter(r=>naRegiao(s.pos,r,nivelRota||5)) : [];
                 if(visiveis.length && radar && !alvo && !deslocamento && podeLog<t){
                     runtime.log('Mineração · '+(visiveis[0].ocr?'OCR':'Texto')+' · '+visiveis.length+' visíveis · '+visiveis[0].s+' Nv '+visiveis[0].nv);
                     podeLog=t+15000;
@@ -871,6 +906,13 @@
                         else falhas+=lote;
                         runtime.log('Mineração · '+lote+' tentativa(s) · '+(ok?'ganho de XP confirmado':'sem ganho de XP')+' · XP '+d.xp+ritmo.resumo(d,0));
                         lote=0;
+                    }
+                    // A ficha é a fonte do nível real. Ao subir de nível,
+                    // setores já vistos podem ter novas jazidas elegíveis.
+                    if(Number.isSafeInteger(d.nv) && d.nv>0 && nivelRota!==d.nv){
+                        nivelRota=d.nv;rota=varredura(nivelRota);fimDesde=null;semAlvoDesde=0;
+                        runtime.log('Mineração · área de busca atualizada para Nv '+nivelRota+
+                            (nivelRota>=6?' · incluindo os salões avançados':''));
                     }
                     anterior={...d};
                     if(falhas>=4)return pausa(falhas+' tentativas sem XP. Confira as jazidas, a mochila e o limite por hora.');

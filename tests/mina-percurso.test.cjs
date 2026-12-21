@@ -19,6 +19,82 @@ test('seleciona área ainda não vista conforme a posição e o alcance, sem rep
     assert.ok(!naRegiao([185,116],{c,x:1600,y:600}));
 });
 
+test('a região avançada cobre os dois extremos gravados e restringe a coleta ao corredor',()=>{
+    const c={clientWidth:1100,clientHeight:700};
+    const centro={c,x:550,y:350};
+    for(const pos of [[196,97],[105,149],[122,137]]){
+        assert.equal(naRegiao(pos,centro,5),false);
+        assert.equal(naRegiao(pos,centro,6),true);
+        assert.equal(naRegiao(pos,centro,7),true);
+    }
+    assert.equal(naRegiao([20,149],centro,7),false);
+    assert.equal(naRegiao([196,149],centro,7),false);
+    const rota=varredura(7),alcance=[18,10],visitas=[[20,22]];
+    for(let i=0;i<150;i++){
+        const destino=rota.proximo(visitas.at(-1),alcance);
+        if(!destino)break;
+        visitas.push(destino);
+    }
+    assert.equal(rota.progresso(),100);
+    for(const [x,y] of [[196,97],[105,149],[195,83],[124,99],[147,128]]){
+        assert.ok(visitas.some(([a,b])=>Math.abs(a-x)<=18 && Math.abs(b-y)<=10),'cobertura de '+x+','+y);
+    }
+});
+
+function simularRegiaoAvancada(modo,nivel,subirDuranteColeta=false){
+    let t=0,trocas=0;
+    const colhidas=[],pausas=[],destinos=[];
+    const jazidas=[
+        ...(subirDuranteColeta?[{nome:'Obsidiana',nv:5,pos:[35,32]}]:[]),
+        {nome:'Minério Nv 6',nv:6,pos:[196,97]},
+        {nome:'Ouro Rúnico',nv:7,pos:[105,149]},
+        {nome:'Minério Nv 8',nv:8,pos:[106,148]}
+    ];
+    const s={mina:true,pos:[20,22],el:{},info:{nv:nivel,xp:10,meta:300,dur:89,max:89}};
+    const rt={config:{},canAct:()=>true,prepararColeta:()=>true,prepararModo:()=>true,status(){},log(){},pausar:m=>pausas.push(m)};
+    const ui={ler:()=>s,abrir(){s.el={};},fechar(){s.el=null;return true;},alcance:()=>[18,10],
+        campo(pos,p,r){
+            if(p){destinos.push(p);s.pos=p;return true;}
+            const j=jazidas.find(j=>'Jazida de '+j.nome===r.s);
+            assert.ok(j && j.nv<=s.info.nv);
+            colhidas.push(j.nome);s.pos=j.pos;s.info.xp++;s.info.dur--;s.premio={};
+            if(subirDuranteColeta && j.nv===5){s.info.nv=7;s.info.xp=1;}
+            return true;
+        },
+        trocarServidor(){trocas++;return 'confirmada';}};
+    const c={clientWidth:1100,clientHeight:700};
+    const radar={ocupado:()=>false,limpar(){},ler(){
+        return jazidas.filter(j=>!colhidas.includes(j.nome) &&
+            Math.abs(j.pos[0]-s.pos[0])<=18 && Math.abs(j.pos[1]-s.pos[1])<=10)
+            .map(j=>{
+                const dx=j.pos[0]-s.pos[0],dy=j.pos[1]-s.pos[1];
+                return {c,s:'Jazida de '+j.nome,nv:j.nv,x:550+dx*24.96,y:350+dy*24.96,
+                    dist:Math.hypot(dx,dy)*24.96,t};
+            });
+    }};
+    const m=criar(rt,ui,()=>t,radar,{modo});
+    for(let i=0;i<2000 && !trocas && !pausas.length;i++){t+=420;m.tick();}
+    assert.deepEqual(pausas,[],modo);
+    assert.equal(trocas,1,m.resumo());
+    return {colhidas,destinos};
+}
+
+test('ambos os modos esgotam as jazidas novas compatíveis antes de trocar o servidor',()=>{
+    for(const modo of ['mineracao','chefesMineracao']){
+        const baixo=simularRegiaoAvancada(modo,5);
+        assert.deepEqual(baixo.colhidas,[]);
+        assert.ok(!baixo.destinos.some(([x,y])=>x>185 || y>116));
+        const medio=simularRegiaoAvancada(modo,6);
+        assert.deepEqual(medio.colhidas,['Minério Nv 6']);
+        const alto=simularRegiaoAvancada(modo,7);
+        assert.deepEqual(alto.colhidas.sort(),['Minério Nv 6','Ouro Rúnico']);
+    }
+});
+test('subir de nível durante a coleta amplia a busca ao reler a profissão, antes de trocar o servidor',()=>{
+    const h=simularRegiaoAvancada('mineracao',5,true);
+    assert.deepEqual(h.colhidas.sort(),['Minério Nv 6','Obsidiana','Ouro Rúnico']);
+});
+
 test('o leitor visual aceita jazida desconhecida de Nv 5 somente com prefixo reconhecido',()=>{
     const pixels=new Uint8ClampedArray(200*140*4);
     function bloco(x,y,width,height,nome){

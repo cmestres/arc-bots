@@ -2,6 +2,12 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## 3.39.3
+
+- **Mineração e Chefes + Mineração:** acrescentam os salões avançados demonstrados com Mineração Nv 7, incluindo a região leste até (196,97) e a região sul até (110,149). A varredura adicional fica disponível a partir do Nv 6 e se adapta ao tamanho da tela e à posição atual.
+- Ao subir de nível e reler a profissão, o bot refaz a cobertura para buscar também as jazidas recém-liberadas. Compra/conserto de ferramenta e margem de 60 s para troca de servidor no modo combinado continuam com as regras existentes.
+- Atualize o Bot Completo e recarregue. Sem mudanças em builds, tiers, pontos ou gastos de ouro.
+
 ## 3.39.2
 
 - **Mineração e Chefes + Mineração:** o leitor visual reconhece jazidas até Nv 9 e títulos maiores, como Ouro Rúnico. A coleta respeita o nível real da profissão e a região mapeada. Um personagem com Mineração Nv 7 pode coletar jazidas reconhecidas até Nv 7.
