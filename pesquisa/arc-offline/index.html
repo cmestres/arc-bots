@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="pt-BR"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'">
+<title>ARC | Ensaio de detecção</title>
+<style>
+body{font:17px/1.5 system-ui;background:#101d2c;color:#eef4fb;max-width:1080px;margin:5vh auto;padding:0 4%}
+header,b,output{color:#80e5cf}header{letter-spacing:.1em;font-size:14px}
+h1{font-size:clamp(30px,4vw,50px);line-height:1.1}section{background:#1b3045;padding:1.3em;border-radius:14px;margin:24px 0}
+div{overflow:auto}table{border-collapse:collapse;width:100%;white-space:nowrap}th,td{text-align:left;padding:12px;border-bottom:1px solid #405267}th{color:#b9cede}
+tr.erro{color:#ffce8c}input{width:100%;accent-color:#80e5cf}output{font-size:24px}
+footer{font-size:15px;color:#c1cede}h2{font-size:22px;margin-top:0}
+</style>
+<header>ARC BOT COMPLETO · 3.42.3 &nbsp; / &nbsp; LABORATÓRIO OFFLINE</header>
+<h1>O ritmo identifica quem agiu?</h1>
+<p>As duas primeiras sessões têm os mesmos horários e origens fictícias diferentes. O detector recebe apenas os eventos. A origem serve para conferir o resultado depois.</p>
+<section><h2>O que o código real permite afirmar?</h2><p>Na versão 3.42.3, o painel preserva o total de chefes, mas limita a lista aos 50 mais recentes. A mensagem de resumo conta apenas a lista. Ambos arredondam o tempo. Essas propriedades podem ser verificadas no código-fonte. Abaixo, os exemplos e as taxas são simulados.</p></section><section><h2>Seis sessões sintéticas de dez minutos</h2>
+<div><table><thead><tr><th>Cenário</th><th>Origem</th><th>Decisões</th><th>Pontos</th><th>Triagem</th><th>Resultado</th></tr></thead><tbody id="linhas"></tbody></table></div>
+<p id="saldo"></p>
+Para esta comparação, só “Revisão” conta como positivo. “Atenção” fica abaixo desse nível. Casos inconclusivos ficam fora da contagem de acertos e erros.</section>
+<section><h2>Quanto tempo o relatório mostra?</h2>
+<output id="visor" for="tempo"></output>
+<input type="range" id="tempo" min="540" max="660" value="570" aria-label="Segundos transcorridos">
+O painel arredonda a duração da sessão. De 9min30s até antes de 10min30s, ele mostra 10 min. A janela de análise usa milissegundos, independentemente desse texto.</section>
+<section><h2>O que muda quando a automação é rara?</h2>
+<p>Projeção independente com 10.000 sessões conclusivas. Por hipótese, 90% das sessões automatizadas e 1% das humanas geram alerta. Esses valores não vêm do jogo nem dos seis exemplos acima.</p>
+<label for="base">Proporção hipotética de sessões automatizadas</label>
+<input id="base" type="range" min="0" max="100" value="1">
+<output id="resumo" for="base"></output>
+<div><table><thead><tr><th>Origem</th><th>Com alerta</th><th>Sem alerta</th></tr></thead>
+<tbody id="matriz"></tbody></table></div>
+<p id="interpretacao"></p>
+<details><summary>Métricas e incerteza de amostragem</summary>
+<div><table><thead><tr><th>Métrica</th><th>Estimativa</th><th>Intervalo de 95%</th></tr></thead><tbody id="metricas"></tbody></table></div>
+<p>Intervalos ilustrativos de Wilson, como se as contagens projetadas fossem observações independentes. Não medem a incerteza sobre o jogo. Um traço indica denominador zero.</p></details></section>
+<section><h2>Validação independente do comportamento</h2>
+<p>Um servidor fictício começa com 10 unidades. Comprar custa 8 e coletar soma 2. Só uma operação aceita altera o saldo e inicia o intervalo de 500 ms. Os horários representam o relógio do servidor simulado.</p>
+<div><table><thead><tr><th>ID</th><th>Tempo (ms)</th><th>Pedido</th><th>Decisão</th><th>Saldo</th></tr></thead><tbody id="auditoria"></tbody></table></div>
+<p>Uma rejeição indica violação de uma regra desta simulação. Pedidos repetidos também podem decorrer de uma retransmissão legítima. O registro não atribui autoria nem aplica sanções.</p></section>
+<section><h2>Como validar a hipótese</h2>
+<ol><li>Definir antes da coleta qual é a unidade de análise e o custo de um falso positivo.</li>
+<li>Usar sessões consentidas com origem conhecida. Separar participantes entre desenvolvimento e avaliação para evitar que a mesma pessoa apareça nos dois grupos.</li>
+<li>Registrar decisões inconclusivas e medir cobertura por grupo. Preservar uma amostra sem alertas para revisão independente.</li>
+<li>Comparar as decisões com rótulos definidos sem acesso à pontuação. Tratar sessões da mesma pessoa como relacionadas ao estimar a incerteza.</li></ol></section>
+<section><h2>ARC Bot Completo · Histórico da sessão</h2><p id="arc"></p><p>O painel distingue o acumulado do histórico recente. O resumo textual usa o tamanho da lista. Depois do limite de 50 registros, os dois números podem divergir. A média considera apenas danos positivos retidos. O histórico de chefes não equivale a uma sequência de decisões.</p></section><footer>Ensaio em modo de observação. Nenhuma ação sobre contas. Os exemplos ilustram ambiguidades e não estimam a precisão no ARC MMO. O relato de bloqueio após cerca de dez minutos não confirma a causa.</footer>
+<script src="avaliacao.js"></script><script src="laboratorio.js"></script>
+<script>
+const resultados = casos.map(avaliar);
+resultados.forEach((r,i) => {
+  const linha = document.getElementById('linhas').insertRow();
+  if (r.classe.startsWith('Falso')) linha.className='erro';
+  for (const valor of [casos[i].nome,casos[i].origem,r.n,r.pontos ?? '—',r.estado,r.classe])
+    linha.insertCell().textContent=valor;
+});
+const total = nome => resultados.filter(r=>r.classe.startsWith(nome)).length;
+document.getElementById('saldo').textContent =
+  total('Verdadeiro')+' acertos · '+total('Falso')+' erros · '+total('Sem')+' inconclusivos';
+const tempo=document.getElementById('tempo');
+tempo.oninput=()=>{
+  const s=Number(tempo.value);
+  document.getElementById('visor').textContent=Math.floor(s/60)+'min'+String(s%60).padStart(2,'0')+'s → '+minutos(s*1000)+' min no painel';
+};
+tempo.oninput();
+function preencher(id,linhas) {
+  const destino=document.getElementById(id);
+  destino.replaceChildren();
+  for(const valores of linhas) {
+    const tr=destino.insertRow();
+    for(const valor of valores) tr.insertCell().textContent=valor;
+  }
+}
+const percentual=x=>(100*x).toLocaleString('pt-BR',{maximumFractionDigits:2})+'%';
+const base=document.getElementById('base');
+base.oninput=()=>{
+  const c=projecao(Number(base.value)), m=metricas(c);
+  document.getElementById('resumo').textContent=base.value+'% de automação · '+(c.vp+c.fp)+' alertas';
+  preencher('matriz',[['Script',c.vp,c.fn],['Humana',c.fp,c.vn]]);
+  preencher('metricas',Object.entries(m).map(([nome,v])=>[nome,v?percentual(v.p):'—',v?percentual(v.inf)+' a '+percentual(v.sup):'—']));
+  document.getElementById('interpretacao').textContent=c.fp+' de '+(c.vp+c.fp)+' alertas recaem sobre sessões humanas ('+percentual(c.fp/(c.vp+c.fp))+').';
+};
+base.oninput();
+preencher('auditoria',conferir(livro).map(r=>[r.id,r.ms,r.acao,r.motivo,r.saldo]));
+const rel=resumirARC({inicio:1000,chefesTotal:80,chefes:Array.from({length:50},(_,i)=>({pct:i+1}))},601000);
+document.getElementById('arc').textContent='Exemplo sintético de '+rel.minutos+' min · '+rel.total+' chefes no total · '+rel.retidos+' no histórico · '+rel.ausentes+' fora da lista · dano médio recente de '+rel.media;
+</script></html>
+
+
+

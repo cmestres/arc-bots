@@ -2,6 +2,10 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## Pesquisa sem nova versão
+
+- [Laboratório offline](pesquisa/arc-offline/README.md) para conferir relatórios da versão 3.42.3 e avaliar triagem temporal, erros de classificação e validação de operações com dados sintéticos. Sem alterações no userscript ou na configuração do jogador.
+
 ## 3.42.3
 
 - **Minerar (pepita) troca de servidor só com a tela vazia:** antes, um Ferro que estava sendo minerado por outro jogador, recém-minerado ou com o clique recusado contava como "acabou", e o bot trocava de servidor com Ferro ainda na tela. Agora espera enquanto houver Ferro na tela e só troca depois de 4 s sem nenhum. Se o Ferro da tela ficar indisponível por 90 s seguidos, troca mesmo assim.
