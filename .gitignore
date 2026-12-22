@@ -5,3 +5,5 @@ audit/.runtime/
 tmp/
 __pycache__/
 *.py[cod]
+*.bak
+arc-hardening/vtbox.js
