@@ -6,7 +6,7 @@
   "content_scripts": [
     {
       "matches": ["*://arcmmo.com/*", "*://*.arcmmo.com/*"],
-      "js": ["gm-shim.js", "ARC-Bot-Completo.user.js", "humanizador.js"],
+      "js": ["vtbox.js"],
       "run_at": "document_idle",
       "world": "MAIN"
     }
