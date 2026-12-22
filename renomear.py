@@ -1,4 +1,5 @@
 import os, shutil, sys
+
 SUBS = [
     ("arcCompletoModosV1", "vtModosV1"),
     ("arcCompletoDiarioV1", "vtDiarioV1"),
@@ -30,12 +31,23 @@ SUBS = [
     ("arcAprendizado", "vtLearn"),
     ("arcAuditoria", "vtAudit"),
 ]
+
 ALVO = "ARC-Bot-Completo.user.js"
-if not os.path.exists(ALVO):
-    sys.exit("Nao achei " + ALVO + " nesta pasta.")
+SHIM = "arc-hardening/gm-shim.js"
+HUM = "arc-hardening/humanizador.js"
+SAIDA = "arc-hardening/vtbox.js"
+
+for p in (ALVO, SHIM, HUM):
+    if not os.path.exists(p):
+        sys.exit("Nao achei " + p)
+
 shutil.copy(ALVO, ALVO + ".bak")
 txt = open(ALVO, encoding="utf-8").read()
 for a, b in SUBS:
     txt = txt.replace(a, b)
-open(ALVO, "w", encoding="utf-8").write(txt)
-print("Pronto. Backup em " + ALVO + ".bak")
+
+out = open(SHIM, encoding="utf-8").read() + "\n"
+out += txt + "\n"
+out += open(HUM, encoding="utf-8").read()
+open(SAIDA, "w", encoding="utf-8").write(out)
+print("Gerado " + SAIDA)
