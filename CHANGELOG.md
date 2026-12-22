@@ -2,6 +2,10 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## Sem versão
+
+- A extensão vtbox agora fornece `GM_xmlhttpRequest` para a verificação do OCR e as notificações. As requisições seguem as regras de rede do navegador. Para atualizar, execute `python renomear.py` na raiz, recarregue a extensão e atualize a aba do jogo.
+
 ## 3.43.0
 
 - **Novo modo Evento:** upa no campo com o mesmo motor do Upar e o Automático nativo. Não usa poções, skills, buffs, cartas, vendas, ovos nem distribuição de pontos pelo bot, mesmo com essas opções ligadas globalmente.
