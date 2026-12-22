@@ -1,0 +1,15 @@
+{
+  "manifest_version": 3,
+  "name": "vtbox",
+  "version": "1.0.0",
+  "description": "ARC",
+  "content_scripts": [
+    {
+      "matches": ["*://arcmmo.com/*", "*://*.arcmmo.com/*"],
+      "js": ["gm-shim.js", "ARC-Bot-Completo.user.js", "humanizador.js"],
+      "run_at": "document_idle",
+      "world": "MAIN"
+    }
+  ],
+  "host_permissions": ["*://arcmmo.com/*", "*://*.arcmmo.com/*"]
+}
