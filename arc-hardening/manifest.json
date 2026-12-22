@@ -5,11 +5,33 @@
   "description": "ARC",
   "content_scripts": [
     {
-      "matches": ["*://arcmmo.com/*", "*://*.arcmmo.com/*"],
-      "js": ["vtbox.js"],
+      "matches": [
+        "https://arcmmo.com/*"
+      ],
+      "js": [
+        "bridge.js"
+      ],
+      "run_at": "document_start",
+      "world": "ISOLATED"
+    },
+    {
+      "matches": [
+        "*://arcmmo.com/*",
+        "*://*.arcmmo.com/*"
+      ],
+      "js": [
+        "vtbox.js"
+      ],
       "run_at": "document_idle",
       "world": "MAIN"
     }
   ],
-  "host_permissions": ["*://arcmmo.com/*", "*://*.arcmmo.com/*"]
+  "host_permissions": [
+    "*://arcmmo.com/*",
+    "*://*.arcmmo.com/*",
+    "http://127.0.0.1:8765/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  }
 }

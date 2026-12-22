@@ -19,8 +19,48 @@
     }
     return r;
   };
-  // No mundo MAIN, mantenha as restrições de origem e de rede do navegador.
+  const OCR_HEALTH = 'http://127.0.0.1:8765/health';
+
+  function consultarSaude(opts) {
+    const timeout = Math.min(6500, Math.ceil(Number(opts.timeout)) || 6500);
+    let channel, timer, done = false;
+    function finish(error, status = 0, body = '') {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      channel?.port1.close();
+      const cb = !error ? opts.onload :
+        error === 'ABORTED' ? opts.onabort ?? opts.onerror :
+        error.endsWith('TIMEOUT') ? opts.ontimeout ?? opts.onerror :
+        opts.onerror ?? opts.ontimeout;
+      cb?.({ status, responseText: body, response: body, error });
+    }
+    try {
+      channel = new MessageChannel();
+      timer = setTimeout(() => finish('SHIM_TIMEOUT'), timeout);
+      channel.port1.onmessageerror = () => finish('INVALID_REPLY');
+      channel.port1.onmessage = ({ data: r }) => {
+        if (typeof r?.ok !== 'boolean' || !Number.isInteger(r.status) ||
+            typeof r.body !== 'string' ||
+            (r.ok ? r.error !== null : typeof r.error !== 'string' || !r.error))
+          return finish('INVALID_REPLY');
+        finish(r.error, r.status, r.body);
+      };
+      window.postMessage({ url: opts.url, method: 'GET', timeout },
+        'https://arcmmo.com', [channel.port2]);
+    } catch {
+      queueMicrotask(() => finish('DISPATCH_FAILED'));
+    }
+    return { abort() { finish('ABORTED'); } };
+  }
+
   window.GM_xmlhttpRequest = function (opts) {
+    if (location.origin === 'https://arcmmo.com' &&
+        String(opts.method || 'GET').toUpperCase() === 'GET' &&
+        (opts.url === OCR_HEALTH ||
+         opts.url === 'http://localhost:8765/health')) {
+      return consultarSaude(opts);
+    }
     const xhr = new XMLHttpRequest();
     xhr.onload = () => opts.onload?.(xhr);
     xhr.onerror = () => opts.onerror?.(xhr);

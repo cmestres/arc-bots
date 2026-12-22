@@ -4,11 +4,12 @@ Pacote pra tirar o bot do Tampermonkey, matar a assinatura do script e corrigir 
 
 ## Ordem
 
-1. Rode `python renomear.py` na raiz do repo (ele faz backup sozinho).
-2. Copie o `ARC-Bot-Completo.user.js` renomeado para dentro de `arc-hardening/`.
-3. Abra `chrome://extensions`, ligue o modo desenvolvedor, clique em "Carregar sem compactacao" e escolha a pasta.
-4. Desligue o Tampermonkey para o arcmmo, senao roda duas vezes.
-5. Abra o jogo e confira o console: nao pode ter erro vermelho.
+1. Rode `python renomear.py` na raiz do repositório. Ele salva o backup do userscript e gera `arc-hardening/vtbox.js` com o conteúdo de `gm-shim.js` incorporado.
+2. Em `chrome://extensions`, recarregue a vtbox. Na primeira instalação, use **Carregar sem compactação** e escolha a pasta `arc-hardening`.
+3. Desative o userscript equivalente no Tampermonkey para evitar execução em duplicidade.
+4. Atualize a aba do jogo. Com o serviço local pronto e sem autenticação, o indicador **OCR local** deve mostrar **pronto, sem chave**.
+
+Para manter a integração, edite `gm-shim.js` e gere o bundle novamente. O Chrome carrega `bridge.js` e `background.js` separadamente pelo manifest. Apenas o GET de saúde local usa essa ponte.
 
 ## Aviso
 

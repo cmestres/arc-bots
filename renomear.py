@@ -1,4 +1,7 @@
-import os, shutil, sys
+import json
+import shutil
+import sys
+from pathlib import Path
 
 SUBS = [
     ("arcCompletoModosV1", "vtModosV1"),
@@ -32,22 +35,46 @@ SUBS = [
     ("arcAuditoria", "vtAudit"),
 ]
 
-ALVO = "ARC-Bot-Completo.user.js"
-SHIM = "arc-hardening/gm-shim.js"
-HUM = "arc-hardening/humanizador.js"
-SAIDA = "arc-hardening/vtbox.js"
+ROOT = Path(__file__).resolve().parent
+EXT = ROOT / "arc-hardening"
+ALVO = ROOT / "ARC-Bot-Completo.user.js"
+SHIM = EXT / "gm-shim.js"
+HUM = EXT / "humanizador.js"
+SAIDA = EXT / "vtbox.js"
 
-for p in (ALVO, SHIM, HUM):
-    if not os.path.exists(p):
-        sys.exit("Nao achei " + p)
 
-shutil.copy(ALVO, ALVO + ".bak")
-txt = open(ALVO, encoding="utf-8").read()
-for a, b in SUBS:
-    txt = txt.replace(a, b)
+def validar_extensao():
+    for nome in ("manifest.json", "bridge.js", "background.js"):
+        if not (EXT / nome).is_file():
+            sys.exit(f"Falta {EXT / nome}. O bundle foi preservado.")
 
-out = open(SHIM, encoding="utf-8").read() + "\n"
-out += txt + "\n"
-out += open(HUM, encoding="utf-8").read()
-open(SAIDA, "w", encoding="utf-8").write(out)
-print("Gerado " + SAIDA)
+    manifest = json.loads((EXT / "manifest.json").read_text(encoding="utf-8"))
+    scripts = manifest.get("content_scripts", [])
+    if (manifest.get("background", {}).get("service_worker") != "background.js"
+            or not any("bridge.js" in s.get("js", []) and s.get("world") == "ISOLATED"
+                       and s.get("run_at") == "document_start" for s in scripts)
+            or not any("vtbox.js" in s.get("js", []) and s.get("world") == "MAIN"
+                       for s in scripts)
+            or any("gm-shim.js" in s.get("js", []) for s in scripts)
+            or "http://127.0.0.1:8765/*" not in manifest.get("host_permissions", [])):
+        sys.exit("Manifest incompatível com a ponte do OCR. O bundle foi preservado.")
+
+
+def gerar():
+    validar_extensao()
+    shim = SHIM.read_text(encoding="utf-8")
+    if "return consultarSaude(opts);" not in shim:
+        sys.exit("Shim sem a ponte de saúde do OCR. O bundle foi preservado.")
+    txt = ALVO.read_text(encoding="utf-8")
+    for a, b in SUBS:
+        txt = txt.replace(a, b)
+
+    # O shim entra no bundle uma única vez. A ponte e o worker ficam separados.
+    out = "\n".join((shim, txt, HUM.read_text(encoding="utf-8")))
+    shutil.copy(ALVO, ALVO.with_suffix(".js.bak"))
+    SAIDA.write_text(out, encoding="utf-8")
+    print("Gerado", SAIDA)
+
+
+if __name__ == "__main__":
+    gerar()
