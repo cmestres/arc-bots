@@ -8,6 +8,7 @@
 
 ## Sem versão
 
+- Removida a regra do `.gitignore` para `arc-hardening/vtbox.js`. O arquivo já estava versionado e permanece na versão 3.43.1.
 - O painel do OCR agora distingue permissões locais pendentes ou bloqueadas de falhas de conexão. A indicação de serviço pronto continua exigindo uma resposta válida de `/health`.
 - Na vtbox, a consulta local `GET /health` passa pela ponte e pelo service worker. O painel recebe a resposta completa, incluindo `auth_required`. Os POSTs e as demais chamadas continuam no XHR original.
 - O gerador incorpora a correção a cada execução e verifica os arquivos da ponte antes de substituir o bundle. Para atualizar, rode `python renomear.py`, recarregue a vtbox em `chrome://extensions` e atualize a aba do jogo.
