@@ -17,24 +17,32 @@
 (function () {
   'use strict';
   const P = 'gmshim:';
-  window.GM_getValue = function (k, d) {
-    try { const v = localStorage.getItem(P + k); return v === null ? d : JSON.parse(v); }
-    catch (e) { return d; }
-  };
-  window.GM_setValue = function (k, v) {
-    try { localStorage.setItem(P + k, JSON.stringify(v)); } catch (e) {}
-  };
-  window.GM_deleteValue = function (k) {
-    try { localStorage.removeItem(P + k); } catch (e) {}
-  };
-  window.GM_listValues = function () {
-    const r = [];
-    for (let i = 0; i < localStorage.length; i++) {
-      const k = localStorage.key(i);
-      if (k && k.indexOf(P) === 0) r.push(k.slice(P.length));
-    }
-    return r;
-  };
+  if (typeof GM_getValue !== 'function') {
+    window.GM_getValue = function (k, d) {
+      try { const v = localStorage.getItem(P + k); return v === null ? d : JSON.parse(v); }
+      catch (e) { return d; }
+    };
+  }
+  if (typeof GM_setValue !== 'function') {
+    window.GM_setValue = function (k, v) {
+      try { localStorage.setItem(P + k, JSON.stringify(v)); } catch (e) {}
+    };
+  }
+  if (typeof GM_deleteValue !== 'function') {
+    window.GM_deleteValue = function (k) {
+      try { localStorage.removeItem(P + k); } catch (e) {}
+    };
+  }
+  if (typeof GM_listValues !== 'function') {
+    window.GM_listValues = function () {
+      const r = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && k.indexOf(P) === 0) r.push(k.slice(P.length));
+      }
+      return r;
+    };
+  }
   const OCR_HEALTH = 'http://127.0.0.1:8765/health';
 
   function consultarSaude(opts) {
@@ -70,33 +78,39 @@
     return { abort() { finish('ABORTED'); } };
   }
 
-  window.GM_xmlhttpRequest = function (opts) {
-    if (location.origin === 'https://arcmmo.com' &&
-        String(opts.method || 'GET').toUpperCase() === 'GET' &&
-        (opts.url === OCR_HEALTH ||
-         opts.url === 'http://localhost:8765/health')) {
-      return consultarSaude(opts);
-    }
-    const xhr = new XMLHttpRequest();
-    xhr.onload = () => opts.onload?.(xhr);
-    xhr.onerror = () => opts.onerror?.(xhr);
-    xhr.ontimeout = () => opts.ontimeout?.(xhr);
-    xhr.onabort = () => opts.onabort?.(xhr);
-    try {
-      xhr.open(opts.method || 'GET', opts.url, true);
-      xhr.timeout = opts.timeout ?? 0;
-      for (const [key, value] of Object.entries(opts.headers || {})) {
-        xhr.setRequestHeader(key, value);
+  if (typeof GM_xmlhttpRequest !== 'function') {
+    window.GM_xmlhttpRequest = function (opts) {
+      if (location.origin === 'https://arcmmo.com' &&
+          String(opts.method || 'GET').toUpperCase() === 'GET' &&
+          (opts.url === OCR_HEALTH ||
+           opts.url === 'http://localhost:8765/health')) {
+        return consultarSaude(opts);
       }
-      if (opts.nocache) xhr.setRequestHeader('Cache-Control', 'no-cache');
-      xhr.send(opts.data ?? null);
-    } catch (error) {
-      queueMicrotask(() => opts.onerror?.(error));
-    }
-    return xhr;
-  };
-  window.GM_info = { script: { name: 'vtbox', version: '1.0.0' }, scriptHandler: 'extension' };
-  window.unsafeWindow = window;
+      const xhr = new XMLHttpRequest();
+      xhr.onload = () => opts.onload?.(xhr);
+      xhr.onerror = () => opts.onerror?.(xhr);
+      xhr.ontimeout = () => opts.ontimeout?.(xhr);
+      xhr.onabort = () => opts.onabort?.(xhr);
+      try {
+        xhr.open(opts.method || 'GET', opts.url, true);
+        xhr.timeout = opts.timeout ?? 0;
+        for (const [key, value] of Object.entries(opts.headers || {})) {
+          xhr.setRequestHeader(key, value);
+        }
+        if (opts.nocache) xhr.setRequestHeader('Cache-Control', 'no-cache');
+        xhr.send(opts.data ?? null);
+      } catch (error) {
+        queueMicrotask(() => opts.onerror?.(error));
+      }
+      return xhr;
+    };
+  }
+  if (typeof GM_info === 'undefined') {
+    window.GM_info = { script: { name: 'vtbox', version: '1.0.0' }, scriptHandler: 'extension' };
+  }
+  if (typeof unsafeWindow === 'undefined') {
+    window.unsafeWindow = window;
+  }
 })();
 
 
