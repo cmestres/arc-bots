@@ -70,7 +70,11 @@ def gerar():
         txt = txt.replace(a, b)
 
     # O shim entra no bundle uma única vez. A ponte e o worker ficam separados.
-    out = "\n".join((shim, txt, HUM.read_text(encoding="utf-8")))
+    m1 = txt.index("// ==UserScript==")
+    m2 = txt.index("// ==/UserScript==") + len("// ==/UserScript==")
+    cab = txt[m1:m2].replace("3.43.0", "3.43.1")
+    corpo = txt[:m1] + txt[m2:]
+    out = "\n".join((cab, shim, corpo, HUM.read_text(encoding="utf-8")))
     shutil.copy(ALVO, ALVO.with_suffix(".js.bak"))
     SAIDA.write_text(out, encoding="utf-8")
     print("Gerado", SAIDA)

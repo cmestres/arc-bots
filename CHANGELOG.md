@@ -2,6 +2,10 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.1
+
+- O arquivo gerado por `renomear.py` agora começa com os metadados do userscript, seguidos pelo shim, pelo bot e pelo humanizador. Para atualizar no Tampermonkey, use `arc-hardening/vtbox.js` e confira a versão 3.43.1 no painel. O script fonte permanece na versão 3.43.0.
+
 ## Sem versão
 
 - O painel do OCR agora distingue permissões locais pendentes ou bloqueadas de falhas de conexão. A indicação de serviço pronto continua exigindo uma resposta válida de `/health`.
