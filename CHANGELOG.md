@@ -4,6 +4,7 @@
 
 ## Sem versão
 
+- O painel do OCR agora distingue permissões locais pendentes ou bloqueadas de falhas de conexão. A indicação de serviço pronto continua exigindo uma resposta válida de `/health`.
 - A extensão vtbox agora fornece `GM_xmlhttpRequest` para a verificação do OCR e as notificações. As requisições seguem as regras de rede do navegador. Para atualizar, execute `python renomear.py` na raiz, recarregue a extensão e atualize a aba do jogo.
 
 ## 3.43.0

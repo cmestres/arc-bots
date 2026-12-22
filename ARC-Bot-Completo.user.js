@@ -13534,6 +13534,21 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         return pronto;
     }
 
+    async function diagnosticarAcessoOCR(doc) {
+        const permissoes = doc.defaultView?.navigator?.permissions;
+        if (permissoes) {
+            for (const name of ['loopback-network', 'local-network-access']) {
+                try {
+                    const { state } = await permissoes.query({ name });
+                    if (state === 'denied') return 'acesso local bloqueado pelo navegador';
+                    if (state === 'prompt') return 'acesso local pendente de permissão';
+                    if (state === 'granted') break;
+                } catch { /* A versão do navegador pode não reconhecer este nome. */ }
+            }
+        }
+        return 'sem conexão com o serviço local';
+    }
+
     function verificarOCR(doc = document) {
         return new Promise((resolve) => {
             GM_xmlhttpRequest({
@@ -13547,7 +13562,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                         resolve(atualizarSaude(doc, false, 'resposta inválida'));
                     }
                 },
-                onerror: () => resolve(atualizarSaude(doc, false, 'offline — veja o autostart')),
+                onerror: async () => resolve(atualizarSaude(doc, false, await diagnosticarAcessoOCR(doc))),
                 ontimeout: () => resolve(atualizarSaude(doc, false, 'sem resposta')),
             });
         });

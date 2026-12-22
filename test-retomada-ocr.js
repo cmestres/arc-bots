@@ -2,6 +2,30 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const api = require('./unificado/integracao.js');
 
+test('saúde do OCR distingue permissão, falha de rede e resposta válida', async (t) => {
+    const el = { style: {} };
+    const doc = { querySelector: () => el };
+    const anterior = Object.getOwnPropertyDescriptor(globalThis, 'GM_xmlhttpRequest');
+    t.after(() => anterior ? Object.defineProperty(globalThis, 'GM_xmlhttpRequest', anterior) : delete globalThis.GM_xmlhttpRequest);
+    globalThis.GM_xmlhttpRequest = req => req.onerror();
+    for (const [state, esperado] of [
+        ['denied', 'acesso local bloqueado pelo navegador'],
+        ['prompt', 'acesso local pendente de permissão'],
+        ['granted', 'sem conexão com o serviço local'],
+        [null, 'sem conexão com o serviço local']
+    ]) {
+        doc.defaultView = { navigator: { permissions: { async query({ name }) {
+            if (!state || name === 'loopback-network') throw new TypeError();
+            return { state };
+        } } } };
+        assert.equal(await api.verificarOCR(doc), false);
+        assert.equal(el.textContent, esperado);
+    }
+    globalThis.GM_xmlhttpRequest = req => req.onload({ status: 200, responseText: '{"status":"ready","auth_required":false}' });
+    assert.equal(await api.verificarOCR(doc), true);
+    assert.equal(el.textContent, 'pronto, sem chave');
+});
+
 test('monitor do Completo recupera a sessão e respeita o controle do jogador', async (t) => {
     let run = null, ligado = true, cliques = 0, ciclo, requisicao;
     const runtime = { config: { modo: 'globais' }, core: { cfg: { ligado: true } }, atividadeAtual: () => 'globais' };
