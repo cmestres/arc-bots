@@ -2,6 +2,12 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.4
+
+- **Horário dos chefes em Chefes + Upar:** dois campos novos, início e fim, em **Modo → Chefes + Upar**. Dentro do horário, o modo funciona como antes. Fora dele, só faz farm e não procura chefes, nem T3/Evento. Vale todo dia, no horário de Brasília, e aceita virar a meia-noite.
+- Com os campos vazios (padrão), nada muda. O modo Upar e os demais modos não mudam.
+- Para usar, atualize o `vtbox.js`, preencha os dois campos e clique em **Aplicar modo e recarregar**. Sem mudanças em builds, tiers, pontos ou gastos de ouro.
+
 ## vtbox.js 3.43.3
 
 - **OCR local em subdomínios:** a consulta de saúde do OCR passa pela ponte da extensão também em `www.arcmmo.com` e nos demais subdomínios. Antes, só funcionava em `https://arcmmo.com`. A ponte exige HTTPS. Em HTTP, a consulta segue direta, como antes, e o console mostra um aviso.

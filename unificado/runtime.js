@@ -27,6 +27,12 @@
         const dentro = inicio === fim || (inicio < fim ? agora >= inicio && agora < fim : agora >= inicio || agora < fim);
         return dentro ? config.agendaModo : config.agendaFora;
     }
+    // Chefes + Upar: horário diário em que os chefes são procurados. Sem os dois campos, vale o dia todo.
+    function dentroJanelaChefes(config, data = new Date()) {
+        if (!config.chefesInicio || !config.chefesFim) return true;
+        const agora = minutosBrasilia(data), inicio = minuto(config.chefesInicio), fim = minuto(config.chefesFim);
+        return inicio === fim || (inicio < fim ? agora >= inicio && agora < fim : agora >= inicio || agora < fim);
+    }
     function normalizarConfig(valor = {}) {
         const bruto = valor.nivelMaxMinerio;
         const maxMinerio = (typeof bruto === 'number' || (typeof bruto === 'string' && /^\d+$/.test(bruto))) ? Number(bruto) : 0;
@@ -55,6 +61,8 @@
             agendaAtiva: valor.agendaAtiva === true,
             agendaInicio: /^([01]\d|2[0-3]):[0-5]\d$/.test(valor.agendaInicio || '') ? valor.agendaInicio : '12:00',
             agendaFim: /^([01]\d|2[0-3]):[0-5]\d$/.test(valor.agendaFim || '') ? valor.agendaFim : '20:00',
+            chefesInicio: /^([01]\d|2[0-3]):[0-5]\d$/.test(valor.chefesInicio || '') ? valor.chefesInicio : '',
+            chefesFim: /^([01]\d|2[0-3]):[0-5]\d$/.test(valor.chefesFim || '') ? valor.chefesFim : '',
             agendaModo: Object.hasOwn(MODOS, valor.agendaModo) && !['rotina', 'pocoes', 'sobrevivencia'].includes(valor.agendaModo) ? valor.agendaModo : 'globais',
             agendaFora: Object.hasOwn(MODOS, valor.agendaFora) && !['rotina', 'pocoes', 'sobrevivencia'].includes(valor.agendaFora) ? valor.agendaFora : 'upar',
             builds: Object.fromEntries(Object.keys(MODOS).map(modo => {
@@ -107,6 +115,8 @@
             : modoBase() === 'pepita' && pp.fase === 'pesca' ? 'pesca' : modoBase();
         const api = {
             config, MODOS, motores, atividadeAtual: atividade, modoBase, diaBrasilia,
+            // Só limita Chefes + Upar; nos outros modos os chefes seguem sem horário.
+            procurarChefesAgora: (data = new Date()) => atividade() !== 'chefesXP' || dentroJanelaChefes(config, data),
             // ---------- Chefes + Dungeon ----------
             dgFase: () => dg.fase,
             decidirChefesDungeon: (agenda, t) => decidirChefesDungeon(agenda, t),
@@ -265,5 +275,5 @@
         if (p && p.proximoEm - t <= JANELA_CHEFE_MS) return { acao: 'chefe', chefe: p, motivo: p.nome + ' nasce em ' + Math.max(0, Math.ceil((p.proximoEm - t) / 60000)) + ' min' };
         return { acao: 'dungeon', chefe: p || null, motivo: p ? 'próximo favorito ' + p.nome + ' em ' + Math.ceil((p.proximoEm - t) / 60000) + ' min' : 'nenhum favorito com horário' };
     }
-    return { criarRuntime, normalizarConfig, selecionarMapa, diaBrasilia, minutosBrasilia, modoAgenda, decidirChefesDungeon, JANELA_CHEFE_MS, CHAVE, DIA_KEY, FARM_KEY, DG_KEY, MODOS };
+    return { criarRuntime, normalizarConfig, selecionarMapa, diaBrasilia, minutosBrasilia, modoAgenda, dentroJanelaChefes, decidirChefesDungeon, JANELA_CHEFE_MS, CHAVE, DIA_KEY, FARM_KEY, DG_KEY, MODOS };
 });

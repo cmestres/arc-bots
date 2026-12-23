@@ -174,6 +174,24 @@ test('T3/Evento no Chefes + Upar fica oculto nos outros modos e salva desligado 
     } finally { global.location = anterior; }
 });
 
+test('horário dos chefes aparece só em Chefes + Upar, exige os dois campos e é salvo', () => {
+    let h = painel(), recargas = 0;
+    const anterior = global.location; global.location = { reload() { recargas++; } };
+    const trocar = modo => { h.$('arc-modo-escolha').value = modo; h.$('arc-modos').listeners.change({ target: h.$('arc-modo-escolha') }); };
+    try {
+        trocar('upar'); assert.equal(h.$('arc-chefesxp-janela-op').hidden, true);
+        trocar('chefesXP'); assert.equal(h.$('arc-chefesxp-janela-op').hidden, false);
+        assert.equal(h.$('arc-chefesxp-inicio').value, ''); assert.equal(h.$('arc-chefesxp-fim').value, '');
+        h.$('arc-chefesxp-inicio').value = '22:00'; h.$('arc-modo-aplicar').click();
+        assert.match(h.$('arc-modo-mensagem').textContent, /início e fim/); assert.equal(recargas, 0); assert.equal(h.cfg.ligado, true);
+        h.$('arc-chefesxp-fim').value = '02:00'; h.$('arc-modo-aplicar').click(); assert.equal(recargas, 1);
+        h = painel(h.valores);
+        assert.equal(h.$('arc-chefesxp-inicio').value, '22:00'); assert.equal(h.$('arc-chefesxp-fim').value, '02:00');
+        trocar('chefesXP'); h.$('arc-chefesxp-inicio').value = ''; h.$('arc-chefesxp-fim').value = ''; h.$('arc-modo-aplicar').click();
+        assert.equal(JSON.parse(h.valores.get(CHAVE)).chefesInicio, '');
+    } finally { global.location = anterior; }
+});
+
 test('indicador T3/Evento mostra nome, HP, horário e resultado sem confundir clique com entrada', () => {
     const base = { nome: 'Cristalith', hp: 50, solicitadaEm: Date.UTC(2026, 11, 20, 12, 0, 0) };
     assert.match(textoEntradaBaixaVida({ ...base, estado: 'solicitada' }), /solicitada; aguardando arena: Cristalith · HP 50% · \d{2}:\d{2}:\d{2}/);

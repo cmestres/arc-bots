@@ -586,6 +586,14 @@
         if (xp?.podeConsultar && !xp.podeConsultar(listaAberta())) return;
         xp?.consultar?.();
         if (xp && Date.now() < entradaXPAte) return;
+        // Chefes + Upar fora do horário escolhido: mesmo farm da espera, sem abrir a lista de chefes.
+        if (xp && RT.procurarChefesAgora?.() === false) {
+            buscaBaixaVida = null;
+            fecharJanelaChefe();
+            status('fora do horário dos chefes: só farm');
+            xp.aguardar(() => !naArena() && !sorteioAberto() && !captchaDesde && RT.procurarChefesAgora() === false);
+            return;
+        }
         if (!listaAberta()) {
             if (visivel(document.querySelector('#wbList'))) { status('carregando a lista de chefes'); return; }
             if (xp?.navegando()) return;

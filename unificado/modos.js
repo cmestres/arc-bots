@@ -114,6 +114,10 @@
               <label class="lin"><span>Entrar em T3/Evento com HP < 80% (mesmo sem favorito)</span><input type="checkbox" id="arc-chefesxp-baixa-vida"></label>
               <p id="arc-chefesxp-baixa-vida-resultado"></p>
             </div>
+            <div id="arc-chefesxp-janela-op">
+              <label class="lin">Chefes das <input id="arc-chefesxp-inicio" type="time"> às <input id="arc-chefesxp-fim" type="time"></label>
+              <p>Todo dia, no horário de Brasília. Fora dele, só farm, sem procurar chefes. Campos vazios: chefes o dia todo. Aceita virar a meia-noite (22:00 às 02:00).</p>
+            </div>
           </div>
           <div id="arc-campo-op">
             <label class="lin">Mapa de caça <select id="arc-campo-modo"></select></label>
@@ -343,6 +347,8 @@
         $('arc-up-trocarServidor').checked = !!cfg.trocarServidor;
         $('arc-up-combateCampo').checked = !!cfg.combateCampo;
         $('arc-chefesxp-baixa-vida').checked = !!runtime.core?.cfg?.entrarBaixaVida;
+        $('arc-chefesxp-inicio').value = cfg.chefesInicio;
+        $('arc-chefesxp-fim').value = cfg.chefesFim;
 
         const descricoes = {
             mineracao: 'Menu → Profissões → Minas Profundas. Varre as regiões compatíveis do 1º andar. Confere nível, XP e durabilidade. Conserto opcional com Osric e troca de servidor após examinar a região.',
@@ -366,6 +372,7 @@
             const modo = $('arc-modo-escolha').value;
             $('arc-farm-op').hidden = !['upar','chefesXP'].includes(modo);
             $('arc-chefesxp-baixa-vida-op').hidden = modo !== 'chefesXP';
+            $('arc-chefesxp-janela-op').hidden = modo !== 'chefesXP';
             $('arc-campo-op').hidden = !['upar','chefesXP'].includes(modo);
             mostrarCampo(modo);
             $('arc-reparo-op').hidden = $('arc-min-srv-op').hidden = !['mineracao', 'pepita', 'chefesMineracao'].includes(modo);
@@ -422,6 +429,7 @@
                 const nivel = runtime.motores.mapa?.nivel() || 0;
                 if ($('arc-modo-escolha').value === 'mapa' && mapa && !mapas.some(m => m[0] === mapa && m[2] <= nivel)) throw new Error('Esse mapa exige um nível maior.');
                 if (campos[modo]?.modo === 'fixo' && !mapas.some(m => m[0] === campos[modo].mapa && m[2] <= nivel)) throw new Error('Escolha um mapa fixo válido e liberado para o nível do personagem.');
+                if (modo === 'chefesXP' && !$('arc-chefesxp-inicio').value !== !$('arc-chefesxp-fim').value) throw new Error('Preencha início e fim do horário dos chefes, ou deixe os dois vazios.');
                 runtime.core.cfg.entrarBaixaVida = $('arc-chefesxp-baixa-vida').checked;
                 runtime.core.salvarConfig?.();
                 runtime.salvar({
@@ -436,6 +444,7 @@
                     presetFarm: ['upar','chefesXP'].includes(modo)&&!$('arc-farm-plano').disabled?$('arc-farm-plano').value:cfg.presetFarm, comprarFerro: $('arc-min-ferro').checked, modo: $('arc-modo-escolha').value, dungeon: $('arc-modo-dg').value,
                     mapa, anteriores: $('arc-modo-offset').value, pararReliquia: $('arc-modo-reliquia').checked,
                     limiteMapa: $('arc-modo-limite').value,
+                    chefesInicio: $('arc-chefesxp-inicio').value, chefesFim: $('arc-chefesxp-fim').value,
                     agendaAtiva: $('arc-agenda-ativa').checked,
                     agendaInicio: $('arc-agenda-inicio').value, agendaFim: $('arc-agenda-fim').value,
                     agendaModo: $('arc-agenda-modo').value, agendaFora: $('arc-agenda-fora').value,

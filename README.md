@@ -239,6 +239,8 @@ Marque os chefes globais favoritos no jogo e ative **Entrar nos chefes favoritos
 
 Quando nenhum favorito está disponível, o bot caça no campo. Desde a 3.17.0, usa o motor atual de Upar e a escolha **Mapa de caça → Automático ou Mapa fixo** descrita acima. Mantém Automático, spots, habilidades, buffs e poções e retoma a caça depois da luta e do sorteio global.
 
+**Horário dos chefes:** preencha **Chefes das … às …** para procurar chefes só nesse intervalo, todo dia, no horário de Brasília. Fora dele, o bot continua no farm e não abre a lista de chefes, nem a de T3/Evento. Uma luta em andamento termina antes. Aceita virar a meia-noite (22:00 às 02:00); início igual ao fim vale o dia todo. Com os campos vazios, os chefes são procurados o dia todo. O horário também vale quando a Rotina executa Chefes + Upar e segue o relógio do computador.
+
 A Sobrevivência fica ativa neste modo mesmo se **Tomar poções** estiver desligado nos outros modos. Em **Ajustes → Poções**, zero desativa o consumo do recurso correspondente. Caçada em ondas, vendas e farm de reposição de poções continuam fora desse modo. A distribuição de pontos segue o Upar na mesma build. Grupo e manutenção seguem as opções salvas. Confira o estoque e as preferências antes de ligar.
 
 ## Aprendizado de Dungeon · 3.11.1

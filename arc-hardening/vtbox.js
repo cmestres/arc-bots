@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.43.3
+// @version      3.43.4
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -113,7 +113,7 @@
     };
   }
   if (typeof GM_info === 'undefined') {
-    window.GM_info = { script: { name: 'vtbox', version: '3.43.3' }, scriptHandler: 'extension' };
+    window.GM_info = { script: { name: 'vtbox', version: '3.43.4' }, scriptHandler: 'extension' };
   }
   if (typeof unsafeWindow === 'undefined') {
     window.unsafeWindow = window;
@@ -1005,6 +1005,12 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         const dentro = inicio === fim || (inicio < fim ? agora >= inicio && agora < fim : agora >= inicio || agora < fim);
         return dentro ? config.agendaModo : config.agendaFora;
     }
+    // Chefes + Upar: horário diário em que os chefes são procurados. Sem os dois campos, vale o dia todo.
+    function dentroJanelaChefes(config, data = new Date()) {
+        if (!config.chefesInicio || !config.chefesFim) return true;
+        const agora = minutosBrasilia(data), inicio = minuto(config.chefesInicio), fim = minuto(config.chefesFim);
+        return inicio === fim || (inicio < fim ? agora >= inicio && agora < fim : agora >= inicio || agora < fim);
+    }
     function normalizarConfig(valor = {}) {
         const bruto = valor.nivelMaxMinerio;
         const maxMinerio = (typeof bruto === 'number' || (typeof bruto === 'string' && /^\d+$/.test(bruto))) ? Number(bruto) : 0;
@@ -1033,6 +1039,8 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             agendaAtiva: valor.agendaAtiva === true,
             agendaInicio: /^([01]\d|2[0-3]):[0-5]\d$/.test(valor.agendaInicio || '') ? valor.agendaInicio : '12:00',
             agendaFim: /^([01]\d|2[0-3]):[0-5]\d$/.test(valor.agendaFim || '') ? valor.agendaFim : '20:00',
+            chefesInicio: /^([01]\d|2[0-3]):[0-5]\d$/.test(valor.chefesInicio || '') ? valor.chefesInicio : '',
+            chefesFim: /^([01]\d|2[0-3]):[0-5]\d$/.test(valor.chefesFim || '') ? valor.chefesFim : '',
             agendaModo: Object.hasOwn(MODOS, valor.agendaModo) && !['rotina', 'pocoes', 'sobrevivencia'].includes(valor.agendaModo) ? valor.agendaModo : 'globais',
             agendaFora: Object.hasOwn(MODOS, valor.agendaFora) && !['rotina', 'pocoes', 'sobrevivencia'].includes(valor.agendaFora) ? valor.agendaFora : 'upar',
             builds: Object.fromEntries(Object.keys(MODOS).map(modo => {
@@ -1085,6 +1093,8 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             : modoBase() === 'pepita' && pp.fase === 'pesca' ? 'pesca' : modoBase();
         const api = {
             config, MODOS, motores, atividadeAtual: atividade, modoBase, diaBrasilia,
+            // Só limita Chefes + Upar; nos outros modos os chefes seguem sem horário.
+            procurarChefesAgora: (data = new Date()) => atividade() !== 'chefesXP' || dentroJanelaChefes(config, data),
             // ---------- Chefes + Dungeon ----------
             dgFase: () => dg.fase,
             decidirChefesDungeon: (agenda, t) => decidirChefesDungeon(agenda, t),
@@ -1243,7 +1253,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         if (p && p.proximoEm - t <= JANELA_CHEFE_MS) return { acao: 'chefe', chefe: p, motivo: p.nome + ' nasce em ' + Math.max(0, Math.ceil((p.proximoEm - t) / 60000)) + ' min' };
         return { acao: 'dungeon', chefe: p || null, motivo: p ? 'próximo favorito ' + p.nome + ' em ' + Math.ceil((p.proximoEm - t) / 60000) + ' min' : 'nenhum favorito com horário' };
     }
-    return { criarRuntime, normalizarConfig, selecionarMapa, diaBrasilia, minutosBrasilia, modoAgenda, decidirChefesDungeon, JANELA_CHEFE_MS, CHAVE, DIA_KEY, FARM_KEY, DG_KEY, MODOS };
+    return { criarRuntime, normalizarConfig, selecionarMapa, diaBrasilia, minutosBrasilia, modoAgenda, dentroJanelaChefes, decidirChefesDungeon, JANELA_CHEFE_MS, CHAVE, DIA_KEY, FARM_KEY, DG_KEY, MODOS };
 });
 
 (function(factory) {
@@ -2014,6 +2024,14 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         if (xp?.podeConsultar && !xp.podeConsultar(listaAberta())) return;
         xp?.consultar?.();
         if (xp && Date.now() < entradaXPAte) return;
+        // Chefes + Upar fora do horário escolhido: mesmo farm da espera, sem abrir a lista de chefes.
+        if (xp && RT.procurarChefesAgora?.() === false) {
+            buscaBaixaVida = null;
+            fecharJanelaChefe();
+            status('fora do horário dos chefes: só farm');
+            xp.aguardar(() => !naArena() && !sorteioAberto() && !captchaDesde && RT.procurarChefesAgora() === false);
+            return;
+        }
         if (!listaAberta()) {
             if (visivel(document.querySelector('#wbList'))) { status('carregando a lista de chefes'); return; }
             if (xp?.navegando()) return;
@@ -13197,6 +13215,10 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
               <label class="lin"><span>Entrar em T3/Evento com HP < 80% (mesmo sem favorito)</span><input type="checkbox" id="arc-chefesxp-baixa-vida"></label>
               <p id="arc-chefesxp-baixa-vida-resultado"></p>
             </div>
+            <div id="arc-chefesxp-janela-op">
+              <label class="lin">Chefes das <input id="arc-chefesxp-inicio" type="time"> às <input id="arc-chefesxp-fim" type="time"></label>
+              <p>Todo dia, no horário de Brasília. Fora dele, só farm, sem procurar chefes. Campos vazios: chefes o dia todo. Aceita virar a meia-noite (22:00 às 02:00).</p>
+            </div>
           </div>
           <div id="arc-campo-op">
             <label class="lin">Mapa de caça <select id="arc-campo-modo"></select></label>
@@ -13426,6 +13448,8 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         $('arc-up-trocarServidor').checked = !!cfg.trocarServidor;
         $('arc-up-combateCampo').checked = !!cfg.combateCampo;
         $('arc-chefesxp-baixa-vida').checked = !!runtime.core?.cfg?.entrarBaixaVida;
+        $('arc-chefesxp-inicio').value = cfg.chefesInicio;
+        $('arc-chefesxp-fim').value = cfg.chefesFim;
 
         const descricoes = {
             mineracao: 'Menu → Profissões → Minas Profundas. Varre as regiões compatíveis do 1º andar. Confere nível, XP e durabilidade. Conserto opcional com Osric e troca de servidor após examinar a região.',
@@ -13449,6 +13473,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             const modo = $('arc-modo-escolha').value;
             $('arc-farm-op').hidden = !['upar','chefesXP'].includes(modo);
             $('arc-chefesxp-baixa-vida-op').hidden = modo !== 'chefesXP';
+            $('arc-chefesxp-janela-op').hidden = modo !== 'chefesXP';
             $('arc-campo-op').hidden = !['upar','chefesXP'].includes(modo);
             mostrarCampo(modo);
             $('arc-reparo-op').hidden = $('arc-min-srv-op').hidden = !['mineracao', 'pepita', 'chefesMineracao'].includes(modo);
@@ -13505,6 +13530,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                 const nivel = runtime.motores.mapa?.nivel() || 0;
                 if ($('arc-modo-escolha').value === 'mapa' && mapa && !mapas.some(m => m[0] === mapa && m[2] <= nivel)) throw new Error('Esse mapa exige um nível maior.');
                 if (campos[modo]?.modo === 'fixo' && !mapas.some(m => m[0] === campos[modo].mapa && m[2] <= nivel)) throw new Error('Escolha um mapa fixo válido e liberado para o nível do personagem.');
+                if (modo === 'chefesXP' && !$('arc-chefesxp-inicio').value !== !$('arc-chefesxp-fim').value) throw new Error('Preencha início e fim do horário dos chefes, ou deixe os dois vazios.');
                 runtime.core.cfg.entrarBaixaVida = $('arc-chefesxp-baixa-vida').checked;
                 runtime.core.salvarConfig?.();
                 runtime.salvar({
@@ -13519,6 +13545,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                     presetFarm: ['upar','chefesXP'].includes(modo)&&!$('arc-farm-plano').disabled?$('arc-farm-plano').value:cfg.presetFarm, comprarFerro: $('arc-min-ferro').checked, modo: $('arc-modo-escolha').value, dungeon: $('arc-modo-dg').value,
                     mapa, anteriores: $('arc-modo-offset').value, pararReliquia: $('arc-modo-reliquia').checked,
                     limiteMapa: $('arc-modo-limite').value,
+                    chefesInicio: $('arc-chefesxp-inicio').value, chefesFim: $('arc-chefesxp-fim').value,
                     agendaAtiva: $('arc-agenda-ativa').checked,
                     agendaInicio: $('arc-agenda-inicio').value, agendaFim: $('arc-agenda-fim').value,
                     agendaModo: $('arc-agenda-modo').value, agendaFora: $('arc-agenda-fora').value,
@@ -13625,7 +13652,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.43.3';
+    const VERSAO = '3.43.4';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',
@@ -13790,6 +13817,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             || (['mineracao','pepita','chefesMineracao'].includes(selecionado) && (mudou('arc-min-srv', cfg.alternarMina!==false, marcado)
                 || mudou('arc-reparo', !!cfg.consertarPicareta, marcado)))
             || (selecionado === 'chefesXP' && mudou('arc-chefesxp-baixa-vida', !!runtime.core?.cfg?.entrarBaixaVida, marcado))
+            || (selecionado === 'chefesXP' && (mudou('arc-chefesxp-inicio', cfg.chefesInicio || '') || mudou('arc-chefesxp-fim', cfg.chefesFim || '')))
             || mudou('arc-min-ferro', !!cfg.comprarFerro, marcado)
             || mudou('arc-modo-dg', cfg.dungeon)
             || mudou('arc-modo-offset', cfg.anteriores, numero)
