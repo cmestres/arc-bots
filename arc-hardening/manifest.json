@@ -1,12 +1,13 @@
 {
   "manifest_version": 3,
   "name": "vtbox",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "ARC",
   "content_scripts": [
     {
       "matches": [
-        "https://arcmmo.com/*"
+        "*://arcmmo.com/*",
+        "*://*.arcmmo.com/*"
       ],
       "js": [
         "bridge.js"

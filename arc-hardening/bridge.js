@@ -1,5 +1,7 @@
 (() => {
-  const origin = 'https://arcmmo.com';
+  // O manifest também casa http, mas a ponte só atende HTTPS.
+  const { origin, protocol, hostname } = location;
+  if (protocol !== 'https:' || !/^(?:.+\.)?arcmmo\.com$/.test(hostname)) return;
   const allowed = new Set(['http://127.0.0.1:8765/health', 'http://localhost:8765/health']);
   const fail = error => ({ ok: false, status: 0, body: '', error });
   window.addEventListener('message', event => {

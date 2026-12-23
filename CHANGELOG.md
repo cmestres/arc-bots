@@ -2,6 +2,12 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.3
+
+- **OCR local em subdomínios:** a consulta de saúde do OCR passa pela ponte da extensão também em `www.arcmmo.com` e nos demais subdomínios. Antes, só funcionava em `https://arcmmo.com`. A ponte exige HTTPS. Em HTTP, a consulta segue direta, como antes, e o console mostra um aviso.
+- `GM_info.script.version` da extensão passa a mostrar a mesma versão do cabeçalho e do painel, em vez de 1.0.0 fixo.
+- Extensão vtbox 1.1.0. Para atualizar, recarregue a vtbox em `chrome://extensions` e atualize a aba do jogo. Sem mudanças em builds, tiers, pontos ou gastos de ouro.
+
 ## vtbox.js 3.43.2
 
 - O painel e o cabeçalho do Tampermonkey passam a usar a mesma versão definida em `renomear.py`. Atualize pelo RAW de `arc-hardening/vtbox.js` e recarregue o jogo.
@@ -12,6 +18,9 @@
 
 ## Sem versão
 
+- Em conflito de merge em `vtbox.version` ou `arc-hardening/vtbox.js`, mantenha o maior número em `vtbox.version` e reconstrua com `python renomear.py`. Nunca resolva o bundle na mão.
+- A versão do `manifest.json` fica em paralelo à do build e só sobe, à mão, quando mudam `manifest.json`, `bridge.js` ou `background.js`.
+- Sem `vtbox.version`, `renomear.py` avisa e recria o contador a partir da versão do último bundle ou, na falta dele, do userscript original.
 - Cada execução bem-sucedida de `python renomear.py` incrementa o último número de `vtbox.version` e usa a mesma versão no cabeçalho e no painel. Ao publicar um build, inclua o contador e `arc-hardening/vtbox.js` no mesmo commit.
 - O shim de `vtbox.js` agora preserva as APIs GM e `unsafeWindow` do Tampermonkey. Reinstale o arquivo atualizado para aplicar a correção na versão 3.43.1.
 - Removida a regra do `.gitignore` para `arc-hardening/vtbox.js`. O arquivo já estava versionado e permanece na versão 3.43.1.

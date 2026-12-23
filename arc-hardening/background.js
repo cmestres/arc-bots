@@ -1,11 +1,16 @@
 const HEALTH = 'http://127.0.0.1:8765/health';
 const fail = error => ({ ok: false, status: 0, body: '', error });
 
+function abaPermitida(url) {
+  const { protocol, hostname } = new URL(url);
+  return protocol === 'https:' && /^(?:.+\.)?arcmmo\.com$/.test(hostname);
+}
+
 async function health(msg, sender) {
   let signal;
   try {
     if (sender.id !== chrome.runtime.id || !sender.tab?.url ||
-        new URL(sender.tab.url).origin !== 'https://arcmmo.com')
+        !abaPermitida(sender.tab.url))
       return fail('TAB_DENIED');
     if (msg?.type !== 'OCR_HEALTH' || Object.keys(msg).length !== 2 ||
         !Number.isInteger(msg.timeout) || msg.timeout < 1 || msg.timeout > 4000)

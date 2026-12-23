@@ -29,6 +29,10 @@
   }
   const OCR_HEALTH = 'http://127.0.0.1:8765/health';
 
+  // A ponte só atende HTTPS, no domínio principal ou em subdomínios.
+  const HOST_DO_JOGO = /^(?:.+\.)?arcmmo\.com$/.test(location.hostname);
+  const PONTE_OCR = HOST_DO_JOGO && location.protocol === 'https:';
+
   function consultarSaude(opts) {
     const timeout = Math.min(6500, Math.ceil(Number(opts.timeout)) || 6500);
     let channel, timer, done = false;
@@ -55,7 +59,7 @@
         finish(r.error, r.status, r.body);
       };
       window.postMessage({ url: opts.url, method: 'GET', timeout },
-        'https://arcmmo.com', [channel.port2]);
+        location.origin, [channel.port2]);
     } catch {
       queueMicrotask(() => finish('DISPATCH_FAILED'));
     }
@@ -63,8 +67,11 @@
   }
 
   if (typeof GM_xmlhttpRequest !== 'function') {
+    if (HOST_DO_JOGO && !PONTE_OCR) {
+      console.warn('[vtbox] Página em HTTP: a ponte do OCR exige HTTPS. Abra o jogo com https://.');
+    }
     window.GM_xmlhttpRequest = function (opts) {
-      if (location.origin === 'https://arcmmo.com' &&
+      if (PONTE_OCR &&
           String(opts.method || 'GET').toUpperCase() === 'GET' &&
           (opts.url === OCR_HEALTH ||
            opts.url === 'http://localhost:8765/health')) {

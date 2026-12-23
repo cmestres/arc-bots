@@ -9,7 +9,11 @@ Pacote pra tirar o bot do Tampermonkey, matar a assinatura do script e corrigir 
 3. Desative o userscript equivalente no Tampermonkey para evitar execução em duplicidade.
 4. Atualize a aba do jogo. Com o serviço local pronto e sem autenticação, o indicador **OCR local** deve mostrar **pronto, sem chave**.
 
-Para manter a integração, edite `gm-shim.js` e gere o bundle novamente. O Chrome carrega `bridge.js` e `background.js` separadamente pelo manifest. Apenas o GET de saúde local usa essa ponte.
+Para manter a integração, edite `gm-shim.js` e gere o bundle novamente. O Chrome carrega `bridge.js` e `background.js` separadamente pelo manifest. Apenas o GET de saúde local usa essa ponte, em HTTPS, no domínio principal e nos subdomínios.
+
+## Versões
+
+O número do bot (cabeçalho, painel e `GM_info`) sai de `vtbox.version` a cada build. A versão do `manifest.json` é a do pacote da extensão: aumente à mão quando mudar `manifest.json`, `bridge.js` ou `background.js`. Ela não acompanha o build para que gerar o bundle altere só `vtbox.js` e `vtbox.version`.
 
 ## Aviso
 

@@ -62,6 +62,23 @@ def validar_extensao():
         sys.exit("Manifest incompatível com a ponte do OCR. O bundle foi preservado.")
 
 
+def ler_versao_atual():
+    if CONTADOR.is_file():
+        return CONTADOR.read_text(encoding="ascii").strip()
+    # O último bundle vem primeiro para a versão não voltar atrás:
+    # o Tampermonkey não atualiza para um número menor.
+    for fonte in (SAIDA, ALVO):
+        if not fonte.is_file():
+            continue
+        m = re.search(r"(?m)^//[ \t]+@version[ \t]+(\S+)", fonte.read_text(encoding="utf-8"))
+        if m:
+            print(f"Aviso: {CONTADOR.name} não existe. Será criado a partir da versão "
+                  f"{m[1]}, lida de {fonte.name}.")
+            return m[1]
+    sys.exit(f"{CONTADOR.name} não existe e nenhuma versão base foi encontrada. "
+             "Crie o arquivo com um número como 3.43.0.")
+
+
 def gerar():
     validar_extensao()
     # A criação exclusiva impede dois builds de reservarem o mesmo número.
@@ -73,9 +90,9 @@ def gerar():
         sys.exit(f"Contador ocupado: {reserva}")
     try:
         with arquivo:
-            atual = CONTADOR.read_text(encoding="ascii").strip()
+            atual = ler_versao_atual()
             if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", atual):
-                sys.exit(f"Versão inválida em {CONTADOR}")
+                sys.exit(f"Versão base inválida: {atual!r}. Confira {CONTADOR}")
             base, patch = atual.rsplit(".", 1)
             VERSAO = f"{base}.{int(patch) + 1}"
             out = montar_bundle(VERSAO)
@@ -99,6 +116,11 @@ def montar_bundle(VERSAO):
     shim = SHIM.read_text(encoding="utf-8")
     if "return consultarSaude(opts);" not in shim:
         sys.exit("Shim sem a ponte de saúde do OCR. O bundle foi preservado.")
+    shim, n_gminfo = re.subn(
+        r"(window\.GM_info = \{ script: \{ name: 'vtbox', version: ')[^'\n]+(?=')",
+        rf"\g<1>{VERSAO}",
+        shim,
+    )
     txt = ALVO.read_text(encoding="utf-8")
     for a, b in SUBS:
         txt = txt.replace(a, b)
@@ -113,8 +135,8 @@ def montar_bundle(VERSAO):
         f"const VERSAO = '{VERSAO}';",
         txt[:m1] + txt[m2:],
     )
-    if n_cab != 1 or n_painel != 1:
-        sys.exit("Versão do cabeçalho ou do painel ausente ou duplicada. Bundle preservado.")
+    if n_cab != 1 or n_painel != 1 or n_gminfo != 1:
+        sys.exit("Versão do cabeçalho, do painel ou do GM_info ausente ou duplicada. Bundle preservado.")
     return "\n".join((cab, shim, corpo, HUM.read_text(encoding="utf-8")))
 
 
