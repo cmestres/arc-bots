@@ -12,6 +12,7 @@
 
 ## Sem versão
 
+- Cada execução bem-sucedida de `python renomear.py` incrementa o último número de `vtbox.version` e usa a mesma versão no cabeçalho e no painel. Ao publicar um build, inclua o contador e `arc-hardening/vtbox.js` no mesmo commit.
 - O shim de `vtbox.js` agora preserva as APIs GM e `unsafeWindow` do Tampermonkey. Reinstale o arquivo atualizado para aplicar a correção na versão 3.43.1.
 - Removida a regra do `.gitignore` para `arc-hardening/vtbox.js`. O arquivo já estava versionado e permanece na versão 3.43.1.
 - O painel do OCR agora distingue permissões locais pendentes ou bloqueadas de falhas de conexão. A indicação de serviço pronto continua exigindo uma resposta válida de `/health`.

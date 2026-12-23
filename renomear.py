@@ -4,8 +4,6 @@ import shutil
 import sys
 from pathlib import Path
 
-VERSAO = "3.43.2"
-
 SUBS = [
     ("arcCompletoModosV1", "vtModosV1"),
     ("arcCompletoDiarioV1", "vtDiarioV1"),
@@ -44,6 +42,7 @@ ALVO = ROOT / "ARC-Bot-Completo.user.js"
 SHIM = EXT / "gm-shim.js"
 HUM = EXT / "humanizador.js"
 SAIDA = EXT / "vtbox.js"
+CONTADOR = ROOT / "vtbox.version"
 
 
 def validar_extensao():
@@ -65,6 +64,38 @@ def validar_extensao():
 
 def gerar():
     validar_extensao()
+    # A criação exclusiva impede dois builds de reservarem o mesmo número.
+    reserva = CONTADOR.with_suffix(".version.tmp")
+    temporario = SAIDA.with_suffix(".js.tmp")
+    try:
+        arquivo = reserva.open("x", encoding="ascii")
+    except FileExistsError:
+        sys.exit(f"Contador ocupado: {reserva}")
+    try:
+        with arquivo:
+            atual = CONTADOR.read_text(encoding="ascii").strip()
+            if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", atual):
+                sys.exit(f"Versão inválida em {CONTADOR}")
+            base, patch = atual.rsplit(".", 1)
+            VERSAO = f"{base}.{int(patch) + 1}"
+            out = montar_bundle(VERSAO)
+            arquivo.write(VERSAO + "\n")
+        shutil.copy(ALVO, ALVO.with_suffix(".js.bak"))
+        destino = temporario.open("x", encoding="utf-8")
+        try:
+            with destino:
+                destino.write(out)
+            temporario.replace(SAIDA)
+        finally:
+            temporario.unlink(missing_ok=True)
+    except BaseException:
+        reserva.unlink(missing_ok=True)
+        raise
+    reserva.replace(CONTADOR)
+    print("Gerado", SAIDA, VERSAO)
+
+
+def montar_bundle(VERSAO):
     shim = SHIM.read_text(encoding="utf-8")
     if "return consultarSaude(opts);" not in shim:
         sys.exit("Shim sem a ponte de saúde do OCR. O bundle foi preservado.")
@@ -84,10 +115,7 @@ def gerar():
     )
     if n_cab != 1 or n_painel != 1:
         sys.exit("Versão do cabeçalho ou do painel ausente ou duplicada. Bundle preservado.")
-    out = "\n".join((cab, shim, corpo, HUM.read_text(encoding="utf-8")))
-    shutil.copy(ALVO, ALVO.with_suffix(".js.bak"))
-    SAIDA.write_text(out, encoding="utf-8")
-    print("Gerado", SAIDA)
+    return "\n".join((cab, shim, corpo, HUM.read_text(encoding="utf-8")))
 
 
 if __name__ == "__main__":
