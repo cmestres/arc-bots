@@ -1,7 +1,10 @@
 import json
+import re
 import shutil
 import sys
 from pathlib import Path
+
+VERSAO = "3.43.2"
 
 SUBS = [
     ("arcCompletoModosV1", "vtModosV1"),
@@ -72,8 +75,15 @@ def gerar():
     # O shim entra no bundle uma única vez. A ponte e o worker ficam separados.
     m1 = txt.index("// ==UserScript==")
     m2 = txt.index("// ==/UserScript==") + len("// ==/UserScript==")
-    cab = txt[m1:m2].replace("3.43.0", "3.43.1")
-    corpo = txt[:m1] + txt[m2:]
+    cab, n_cab = re.subn(r"(?m)^(//[ \t]+@version[ \t]+)\S+", rf"\g<1>{VERSAO}", txt[m1:m2])
+    # Os demais módulos têm suas próprias constantes VERSAO.
+    corpo, n_painel = re.subn(
+        r"const VERSAO = '[^'\n]+';(?=\s+const CONTROLES_OCULTOS\b)",
+        f"const VERSAO = '{VERSAO}';",
+        txt[:m1] + txt[m2:],
+    )
+    if n_cab != 1 or n_painel != 1:
+        sys.exit("Versão do cabeçalho ou do painel ausente ou duplicada. Bundle preservado.")
     out = "\n".join((cab, shim, corpo, HUM.read_text(encoding="utf-8")))
     shutil.copy(ALVO, ALVO.with_suffix(".js.bak"))
     SAIDA.write_text(out, encoding="utf-8")
