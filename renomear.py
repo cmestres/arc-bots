@@ -43,6 +43,8 @@ SHIM = EXT / "gm-shim.js"
 HUM = EXT / "humanizador.js"
 SAIDA = EXT / "vtbox.js"
 CONTADOR = ROOT / "vtbox.version"
+# De onde o Tampermonkey busca as próximas versões do bundle.
+URL_ATUALIZACAO = "https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js"
 
 
 def validar_extensao():
@@ -128,7 +130,13 @@ def montar_bundle(VERSAO):
     # O shim entra no bundle uma única vez. A ponte e o worker ficam separados.
     m1 = txt.index("// ==UserScript==")
     m2 = txt.index("// ==/UserScript==") + len("// ==/UserScript==")
-    cab, n_cab = re.subn(r"(?m)^(//[ \t]+@version[ \t]+)\S+", rf"\g<1>{VERSAO}", txt[m1:m2])
+    cab, n_cab = re.subn(
+        r"(?m)^(//[ \t]+@version[ \t]+)\S+",
+        rf"\g<1>{VERSAO}"
+        f"\n// @updateURL    {URL_ATUALIZACAO}"
+        f"\n// @downloadURL  {URL_ATUALIZACAO}",
+        txt[m1:m2],
+    )
     # Os demais módulos têm suas próprias constantes VERSAO.
     corpo, n_painel = re.subn(
         r"const VERSAO = '[^'\n]+';(?=\s+const CONTROLES_OCULTOS\b)",

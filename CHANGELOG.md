@@ -2,6 +2,11 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.5
+
+- **Atualização pelo Tampermonkey:** o cabeçalho do `vtbox.js` agora informa o endereço de atualização (`@updateURL` e `@downloadURL`), na branch `hardening`. O Tampermonkey passa a buscar as próximas versões por ele, conforme o intervalo de verificação configurado.
+- Quem usa uma versão anterior precisa instalar a 3.43.5 uma última vez: **Tampermonkey → Utilitários → Importar da URL**, com o RAW de `arc-hardening/vtbox.js`. Depois, recarregue o jogo. O bot não muda. Sem mudanças em builds, tiers, pontos ou gastos de ouro.
+
 ## vtbox.js 3.43.4
 
 - **Horário dos chefes em Chefes + Upar:** dois campos novos, início e fim, em **Modo → Chefes + Upar**. Dentro do horário, o modo funciona como antes. Fora dele, só faz farm e não procura chefes, nem T3/Evento. Vale todo dia, no horário de Brasília, e aceita virar a meia-noite.
