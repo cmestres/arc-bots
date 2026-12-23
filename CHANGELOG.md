@@ -18,6 +18,7 @@
 
 ## Sem versão
 
+- **Limite conhecido do OCR:** a leitura de imagem (`/solve`) não passa pela ponte da extensão, e o servidor local só aceita `https://arcmmo.com` e `https://www.arcmmo.com`. Em outro subdomínio, o painel pode mostrar **pronto, sem chave** e a leitura falhar. Use um desses dois endereços. O limite é do servidor local, não do script: a lista de origens fica em `audit/captcha_solver.py`, linha 23 (`origin_allowed`). Uma correção futura deve ser feita no servidor, não no `vtbox.js`.
 - Em conflito de merge em `vtbox.version` ou `arc-hardening/vtbox.js`, mantenha o maior número em `vtbox.version` e reconstrua com `python renomear.py`. Nunca resolva o bundle na mão.
 - A versão do `manifest.json` fica em paralelo à do build e só sobe, à mão, quando mudam `manifest.json`, `bridge.js` ou `background.js`.
 - Sem `vtbox.version`, `renomear.py` avisa e recria o contador a partir da versão do último bundle ou, na falta dele, do userscript original.

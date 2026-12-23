@@ -11,6 +11,8 @@ Pacote pra tirar o bot do Tampermonkey, matar a assinatura do script e corrigir 
 
 Para manter a integração, edite `gm-shim.js` e gere o bundle novamente. O Chrome carrega `bridge.js` e `background.js` separadamente pelo manifest. Apenas o GET de saúde local usa essa ponte, em HTTPS, no domínio principal e nos subdomínios.
 
+A leitura de imagem (`/solve`) não usa a ponte e só funciona em `https://arcmmo.com` e `https://www.arcmmo.com`. Em outro subdomínio, o indicador pode mostrar **pronto** e a leitura falhar. O limite é do servidor local, não do script: a lista de origens fica em `audit/captcha_solver.py`, linha 23 (`origin_allowed`). Uma correção futura deve ser feita no servidor, não no `vtbox.js`.
+
 ## Versões
 
 O número do bot (cabeçalho, painel e `GM_info`) sai de `vtbox.version` a cada build. A versão do `manifest.json` é a do pacote da extensão: aumente à mão quando mudar `manifest.json`, `bridge.js` ou `background.js`. Ela não acompanha o build para que gerar o bundle altere só `vtbox.js` e `vtbox.version`.
