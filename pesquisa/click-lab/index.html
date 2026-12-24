@@ -1,24 +1,74 @@
 <!doctype html>
 <html lang="pt-BR"><meta charset="utf-8"><title>Click Lab — auditoria local</title>
-<style>body{font:16px system-ui;max-width:900px;margin:40px auto;padding:16px}button,select{padding:12px;margin:6px}#target{width:240px;height:100px}pre{background:#eee;padding:16px;overflow:auto;max-height:380px}</style>
-<h1>Click Lab — auditoria local</h1><p>Selecione a origem declarada antes de cada série. Use apenas esta página local. Nenhum evento é enviado à rede.</p>
-<label>Origem declarada (não verificada) <select id="source"><option>Mouse físico</option><option>AutoHotkey (manual)</option><option>JavaScript</option></select></label>
-<button id="target">Alvo de teste</button><button id="synthetic">Teste JavaScript</button><button id="export">Exportar JSON</button><button id="clear">Limpar</button>
+<style>body{font:16px system-ui;max-width:900px;margin:40px auto;padding:16px}button,select{padding:12px;margin:6px}#target{width:320px;height:140px;display:block}pre{background:#eee;color:#111;padding:16px;overflow:auto;max-height:320px}</style>
+<h1>Click Lab — auditoria local</h1>
+<p>Selecione a origem declarada antes de cada série manual. Use apenas esta página local. Nenhum evento é enviado à rede.</p>
+<label>Origem declarada (não verificada) <select id="source"><option>Mouse físico</option><option>AutoHotkey</option></select></label>
+<button id="target">Alvo de teste</button>
+<button id="js-click">JavaScript: 35 × click()</button><button id="js-dispatch">JavaScript: 35 × dispatchEvent</button>
+<button id="export">Exportar JSON</button><button id="clear">Limpar</button>
 <p id="summary"></p><pre id="log"></pre>
 <script>
-const $=id=>document.getElementById(id), records=[];
-const types=['pointerdown','mousedown','pointerup','mouseup','click'];
-let previous=null,down=null; const sessionStartedAt=new Date().toISOString();
-function render(){const clicks=records.filter(r=>r.type==='click');$('summary').textContent=records.length+' eventos; '+clicks.length+' cliques; '+clicks.filter(r=>r.isTrusted).length+' cliques confiáveis. '+['Mouse físico','AutoHotkey (manual)','JavaScript'].map(s=>{const a=clicks.filter(r=>r.source===s);return s+': '+a.length+' cliques, '+a.filter(r=>r.isTrusted).length+' trusted';}).join(' | ');$('log').textContent=JSON.stringify(records.slice(-20),null,2);}
-for(const type of types)$('target').addEventListener(type,e=>{
-const now=performance.now(),source=$('source').value;
-if(type==='pointerdown'||type==='mousedown'&&down===null)down=now;
-const r={source,type,isTrusted:e.isTrusted,timestampMs:now,clientX:e.clientX,clientY:e.clientY,button:e.button,buttons:e.buttons,pointerType:e.pointerType??null,pressure:e.pressure??null};
-if(type==='click'){r.intervalMs=previous===null?null:now-previous;r.durationMs=down===null?null:now-down;previous=now;down=null;}
-records.push(r);render();
-});
-$('source').onchange=()=>{previous=null;down=null;};
-$('synthetic').onclick=()=>{if($('source').value!=='JavaScript'){ $('source').value='JavaScript';previous=null;down=null;} $('target').click();};
-$('clear').onclick=()=>{records.length=0;previous=null;down=null;render();};
-$('export').onclick=()=>{const u=URL.createObjectURL(new Blob([JSON.stringify({schema:2,sessionStartedAt,userAgent:navigator.userAgent,sourceLabelsAreSelfReported:true,createdAt:new Date().toISOString(),records},null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=u;a.download='click-lab.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);};render();
+const $=id=>document.getElementById(id), records=[], target=$('target');
+const types=['pointerdown','mousedown','pointerup','mouseup','click','pointercancel'];
+const JS_CLICK='JavaScript click()', JS_DISPATCH='JavaScript dispatchEvent';
+const sessionStartedAt=new Date().toISOString();
+// Rótulo imposto só durante o disparo síncrono feito pela própria página.
+let forced=null, seriesId=1, lastSource=null, previousClick=null, down=null, up=null, renderPending=false, running=false;
+const resetTiming=()=>{previousClick=null;down=null;up=null;};
+const round=v=>v===null?null:Math.round(v*1000)/1000;
+function render(){
+  renderPending=false;
+  const by={};
+  for(const r of records)if(r.type==='click'){const b=by[r.source]??={n:0,trusted:0};b.n++;b.trusted+=r.isTrusted;}
+  $('summary').textContent=records.length+' eventos. '+(Object.entries(by).map(([s,b])=>`${s}: ${b.n} cliques, ${b.trusted} trusted`).join(' | ')||'Nenhum clique.');
+  $('log').textContent=JSON.stringify(records.slice(-6),null,2);
+}
+function onEvent(e){
+  const handlerTime=performance.now(), source=forced??$('source').value, type=e.type;
+  if(source!==lastSource){if(lastSource!==null)seriesId++;lastSource=source;resetTiming();}
+  if(type==='pointerdown'){down=e.timeStamp;up=null;}
+  if(type==='pointerup')up=e.timeStamp;
+  if(type==='pointercancel')down=up=null;
+  const r={seriesId,source,type,constructor:e.constructor.name,isTrusted:e.isTrusted,
+    eventTimeStamp:round(e.timeStamp),handlerTime:round(handlerTime),
+    clientX:e.clientX,clientY:e.clientY,screenX:e.screenX,screenY:e.screenY,
+    button:e.button,buttons:e.buttons,detail:e.detail,
+    pointerType:e.pointerType??null,pointerId:e.pointerId??null,isPrimary:e.isPrimary??null,
+    pressure:e.pressure??null,width:e.width??null,height:e.height??null};
+  if(type==='click'){
+    r.holdMs=down!==null&&up!==null?round(up-down):null;      // pointerdown -> pointerup
+    r.intervalMs=previousClick===null?null:round(e.timeStamp-previousClick);
+    previousClick=e.timeStamp;down=null;up=null;
+  }
+  records.push(r);
+  // O desenho fica fora do handler para não atrasar o evento seguinte.
+  if(!renderPending){renderPending=true;setTimeout(render,0);}
+}
+for(const t of types)target.addEventListener(t,onEvent);
+// Botão solto fora do alvo: descarta o pressionamento pendente.
+for(const t of ['pointerup','pointercancel'])window.addEventListener(t,e=>{if(e.target!==target)down=up=null;});
+function syntheticSequence(){
+  const b=target.getBoundingClientRect();
+  const base={bubbles:true,cancelable:true,composed:true,view:window,clientX:b.left+b.width/2,clientY:b.top+b.height/2};
+  target.dispatchEvent(new PointerEvent('pointerdown',base));
+  target.dispatchEvent(new MouseEvent('mousedown',base));
+  target.dispatchEvent(new PointerEvent('pointerup',base));
+  target.dispatchEvent(new MouseEvent('mouseup',base));
+  target.dispatchEvent(new MouseEvent('click',base));
+}
+async function runJs(label,fire,n=35,gapMs=100){
+  if(running)return;running=true;
+  try{for(let i=0;i<n;i++){forced=label;try{fire();}finally{forced=null;}await new Promise(r=>setTimeout(r,gapMs));}}
+  finally{running=false;}
+}
+const snapshot=()=>({schema:3,sessionStartedAt,createdAt:new Date().toISOString(),userAgent:navigator.userAgent,
+  timeOrigin:performance.timeOrigin,crossOriginIsolated,devicePixelRatio,screen:{width:screen.width,height:screen.height},
+  maxTouchPoints:navigator.maxTouchPoints,sourceLabelsAreSelfReported:true,records});
+$('source').onchange=()=>{seriesId++;resetTiming();lastSource=null;};
+$('js-click').onclick=()=>runJs(JS_CLICK,()=>target.click());
+$('js-dispatch').onclick=()=>runJs(JS_DISPATCH,syntheticSequence);
+$('clear').onclick=()=>{records.length=0;seriesId=1;lastSource=null;resetTiming();render();};
+$('export').onclick=()=>{const u=URL.createObjectURL(new Blob([JSON.stringify(snapshot(),null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=u;a.download='click-lab.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);};
+render();
 </script></html>
