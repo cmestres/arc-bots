@@ -34,7 +34,7 @@ function simular() {
     s.m = criarEsperaPesca(runtime, motor, diario, now, () => s.iscas);
     s.abrir = () => { s.m.acompanhar(); s.m.consultar(); s.m.aguardar(() => true); };
     s.passo = (ms = 40) => { s.t += ms; s.m.acompanhar(); s.m.tick(); };
-    s.puxar = () => vt.pesca.barra({ zona:[30,10], agulha:33 });
+    s.puxar = () => { for (const agulha of [33,50,33]) vt.pesca.barra({ zona:[30,10], agulha }); };
     return s;
 }
 test('modo direto e na rotina, uma build de combate', () => {

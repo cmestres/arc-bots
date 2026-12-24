@@ -365,7 +365,7 @@
             aprendizado: 'Grava uma partida manual, inclusive a Tumba. Aplique antes de entrar. O bot fica inativo e o gravador começa sozinho ao detectar a Dungeon.',
             dungeon: 'Repete a dungeon até acabar as chaves ou atingir a condição de parada. Com rota gravada, refaz o trajeto da sua partida manual e luta quando houver monstros; sem ela, usa o modo automático.',
             mapa: 'Repete o chefe do mapa escolhido. Usa o combate e as poções compartilhados.',
-            pesca: 'Para a Caçada, vai à Enseada, lança, fisga e puxa somente na faixa verde. Para sem minhocas ou com mochila cheia.',
+            pesca: 'Para a Caçada, vai à Enseada, lança, fisga, deixa a agulha passar uma vez pela faixa verde e puxa na segunda passagem. Para sem minhocas ou com mochila cheia.',
             rotina: 'Mistura atividades pela agenda. Só esta categoria troca automaticamente; a build segue a atividade em execução.',
         };
         function atualizarEscolha() {

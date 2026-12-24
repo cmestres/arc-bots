@@ -164,6 +164,13 @@
         let ultimoLance = 0;
         let ultimoProgresso = null, ultimaFase = '', zeroDesde = null, checarIscas = 0, quantidade;
         let lancou = false;
+        // Deixa a agulha cruzar a faixa inteira uma vez e só puxa a partir da segunda passagem.
+        let passagens = 0, naFaixa = false;
+        function contarPassagem() {
+            const dentro = dentroDaZona(leitura);
+            if (naFaixa && !dentro) passagens++;
+            naFaixa = dentro;
+        }
         function concluir(motivo, fim = false) {
             if (fim) diario?.fim(motivo);
             if (aoParar) aoParar(motivo);
@@ -190,7 +197,7 @@
             if (!p || p.__arcCompletoHook) return;
             const original = p.barra;
             p.__arcCompletoHook = true;
-            p.barra = function (valor) { leitura = valor; return original.call(this, valor); };
+            p.barra = function (valor) { leitura = valor; contarPassagem(); return original.call(this, valor); };
         }
         function entrar() {
             const sim = doc.querySelector('#cfmYes');
@@ -283,12 +290,12 @@
                 : acao.includes('Lançar') ? 'lançando' : 'aguardando mordida'));
             if (acao.includes('Lançar') && !garantirIsca()) { runtime.status('Pescaria: selecionando iscas'); return; }
             if (acao.includes('FISGAR')) {
-                if (faseAnterior !== 'mordida') { mapa().acao(); fisgouEm = agora; faseAnterior = 'mordida'; }
+                if (faseAnterior !== 'mordida') { passagens = 0; naFaixa = false; mapa().acao(); fisgouEm = agora; faseAnterior = 'mordida'; }
                 return;
             }
             if (acao.includes('PUXAR')) {
                 faseAnterior = 'puxar';
-                if (agora - fisgouEm >= 360 && dentroDaZona(leitura) && agora - ultimaAcao > 250) {
+                if (agora - fisgouEm >= 360 && passagens >= 1 && dentroDaZona(leitura) && agora - ultimaAcao > 250) {
                     ultimaAcao = agora; mapa().acao();
                 }
                 return;

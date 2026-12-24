@@ -2,6 +2,12 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.9
+
+- **Pescaria na segunda passagem:** depois de fisgar, o bot deixa a agulha cruzar a faixa verde uma vez inteira e puxa quando ela volta. Antes, puxava assim que ela entrava na faixa. Se perder a segunda passagem, tenta a terceira, que é a última antes de o peixe escapar.
+- Vale em todos os modos que pescam: Pescaria, Chefes + Pescaria e Minerar (pepita). Cada peixe demora alguns segundos a mais. O clique em FISGAR continua imediato, porque o jogo só dá uma chance.
+- Para usar, atualize o `vtbox.js` e recarregue o jogo. Sem mudanças em builds, tiers, pontos ou gastos de ouro.
+
 ## vtbox.js 3.43.8
 
 - **Farm só com o Automático do jogo:** em Upar e Chefes + Upar, enquanto o personagem farma, o bot não clica mais em habilidades, buffs, cartas do Grimório nem poções. Tudo fica com o Automático do jogo (F), no tempo normal dele. O bot continua ligando o F quando ele desliga.

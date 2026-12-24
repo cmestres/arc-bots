@@ -44,7 +44,7 @@ function ambiente() {
         setLigado(v) { ligado = v; }, ativo: () => ativo };
 }
 
-test('pesca instala hook, fisga uma vez e só puxa dentro da zona', () => {
+test('pesca instala hook, fisga uma vez e só puxa na segunda passagem pela zona', () => {
     const h = ambiente();
     h.motor.tick();
     assert.equal(h.ativo(), true);
@@ -57,7 +57,45 @@ test('pesca instala hook, fisga uma vez e só puxa dentro da zona', () => {
     h.vt.pesca.barra({ zona: [20, 15], agulha: 10 }); h.motor.tick();
     assert.equal(h.acoes.filter(a => a.tipo === 'acao').length, 1, 'fora do verde não puxa');
     h.vt.pesca.barra({ zona: [20, 15], agulha: 25 }); h.motor.tick();
-    assert.equal(h.acoes.filter(a => a.tipo === 'acao').length, 2, 'dentro do verde puxa');
+    assert.equal(h.acoes.filter(a => a.tipo === 'acao').length, 1, 'primeira passagem: não puxa');
+    h.vt.pesca.barra({ zona: [20, 15], agulha: 60 }); h.motor.tick();
+    assert.equal(h.acoes.filter(a => a.tipo === 'acao').length, 1, 'fora do verde não puxa');
+    h.vt.pesca.barra({ zona: [20, 15], agulha: 25 }); h.motor.tick();
+    assert.equal(h.acoes.filter(a => a.tipo === 'acao').length, 2, 'segunda passagem: puxa');
+    // O próximo peixe começa a contagem do zero.
+    h.setAcao('…'); h.motor.tick(); h.setAcao('FISGAR! (Espaço)'); h.avancar(3000); h.motor.tick();
+    h.setAcao('PUXAR! (Espaço)'); h.avancar(400); h.vt.pesca.barra({ zona: [20, 15], agulha: 25 }); h.motor.tick();
+    assert.equal(h.acoes.filter(a => a.tipo === 'acao').length, 3, 'só a fisgada: espera a segunda passagem de novo');
+});
+
+test('na mecânica do jogo, a segunda passagem chega antes de qualquer peixe escapar', () => {
+    // Valores de fish em /api/drop-config: reelMs 3400, reelPasses 3 e as três espécies.
+    const peixes = [{ zona: 40, vel: 1 }, { zona: 25, vel: 1.55 }, { zona: 15, vel: 4.2 }], limite = 11220;
+    for (const peixe of peixes) for (let n = 0; n < 200; n++) {
+        const h = ambiente(); h.motor.tick();
+        h.setAcao('FISGAR! (Espaço)'); h.motor.tick(); h.setAcao('PUXAR! (Espaço)');
+        const puxadas = () => h.acoes.filter(a => a.tipo === 'acao').length - 1;
+        const zW = peixe.zona, fase = Math.random() * 6.28, onda = 380 + Math.random() * 320;
+        let zL = 6 + Math.random() * Math.max(1, 100 - zW - 12), zV = (Math.random() < .5 ? -1 : 1) * (.0035 + Math.random() * .006) * peixe.vel;
+        let ag = Math.random() * 14, dir = 1, bordas = 0, t = 0, arranco = 900 + Math.random() * 1400, saidas = 0, dentro = false;
+        while (!puxadas()) {
+            t += 16; h.avancar(16);
+            let p = 1 + .45 * Math.sin(t / onda + fase) + (Math.random() - .5) * .18;
+            if (t >= arranco) { p *= 1.5; arranco = t + 900 + Math.random() * 1500; }
+            ag += dir * (100 / 3400) * peixe.vel * Math.max(.45, p) * 16;
+            if (ag >= 100) { ag = 100; dir = -1; bordas++; } else if (ag <= 0) { ag = 0; dir = 1; bordas++; }
+            zL += zV * 16;
+            if (zL <= 2) { zL = 2; zV = Math.abs(zV); } else if (zL + zW >= 98) { zL = 98 - zW; zV = -Math.abs(zV); }
+            const agora = ag >= zL && ag <= zL + zW;
+            if (dentro && !agora) saidas++;
+            dentro = agora;
+            h.vt.pesca.barra({ zona: [zL, zW], agulha: ag });
+            assert.ok(bordas < 3 && t < limite, `peixe de velocidade ${peixe.vel} escapou`);
+            if (t % 48 === 0) h.motor.tick();
+        }
+        assert.ok(dentro, 'puxou dentro da faixa');
+        assert.ok(saidas >= 1, 'deixou a primeira passagem ir embora');
+    }
 });
 
 test('pesca seleciona 10x e não lança enquanto o multiplicador estiver indisponível', () => {
