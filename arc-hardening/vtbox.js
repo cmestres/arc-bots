@@ -330,6 +330,7 @@
     const falha = typeof aoFalhar === 'function' ? aoFalhar : () => {};
     const vk = virtualKey(key, code);
     if (!W || !vk) { falha(); return; }
+    if (online !== false) focarFrameJogo();
     enviar('K|' + vk + '|' + tituloJogo(), falha);
   }
 
@@ -337,6 +338,7 @@
     const falha = typeof aoFalhar === 'function' ? aoFalhar : () => {};
     const vk = virtualKey(key, code);
     if (!W || !vk) { falha(); return; }
+    if (online !== false) focarFrameJogo();
     enviar('D|' + vk + '|' + tituloJogo(), falha);
   }
 
@@ -344,7 +346,66 @@
     const falha = typeof aoFalhar === 'function' ? aoFalhar : () => {};
     const vk = virtualKey(key, code);
     if (!W || !vk) { falha(); return; }
+    if (online !== false) focarFrameJogo();
     enviar('U|' + vk + '|' + tituloJogo(), falha);
+  }
+
+  // Aguarda uma condicao virar verdadeira, em polling curto, sem passar do timeout.
+  function aguardar(cond, ms = 300) {
+    return new Promise((resolve) => {
+      const inicio = Date.now();
+      const verificar = () => {
+        let ok = false;
+        try { ok = !!cond(); } catch (e) {}
+        if (ok || Date.now() - inicio >= ms) { resolve(ok); return; }
+        setTimeout(verificar, 25);
+      };
+      verificar();
+    });
+  }
+
+  // O jogo roda o campo dentro de um iframe (#vtCampo ou frame com VT_MP/VT_MAPA).
+  // Tecla fisica vai para o frame focado; antes de enviar, confirma o foco no frame do jogo.
+  function frameDoJogo() {
+    if (!W) return null;
+    try {
+      const topo = W.document;
+      const direto = topo.querySelector('#vtCampo');
+      if (direto && direto.getClientRects().length) return direto;
+      const candidatos = [];
+      for (let i = 0; i < W.frames.length; i++) {
+        try {
+          const w = W.frames[i];
+          const fe = w.frameElement;
+          if (!fe || !fe.getClientRects().length) continue;
+          const src = String(fe.src || '');
+          if (w.VT_MP || w.VT_MAPA || /valterra/i.test(src) || (w.document && w.document.querySelector('canvas')))
+            candidatos.push(fe);
+        } catch (e) {}
+      }
+      if (!candidatos.length) return null;
+      const dg = candidatos.find(fe => { try { return !!fe.contentWindow.VT_MAPA?.dungeon; } catch (e) { return false; } });
+      if (dg) return dg;
+      candidatos.sort((a, b) => b.clientWidth * b.clientHeight - a.clientWidth * a.clientHeight);
+      return candidatos[0];
+    } catch (e) { return null; }
+  }
+
+  function focarFrameJogo() {
+    if (!W) return;
+    try {
+      const topo = W.document;
+      const fe = frameDoJogo();
+      const ativo = topo.activeElement;
+      if (fe) {
+        if (ativo === fe) return;
+        try { if (ativo && /^(INPUT|TEXTAREA|SELECT)$/.test(ativo.tagName)) ativo.blur(); } catch (e) {}
+        try { fe.focus({ preventScroll: true }); } catch (e) { try { fe.focus(); } catch (_) {} }
+        try { if (fe.contentWindow) fe.contentWindow.focus(); } catch (e) {}
+      } else if (ativo && ativo !== topo.body && /^(INPUT|TEXTAREA|SELECT)$/.test(ativo.tagName)) {
+        try { ativo.blur(); } catch (e) {}
+      }
+    } catch (e) {}
   }
 
   api.clique = clique;
@@ -353,6 +414,8 @@
   api.tecla = tecla;
   api.teclaDown = teclaDown;
   api.teclaUp = teclaUp;
+  api.aguardar = aguardar;
+  api.focarFrameJogo = focarFrameJogo;
   api.ping = ping;
   api.virtualKey = virtualKey;
   api._estado = () => ({ online, dpiScale });
@@ -575,7 +638,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             if (melhor !== i) { i = melhor; falhas = 0; esperaAte = 0; feito = false; }
             return i;
         }
-        function passo(C, api) {
+        async function passo(C, api) {
             if (i >= passos.length) return 'fim';
             let p = passos[i];
             if (p.m !== C.M.nome) {
@@ -604,7 +667,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             if (!feito) {
                 if (p.b || p.c) {
                     if (agora() < esperaAte) return 'esperando';
-                    const ok = p.b ? api.botao(p.b) : api.clique(...p.c);
+                    const ok = p.b ? await api.botao(p.b) : api.clique(...p.c);
                     esperaAte = agora() + 700;
                     if (ok === false) {
                         if (++falhas >= 4) return 'travado';
@@ -8812,7 +8875,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             if (melhor !== i) { i = melhor; falhas = 0; esperaAte = 0; feito = false; }
             return i;
         }
-        function passo(C, api) {
+        async function passo(C, api) {
             if (i >= passos.length) return 'fim';
             let p = passos[i];
             if (p.m !== C.M.nome) {
@@ -8841,7 +8904,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             if (!feito) {
                 if (p.b || p.c) {
                     if (agora() < esperaAte) return 'esperando';
-                    const ok = p.b ? api.botao(p.b) : api.clique(...p.c);
+                    const ok = p.b ? await api.botao(p.b) : api.clique(...p.c);
                     esperaAte = agora() + 700;
                     if (ok === false) {
                         if (++falhas >= 4) return 'travado';
@@ -9754,7 +9817,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     for (const [ux, uy] of dirs) { const p = { x: a.x+ux*48, y: a.y+uy*48 }; if (livre(p.x, p.y)) return p; }
     return null;
   }
-  function passoDg() {
+  async function passoDg() {
     const C = ctx(); if (!C || !C.M.dungeon) return;
     if (D.saindo) return sairDesistindo(C);
     if (DUNGEONS[cfg.dungeon]?.objetos && (!C.mini || C.M === C.base)) { pausarDg(C, 'Tumba: leitura do mapa ao vivo indisponível'); return; }
@@ -9803,7 +9866,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     // 1.9.0: nas Dungeons que o bot conhece (Tumba, Galeria, Fornalha) quem decide é o planejador
     // de objetivos. A gravação vira conhecimento (onde você ficou ao quebrar cada parede), não roteiro.
     // A rota gravada só conduz Dungeons sem perfil automático.
-    if (!DUNGEONS[cfg.dungeon] && seguirModelo(C)) return;
+    if (!DUNGEONS[cfg.dungeon] && await seguirModelo(C)) return;
     if (D.alvo?.t === 'alavanca') return acionarAlavanca(C, D.alvo);
 
     // chegou em cima do alvo. Baú não muda "ativa": confere pelo contador "Baús N/8" do HUD
@@ -9873,12 +9936,15 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
   // ---------- Rota gravada (modelo) ----------
   // Segue o trajeto da partida manual. Lutas continuam com o bloco de combate acima.
   // Terminada ou sem conseguir avançar, o motor automático assume o que faltar.
-  function botaoHud(textoBotao) {
+  async function botaoHud(textoBotao) {
     const alvo = String(textoBotao || '').replace(/\s+/g, ' ').trim().toLowerCase();
     const b = [...doc.querySelectorAll('.vt-chefe-hud button')].find(x => x.offsetParent !== null && !x.disabled &&
       (x.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase().includes(alvo));
-    if (b) VTAHK.clique(b);
-    return !!b;
+    if (!b) return false;
+    VTAHK.clique(b);
+    const texto = () => (b.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase();
+    await VTAHK.aguardar(() => !b.isConnected || b.offsetParent === null || b.disabled || !texto().includes(alvo), 300);
+    return true;
   }
   function cliqueCampo(C, u, v) {
     const cv = [...C.f.document.querySelectorAll('canvas')].sort((a, b) => b.clientWidth * b.clientHeight - a.clientWidth * a.clientHeight)[0];
@@ -9969,7 +10035,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     return true;
   }
   const APOIO_MS = 12000;   // tempo que o automático tem para resolver um obstáculo da rota
-  function seguirModelo(C) {
+  async function seguirModelo(C) {
     if (!MOD || !modelos?.usar() || D.reproFim) return false;
     // Durante o apoio o automático age (quebráveis, alavancas, estátuas). Depois a rota repete o mesmo passo.
     if (D.reproApoioAte) {
@@ -9987,7 +10053,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     }
     const alvoRota = objetivoDaRota(C,D.repro.atual());
     if (alvoRota===true) return true;
-    const r = alvoRota==='bloqueado' ? 'travado' : D.repro.passo(C, { confirmado: obj=>confirmado(C,obj), andaAte, segura, log, destravar: clicaDestravar, botao: botaoHud, clique: (u, v) => cliqueCampo(C, u, v) });
+    const r = alvoRota==='bloqueado' ? 'travado' : await D.repro.passo(C, { confirmado: obj=>confirmado(C,obj), andaAte, segura, log, destravar: clicaDestravar, botao: botaoHud, clique: (u, v) => cliqueCampo(C, u, v) });
     if (r === 'travado') {
       const i = D.repro.indice();
       D.reproTravas = D.reproTravas || {};
@@ -10029,8 +10095,11 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     const nome = info.nome.toUpperCase();
     const tiers = [...doc.querySelectorAll('*')].filter(e => e.children.length === 0 && e.offsetParent && /^TIER [1-4]$/i.test(e.textContent.trim()));
     for (const te of tiers) {
-      VTAHK.clique(te.closest('button') || te.parentElement); await sleep(450);
-      const carta = [...doc.querySelectorAll('.amk-carta')].find(c => c.offsetParent && c.innerText.toUpperCase().includes(nome));
+      const cartaDaDungeon = () => [...doc.querySelectorAll('.amk-carta')].find(c => c.offsetParent && c.innerText.toUpperCase().includes(nome));
+      VTAHK.clique(te.closest('button') || te.parentElement);
+      const apareceu = await VTAHK.aguardar(() => !!cartaDaDungeon(), 300);
+      if (!apareceu) await sleep(150);
+      const carta = cartaDaDungeon();
       if (!carta) continue;
       const b = [...carta.querySelectorAll('button')].find(b => b.offsetParent);
       const txt = b ? b.textContent.trim() : '';
@@ -10038,6 +10107,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
       const ch = chavesRestantes();
       if (ch === 0) { fechaModal(); return 'semchave'; }
       VTAHK.clique(b); log('entrando: ' + info.nome + (ch != null ? ' (chaves: ' + ch + ')' : ''));
+      if (await VTAHK.aguardar(() => naDungeon(), 300)) return 'ok';
       for (let i = 0; i < 40; i++) { await sleep(500); if (naDungeon()) { return 'ok'; } }
       const t = [...doc.querySelectorAll('*')].filter(e => e.offsetParent && e.children.length === 0 && !e.closest('#arc-dgbot') && /chave/i.test(e.textContent) && e.textContent.length < 160).map(e => e.textContent.trim()).pop();
       fechaModal(); log('não entrou' + (t ? ': ' + t : '')); return /sem chave|acabaram|0\//i.test(t || '') ? 'semchave' : 'erro';
@@ -10068,7 +10138,9 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
       if (naDungeon()) {
         if (!D && !suportada(cfg.dungeon)) return terminar('Essa dungeon ainda não é suportada no automático (grave um modelo no Aprendizado ou use a Assistência, F7).');
         if (!D) { novaDg(); est.runs++; salvaEst(); }
-        fase = 'dungeon'; passoDg(); return;
+        fase = 'dungeon'; ocupado = true;
+        try { await passoDg(); } finally { ocupado = false; }
+        return;
       }
       // fora da dungeon
       segura([]);
@@ -10389,14 +10461,16 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         aparar(run);
         persistir();
     }
-    function pararBot() {
+    async function pararBot() {
         const botao = document.getElementById('vtbox-liga');
-        if (botao && botao.classList.contains('on')) VTAHK.clique(botao);
+        const estavaLigado = !!(botao && botao.classList.contains('on'));
+        if (estavaLigado) VTAHK.clique(botao);
         const cfg = ler(CFG_KEY) || {};
         if (cfg.ligado !== false) {
             cfg.ligado = false;
             localStorage.setItem(CFG_KEY, JSON.stringify(cfg));
         }
+        if (estavaLigado) await VTAHK.aguardar(() => !botao.classList.contains('on'), 300);
         return !!botao && !botao.classList.contains('on');
     }
     function mostrar(mensagem) {
@@ -10519,7 +10593,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             return null;
         }
     }
-    function falharSolver(estado, dados = {}) {
+    async function falharSolver(estado, dados = {}) {
         if (!run) return;
         if (FALHAS_CAPTCHA.includes(estado)) {
             registrar('falha_captcha', { motivo: estado, tentativa: run.tentativasChefe || 1, chefe: run.chefeAtual, ...dados });
@@ -10530,7 +10604,8 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             return;
         }
         run.estado = estado;
-        registrar(estado, { ...dados, botDesligadoConfirmado: pararBot() });
+        const confirmado = await pararBot();
+        registrar(estado, { ...dados, botDesligadoConfirmado: confirmado });
         salvarRelatorioFinal();
     }
     function tentarCaptcha(challenge) {
@@ -10710,9 +10785,9 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         if (RT) Object.assign(RT.core.cfg, cfg);
         else location.reload();
     }
-    function encerrar() {
+    async function encerrar() {
         if (!run) { mostrar('Nenhuma demonstração iniciada.'); return; }
-        const confirmado = pararBot();
+        const confirmado = await pararBot();
         run.estado = 'encerrado_pelo_operador';
         localStorage.removeItem(IGNORADOS_KEY);
         registrar('encerramento', { botDesligadoConfirmado: confirmado });
@@ -10734,7 +10809,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         encerrar(); return true;
     };
     let ocupado = false;
-    function observar() {
+    async function observar() {
         if (!run || ocupado) return;
         ocupado = true;
         try {
@@ -10785,7 +10860,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                 if (FALHAS_CAPTCHA.includes(proximo)) { falharSolver(proximo); return; }
                 run.estado = proximo;
                 run.transicaoEm = Date.now();
-                registrar(proximo, { mapa, botDesligadoConfirmado: pararBot() });
+                registrar(proximo, { mapa, botDesligadoConfirmado: await pararBot() });
                 if (proximo === 'captcha_detectado') {
                     tentarCaptcha(challenge);
                 }
@@ -10810,7 +10885,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             }
             mostrar(ultimoErro || run.estado + ' | entradas: ' + run.entradas + ' | CAPTCHA: ' + (run.tentativasChefe || 0) + '/' + LIMITE_TENTATIVAS_CAPTCHA + ' | liberadas: ' + (run.entradasLiberadas || 0) + ' | reentradas: ' + (run.desistencias || 0));
         } catch (e) {
-            try { pararBot(); } catch (ignorar) {}
+            try { await pararBot(); } catch (ignorar) {}
             if (run) { run.estado = 'erro_no_observador'; registrar('erro', { mensagem: 'Observador interrompido; verifique o estado do bot.' }); }
             mostrar('Observador interrompido. Confira se o bot está desligado e exporte o JSON.');
         } finally { ocupado = false; }
