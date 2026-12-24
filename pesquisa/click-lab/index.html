@@ -2,14 +2,14 @@
 <html lang="pt-BR"><meta charset="utf-8"><title>Click Lab — auditoria local</title>
 <style>body{font:16px system-ui;max-width:900px;margin:40px auto;padding:16px}button,select{padding:12px;margin:6px}#target{width:240px;height:100px}pre{background:#eee;padding:16px;overflow:auto;max-height:380px}</style>
 <h1>Click Lab — auditoria local</h1><p>Selecione a origem declarada antes de cada série. Use apenas esta página local. Nenhum evento é enviado à rede.</p>
-<label>Origem <select id="source"><option>Mouse físico</option><option>AutoHotkey (manual)</option><option>JavaScript</option></select></label>
+<label>Origem declarada (não verificada) <select id="source"><option>Mouse físico</option><option>AutoHotkey (manual)</option><option>JavaScript</option></select></label>
 <button id="target">Alvo de teste</button><button id="synthetic">Teste JavaScript</button><button id="export">Exportar JSON</button><button id="clear">Limpar</button>
 <p id="summary"></p><pre id="log"></pre>
 <script>
 const $=id=>document.getElementById(id), records=[];
 const types=['pointerdown','mousedown','pointerup','mouseup','click'];
-let previous=null,down=null;
-function render(){const clicks=records.filter(r=>r.type==='click');$('summary').textContent=records.length+' eventos; '+clicks.length+' cliques; '+clicks.filter(r=>r.isTrusted).length+' cliques confiáveis';$('log').textContent=JSON.stringify(records.slice(-20),null,2);}
+let previous=null,down=null; const sessionStartedAt=new Date().toISOString();
+function render(){const clicks=records.filter(r=>r.type==='click');$('summary').textContent=records.length+' eventos; '+clicks.length+' cliques; '+clicks.filter(r=>r.isTrusted).length+' cliques confiáveis. '+['Mouse físico','AutoHotkey (manual)','JavaScript'].map(s=>{const a=clicks.filter(r=>r.source===s);return s+': '+a.length+' cliques, '+a.filter(r=>r.isTrusted).length+' trusted';}).join(' | ');$('log').textContent=JSON.stringify(records.slice(-20),null,2);}
 for(const type of types)$('target').addEventListener(type,e=>{
 const now=performance.now(),source=$('source').value;
 if(type==='pointerdown'||type==='mousedown'&&down===null)down=now;
@@ -18,7 +18,7 @@ if(type==='click'){r.intervalMs=previous===null?null:now-previous;r.durationMs=d
 records.push(r);render();
 });
 $('source').onchange=()=>{previous=null;down=null;};
-$('synthetic').onclick=()=>{$('source').value='JavaScript';previous=null;down=null;$('target').click();};
+$('synthetic').onclick=()=>{if($('source').value!=='JavaScript'){ $('source').value='JavaScript';previous=null;down=null;} $('target').click();};
 $('clear').onclick=()=>{records.length=0;previous=null;down=null;render();};
-$('export').onclick=()=>{const u=URL.createObjectURL(new Blob([JSON.stringify({schema:1,createdAt:new Date().toISOString(),records},null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=u;a.download='click-lab.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);};render();
+$('export').onclick=()=>{const u=URL.createObjectURL(new Blob([JSON.stringify({schema:2,sessionStartedAt,userAgent:navigator.userAgent,sourceLabelsAreSelfReported:true,createdAt:new Date().toISOString(),records},null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=u;a.download='click-lab.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);};render();
 </script></html>
