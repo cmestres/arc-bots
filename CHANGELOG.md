@@ -2,6 +2,12 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.6
+
+- **Habilidades sem repetição rápida:** em todos os modos, inclusive Upar, o bot espera um intervalo sorteado entre 0,7 s e 1,2 s depois de cada buff ou habilidade. Antes, tentava a cada 100 ms. Ele continua usando só o que está fora de recarga na barra. O texto do painel, em **Modo**, mostra o novo intervalo.
+- As cartas do Grimório e as poções não mudam. No Evento, o bot continua sem usar habilidades.
+- Para usar, atualize o `vtbox.js` e recarregue o jogo. Sem mudanças em builds, tiers, pontos ou gastos de ouro.
+
 ## vtbox.js 3.43.5
 
 - **Atualização pelo Tampermonkey:** o cabeçalho do `vtbox.js` agora informa o endereço de atualização (`@updateURL` e `@downloadURL`), na branch `hardening`. O Tampermonkey passa a buscar as próximas versões por ele, conforme o intervalo de verificação configurado.

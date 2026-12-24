@@ -224,7 +224,37 @@ test('Caçada não religa durante Dungeon/Pescaria, mas volta ao trocar para um 
     assert.equal(h.api.cfg.cacada, true);
 });
 
-test('cura tem vigia independente de 50 ms e skills a 100 ms, respeitando a recarga', () => {
+test('em todos os modos, skills esperam de 0,7s a 1,2s entre si e pulam as que estão em recarga', () => {
+    for (const modo of ['upar', 'globais', 'chefesXP', 'dungeon', 'mapa', 'sobrevivencia', 'mineracao', 'pesca']) {
+        const runtime = criarRuntime({ storage: { getItem: () => JSON.stringify({ modo }), setItem() {} } });
+        const h = bot({ runtime }), usadas = () => h.s.clicks.filter((n) => n.startsWith('skill'));
+        h.api.cfg.buffs = 'Z'; h.api.cfg.skills = '4';
+        const esperas = new Set();
+        for (let i = 0; i < 40; i++) {
+            const antes = usadas().length;
+            h.api.usarHabilidades();
+            assert.equal(usadas().length, antes + 1, modo);
+            const inicio = h.s.now;
+            do { h.s.now += 100; if (h.s.now - inicio < 700) { h.api.usarHabilidades(); assert.equal(usadas().length, antes + 1, modo); } }
+            while (h.s.now - inicio < 700);
+            // Acha o fim da espera sorteada em passos de 100 ms, o ritmo do vigia.
+            while (usadas().length === antes + 1) { h.api.usarHabilidades(); if (usadas().length === antes + 1) h.s.now += 100; }
+            assert.ok(h.s.now - inicio <= 1200, `${modo}: ${h.s.now - inicio}`);
+            esperas.add(h.s.now - inicio);
+            h.s.now += 1200;
+        }
+        assert.ok(esperas.size > 1, 'o intervalo varia');
+        h.skills[0].classList.add('rcb-recarga'); h.s.clicks = [];
+        h.api.usarHabilidades(); assert.deepEqual(usadas(), ['skill-4'], 'pula a skill em recarga');
+        h.skills[1].classList.add('rcb-recarga'); h.s.now += 1200;
+        h.api.usarHabilidades(); assert.deepEqual(usadas(), ['skill-4'], 'tudo em recarga: não clica');
+        // Sem clique não há espera nova: a skill sai na primeira verificação após a recarga.
+        h.skills[0].classList.remove('rcb-recarga'); h.s.now += 100;
+        h.api.usarHabilidades(); assert.deepEqual(usadas(), ['skill-4', 'skill-Z']);
+    }
+});
+
+test('cura tem vigia independente de 50 ms e a verificação de skills roda a 100 ms, respeitando a recarga', () => {
     const h = bot();
     assert.equal(h.api.TICK_MS, 200);
     assert.equal(h.api.POCAO_CD_MS, 100);
@@ -239,12 +269,12 @@ test('cura tem vigia independente de 50 ms e skills a 100 ms, respeitando a reca
     h.s.now++;
     h.api.setBusy(true); vigia.fn(); h.api.usarHabilidades();
     assert.equal(h.s.clicks.filter((n) => n === 'vida').length, 2);
-    assert.equal(h.s.clicks.filter((n) => n.startsWith('skill')).length, 2);
+    assert.equal(h.s.clicks.filter((n) => n.startsWith('skill')).length, 1);
     h.vida.classList.add('rcb-recarga'); h.skills.forEach((b) => b.classList.add('rcb-recarga'));
-    h.s.now += 200;
+    h.s.now += 1200;
     h.api.usarPocoes(); h.api.usarHabilidades();
     assert.equal(h.s.clicks.filter((n) => n === 'vida').length, 2);
-    assert.equal(h.s.clicks.filter((n) => n.startsWith('skill')).length, 2);
+    assert.equal(h.s.clicks.filter((n) => n.startsWith('skill')).length, 1);
 });
 
 test('o chat continua sendo lido uma vez por segundo no ciclo de navegação', () => {

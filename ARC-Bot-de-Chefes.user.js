@@ -304,6 +304,8 @@
         }
         return false;
     }
+    // Espera um intervalo sorteado entre 0,7s e 1,2s depois de cada habilidade usada.
+    let proximaSkill = 0;
     function usarHabilidades() {
         if (RT?.atividadeAtual() === 'evento') return;
         if (!pode('qualquer-skill', SKILL_GAP_MS)) return;          // uma por vez, pra o jogo não engolir o clique
@@ -312,11 +314,13 @@
         } catch (e) {
             if (pode('erro-invocacao', 60000)) evento('Cartas · ' + e.message);
         }
+        if (Date.now() < proximaSkill) return;
         const barra = mapearHabilidades();
         for (const tecla of [...lista(cfg.buffs), ...lista(cfg.skills)]) {
             const b = barra.get(tecla);
             if (!b || !pode('sk-' + tecla, SKILL_GAP_MS)) continue;
             clicar(b);
+            proximaSkill = Date.now() + 700 + Math.random() * 500;
             return;                                                    // próxima no próximo ciclo
         }
     }

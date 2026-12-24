@@ -1635,6 +1635,8 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         }
         return false;
     }
+    // Espera um intervalo sorteado entre 0,7s e 1,2s depois de cada habilidade usada.
+    let proximaSkill = 0;
     function usarHabilidades() {
         if (RT?.atividadeAtual() === 'evento') return;
         if (!pode('qualquer-skill', SKILL_GAP_MS)) return;          // uma por vez, pra o jogo não engolir o clique
@@ -1643,11 +1645,13 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         } catch (e) {
             if (pode('erro-invocacao', 60000)) evento('Cartas · ' + e.message);
         }
+        if (Date.now() < proximaSkill) return;
         const barra = mapearHabilidades();
         for (const tecla of [...lista(cfg.buffs), ...lista(cfg.skills)]) {
             const b = barra.get(tecla);
             if (!b || !pode('sk-' + tecla, SKILL_GAP_MS)) continue;
             clicar(b);
+            proximaSkill = Date.now() + 700 + Math.random() * 500;
             return;                                                    // próxima no próximo ciclo
         }
     }
@@ -13174,7 +13178,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
           <button class="bt" id="arc-modo-encerrar">Encerrar sessão e salvar relatório</button>
           <p id="arc-modo-mensagem" role="status"></p>
           <div class="sec">Modo em execução</div><p id="arc-modo-atual"></p>
-          <p>Verificação de poções a cada 50 ms, com mínimo de 100 ms por tipo. Skills e buffs a cada 100 ms. Respeita estoque e recargas.</p>`;
+          <p>Verificação de poções a cada 50 ms, com mínimo de 100 ms por tipo. Skills e buffs com intervalo variável de 0,7 a 1,2 s. Respeita estoque e recargas.</p>`;
         corpo.prepend(pagina);
         montarBuilds(doc,bot,abas,corpo,runtime);
         abas.querySelectorAll('.aba').forEach(el=>{el.style.flexBasis='64px';});
