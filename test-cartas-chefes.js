@@ -5,7 +5,7 @@ let tempo=10000,modo='upar',sala='portal25',ativo=null,hp=90,lib=true,chefe=fals
 const slots=['a','b','c'],estado={},acoes=[];
 const botoes=slots.map((inv,i)=>({dataset:{slot:'x'+(i+1),inv},classList:{contains:()=>false},querySelector:()=>null}));
 const x={cfg:{ligado:true,usarSkills:true,buffs:'Z',skills:'Q'},captchaDesde:0,comprando:false,
- RT:{atividadeAtual:()=>modo},Date:{now:()=>tempo},pode:()=>true,SKILL_GAP_MS:100,
+ RT:{atividadeAtual:()=>modo},Date:{now:()=>tempo},pode:()=>true,soAutomatico:()=>false,SKILL_GAP_MS:100,
  JOGO:{ARC_INVOCA:{ativo:()=>ativo,estado:k=>estado[k]},ARC_PLAZA:{room:()=>sala},ARC_CAMPO_VT:true,
  ARC_VTCACA:{chefeMapa:()=>chefe},arcCartasLib:()=>lib,ArcChar:{grimInv:()=>slots}},
  porcentagem:()=>hp,visivel:b=>!b.hidden,todos:()=>botoes,clicar:b=>{acoes.push(b.dataset.inv);return true},

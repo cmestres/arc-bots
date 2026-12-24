@@ -180,7 +180,7 @@
           <button class="bt" id="arc-modo-encerrar">Encerrar sessão e salvar relatório</button>
           <p id="arc-modo-mensagem" role="status"></p>
           <div class="sec">Modo em execução</div><p id="arc-modo-atual"></p>
-          <p>Verificação de poções a cada 50 ms. Poções (por tipo), skills e buffs com intervalo variável de 0,7 a 1,2 s. Respeita estoque e recargas.</p>`;
+          <p>Verificação de poções a cada 50 ms. Poções (por tipo), skills e buffs com intervalo variável de 0,7 a 1,2 s. No farm de Upar e Chefes + Upar, só o Automático do jogo (F) usa skills e poções. Respeita estoque e recargas.</p>`;
         corpo.prepend(pagina);
         montarBuilds(doc,bot,abas,corpo,runtime);
         abas.querySelectorAll('.aba').forEach(el=>{el.style.flexBasis='64px';});
@@ -356,10 +356,10 @@
             chefesMineracao: 'Memoriza o horário de cada favorito e interrompe a mineração 10 s antes do próximo. Varre a mina até 185,116. Só troca de servidor se faltar mais de 1 minuto para o próximo favorito. Eventos aleatórios e horários desconhecidos recebem nova consulta. Uma falha suspende somente a mineração e continua buscando chefes; a mineração tenta de novo após 10 min. Usa a mesma build nas duas atividades e não distribui pontos.',
             chefesDungeon: 'Confere os chefes favoritos. Se algum estiver vivo ou nascer em até 3 min, espera e entra. Se não, faz uma Dungeon inteira da lista abaixo e, ao sair, confere os favoritos de novo. Sem chaves, fica só nos chefes globais até o dia seguinte. A build vale para chefes e Dungeon.',
             chefesPesca: 'Prioriza os favoritos. Pesca nas folgas com a build deste modo e para 10 s antes do próximo chefe. Ao acabar a isca, segue só nos chefes. Início e fim pelo ntfy se os avisos estiverem ligados.',
-            chefesXP: 'Prioriza os chefes globais favoritos. Na espera, usa o mesmo motor de Upar: mapa automático ou fixo, progressão, grupo, spots, skills, buffs e poções. Distribui pontos pelo plano do Upar na mesma build, fora da luta com o chefe.',
+            chefesXP: 'Prioriza os chefes globais favoritos. Na espera, usa o mesmo motor de Upar: mapa automático ou fixo, progressão, grupo e spots. No farm, skills e poções ficam só com o Automático do jogo (F); na luta com chefe, o bot usa skills, buffs e poções. Distribui pontos pelo plano do Upar na mesma build, fora da luta com o chefe.',
             globais: 'Entra nos favoritos dos chefes globais, com o fluxo já existente.',
             sobrevivencia: 'Usa poções e, se ativados, compra no Magnus e choca ovos na Fox. Ative Tomar poções em Funções e defina os limites em Ajustes → Poções. Zero desativa o recurso. O automático do jogo continua sob seu controle.',
-            upar: 'Caça e troca de mapa pelo nível. Usa os atalhos de skills e buffs de Ajustes, para qualquer classe. Mantém a build salva e tenta minerar jazidas visíveis de nível compatível com vida ≥ 85%.',
+            upar: 'Caça e troca de mapa pelo nível. No farm, skills e poções ficam só com o Automático do jogo (F): ajuste as poções no Robô do jogo. Em chefe de mapa, o bot usa os atalhos de Ajustes. Mantém a build salva e tenta minerar jazidas visíveis de nível compatível com vida ≥ 85%.',
             evento: 'Upa no campo como no modo Upar, usando o Automático nativo. Não usa poções, skills, buffs, cartas, vendas, ovos nem distribuição de pontos pelo bot. Consulta somente a aba Evento e entra no chefe quando ele estiver com HP < 90% (89% entra; 90% não). Favoritos e T3 não têm prioridade neste modo.',
             gravacao: 'Demonstre uma rotina manual com o bot pausado. Registra posições, cliques e menus nesta aba. Marque etapas e baixe o JSON para análise.',
             aprendizado: 'Grava uma partida manual, inclusive a Tumba. Aplique antes de entrar. O bot fica inativo e o gravador começa sozinho ao detectar a Dungeon.',

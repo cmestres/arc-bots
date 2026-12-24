@@ -2,6 +2,13 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.8
+
+- **Farm só com o Automático do jogo:** em Upar e Chefes + Upar, enquanto o personagem farma, o bot não clica mais em habilidades, buffs, cartas do Grimório nem poções. Tudo fica com o Automático do jogo (F), no tempo normal dele. O bot continua ligando o F quando ele desliga.
+- **Luta com chefe:** em chefe global ou de mapa, o bot volta a usar habilidades e poções, com o intervalo sorteado de 0,7 s a 1,2 s. Ali o jogo deixa a poção manual.
+- **Configure antes de usar:** no farm, valem os limites de poção do **Robô do jogo**, e não os de **Ajustes → Poções**. Confira se a poção automática está ligada lá.
+- Os demais modos não mudam. Para usar, atualize o `vtbox.js` e recarregue o jogo. Sem mudanças em builds, tiers ou pontos. O consumo de poções no farm passa a depender do Robô.
+
 ## vtbox.js 3.43.7
 
 - **Poções sem repetição rápida:** depois de cada poção, o bot espera um intervalo sorteado entre 0,7 s e 1,2 s antes de beber outra do mesmo tipo. Vida, mana e resistência contam separadas. Vale em todos os modos, inclusive na Dungeon. Antes, o mínimo era de 100 ms, ou 50 ms para vida em chefes T3+.

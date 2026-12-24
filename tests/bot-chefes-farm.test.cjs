@@ -228,6 +228,10 @@ test('em todos os modos, skills esperam de 0,7s a 1,2s entre si e pulam as que e
     for (const modo of ['upar', 'globais', 'chefesXP', 'dungeon', 'mapa', 'sobrevivencia', 'mineracao', 'pesca']) {
         const runtime = criarRuntime({ storage: { getItem: () => JSON.stringify({ modo }), setItem() {} } });
         const h = bot({ runtime }), usadas = () => h.s.clicks.filter((n) => n.startsWith('skill'));
+        if (['upar', 'chefesXP'].includes(modo)) {
+            h.api.usarHabilidades(); assert.deepEqual(usadas(), [], 'no farm só o Automático usa skills');
+            h.s.now += 100; h.jogo.ARC_VTCACA = { chefeMapa: () => true };
+        }
         h.api.cfg.buffs = 'Z'; h.api.cfg.skills = '4';
         const esperas = new Set();
         for (let i = 0; i < 40; i++) {
@@ -553,10 +557,10 @@ test('Sobrevivência mantém somente as poções e respeita os três limites, pa
     assert.equal(h.s.clicks.length, 3);
 });
 
-test('Upar reage à queda entre verificações e bloqueia repetições até o intervalo sorteado de 0,7s a 1,2s', () => {
+test('em chefe de mapa, Upar reage à queda entre verificações e bloqueia repetições até o intervalo sorteado de 0,7s a 1,2s', () => {
     const runtime = criarRuntime({ storage: { getItem: () => null, setItem() {} } });
     runtime.config.modo = 'upar';
-    const h = bot({ runtime, hp: 100 });
+    const h = bot({ runtime, hp: 100 }); h.jogo.ARC_VTCACA = { chefeMapa: () => true };
     const verificar = h.s.intervalos.find(i => i.fn.name === 'vigiarVida').fn;
     verificar();
     assert.equal(h.s.observando, true);
@@ -575,7 +579,7 @@ test('Upar reage à queda entre verificações e bloqueia repetições até o in
     assert.equal(h.s.clicks.length, 2);
 });
 
-test('Chefes + Upar interrompe o campo por um favorito e mantém poções sem mudar preferências', () => {
+test('Chefes + Upar interrompe o campo por um favorito e deixa as poções do farm com o Automático', () => {
     const runtime = criarRuntime({ storage: { getItem: () => null, setItem() {} } });
     runtime.config.modo = 'chefesXP';
     runtime.prepararModo = () => true;
@@ -594,7 +598,7 @@ test('Chefes + Upar interrompe o campo por um favorito e mantém poções sem mu
     });
     assert.equal(runtime.iniciarFarmPocoes(), false);
     h.api.tick();
-    assert.deepEqual(h.s.clicks, ['vida', 'campo']);
+    assert.deepEqual(h.s.clicks, ['campo']);
     assert.equal(h.api.cfg.usarPocoes, false);
     disponivel = true; h.s.hp = 100; h.s.now += 1000; h.api.tick();
     assert.deepEqual(h.s.clicks.slice(-2), ['interromper', 'entrar']);

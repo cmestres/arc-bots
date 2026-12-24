@@ -10,6 +10,7 @@ function trecho(a,b){
 const codigo=[
     trecho('    const ultimo = {};','    // clique "completo"'),
     trecho('    function porcentagem(classeBarra)','    // v1.2: o jogo mudou'),
+    trecho('    const naArena = () =>','    const janelaChefeAberta'),
     trecho('    function anteciparVidaT3','    // Usa os buffs configurados'),
     trecho('    function qtdNaBarra(sel)','    // quantidade na linha da loja'),
     trecho('    function vigiarVida()', '    setInterval(vigiarVida,')
@@ -83,6 +84,17 @@ test('reserva de 50, zero, limite maior, recarga, pausa e outros recursos',()=>{
     s.x.captchaDesde=1;assert.deepEqual(s.tick(),[]);s.x.captchaDesde=0;
     s.hp=0;assert.deepEqual(s.tick(),[]);
     s.hp=80;s.mp=s.st=100;s.x.cfg.usarPocoes=false;assert.deepEqual(s.tick(),[]);
+});
+
+test('farm de Upar e Chefes + Upar deixa as poções com o Automático; em chefe o bot bebe',()=>{
+    const s=ambiente();Object.assign(s,{hp:30,mp:10,st:10});
+    for(const modo of ['upar','chefesXP']){
+        s.modo=modo;s.mini='Salinas Malditas';assert.deepEqual(s.tick(),[],modo+' no farm');
+        for(const mini of ['Chefe · Kraknar','Boss · Kraknar','Chefe — Guardião']){s.mini=mini;assert.deepEqual(s.tick(),['hp','mp','st'],modo+' '+mini);}
+        s.mini='Salinas Malditas';s.x.JOGO={ARC_VTCACA:{chefeMapa:()=>true}};assert.deepEqual(s.tick(),['hp','mp','st'],'chefe de mapa');delete s.x.JOGO;
+    }
+    s.mini='Salinas Malditas';
+    for(const modo of ['globais','mapa','sobrevivencia','pesca']){s.modo=modo;assert.deepEqual(s.tick(),['hp','mp','st'],modo);}
 });
 
 test('fora de T3+ a vida mantém 0,7 s entre poções e usa a tabela do jogo quando existe',()=>{

@@ -244,6 +244,13 @@
         if (!m || !chefeT3(m[1])) return false;
         return !visivel(document.querySelector('.wbr-in')) && !visivel(document.getElementById('wbrRound'));
     }
+    // No farm de Upar e Chefes + Upar, skills e poções ficam só com o Automático do jogo (F).
+    // Em luta com chefe (global ou de mapa) o jogo deixa a poção manual, então o bot volta a agir.
+    function soAutomatico() {
+        if (!RT || !['upar', 'chefesXP'].includes(RT.modoBase?.() || RT.atividadeAtual())) return false;
+        if (naArena() || /^\s*Arena|(?:Chefe|Boss)\s*—/i.test(document.querySelector('.rmp-mini')?.innerText || '')) return false;
+        try { return !JOGO.ARC_VTCACA?.chefeMapa?.(); } catch (_) { return true; }
+    }
     // Espera um intervalo sorteado entre 0,7s e 1,2s depois de cada poção, contado por tipo.
     const proximaPocao = {};
     function usarPocoes() {
@@ -261,6 +268,7 @@
             const b = document.querySelector(t.botao);
             if (!b || b.disabled || b.classList.contains('zero') || b.classList.contains('rcb-recarga')) continue;
             if (Date.now() < (proximaPocao[t.nome] || 0)) continue;
+            if (soAutomatico()) return;
             clicar(b);
             proximaPocao[t.nome] = Date.now() + 700 + Math.random() * 500;
         }
@@ -309,6 +317,7 @@
     function usarHabilidades() {
         if (RT?.atividadeAtual() === 'evento') return;
         if (!pode('qualquer-skill', SKILL_GAP_MS)) return;          // uma por vez, pra o jogo não engolir o clique
+        if (soAutomatico()) return;
         try {
             if (usarCartaPronta()) return;
         } catch (e) {
