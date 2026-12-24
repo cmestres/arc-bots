@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.43.9
+// @version      3.43.10
 // @updateURL    https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @downloadURL  https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
@@ -115,12 +115,14 @@
     };
   }
   if (typeof GM_info === 'undefined') {
-    window.GM_info = { script: { name: 'vtbox', version: '3.43.9' }, scriptHandler: 'extension' };
+    window.GM_info = { script: { name: 'vtbox', version: '3.43.10' }, scriptHandler: 'extension' };
   }
   if (typeof unsafeWindow === 'undefined') {
     window.unsafeWindow = window;
   }
 })();
+
+
 
 // ===================== PONTE DE CLIQUES FISICOS (AutoHotkey) =====================
 // O bot fala com arc-hardening/arc-cliques.ahk por HTTP local (127.0.0.1:8766). O AHK move o
@@ -426,7 +428,6 @@
     setInterval(ping, 3000);
   }
 })();
-
 
 
 if (sessionStorage.getItem('vtAprendizadoAtivo') === '1' || localStorage.getItem('vtDgMapeandoV1') === '1') {
@@ -14025,7 +14026,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.43.9';
+    const VERSAO = '3.43.10';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',
