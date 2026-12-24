@@ -83,7 +83,7 @@ Em **Ajustes → Poções → Vida T3 · Lichmor e Vulkaris (%)**, o padrão de 
 
 A regra se aplica a Chefes globais, Chefes + Upar, Chefes + Mineração e Chefes + Pescaria, inclusive na Rotina. No campo, no sorteio e nos demais chefes continua valendo Vida. Sem identificar a arena ou o estoque, ou com 50 poções de vida ou menos, o bot também usa o limite normal. As poções restantes continuam disponíveis para a cura normal.
 
-A verificação permanece em 50 ms, com intervalo mínimo de 100 ms por tipo e respeito à recarga do jogo. O ajuste não compra poções por conta própria. Se a reposição automática estiver ligada, o consumo adicional nessas duas lutas pode aumentar o ouro gasto na próxima reposição.
+A verificação permanece em 50 ms, com intervalo variável de 0,7 s a 1,2 s por tipo e respeito à recarga do jogo. O ajuste não compra poções por conta própria. Se a reposição automática estiver ligada, o consumo adicional nessas duas lutas pode aumentar o ouro gasto na próxima reposição.
 
 ## Painel e pontos compartilhados · 3.28.1
 
@@ -353,7 +353,7 @@ A abertura do farm dá rank 1 às primeiras técnicas e guarda pontos para Ritmo
 
 **Cartas de chefe** — Equipe até três no Grimório, aba Cartas, e mantenha **Usar buffs e habilidades** ligado. As vagas ao lado da mana usam por padrão `0`, `-` e `=`. Um `+` indica vaga vazia. No campo de Up e nos combates de chefes de mapa e globais, o bot alterna as cartas prontas, uma invocação por vez. Não usa cartas na Caçada separada, na Dungeon ou em arenas PvP. Não exige editar as listas de habilidades.
 
-No Bot Completo, o ciclo de poções verifica vida, mana e resistência a cada **50 ms**, com intervalo mínimo de **100 ms por tipo**. Upar, Chefes + Upar e Sobrevivência também reagem às mudanças nas barras. Em Upar, o ciclo rápido verifica buffs e habilidades a cada **100 ms**. Em todos os modos, o intervalo entre habilidades varia de **0,7 s a 1,2 s**. Esses tempos são os solicitados ao navegador. Recarga, estoque, dano súbito, latência e suspensão da aba podem impedir a cura a tempo.
+No Bot Completo, o ciclo de poções verifica vida, mana e resistência a cada **50 ms**, com intervalo variável de **0,7 s a 1,2 s por tipo**, inclusive em chefes T3+ e na Dungeon. Upar, Chefes + Upar e Sobrevivência também reagem às mudanças nas barras. Em Upar, o ciclo rápido verifica buffs e habilidades a cada **100 ms**. Em todos os modos, o intervalo entre habilidades varia de **0,7 s a 1,2 s**. Esses tempos são os solicitados ao navegador. Recarga, estoque, dano súbito, latência e suspensão da aba podem impedir a cura a tempo.
 
 **Sobrevivência** fica em Modo → Função. Aplique o modo, ative **Tomar poções** em Funções e use **Ajustes → Poções** para definir cada limite de 0 a 100%. A poção é usada abaixo do limite. Zero desativa aquele tipo. Ligue com F8. O painel mostra os três percentuais. O modo não inicia ataques, troca de build, deslocamento, farm ou resolução automática de CAPTCHA. O automático do próprio jogo permanece como você o deixou. Pausa, CAPTCHA detectado e morte interrompem o uso de poções.
 

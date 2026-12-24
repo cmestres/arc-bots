@@ -173,6 +173,10 @@
     function criarAjuda(root, doc, storage, agora = Date.now) {
         const vezes = {};
         const pode = (k, ms) => { const t = agora(); if ((vezes[k] || 0) + ms > t) return false; vezes[k] = t; return true; };
+        // Skills e cada tipo de poção: intervalo sorteado entre 0,7s e 1,2s depois do uso.
+        const proxima = {};
+        const livre = (k) => agora() >= (proxima[k] || 0);
+        const usar = (k, el) => { clicar(el); proxima[k] = agora() + 700 + Math.random() * 500; };
         const clicar = (el) => {
             const o = { bubbles: true, cancelable: true, pointerId: 1, isPrimary: true, button: 0 };
             for (const t of ['pointerdown', 'mousedown', 'pointerup', 'mouseup']) el.dispatchEvent(t.startsWith('pointer') ? new root.PointerEvent(t, o) : new root.MouseEvent(t, o));
@@ -198,8 +202,8 @@
                 if (a.startsWith('pocao:')) {
                     const sel = { hp: '.rcb-pot.rcb-hp', mp: '.rcb-pot.rcb-mp', st: '.rcb-pot.rcb-stp' }[a.slice(6)];
                     const b = doc.querySelector(sel);
-                    if (pronta(b) && pode(a, 100)) clicar(b);
-                } else if (a === 'skills' && pode('skill', 120)) {
+                    if (pronta(b) && livre(a)) usar(a, b);
+                } else if (a === 'skills' && livre('skill')) {
                     const barra = new Map();
                     for (const b of doc.querySelectorAll('button.rcb-sk')) {
                         if (!pronta(b) || b.classList.contains('vazio')) continue;
@@ -207,7 +211,7 @@
                         if (t && !barra.has(t)) barra.set(t, b);
                     }
                     const ordem = [...teclas(cfg.buffs), ...teclas(cfg.skills)].filter(t => barra.has(t));
-                    if (ordem.length) { skillI = (skillI + 1) % ordem.length; clicar(barra.get(ordem[skillI])); }
+                    if (ordem.length) { skillI = (skillI + 1) % ordem.length; usar('skill', barra.get(ordem[skillI])); }
                 } else if (a === 'auto:on' && pode('auto', 1500)) { try { f.VT_MP.auto(true); autoNosso = true; } catch (_) {} }
                 // Só desliga o Automático que a própria ajuda ligou.
                 else if (a === 'auto:off' && autoNosso && pode('auto', 1500)) { try { f.VT_MP.auto(false); autoNosso = false; } catch (_) {} }

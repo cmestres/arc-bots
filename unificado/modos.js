@@ -180,7 +180,7 @@
           <button class="bt" id="arc-modo-encerrar">Encerrar sessão e salvar relatório</button>
           <p id="arc-modo-mensagem" role="status"></p>
           <div class="sec">Modo em execução</div><p id="arc-modo-atual"></p>
-          <p>Verificação de poções a cada 50 ms, com mínimo de 100 ms por tipo. Skills e buffs com intervalo variável de 0,7 a 1,2 s. Respeita estoque e recargas.</p>`;
+          <p>Verificação de poções a cada 50 ms. Poções (por tipo), skills e buffs com intervalo variável de 0,7 a 1,2 s. Respeita estoque e recargas.</p>`;
         corpo.prepend(pagina);
         montarBuilds(doc,bot,abas,corpo,runtime);
         abas.querySelectorAll('.aba').forEach(el=>{el.style.flexBasis='64px';});

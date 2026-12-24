@@ -251,7 +251,7 @@ test('vitória de chefe de mapa registra o dia sem enviar ntfy', () => {
     assert.equal(h.context.avisosMapa.length, 0);
 });
 
-test('dungeon expõe Fornalha, Galeria e Tumba, reaproveita atalhos e tenta curar a cada 100 ms', () => {
+test('dungeon expõe Fornalha, Galeria e Tumba, reaproveita atalhos e respeita de 0,7s a 1,2s entre poções', () => {
     const h = ambiente('globais');
     carregar(h, 'ARC-Bot-de-Dungeons.user.js', s => s.replace('  if (RT) {\n    RT.registrar', '  globalThis.dgTeste = { cuidaVida, cfg };\n  if (RT) {\n    RT.registrar'));
     assert.equal(h.runtime.motores.dungeon.dungeons.map(d => d.id).join(','), 'fornalha,galeria,tumba');
@@ -261,19 +261,19 @@ test('dungeon expõe Fornalha, Galeria e Tumba, reaproveita atalhos e tenta cura
     h.runtime.config.modo = 'dungeon';
     const C = { d: { hp: 40, morto: false } }, estado = {};
     h.context.dgTeste.cuidaVida(C, false, estado);
-    h.advance(99); h.context.dgTeste.cuidaVida(C, false, estado);
+    h.advance(699); h.context.dgTeste.cuidaVida(C, false, estado);
     assert.equal(h.acoes.teclas.filter(e => e.type === 'keydown').length, 1);
-    h.advance(1); h.setBusy(true); h.context.dgTeste.cuidaVida(C, false, estado);
+    h.advance(501); h.setBusy(true); h.context.dgTeste.cuidaVida(C, false, estado);
     assert.equal(h.acoes.teclas.filter(e => e.type === 'keydown').length, 2);
     const consulta = h.document.querySelector;
     h.document.querySelector = sel => sel === '.rcb-pot.rcb-hp' ? { disabled: false, classList: { contains: c => c === 'rcb-recarga' } } : consulta(sel);
-    h.advance(100); h.context.dgTeste.cuidaVida(C, false, estado);
+    h.advance(1200); h.context.dgTeste.cuidaVida(C, false, estado);
     assert.equal(h.acoes.teclas.filter(e => e.type === 'keydown').length, 2, 'recarga impede a poção');
     h.document.querySelector = consulta;
-    C.d.morto = true; h.advance(100); h.context.dgTeste.cuidaVida(C, false, estado);
+    C.d.morto = true; h.advance(1200); h.context.dgTeste.cuidaVida(C, false, estado);
     assert.equal(h.acoes.teclas.filter(e => e.type === 'keydown').length, 2, 'não cura morto');
     C.d.morto = false;
-    h.runtime.pausar(); h.advance(100); h.context.dgTeste.cuidaVida(C, false, estado);
+    h.runtime.pausar(); h.advance(1200); h.context.dgTeste.cuidaVida(C, false, estado);
     assert.equal(h.acoes.teclas.filter(e => e.type === 'keydown').length, 2);
 });
 test('OCR unificado inicia sem recarregar nem alterar preferências do bot', () => {

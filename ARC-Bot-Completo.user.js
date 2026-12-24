@@ -448,6 +448,10 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     function criarAjuda(root, doc, storage, agora = Date.now) {
         const vezes = {};
         const pode = (k, ms) => { const t = agora(); if ((vezes[k] || 0) + ms > t) return false; vezes[k] = t; return true; };
+        // Skills e cada tipo de poção: intervalo sorteado entre 0,7s e 1,2s depois do uso.
+        const proxima = {};
+        const livre = (k) => agora() >= (proxima[k] || 0);
+        const usar = (k, el) => { clicar(el); proxima[k] = agora() + 700 + Math.random() * 500; };
         const clicar = (el) => {
             const o = { bubbles: true, cancelable: true, pointerId: 1, isPrimary: true, button: 0 };
             for (const t of ['pointerdown', 'mousedown', 'pointerup', 'mouseup']) el.dispatchEvent(t.startsWith('pointer') ? new root.PointerEvent(t, o) : new root.MouseEvent(t, o));
@@ -473,8 +477,8 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                 if (a.startsWith('pocao:')) {
                     const sel = { hp: '.rcb-pot.rcb-hp', mp: '.rcb-pot.rcb-mp', st: '.rcb-pot.rcb-stp' }[a.slice(6)];
                     const b = doc.querySelector(sel);
-                    if (pronta(b) && pode(a, 100)) clicar(b);
-                } else if (a === 'skills' && pode('skill', 120)) {
+                    if (pronta(b) && livre(a)) usar(a, b);
+                } else if (a === 'skills' && livre('skill')) {
                     const barra = new Map();
                     for (const b of doc.querySelectorAll('button.rcb-sk')) {
                         if (!pronta(b) || b.classList.contains('vazio')) continue;
@@ -482,7 +486,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                         if (t && !barra.has(t)) barra.set(t, b);
                     }
                     const ordem = [...teclas(cfg.buffs), ...teclas(cfg.skills)].filter(t => barra.has(t));
-                    if (ordem.length) { skillI = (skillI + 1) % ordem.length; clicar(barra.get(ordem[skillI])); }
+                    if (ordem.length) { skillI = (skillI + 1) % ordem.length; usar('skill', barra.get(ordem[skillI])); }
                 } else if (a === 'auto:on' && pode('auto', 1500)) { try { f.VT_MP.auto(true); autoNosso = true; } catch (_) {} }
                 // Só desliga o Automático que a própria ajuda ligou.
                 else if (a === 'auto:off' && autoNosso && pode('auto', 1500)) { try { f.VT_MP.auto(false); autoNosso = false; } catch (_) {} }
@@ -1403,8 +1407,6 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     const POCAO_COMPRA_MIN = 200; // gatilho individual de reposição no Magnus
     const POCAO_ALVO = 500;       // compra de 50 em 50 até chegar perto disso, sem passar
     const MAX_LOTES = 10;         // trava de segurança: no máximo 10 lotes (500 poções) por tipo, por vez
-    const POCAO_CD_MS = 100;      // intervalo mínimo entre duas poções do mesmo tipo
-    const POCAO_T3_CD_MS = 50;    // vida em arena de chefe T3+: uma poção por verificação
     const POCAO_FARM_SEM_OURO = 250; // meta do farm automático quando falta ouro (depois volta aos chefes)
     const presasHoje = () => { try { return Math.max(0, +(JOGO.ArcChar?.presaHuntToday?.() || 0)); } catch (_) { return 0; } };
 
@@ -1577,14 +1579,14 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         if (!m || !chefeT3(m[1])) return false;
         return !visivel(document.querySelector('.wbr-in')) && !visivel(document.getElementById('wbrRound'));
     }
+    // Espera um intervalo sorteado entre 0,7s e 1,2s depois de cada poção, contado por tipo.
+    const proximaPocao = {};
     function usarPocoes() {
         if (RT?.atividadeAtual() === 'evento') return;
         const hp = porcentagem('rpv-hp');
         if (!(hp > 0)) return; // poções não ressuscitam o herói
         const tipos = [
-            { nome: 'vida', barra: 'rpv-hp', botao: '.rcb-pot.rcb-hp', limite: anteciparVidaT3(hp) ? cfg.hpT3 : cfg.hp,
-              // 2.13.0: em arena T3+ a vida pode beber a cada verificação (50 ms). O jogo não tem recarga de poção fora do PvP.
-              intervalo: hp < Math.max(cfg.hp, cfg.hpT3 || 0) && arenaT3() ? POCAO_T3_CD_MS : POCAO_CD_MS },
+            { nome: 'vida', barra: 'rpv-hp', botao: '.rcb-pot.rcb-hp', limite: anteciparVidaT3(hp) ? cfg.hpT3 : cfg.hp },
             { nome: 'mana', barra: 'rpv-mp', botao: '.rcb-pot.rcb-mp', limite: cfg.mp },
             { nome: 'resistência', barra: 'rpv-st', botao: '.rcb-pot.rcb-stp', limite: cfg.res },
         ];
@@ -1593,7 +1595,9 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             if (!(atual < t.limite)) continue;
             const b = document.querySelector(t.botao);
             if (!b || b.disabled || b.classList.contains('zero') || b.classList.contains('rcb-recarga')) continue;
-            if (pode('pot-' + t.nome, t.intervalo || POCAO_CD_MS)) clicar(b);
+            if (Date.now() < (proximaPocao[t.nome] || 0)) continue;
+            clicar(b);
+            proximaPocao[t.nome] = Date.now() + 700 + Math.random() * 500;
         }
     }
 
@@ -9140,11 +9144,12 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     Z = Z || D || A;
     if (C.d.morto || C.d.hp <= 0) return;
     const pronta = seletor => { const b = doc.querySelector(seletor); return !b || (!b.disabled && !b.classList.contains('zero') && !b.classList.contains('rcb-recarga')); };
+    const sorteia = () => 700 + Math.random() * 500; // no Bot Completo: 0,7s a 1,2s entre poções do mesmo tipo
     const mx = hpMax() || 1;
-    if (C.d.hp / mx * 100 < cfg.hpPct + (RT ? 0 : chefe ? 10 : 0) && (!RT || pronta('.rcb-pot.rcb-hp')) && agora() - (Z.potT || 0) >= (RT ? 100 : chefe ? 600 : 900)) { tecla(cfg.teclaHp, !!RT); Z.potT = agora(); }
-    if (C.d.st != null && C.d.st < cfg.stPct && (!RT || pronta('.rcb-pot.rcb-stp')) && agora() - (Z.stT || 0) >= (RT ? 100 : 3000)) { tecla(cfg.teclaSt, !!RT); Z.stT = agora(); }
+    if (C.d.hp / mx * 100 < cfg.hpPct + (RT ? 0 : chefe ? 10 : 0) && (!RT || pronta('.rcb-pot.rcb-hp')) && agora() - (Z.potT || 0) >= (RT ? Z.potG || 0 : chefe ? 600 : 900)) { tecla(cfg.teclaHp, !!RT); Z.potT = agora(); Z.potG = sorteia(); }
+    if (C.d.st != null && C.d.st < cfg.stPct && (!RT || pronta('.rcb-pot.rcb-stp')) && agora() - (Z.stT || 0) >= (RT ? Z.stG || 0 : 3000)) { tecla(cfg.teclaSt, !!RT); Z.stT = agora(); Z.stG = sorteia(); }
     Z.mpMax = Math.max(Z.mpMax || 0, C.d.mana || 0);
-    if (Z.mpMax && C.d.mana / Z.mpMax * 100 < cfg.mpPct && (!RT || pronta('.rcb-pot.rcb-mp')) && agora() - (Z.mpT || 0) >= (RT ? 100 : 1500)) { tecla(cfg.teclaMp, !!RT); Z.mpT = agora(); }
+    if (Z.mpMax && C.d.mana / Z.mpMax * 100 < cfg.mpPct && (!RT || pronta('.rcb-pot.rcb-mp')) && agora() - (Z.mpT || 0) >= (RT ? Z.mpG || 0 : 1500)) { tecla(cfg.teclaMp, !!RT); Z.mpT = agora(); Z.mpG = sorteia(); }
   }
 
   // ====================== MODO ASSISTÊNCIA (v1.1) ======================
@@ -13178,7 +13183,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
           <button class="bt" id="arc-modo-encerrar">Encerrar sessão e salvar relatório</button>
           <p id="arc-modo-mensagem" role="status"></p>
           <div class="sec">Modo em execução</div><p id="arc-modo-atual"></p>
-          <p>Verificação de poções a cada 50 ms, com mínimo de 100 ms por tipo. Skills e buffs com intervalo variável de 0,7 a 1,2 s. Respeita estoque e recargas.</p>`;
+          <p>Verificação de poções a cada 50 ms. Poções (por tipo), skills e buffs com intervalo variável de 0,7 a 1,2 s. Respeita estoque e recargas.</p>`;
         corpo.prepend(pagina);
         montarBuilds(doc,bot,abas,corpo,runtime);
         abas.querySelectorAll('.aba').forEach(el=>{el.style.flexBasis='64px';});

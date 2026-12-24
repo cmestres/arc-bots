@@ -116,7 +116,7 @@ function bot({ config = {}, sorteio = false, busy = false, hp = 30, mp = 100, re
         registrarEntradaBaixaVida, confirmarEntradaBaixaVida, entradaBaixaVida: () => entradaBaixaVida,
         acompanharLuta, fecharLuta, atualizarPainel, desenharRelatorio, garantirAutomatico, rel: () => rel,
         infoItem, destinoVenda, perfilVendaAtual, definirPerfilVendas,
-        isBusy: () => comprando, setBusy: (v) => { comprando = v; }, setSearch: (fn) => { procurarChefe = fn; }, TICK_MS, SKILL_GAP_MS, POCAO_CD_MS };
+        isBusy: () => comprando, setBusy: (v) => { comprando = v; }, setSearch: (fn) => { procurarChefe = fn; }, TICK_MS, SKILL_GAP_MS };
     })();`), context);
     context.api.setBusy(busy);
     return { s, api: context.api, document, jogo: window, el, ids, storage, vida, mana, resistencia, skills, put, mensagem: (texto) => el('mensagem', texto) };
@@ -257,7 +257,6 @@ test('em todos os modos, skills esperam de 0,7s a 1,2s entre si e pulam as que e
 test('cura tem vigia independente de 50 ms e a verificação de skills roda a 100 ms, respeitando a recarga', () => {
     const h = bot();
     assert.equal(h.api.TICK_MS, 200);
-    assert.equal(h.api.POCAO_CD_MS, 100);
     const vigia = h.s.intervalos.find(i => i.fn.name === 'vigiarVida');
     assert.equal(vigia.ms, 50);
     assert.equal(h.s.intervalos.find(i => i.fn.name === 'vigiarSkillsGlobais').ms, 100);
@@ -266,22 +265,38 @@ test('cura tem vigia independente de 50 ms e a verificação de skills roda a 10
     h.api.usarPocoes(); h.api.usarHabilidades();
     assert.equal(h.s.clicks.filter((n) => n === 'vida').length, 1);
     assert.equal(h.s.clicks.filter((n) => n.startsWith('skill')).length, 1);
-    h.s.now++;
+    h.s.now += 1101;
     h.api.setBusy(true); vigia.fn(); h.api.usarHabilidades();
     assert.equal(h.s.clicks.filter((n) => n === 'vida').length, 2);
-    assert.equal(h.s.clicks.filter((n) => n.startsWith('skill')).length, 1);
+    assert.equal(h.s.clicks.filter((n) => n.startsWith('skill')).length, 2);
     h.vida.classList.add('rcb-recarga'); h.skills.forEach((b) => b.classList.add('rcb-recarga'));
     h.s.now += 1200;
     h.api.usarPocoes(); h.api.usarHabilidades();
     assert.equal(h.s.clicks.filter((n) => n === 'vida').length, 2);
-    assert.equal(h.s.clicks.filter((n) => n.startsWith('skill')).length, 1);
+    assert.equal(h.s.clicks.filter((n) => n.startsWith('skill')).length, 2);
+});
+
+test('poções variam de 0,7s a 1,2s por tipo, e um tipo não segura o outro', () => {
+    const h = bot({ hp: 30, mp: 100 }), qtd = (tipo) => h.s.clicks.filter((n) => n === tipo).length, esperas = new Set();
+    for (let i = 0; i < 40; i++) {
+        const antes = qtd('vida'), inicio = h.s.now;
+        h.api.usarPocoes(); assert.equal(qtd('vida'), antes + 1);
+        while (qtd('vida') === antes + 1) { h.s.now += 50; h.api.usarPocoes(); }
+        const espera = h.s.now - inicio;
+        assert.ok(espera >= 700 && espera <= 1200, String(espera)); esperas.add(espera);
+        h.s.now += 1200;
+    }
+    assert.ok(esperas.size > 1, 'o intervalo varia');
+    h.api.usarPocoes(); h.s.mp = 10; h.s.clicks = []; h.api.usarPocoes();
+    assert.deepEqual(h.s.clicks, ['mana'], 'mana sai mesmo com a vida esperando');
 });
 
 test('o chat continua sendo lido uma vez por segundo no ciclo de navegação', () => {
     const h = bot();
     for (let i = 0; i < 5; i++) { h.api.tick(); h.s.now += 200; }
     assert.equal(h.s.consultasChat, 1);
-    assert.equal(h.s.clicks.filter((n) => n === 'vida').length, 5);
+    const vidas = h.s.clicks.filter((n) => n === 'vida').length;
+    assert.ok(vidas === 1 || vidas === 2, 'em 0,8 s cabem no máximo duas poções: ' + vidas);
     h.api.tick();
     assert.equal(h.s.consultasChat, 2);
 });
@@ -523,7 +538,7 @@ test('Sobrevivência mantém somente as poções e respeita os três limites, pa
     h.s.hp = 84;
     h.s.mudanca();
     assert.deepEqual(h.s.clicks, ['mana', 'resistencia', 'vida']);
-    h.s.now += 100;
+    h.s.now += 1200;
     h.vida.classList.add('zero');
     h.mana.disabled = true;
     h.resistencia.classList.add('rcb-recarga');
@@ -538,7 +553,7 @@ test('Sobrevivência mantém somente as poções e respeita os três limites, pa
     assert.equal(h.s.clicks.length, 3);
 });
 
-test('Upar reage à queda entre verificações e bloqueia repetições até 100 ms', () => {
+test('Upar reage à queda entre verificações e bloqueia repetições até o intervalo sorteado de 0,7s a 1,2s', () => {
     const runtime = criarRuntime({ storage: { getItem: () => null, setItem() {} } });
     runtime.config.modo = 'upar';
     const h = bot({ runtime, hp: 100 });
@@ -548,14 +563,14 @@ test('Upar reage à queda entre verificações e bloqueia repetições até 100 
     h.s.now += 10;
     h.s.hp = 40;
     h.s.mudanca();
-    h.s.now += 99;
+    h.s.now += 699;
     verificar();
     assert.deepEqual(h.s.clicks, ['vida']);
-    h.s.now++;
+    h.s.now += 501;
     verificar();
     assert.deepEqual(h.s.clicks, ['vida', 'vida']);
     h.api.cfg.usarPocoes = false;
-    h.s.now += 100;
+    h.s.now += 1200;
     verificar();
     assert.equal(h.s.clicks.length, 2);
 });

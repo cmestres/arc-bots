@@ -20,7 +20,7 @@ function ambiente(){
     const botoes={'.rcb-pot.rcb-hp':'hp','.rcb-pot.rcb-mp':'mp','.rcb-pot.rcb-stp':'st'};
     const x={cfg:{ligado:true,hp:70,hpT3:85,mp:50,res:40,usarPocoes:true},captchaDesde:0,
         Date:{now:()=>s.tempo},RT:{atividadeAtual:()=>s.modo,motores:{dungeon:{vida:()=>s.cliques.push('dg')}}},
-        POCAO_MIN:50,POCAO_CD_MS:100,POCAO_T3_CD_MS:50,visivel:b=>!!b&&!b.hidden,sincronizarBarras(){},
+        POCAO_MIN:50,visivel:b=>!!b&&!b.hidden,sincronizarBarras(){},
         clicar:b=>s.cliques.push(b.tipo),document:{
             getElementById:id=>id==='wbrRound'&&s.sorteio,
             querySelector(sel){
@@ -32,7 +32,7 @@ function ambiente(){
             }
         }};
     vm.runInNewContext(codigo,x);
-    s.x=x;s.tick=()=>{s.cliques=[];x.vigiarVida();s.tempo+=100;return s.cliques;};
+    s.x=x;s.tick=()=>{s.cliques=[];x.vigiarVida();s.tempo+=1200;return s.cliques;};
     return s;
 }
 const modos=['globais','chefesXP','chefesPesca','chefesMineracao'];
@@ -71,8 +71,8 @@ test('reserva de 50, zero, limite maior, recarga, pausa e outros recursos',()=>{
     for(const estoque of [50,49,1,'?']){s.estoque=estoque;assert.deepEqual(s.tick(),[]);}
     s.hp=68;s.estoque=49;assert.deepEqual(s.tick(),['hp']);
     s.hp=80;s.estoque=51;assert.deepEqual(s.tick(),['hp']);
-    s.tempo-=60;assert.deepEqual(s.tick(),[],'T3+: no mínimo 50 ms entre duas poções de vida');
-    s.tempo+=10;assert.deepEqual(s.tick(),['hp'],'T3+: bebe de novo após 50 ms');
+    s.tempo-=501;assert.deepEqual(s.tick(),[],'T3+: no mínimo 0,7 s entre duas poções de vida');
+    assert.deepEqual(s.tick(),['hp'],'T3+: bebe de novo em até 1,2 s');
     for(const classe of ['zero','rcb-recarga']){s.classe=classe;assert.deepEqual(s.tick(),[]);}
     s.classe='';s.desativado=true;assert.deepEqual(s.tick(),[]);s.desativado=false;
     s.x.cfg.hp=0;s.hp=25;assert.deepEqual(s.tick(),[]);
@@ -85,11 +85,11 @@ test('reserva de 50, zero, limite maior, recarga, pausa e outros recursos',()=>{
     s.hp=80;s.mp=s.st=100;s.x.cfg.usarPocoes=false;assert.deepEqual(s.tick(),[]);
 });
 
-test('fora de T3+ a vida mantém 100 ms entre poções e usa a tabela do jogo quando existe',()=>{
+test('fora de T3+ a vida mantém 0,7 s entre poções e usa a tabela do jogo quando existe',()=>{
     const s=ambiente();
     Object.assign(s,{nome:'Kraknar',hp:60});
     assert.deepEqual(s.tick(),['hp']);
-    s.tempo-=40;assert.deepEqual(s.tick(),[],'T2 continua com 100 ms');
+    s.tempo-=501;assert.deepEqual(s.tick(),[],'T2 espera ao menos 0,7 s');
     s.x.JOGO={WORLD_BOSS_DEFS:{kraknar:{key:'kraknar',short:'Kraknar',tier:3,level:130}}};
     s.tempo+=100;s.hp=80;assert.deepEqual(s.tick(),['hp'],'tier vindo do jogo prevalece');
     s.x.JOGO={WORLD_BOSS_DEFS:{lichmor:{key:'lichmor',short:'Lichmor',tier:2,level:180}}};

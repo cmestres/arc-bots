@@ -2,6 +2,13 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.7
+
+- **Poções sem repetição rápida:** depois de cada poção, o bot espera um intervalo sorteado entre 0,7 s e 1,2 s antes de beber outra do mesmo tipo. Vida, mana e resistência contam separadas. Vale em todos os modos, inclusive na Dungeon. Antes, o mínimo era de 100 ms, ou 50 ms para vida em chefes T3+.
+- **Atenção em lutas pesadas:** a cura fica mais lenta, principalmente em chefes T3+. Se o personagem morrer mais nesses chefes, aumente **Vida T3** em **Ajustes → Poções** para beber mais cedo. No `vtbox.js`, o humanizador ajusta **Vida** e **Mana** sozinho, então mudar esses dois campos não tem efeito duradouro.
+- **Gravação de Dungeon:** a ajuda durante a gravação passa a usar o mesmo intervalo em poções e habilidades. Ela tinha ficado de fora da 3.43.6.
+- Para usar, atualize o `vtbox.js` e recarregue o jogo. Sem mudanças em builds, tiers ou pontos. O consumo de poções, e o ouro gasto na reposição, pode diminuir.
+
 ## vtbox.js 3.43.6
 
 - **Habilidades sem repetição rápida:** em todos os modos, inclusive Upar, o bot espera um intervalo sorteado entre 0,7 s e 1,2 s depois de cada buff ou habilidade. Antes, tentava a cada 100 ms. Ele continua usando só o que está fora de recarga na barra. O texto do painel, em **Modo**, mostra o novo intervalo.

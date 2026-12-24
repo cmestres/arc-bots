@@ -72,8 +72,6 @@
     const POCAO_COMPRA_MIN = 200; // gatilho individual de reposição no Magnus
     const POCAO_ALVO = 500;       // compra de 50 em 50 até chegar perto disso, sem passar
     const MAX_LOTES = 10;         // trava de segurança: no máximo 10 lotes (500 poções) por tipo, por vez
-    const POCAO_CD_MS = 100;      // intervalo mínimo entre duas poções do mesmo tipo
-    const POCAO_T3_CD_MS = 50;    // vida em arena de chefe T3+: uma poção por verificação
     const POCAO_FARM_SEM_OURO = 250; // meta do farm automático quando falta ouro (depois volta aos chefes)
     const presasHoje = () => { try { return Math.max(0, +(JOGO.ArcChar?.presaHuntToday?.() || 0)); } catch (_) { return 0; } };
 
@@ -246,14 +244,14 @@
         if (!m || !chefeT3(m[1])) return false;
         return !visivel(document.querySelector('.wbr-in')) && !visivel(document.getElementById('wbrRound'));
     }
+    // Espera um intervalo sorteado entre 0,7s e 1,2s depois de cada poção, contado por tipo.
+    const proximaPocao = {};
     function usarPocoes() {
         if (RT?.atividadeAtual() === 'evento') return;
         const hp = porcentagem('rpv-hp');
         if (!(hp > 0)) return; // poções não ressuscitam o herói
         const tipos = [
-            { nome: 'vida', barra: 'rpv-hp', botao: '.rcb-pot.rcb-hp', limite: anteciparVidaT3(hp) ? cfg.hpT3 : cfg.hp,
-              // 2.13.0: em arena T3+ a vida pode beber a cada verificação (50 ms). O jogo não tem recarga de poção fora do PvP.
-              intervalo: hp < Math.max(cfg.hp, cfg.hpT3 || 0) && arenaT3() ? POCAO_T3_CD_MS : POCAO_CD_MS },
+            { nome: 'vida', barra: 'rpv-hp', botao: '.rcb-pot.rcb-hp', limite: anteciparVidaT3(hp) ? cfg.hpT3 : cfg.hp },
             { nome: 'mana', barra: 'rpv-mp', botao: '.rcb-pot.rcb-mp', limite: cfg.mp },
             { nome: 'resistência', barra: 'rpv-st', botao: '.rcb-pot.rcb-stp', limite: cfg.res },
         ];
@@ -262,7 +260,9 @@
             if (!(atual < t.limite)) continue;
             const b = document.querySelector(t.botao);
             if (!b || b.disabled || b.classList.contains('zero') || b.classList.contains('rcb-recarga')) continue;
-            if (pode('pot-' + t.nome, t.intervalo || POCAO_CD_MS)) clicar(b);
+            if (Date.now() < (proximaPocao[t.nome] || 0)) continue;
+            clicar(b);
+            proximaPocao[t.nome] = Date.now() + 700 + Math.random() * 500;
         }
     }
 

@@ -152,6 +152,26 @@ test('ajuda do Aprendizado: poções, skills e Automático conforme as opções'
     st.v = '{x'; assert.deepEqual(lerAjuda(st), tudo);
 });
 
+test('ajuda do Aprendizado espera de 0,7s a 1,2s entre skills e entre poções do mesmo tipo', () => {
+    const { criarAjuda } = require('../unificado/aprendizado.js');
+    let t = 10000; const cliques = [];
+    const botao = (nome) => ({ innerText: nome, disabled: false, classList: { contains: () => false }, dispatchEvent() {}, click() { cliques.push(nome); } });
+    const vida = botao('vida'), skill = botao('Q');
+    const barra = (w) => ({ firstElementChild: { style: { width: w + '%' } }, style: { width: w + '%' } });
+    const doc = {
+        querySelector: (sel) => sel === '.rcb-pot.rcb-hp' ? vida : sel.includes('rpv-hp') ? barra(30) : sel.includes('rpv-') ? barra(100) : null,
+        querySelectorAll: (sel) => sel === 'button.rcb-sk' ? [skill] : [],
+    };
+    class Ev { constructor(tipo) { this.type = tipo; } }
+    const storage = { getItem: (k) => k === 'arcBotCfg' ? JSON.stringify({ skills: 'Q', buffs: '' }) : JSON.stringify({ auto: false }) };
+    const passo = criarAjuda({ PointerEvent: Ev, MouseEvent: Ev }, doc, storage, () => t);
+    const f = { VT_MP: { _dbg: () => ({ x: 0, y: 0 }), _inim: () => [{ x: 1, y: 1 }] } };
+    const conta = (n) => cliques.filter(c => c === n).length;
+    passo(f); assert.deepEqual([conta('vida'), conta('Q')], [1, 1]);
+    t += 699; passo(f); assert.deepEqual([conta('vida'), conta('Q')], [1, 1]);
+    t += 501; passo(f); assert.deepEqual([conta('vida'), conta('Q')], [2, 2]);
+});
+
 test('rota parada 5 s vira travado e ressincroniza no ponto mais próximo depois do apoio', () => {
     const passos = Array.from({ length: 20 }, (_, i) => ({ m: 'dg', x: i * 50, y: 0 }));
     const s = cena(MOD.validar({ formato: MOD.FORMATO, mapa: 'dg', chave: 'z', passos }));
