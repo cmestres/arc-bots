@@ -253,10 +253,10 @@
                 const blob = new Blob([MOD.exportar(m)], { type: 'application/json' });
                 const a = doc.createElement('a');
                 a.href = URL.createObjectURL(blob); a.download = 'ARC-DG-modelo-' + m.chave + '.json';
-                doc.body.appendChild(a); a.click(); a.remove();
+                doc.body.appendChild(a); VTAHK.clique(a); a.remove();
                 setTimeout(() => URL.revokeObjectURL(a.href), 30000);
             });
-            $('arc-dg-importar').addEventListener('click', () => $('arc-dg-arquivo').click());
+            $('arc-dg-importar').addEventListener('click', () => VTAHK.clique($('arc-dg-arquivo')));
             $('arc-dg-arquivo').addEventListener('change', async () => {
                 const arquivo = $('arc-dg-arquivo').files?.[0];
                 $('arc-dg-arquivo').value = '';

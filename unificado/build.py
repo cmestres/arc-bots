@@ -17,6 +17,7 @@ def module_source(path: Path) -> str:
 
 
 def build() -> str:
+    ponte = (ROOT / "unificado/ponte-ahk.js").read_text(encoding="utf-8").strip()
     gravacao = (ROOT / "unificado/gravacao.js").read_text(encoding="utf-8").strip()
     dg_modelo = (ROOT / "unificado/dg-modelo.js").read_text(encoding="utf-8").strip()
     embutidos = []
@@ -74,7 +75,7 @@ def build() -> str:
 // ==/UserScript=="""
     normal = "\n\n".join([runtime, painel, bot, farm, preparo, leveling, modelos, dungeon, observer, chat, fishing, mining, pursuit, notifications, background, modes, integration])
     # O gravador é exclusivo. Nenhum temporizador do bot roda durante uma partida manual.
-    return (metadata + "\n\nif (sessionStorage.getItem('arcAprendizadoAtivo') === '1' || localStorage.getItem('arcDgMapeandoV1') === '1') {\n"
+    return (metadata + "\n\n" + ponte + "\n\n\nif (sessionStorage.getItem('arcAprendizadoAtivo') === '1' || localStorage.getItem('arcDgMapeandoV1') === '1') {\n"
             + modelos + "\n\n" + aprendizado + "\n} else if (sessionStorage.getItem('arcAprendizadoAtivo') === 'rotina') {\n"
             + gravacao + "\n} else {\n" + normal + "\n}\n")
 

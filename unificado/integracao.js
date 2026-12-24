@@ -239,7 +239,7 @@
             || mudou('arc-agenda-fora', cfg.agendaFora);
         if (!pendente) return false;
         runtime.pausar();
-        aplicar.click();
+        VTAHK.clique(aplicar);
         return true;
     }
 
@@ -250,7 +250,7 @@
         if (run && estadosAtivos.includes(run.estado)) return false;
         const botao = [...doc.querySelectorAll('#arc-captcha-unificado button')].find((el) => el.textContent === 'Iniciar automático');
         if (!botao) return false;
-        botao.click();
+        VTAHK.clique(botao);
         return true;
     }
 
@@ -682,7 +682,7 @@
             const b = botaoLiga(doc), ligado = !!b?.classList.contains('on');
             if (!b) return { titulo: 'ARC · erro', corpo: 'Não achei o botão liga do painel.' };
             if (ligado === (cmd === 'ligar')) return { titulo: 'ARC · ' + (ligado ? 'já estava ligado' : 'já estava desligado'), corpo: montarStatus(doc, storage) };
-            b.click();
+            VTAHK.clique(b);
             return { titulo: 'ARC · ' + (cmd === 'ligar' ? 'liguei o bot' : 'desliguei o bot'), corpo: cmd === 'ligar' ? 'Bot ligado pelo celular. Peça o status daqui a 1–2 min para ver se ele voltou a trabalhar.' : 'Bot desligado pelo celular. O personagem fica parado até você ligar de novo.' };
         }
         if (cmd === 'f5') return { titulo: 'ARC · recarregando', corpo: 'Recarregando a página (F5). Aviso aqui quando voltar, em cerca de 1 min.', recarregar: true };
@@ -721,7 +721,9 @@
             onload: (r) => {
                 if (r.status !== 200 || !comandosLigados() || inicio !== gmLer('cmdSessao', 0) || cmdTopico !== topicoComandos(storage)) return;
                 const data = String(r.responseHeaders || '').match(/^date:[ \t]*([^\r\n]+)/im);
-                const agora = Date.parse(data?.[1] || '') / 1000;
+                const dataMs = Date.parse(data?.[1] || '') / 1000;
+                // Em XHR cross-origin o cabeçalho Date pode não ser exposto; usa o relógio local como reserva.
+                const agora = Number.isFinite(dataMs) ? dataMs : Date.now() / 1000;
                 let vistos = [];
                 try { vistos = JSON.parse(gmLer('cmdVistos', '[]')); } catch (e) {}
                 if (!Array.isArray(vistos)) vistos = [];

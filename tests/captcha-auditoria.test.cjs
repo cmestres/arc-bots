@@ -39,7 +39,8 @@ test('registra sucesso apenas com CAPTCHA fechado e arena visível', () => {
     assert.equal(decidir(run('resposta_enviada'), obs(false, false)), null);
 });
 test('fecha o caso sem sucesso quando não observa entrada em oito segundos', () => {
-    assert.equal(decidir(run('resposta_enviada'), obs(true, false, 10000)), 'resposta_sem_entrada_observada');
+    assert.equal(decidir(run('resposta_enviada'), obs(true, false, 10000)), null);
+    assert.equal(decidir(run('resposta_enviada'), obs(true, false, 21000)), 'resposta_sem_entrada_observada');
     assert.equal(decidir(run('captcha_detectado'), obs(false)), 'aguardando_resultado');
     assert.equal(decidir(run('aguardando_resultado'), obs(false, false, 10000)), 'fechado_sem_entrada_observada');
 });

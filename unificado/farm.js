@@ -2004,7 +2004,7 @@
             return base()&&rt.core.buildAtiva()===1&&(indice===0||hud==='1')&&(indice==null||indice===0)&&(!hud||hud==='1');
         };
         if(!valida()){log('Farm · sem confirmação da Build 1 para atributos');return false;}
-        btn.click();
+        VTAHK.clique(btn);
         let proprio=true,aplicou=false;   // 3.38.0: aberta por este ciclo desde o clique
         const row=nome=>all('.ric-atrib .ric-lin').find(e=>txt(e.querySelector('.ric-an'))===nome);
         const valor=nome=>txt(row(nome)?.querySelector('.ric-av b'));
@@ -2023,12 +2023,12 @@
                 for(let k=1;k<=qtd;k++){
                     const mais=row(nome)?.querySelector('.ric-mais');
                     if(!valida()||!visivel(mais)||mais.disabled||saldo()!==s.pts-k+1)return parar('saldo mudou ou comando interrompido');
-                    mais.click();await espera(55);
+                    VTAHK.clique(mais);await espera(55);
                     if(saldo()!==s.pts-k||valor(nome)!==inicio||extra(nome)!=='+'+k)return parar('prévia divergente em '+nome);
                 }
                 const ok=q('.ric-atrib .ric-ok');
                 if(!valida()||!visivel(ok)||ok.disabled||txt(ok)!=='Confirmar (+'+qtd+')'||extra(nome)!=='+'+qtd||saldo()!==s.pts-qtd)return parar('total divergente');
-                ok.click();await espera(350);
+                VTAHK.clique(ok);await espera(350);
                 if(!base()||valor(nome)!==String(+inicio+qtd)||extra(nome)||saldo()!==s.pts-qtd)return parar('aguardando atualização da ficha');
                 aplicou=true;log('Farm · Nv '+nivel()+' · +'+qtd+' '+nome+' · restam '+(s.pts-qtd));
             }
@@ -2037,7 +2037,7 @@
             // 3.38.0: fecha a ficha que o próprio ciclo abriu mesmo após captcha, pausa ou perda do campo;
             // antes ela ficava aberta e bloqueava toda distribuição seguinte.
             if((proprio||q('.ric-atrib .ric-ok')?.disabled)&&!visivel(q('#cfmBox'))&&visivel(q('.ric-info .ric-x'))){
-                q('.ric-info .ric-x').click();
+                VTAHK.clique(q('.ric-info .ric-x'));
                 if(janelaDoFarm(rt))await espera(250);
             }
         }
@@ -2050,7 +2050,7 @@
         // 3.38.0: sobra de um ciclo interrompido (captcha, pausa): fecha a janela de habilidades que o farm abriu.
         if(habAbertaPeloFarm){
             habAbertaPeloFarm=false;
-            if(!visivel(q('#cfmBox'))&&visivel(q('#rhbOverlay'))){q('.rhb-x')?.click();return false;}
+            if(!visivel(q('#cfmBox'))&&visivel(q('#rhbOverlay'))){VTAHK.clique(q('.rhb-x'));return false;}
         }
         const cl=classeFarm(),nv=nivel(),pl=planos[cl];
         const permitido=()=>podeDistribuir(rt,modo)&&classeFarm()===cl&&nivel()===nv&&(fichaFarm()?.buildsOf?.()?.ativo??b-1)===b-1;
@@ -2061,7 +2061,7 @@
         if(!base()||!visivel(skill)||visivel(q('#ricOverlay')))return aplicou;
         const chave=[cl,nv,modo,txt(attr),txt(skill)].join('|');
         if(reserva?.chave===chave&&Date.now()-reserva.em<180000)return aplicou;
-        skill.click();habAbertaPeloFarm=true;
+        VTAHK.clique(skill);habAbertaPeloFarm=true;
         try {
             await espera(650);
             const t=fichaFarm()?.heroTier?.()??tier(),plano=rotaBuild(cl,t,b);
@@ -2117,7 +2117,7 @@
                     const titulo=botao.title,custo=titulo.match(/custa\s*(\d+)\s*(?:pt|ponto)/i);
                     if(custo&&+custo[1]!==c){aviso('custo divergente · '+msg);break;}
                     if(!ok())return false;
-                    i++;botao.click();await espera(600);
+                    i++;VTAHK.clique(botao);await espera(600);
                     if(visivel(q('#cfmBox'))){
                         const box=q('#cfmBox'),preparo=globalThis.ARCPrepararBuild;
                         const preco=preparo?.custoBotao(titulo);
@@ -2126,10 +2126,10 @@
                         const sim=!semOuro&&preco?.pontos===c&&(typeof a==='number'||preco.ouro===g)&&preparo.confirma(box,nome,r,c,typeof a==='string');
                         if(!sim||!visivel(sim)||!permitido()||pontos()!==antes||rank(id)!==r-1||q('.rhb-build.is-on')?.dataset.i!==String(b-1)){
                             const nao=box.querySelector('#cfmNo');
-                            if(visivel(nao))nao.click();
+                            if(visivel(nao))VTAHK.clique(nao);
                             aviso('confirmação recusada · '+msg);return true;
                         }
-                        sim.click();await espera(550);
+                        VTAHK.clique(sim);await espera(550);
                     }
                     if(!ok()||pontos()!==antes-c||rank(id)!==r){aviso('compra não confirmada · '+msg);return true;}
                     alterou=true;ranks[id]=r;aviso('comprado · '+msg);
@@ -2138,7 +2138,7 @@
             return alterou;
         }finally{
             if(!visivel(q('#cfmBox'))&&visivel(q('#rhbOverlay'))&&(habAbertaPeloFarm||(janelaDoFarm(rt)&&classeFarm()===cl))){
-                q('.rhb-x')?.click();habAbertaPeloFarm=false;
+                VTAHK.clique(q('.rhb-x'));habAbertaPeloFarm=false;
                 if(janelaDoFarm(rt))await espera(350);
             }
         }

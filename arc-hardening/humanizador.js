@@ -2,52 +2,197 @@
   'use strict';
   const rnd = (a, b) => a + Math.random() * (b - a);
   const chance = (p) => Math.random() < p;
-  const PTR = Math.floor(Math.random() * 900) + 100;
 
-  const origDispatch = EventTarget.prototype.dispatchEvent;
-  function coords(el) {
+  function ehEventoMouse(ev) {
+    try {
+      if (typeof MouseEvent !== 'undefined' && ev instanceof MouseEvent) return true;
+    } catch (e) {}
+    const nome = ev && ev.constructor && ev.constructor.name;
+    return nome === 'MouseEvent' || nome === 'PointerEvent';
+  }
+
+  function alvosDispatch() {
+    const alvos = [];
+    const adicionar = (win) => {
+      try {
+        const proto = win && win.EventTarget && win.EventTarget.prototype;
+        if (!proto || typeof proto.dispatchEvent !== 'function') return;
+        if (alvos.some((a) => a.proto === proto)) return;
+        alvos.push({ proto, orig: proto.dispatchEvent });
+      } catch (e) {}
+    };
+    adicionar(window);
+    try {
+      for (let i = 0; i < window.frames.length; i++) adicionar(window.frames[i]);
+    } catch (e) {}
+    return alvos;
+  }
+
+  function visto(ctx, el, tipo) {
+    const s = ctx.vistos.get(el);
+    return !!s && s.has(tipo);
+  }
+  function marcar(ctx, el, tipo) {
+    let s = ctx.vistos.get(el);
+    if (!s) { s = new Set(); ctx.vistos.set(el, s); }
+    s.add(tipo);
+  }
+
+  function coordsDe(el, ev, ctx) {
+    const x = Number(ev.clientX), y = Number(ev.clientY);
+    if (Number.isFinite(x) && Number.isFinite(y) && (x !== 0 || y !== 0)) {
+      const ponto = { x, y };
+      if (el) ctx.pontos.set(el, ponto);
+      return ponto;
+    }
+    if (el && ctx.pontos.has(el)) return ctx.pontos.get(el);
+    if (!el || typeof el.getBoundingClientRect !== 'function') return null;
     const r = el.getBoundingClientRect();
     if (!r.width || !r.height) return null;
-    return {
+    const ponto = {
       x: Math.round(r.left + r.width * (0.35 + Math.random() * 0.3)),
       y: Math.round(r.top + r.height * (0.35 + Math.random() * 0.3)),
     };
-  }
-  function opts(ev, c) {
-    return {
-      bubbles: ev.bubbles, cancelable: ev.cancelable, composed: ev.composed,
-      pointerId: PTR, isPrimary: true, pointerType: 'mouse',
-      button: ev.button, buttons: ev.buttons,
-      clientX: c.x, clientY: c.y, screenX: c.x, screenY: c.y, view: window,
-    };
+    ctx.pontos.set(el, ponto);
+    return ponto;
   }
 
-  EventTarget.prototype.dispatchEvent = function (ev) {
+  function iniciarEvento(ev, c) {
+    const tipo = ev.type;
+    const down = /down$/.test(tipo);
+    const up = /up$/.test(tipo) || tipo === 'click' || tipo === 'dblclick' || tipo === 'auxclick';
+    let buttons = ev.buttons;
+    if (down && !buttons) buttons = 1;
+    if (up && buttons == null) buttons = 0;
+    let offX = 0, offY = 0;
     try {
-      if ((ev instanceof PointerEvent || ev instanceof MouseEvent) && this instanceof Element && ev.isTrusted === false) {
-        const c = coords(this);
-        if (c) {
-          const Ctor = ev instanceof PointerEvent ? PointerEvent : MouseEvent;
-          if (ev.type === 'pointerdown' || ev.type === 'mousedown') {
-            const pre = ev.type === 'pointerdown' ? 'pointerover' : 'mouseover';
-            const mov = ev.type === 'pointerdown' ? 'pointermove' : 'mousemove';
-            const o = opts(ev, c);
-            origDispatch.call(this, new Ctor(pre, o));
-            origDispatch.call(this, new Ctor(mov, o));
+      const view = ev.view;
+      if (view && Number.isFinite(view.screenX)) { offX = view.screenX; offY = view.screenY; }
+      else { offX = Number(window.screenX) || 0; offY = Number(window.screenY) || 0; }
+    } catch (e) {}
+    const init = {
+      bubbles: ev.bubbles, cancelable: ev.cancelable, composed: ev.composed,
+      view: ev.view || window,
+      detail: ev.detail || (tipo === 'click' ? 1 : 0),
+      relatedTarget: ev.relatedTarget ?? null,
+      screenX: (ev.screenX || ev.screenY) ? ev.screenX : c.x + offX,
+      screenY: (ev.screenX || ev.screenY) ? ev.screenY : c.y + offY,
+      clientX: c.x, clientY: c.y,
+      ctrlKey: !!ev.ctrlKey, shiftKey: !!ev.shiftKey, altKey: !!ev.altKey, metaKey: !!ev.metaKey,
+      button: Number.isFinite(ev.button) ? ev.button : 0,
+      buttons,
+    };
+    const ehPointer = (typeof PointerEvent !== 'undefined' && ev instanceof PointerEvent) ||
+      !!(ev.constructor && ev.constructor.name === 'PointerEvent');
+    if (ehPointer) {
+      init.pointerId = 1;
+      init.pointerType = ev.pointerType || 'mouse';
+      init.isPrimary = true;
+      init.width = ev.width ?? 1;
+      init.height = ev.height ?? 1;
+      init.pressure = ev.pressure || (down ? 0.5 : 0);
+      init.tangentialPressure = ev.tangentialPressure || 0;
+      init.tiltX = ev.tiltX || 0;
+      init.tiltY = ev.tiltY || 0;
+      init.twist = ev.twist || 0;
+    }
+    return init;
+  }
+
+  function despachar(orig, alvo, ev, ctx) {
+    if (!ev || ev.isTrusted || typeof ev.type !== 'string' || !ehEventoMouse(ev)) return orig.call(alvo, ev);
+    const el = alvo && alvo.nodeType === 1 ? alvo : (ev.target && ev.target.nodeType === 1 ? ev.target : null);
+    const c = coordsDe(el, ev, ctx);
+    if (!c) return orig.call(alvo, ev);
+    const Ctor = ev.constructor;
+    if (typeof Ctor !== 'function') return orig.call(alvo, ev);
+    const init = iniciarEvento(ev, c);
+    const tipo = ev.type;
+    if (el) {
+      const pointer = /^pointer/.test(tipo);
+      const mouse = /^mouse/.test(tipo);
+      const pre = pointer ? 'pointerover' : mouse ? 'mouseover' : '';
+      const mov = pointer ? 'pointermove' : mouse ? 'mousemove' : '';
+      if (pre && tipo === mov) {
+        if (!visto(ctx, el, pre)) {
+          const initOver = Object.assign({}, init, { buttons: 0, pressure: 0 });
+          orig.call(alvo, new Ctor(pre, initOver));
+          marcar(ctx, el, pre);
+        }
+      } else if (pre && (tipo === 'pointerdown' || tipo === 'mousedown')) {
+        if (!visto(ctx, el, mov)) {
+          const initOver = Object.assign({}, init, { buttons: 0, pressure: 0 });
+          if (!visto(ctx, el, pre)) {
+            orig.call(alvo, new Ctor(pre, initOver));
+            marcar(ctx, el, pre);
           }
-          return origDispatch.call(this, new Ctor(ev.type, opts(ev, c)));
+          orig.call(alvo, new Ctor(mov, initOver));
+          marcar(ctx, el, mov);
+        } else if (!visto(ctx, el, pre)) {
+          const initOver = Object.assign({}, init, { buttons: 0, pressure: 0 });
+          orig.call(alvo, new Ctor(pre, initOver));
+          marcar(ctx, el, pre);
         }
       }
-    } catch (e) {}
-    return origDispatch.call(this, ev);
-  };
+      marcar(ctx, el, tipo);
+    }
+    return orig.call(alvo, new Ctor(tipo, init));
+  }
+
+  let profundidade = 0;
+  function executarHumano(fn) {
+    if (typeof fn !== 'function') return;
+    if (profundidade > 0) {
+      profundidade++;
+      try { return fn(); } finally { profundidade--; }
+    }
+    const alvos = alvosDispatch();
+    if (!alvos.length) return fn();
+    const ctx = { vistos: new WeakMap(), pontos: new WeakMap() };
+    profundidade++;
+    for (const a of alvos) {
+      a.proto.dispatchEvent = function (ev) {
+        try { return despachar(a.orig, this, ev, ctx); }
+        catch (e) { return a.orig.call(this, ev); }
+      };
+    }
+    try { return fn(); }
+    finally {
+      for (const a of alvos) { try { a.proto.dispatchEvent = a.orig; } catch (e) {} }
+      profundidade--;
+    }
+  }
+
+  let vtEnvolvido = false;
+  function envolverVTAHK() {
+    if (vtEnvolvido) return;
+    const A = typeof window !== 'undefined' ? window.VTAHK : null;
+    if (!A) return;
+    const indices = { clique: 1, menuContexto: 1, cliquePonto: 3, tecla: 2, teclaDown: 2, teclaUp: 2 };
+    let algum = false;
+    for (const [nome, indice] of Object.entries(indices)) {
+      const orig = A[nome];
+      if (typeof orig !== 'function') continue;
+      A[nome] = function (...args) {
+        const falha = args[indice];
+        if (typeof falha === 'function') args[indice] = (...a) => executarHumano(() => falha(...a));
+        return orig.apply(this, args);
+      };
+      algum = true;
+    }
+    if (algum) vtEnvolvido = true;
+  }
 
   function acharRuntime() {
     return window.VTRuntime || window.vtRuntime || window.ARCCompletoRuntime || null;
   }
 
+  envolverVTAHK();
+  const ATIVIDADES_PAUSA_SEGURAS = new Set(['globais', 'mapa', 'upar', 'chefesXP']);
+
   const iv = setInterval(() => {
     const RT = acharRuntime();
+    envolverVTAHK();
     if (!RT || RT.__vtHum) return;
     RT.__vtHum = true;
     clearInterval(iv);
@@ -72,29 +217,48 @@
       };
     } catch (e) {}
 
+    const pausaSegura = () => {
+      try {
+        const core = RT.core, cfg = core && core.cfg;
+        if (!cfg || !cfg.ligado) return false;
+        if (core.bloqueado && core.bloqueado()) return false;
+        if (core.emEncontro && core.emEncontro()) return false;
+        if (RT.emEncontro && RT.emEncontro()) return false;
+        const atividade = RT.atividadeAtual ? RT.atividadeAtual() : '';
+        return ATIVIDADES_PAUSA_SEGURAS.has(atividade);
+      } catch (e) { return false; }
+    };
     const pausa = () => {
       setTimeout(() => {
         try {
-          const core = RT.core;
-          const ok = core && core.cfg && core.cfg.ligado && !(core.bloqueado && core.bloqueado());
-          if (ok && typeof core.pausar === 'function' && typeof core.retomar === 'function') {
+          const core = RT.core, cfg = core && core.cfg;
+          if (pausaSegura() && typeof core.pausar === 'function' && typeof core.retomar === 'function') {
             const ms = Math.round(rnd(1500, 9000));
             if (typeof RT.log === 'function') RT.log('Humanizador: pausa de ' + (ms / 1000).toFixed(1) + 's');
-            core.pausar();
-            setTimeout(() => { try { core.retomar(); } catch (e) {} pausa(); }, ms);
+            // Pausa temporária sem alternar()/salvar(): não grava ligado=false em vtCfg nem para os motores.
+            cfg.ligado = false;
+            setTimeout(() => {
+              try { if (cfg.ligado === false) cfg.ligado = true; } catch (e) {}
+              pausa();
+            }, ms);
           } else pausa();
         } catch (e) { pausa(); }
       }, rnd(90000, 300000));
     };
     pausa();
 
-    setInterval(() => {
+    const atualizarLimites = () => {
       try {
         const cfg = RT.core && RT.core.cfg;
         if (!cfg) return;
-        cfg.hp = Math.round(rnd(58, 76));
-        cfg.mp = Math.round(rnd(40, 62));
+        const hpBase = Number(cfg.hp), mpBase = Number(cfg.mp);
+        RT.limitesHumanos = {
+          hp: hpBase > 0 ? Math.round(rnd(58, 76)) : hpBase,
+          mp: mpBase > 0 ? Math.round(rnd(40, 62)) : mpBase,
+        };
       } catch (e) {}
-    }, 45000);
+    };
+    atualizarLimites();
+    setInterval(atualizarLimites, 45000);
   }, 500);
 })();

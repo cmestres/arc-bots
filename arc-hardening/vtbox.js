@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.43.10
+// @version      3.43.11
 // @updateURL    https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @downloadURL  https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
@@ -96,7 +96,12 @@
         return consultarSaude(opts);
       }
       const xhr = new XMLHttpRequest();
-      xhr.onload = () => opts.onload?.(xhr);
+      // GM_xmlhttpRequest expõe os cabeçalhos de resposta; o XHR nativo não tem essa propriedade.
+      const comCabecalhos = () => {
+        try { xhr.responseHeaders = xhr.getAllResponseHeaders(); } catch (e) {}
+        return xhr;
+      };
+      xhr.onload = () => opts.onload?.(comCabecalhos());
       xhr.onerror = () => opts.onerror?.(xhr);
       xhr.ontimeout = () => opts.ontimeout?.(xhr);
       xhr.onabort = () => opts.onabort?.(xhr);
@@ -115,7 +120,7 @@
     };
   }
   if (typeof GM_info === 'undefined') {
-    window.GM_info = { script: { name: 'vtbox', version: '3.43.10' }, scriptHandler: 'extension' };
+    window.GM_info = { script: { name: 'vtbox', version: '3.43.11' }, scriptHandler: 'extension' };
   }
   if (typeof unsafeWindow === 'undefined') {
     window.unsafeWindow = window;
@@ -1969,12 +1974,18 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     }
 
     // ===================== AÇÕES =====================
+    // Limite efetivo de poção: o humanizador varia Vida/Mana sem alterar cfg (o valor salvo continua o do jogador).
+    function limiteHumano(tipo) {
+        const h = RT?.limitesHumanos?.[tipo];
+        return Number.isFinite(h) ? h : cfg[tipo];
+    }
     // Só antecipa uma cura que o limite normal ainda não teria disparado.
     // Não grava o limite temporário em cfg e não depende do tier do personagem.
     // 2.13.0: vale para todos os chefes globais T3 ou acima, não só Lichmor e Vulkaris.
     function anteciparVidaT3(hp) {
-        if (!RT || !cfg.ligado || !cfg.usarPocoes || !(cfg.hp > 0) ||
-            !(hp >= cfg.hp && hp < cfg.hpT3 && cfg.hpT3 <= 100)) return false;
+        const limite = limiteHumano('hp');
+        if (!RT || !cfg.ligado || !cfg.usarPocoes || !(limite > 0) ||
+            !(hp >= limite && hp < cfg.hpT3 && cfg.hpT3 <= 100)) return false;
         if (!arenaT3()) return false;
         return qtdNaBarra('.rcb-pot.rcb-hp') > POCAO_MIN;
     }
@@ -2014,8 +2025,8 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         const hp = porcentagem('rpv-hp');
         if (!(hp > 0)) return; // poções não ressuscitam o herói
         const tipos = [
-            { nome: 'vida', barra: 'rpv-hp', botao: '.rcb-pot.rcb-hp', limite: anteciparVidaT3(hp) ? cfg.hpT3 : cfg.hp },
-            { nome: 'mana', barra: 'rpv-mp', botao: '.rcb-pot.rcb-mp', limite: cfg.mp },
+            { nome: 'vida', barra: 'rpv-hp', botao: '.rcb-pot.rcb-hp', limite: anteciparVidaT3(hp) ? cfg.hpT3 : limiteHumano('hp') },
+            { nome: 'mana', barra: 'rpv-mp', botao: '.rcb-pot.rcb-mp', limite: limiteHumano('mp') },
             { nome: 'resistência', barra: 'rpv-st', botao: '.rcb-pot.rcb-stp', limite: cfg.res },
         ];
         for (const t of tipos) {
@@ -10334,15 +10345,23 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         return r.width > 0 && r.height > 0 && css.visibility !== 'hidden' && css.display !== 'none';
     }
     function detectarCaptcha(doc) {
-        for (const input of doc.querySelectorAll('input:not([type="hidden"])')) {
-            if (input.closest && input.closest('#vtbox, #arcchat')) continue;   // campos do próprio painel nunca são o CAPTCHA
-            if (!visivel(input, doc)) continue;
-            let el = input.parentElement;
-            for (let n = 0; el && n < 6 && el !== doc.body; n++, el = el.parentElement) {
-                const t = normalizar(texto(el));
-                if (t.length > 2000) break;
-                if (/captcha|type the numbers in the image|digite os numeros.*imagem|confirm it.s you|confirme que.*voce/.test(t) &&
-                    el.querySelector('canvas, img') && visivel(el, doc)) return { container: el, input };
+        const docs = [doc];
+        try {
+            for (const f of doc.querySelectorAll('iframe')) {
+                try { if (f.contentDocument) docs.push(f.contentDocument); } catch (e) {}
+            }
+        } catch (e) {}
+        for (const d of docs) {
+            for (const input of d.querySelectorAll('input:not([type="hidden"])')) {
+                if (input.closest && input.closest('#vtbox, #arcchat')) continue;   // campos do próprio painel nunca são o CAPTCHA
+                if (!visivel(input, d)) continue;
+                let el = input.parentElement;
+                for (let n = 0; el && n < 6 && el !== d.body; n++, el = el.parentElement) {
+                    const t = normalizar(texto(el));
+                    if (t.length > 2000) break;
+                    if (/captcha|type the numbers in the image|digite os numeros|confirm it.s you|confirme que.*voce/.test(t) &&
+                        el.querySelector('canvas, img') && visivel(el, d)) return { container: el, input, doc: d };
+                }
             }
         }
         return null;
@@ -10357,18 +10376,20 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         return id ? { chave: 'id:' + normal(id), nome: nome || id } : nome ? { chave: 'nome:' + normal(nome), nome } : null;
     }
     function fecharCaptcha(challenge, doc) {
-        for (let jan = challenge.container, n = 0; jan && jan !== doc.body && n < 3; jan = jan.parentElement, n++) {
+        const d = challenge.doc || doc;
+        for (let jan = challenge.container, n = 0; jan && jan !== d.body && n < 3; jan = jan.parentElement, n++) {
             const fechar = Array.from(jan.querySelectorAll('button, [role="button"]')).find((b) =>
-                visivel(b, doc) && !b.disabled && [texto(b), b.getAttribute('aria-label'), b.getAttribute('title')].some((s) =>
+                visivel(b, d) && !b.disabled && [texto(b), b.getAttribute('aria-label'), b.getAttribute('title')].some((s) =>
                     /^(?:(?:cancelar|cancel|fechar|close)(?:\s+(?:captcha|desafio|challenge|janela))?|[×✕✖x])$/i.test(normalizar(s || '').trim())));
             if (fechar) { VTAHK.clique(fechar); return true; }
         }
         return false;
     }
     function renovarCaptcha(challenge, doc) {
-        for (let jan = challenge.container, n = 0; jan && jan !== doc.body && n < 3; jan = jan.parentElement, n++) {
+        const d = challenge.doc || doc;
+        for (let jan = challenge.container, n = 0; jan && jan !== d.body && n < 3; jan = jan.parentElement, n++) {
             const renovar = Array.from(jan.querySelectorAll('button, [role="button"]')).find((b) =>
-                visivel(b, doc) && !b.disabled && [texto(b), b.getAttribute('aria-label'), b.getAttribute('title')].some((s) =>
+                visivel(b, d) && !b.disabled && [texto(b), b.getAttribute('aria-label'), b.getAttribute('title')].some((s) =>
                     /^(?:(?:atualizar|recarregar|renovar|trocar|refresh|reload)(?:\s+(?:imagem|captcha|desafio|image|challenge))?|nova imagem|novo captcha|novo desafio|new image|new captcha|new challenge)$/i.test(normalizar(s || '').trim())));
             if (renovar) { VTAHK.clique(renovar); return true; }
         }
@@ -10433,8 +10454,13 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             if (['upar', 'pesca', 'pocoes'].includes(run.atividade)) return 'desafio_concluido';
             if (observacao.arena) return 'entrada_observada';
         }
+        // Com o desafio ainda aberto, dá mais tempo para a validação do jogo antes de concluir que a resposta não entrou.
+        if (observacao.captcha) {
+            if (run.estado === 'rodando') return 'captcha_detectado';
+            if (run.estado === 'resposta_enviada' && observacao.agora - run.transicaoEm >= 20000) return 'resposta_sem_entrada_observada';
+            return null;
+        }
         if (run.estado === 'resposta_enviada' && observacao.agora - run.transicaoEm >= 8000) return 'resposta_sem_entrada_observada';
-        if (observacao.captcha) return run.estado === 'rodando' ? 'captcha_detectado' : null;
         if (run.estado === 'captcha_detectado') return 'aguardando_resultado';
         if (run.estado === 'aguardando_resultado' && observacao.agora - run.transicaoEm >= 8000) return 'fechado_sem_entrada_observada';
         return null;
@@ -10614,6 +10640,8 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         run.tentativasChefe = (run.tentativasChefe || 0) + 1;
         run.estado = 'captcha_detectado'; run.transicaoEm = Date.now();
         run.hashDesafioAtual = null;
+        run.renovacaoSolicitada = false;
+        run.respostaRegistrada = false;
         const idDaCaptura = run.id, tentativa = run.tentativasChefe;
         registrar('tentativa_captcha', { numero: tentativa, chefe: run.chefeAtual });
         guardarImagem(challenge).then((imagem) => {
@@ -10851,10 +10879,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             }
             if (run.estado === 'aguardando_novo_captcha') {
                 processarRepeticao(challenge, arena);
-                if (!arena) {
-                    mostrar('CAPTCHA: tentativa ' + (run.tentativasChefe || 1) + '/' + LIMITE_TENTATIVAS_CAPTCHA + ' | aguardando nova leitura');
-                    return;
-                }
+                if (!arena && run.estado === 'aguardando_novo_captcha') mostrar('CAPTCHA: tentativa ' + (run.tentativasChefe || 1) + '/' + LIMITE_TENTATIVAS_CAPTCHA + ' | aguardando nova leitura');
             }
             const proximo = decidir(run, { captcha: !!challenge, arena, agora: Date.now() });
             if (proximo) {
@@ -10869,6 +10894,10 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                     RT?.core.liberarCaptcha?.();
                     if (proximo === 'entrada_observada') run.entradasLiberadas = (run.entradasLiberadas || 0) + 1;
                     else run.desafiosResolvidos = (run.desafiosResolvidos || 0) + 1;
+                    run.tentativasChefe = 0;
+                    run.hashDesafioAtual = null;
+                    run.renovacaoSolicitada = false;
+                    run.respostaRegistrada = false;
                     descartarPixels(run);
                     if (run.modo === 'automatico') {
                         run.estado = 'rodando';
@@ -14026,7 +14055,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.43.10';
+    const VERSAO = '3.43.11';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',
@@ -14687,7 +14716,9 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             onload: (r) => {
                 if (r.status !== 200 || !comandosLigados() || inicio !== gmLer('cmdSessao', 0) || cmdTopico !== topicoComandos(storage)) return;
                 const data = String(r.responseHeaders || '').match(/^date:[ \t]*([^\r\n]+)/im);
-                const agora = Date.parse(data?.[1] || '') / 1000;
+                const dataMs = Date.parse(data?.[1] || '') / 1000;
+                // Em XHR cross-origin o cabeçalho Date pode não ser exposto; usa o relógio local como reserva.
+                const agora = Number.isFinite(dataMs) ? dataMs : Date.now() / 1000;
                 let vistos = [];
                 try { vistos = JSON.parse(gmLer('cmdVistos', '[]')); } catch (e) {}
                 if (!Array.isArray(vistos)) vistos = [];
@@ -14770,52 +14801,197 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
   'use strict';
   const rnd = (a, b) => a + Math.random() * (b - a);
   const chance = (p) => Math.random() < p;
-  const PTR = Math.floor(Math.random() * 900) + 100;
 
-  const origDispatch = EventTarget.prototype.dispatchEvent;
-  function coords(el) {
+  function ehEventoMouse(ev) {
+    try {
+      if (typeof MouseEvent !== 'undefined' && ev instanceof MouseEvent) return true;
+    } catch (e) {}
+    const nome = ev && ev.constructor && ev.constructor.name;
+    return nome === 'MouseEvent' || nome === 'PointerEvent';
+  }
+
+  function alvosDispatch() {
+    const alvos = [];
+    const adicionar = (win) => {
+      try {
+        const proto = win && win.EventTarget && win.EventTarget.prototype;
+        if (!proto || typeof proto.dispatchEvent !== 'function') return;
+        if (alvos.some((a) => a.proto === proto)) return;
+        alvos.push({ proto, orig: proto.dispatchEvent });
+      } catch (e) {}
+    };
+    adicionar(window);
+    try {
+      for (let i = 0; i < window.frames.length; i++) adicionar(window.frames[i]);
+    } catch (e) {}
+    return alvos;
+  }
+
+  function visto(ctx, el, tipo) {
+    const s = ctx.vistos.get(el);
+    return !!s && s.has(tipo);
+  }
+  function marcar(ctx, el, tipo) {
+    let s = ctx.vistos.get(el);
+    if (!s) { s = new Set(); ctx.vistos.set(el, s); }
+    s.add(tipo);
+  }
+
+  function coordsDe(el, ev, ctx) {
+    const x = Number(ev.clientX), y = Number(ev.clientY);
+    if (Number.isFinite(x) && Number.isFinite(y) && (x !== 0 || y !== 0)) {
+      const ponto = { x, y };
+      if (el) ctx.pontos.set(el, ponto);
+      return ponto;
+    }
+    if (el && ctx.pontos.has(el)) return ctx.pontos.get(el);
+    if (!el || typeof el.getBoundingClientRect !== 'function') return null;
     const r = el.getBoundingClientRect();
     if (!r.width || !r.height) return null;
-    return {
+    const ponto = {
       x: Math.round(r.left + r.width * (0.35 + Math.random() * 0.3)),
       y: Math.round(r.top + r.height * (0.35 + Math.random() * 0.3)),
     };
-  }
-  function opts(ev, c) {
-    return {
-      bubbles: ev.bubbles, cancelable: ev.cancelable, composed: ev.composed,
-      pointerId: PTR, isPrimary: true, pointerType: 'mouse',
-      button: ev.button, buttons: ev.buttons,
-      clientX: c.x, clientY: c.y, screenX: c.x, screenY: c.y, view: window,
-    };
+    ctx.pontos.set(el, ponto);
+    return ponto;
   }
 
-  EventTarget.prototype.dispatchEvent = function (ev) {
+  function iniciarEvento(ev, c) {
+    const tipo = ev.type;
+    const down = /down$/.test(tipo);
+    const up = /up$/.test(tipo) || tipo === 'click' || tipo === 'dblclick' || tipo === 'auxclick';
+    let buttons = ev.buttons;
+    if (down && !buttons) buttons = 1;
+    if (up && buttons == null) buttons = 0;
+    let offX = 0, offY = 0;
     try {
-      if ((ev instanceof PointerEvent || ev instanceof MouseEvent) && this instanceof Element && ev.isTrusted === false) {
-        const c = coords(this);
-        if (c) {
-          const Ctor = ev instanceof PointerEvent ? PointerEvent : MouseEvent;
-          if (ev.type === 'pointerdown' || ev.type === 'mousedown') {
-            const pre = ev.type === 'pointerdown' ? 'pointerover' : 'mouseover';
-            const mov = ev.type === 'pointerdown' ? 'pointermove' : 'mousemove';
-            const o = opts(ev, c);
-            origDispatch.call(this, new Ctor(pre, o));
-            origDispatch.call(this, new Ctor(mov, o));
+      const view = ev.view;
+      if (view && Number.isFinite(view.screenX)) { offX = view.screenX; offY = view.screenY; }
+      else { offX = Number(window.screenX) || 0; offY = Number(window.screenY) || 0; }
+    } catch (e) {}
+    const init = {
+      bubbles: ev.bubbles, cancelable: ev.cancelable, composed: ev.composed,
+      view: ev.view || window,
+      detail: ev.detail || (tipo === 'click' ? 1 : 0),
+      relatedTarget: ev.relatedTarget ?? null,
+      screenX: (ev.screenX || ev.screenY) ? ev.screenX : c.x + offX,
+      screenY: (ev.screenX || ev.screenY) ? ev.screenY : c.y + offY,
+      clientX: c.x, clientY: c.y,
+      ctrlKey: !!ev.ctrlKey, shiftKey: !!ev.shiftKey, altKey: !!ev.altKey, metaKey: !!ev.metaKey,
+      button: Number.isFinite(ev.button) ? ev.button : 0,
+      buttons,
+    };
+    const ehPointer = (typeof PointerEvent !== 'undefined' && ev instanceof PointerEvent) ||
+      !!(ev.constructor && ev.constructor.name === 'PointerEvent');
+    if (ehPointer) {
+      init.pointerId = 1;
+      init.pointerType = ev.pointerType || 'mouse';
+      init.isPrimary = true;
+      init.width = ev.width ?? 1;
+      init.height = ev.height ?? 1;
+      init.pressure = ev.pressure || (down ? 0.5 : 0);
+      init.tangentialPressure = ev.tangentialPressure || 0;
+      init.tiltX = ev.tiltX || 0;
+      init.tiltY = ev.tiltY || 0;
+      init.twist = ev.twist || 0;
+    }
+    return init;
+  }
+
+  function despachar(orig, alvo, ev, ctx) {
+    if (!ev || ev.isTrusted || typeof ev.type !== 'string' || !ehEventoMouse(ev)) return orig.call(alvo, ev);
+    const el = alvo && alvo.nodeType === 1 ? alvo : (ev.target && ev.target.nodeType === 1 ? ev.target : null);
+    const c = coordsDe(el, ev, ctx);
+    if (!c) return orig.call(alvo, ev);
+    const Ctor = ev.constructor;
+    if (typeof Ctor !== 'function') return orig.call(alvo, ev);
+    const init = iniciarEvento(ev, c);
+    const tipo = ev.type;
+    if (el) {
+      const pointer = /^pointer/.test(tipo);
+      const mouse = /^mouse/.test(tipo);
+      const pre = pointer ? 'pointerover' : mouse ? 'mouseover' : '';
+      const mov = pointer ? 'pointermove' : mouse ? 'mousemove' : '';
+      if (pre && tipo === mov) {
+        if (!visto(ctx, el, pre)) {
+          const initOver = Object.assign({}, init, { buttons: 0, pressure: 0 });
+          orig.call(alvo, new Ctor(pre, initOver));
+          marcar(ctx, el, pre);
+        }
+      } else if (pre && (tipo === 'pointerdown' || tipo === 'mousedown')) {
+        if (!visto(ctx, el, mov)) {
+          const initOver = Object.assign({}, init, { buttons: 0, pressure: 0 });
+          if (!visto(ctx, el, pre)) {
+            orig.call(alvo, new Ctor(pre, initOver));
+            marcar(ctx, el, pre);
           }
-          return origDispatch.call(this, new Ctor(ev.type, opts(ev, c)));
+          orig.call(alvo, new Ctor(mov, initOver));
+          marcar(ctx, el, mov);
+        } else if (!visto(ctx, el, pre)) {
+          const initOver = Object.assign({}, init, { buttons: 0, pressure: 0 });
+          orig.call(alvo, new Ctor(pre, initOver));
+          marcar(ctx, el, pre);
         }
       }
-    } catch (e) {}
-    return origDispatch.call(this, ev);
-  };
+      marcar(ctx, el, tipo);
+    }
+    return orig.call(alvo, new Ctor(tipo, init));
+  }
+
+  let profundidade = 0;
+  function executarHumano(fn) {
+    if (typeof fn !== 'function') return;
+    if (profundidade > 0) {
+      profundidade++;
+      try { return fn(); } finally { profundidade--; }
+    }
+    const alvos = alvosDispatch();
+    if (!alvos.length) return fn();
+    const ctx = { vistos: new WeakMap(), pontos: new WeakMap() };
+    profundidade++;
+    for (const a of alvos) {
+      a.proto.dispatchEvent = function (ev) {
+        try { return despachar(a.orig, this, ev, ctx); }
+        catch (e) { return a.orig.call(this, ev); }
+      };
+    }
+    try { return fn(); }
+    finally {
+      for (const a of alvos) { try { a.proto.dispatchEvent = a.orig; } catch (e) {} }
+      profundidade--;
+    }
+  }
+
+  let vtEnvolvido = false;
+  function envolverVTAHK() {
+    if (vtEnvolvido) return;
+    const A = typeof window !== 'undefined' ? window.VTAHK : null;
+    if (!A) return;
+    const indices = { clique: 1, menuContexto: 1, cliquePonto: 3, tecla: 2, teclaDown: 2, teclaUp: 2 };
+    let algum = false;
+    for (const [nome, indice] of Object.entries(indices)) {
+      const orig = A[nome];
+      if (typeof orig !== 'function') continue;
+      A[nome] = function (...args) {
+        const falha = args[indice];
+        if (typeof falha === 'function') args[indice] = (...a) => executarHumano(() => falha(...a));
+        return orig.apply(this, args);
+      };
+      algum = true;
+    }
+    if (algum) vtEnvolvido = true;
+  }
 
   function acharRuntime() {
     return window.VTRuntime || window.vtRuntime || window.ARCCompletoRuntime || null;
   }
 
+  envolverVTAHK();
+  const ATIVIDADES_PAUSA_SEGURAS = new Set(['globais', 'mapa', 'upar', 'chefesXP']);
+
   const iv = setInterval(() => {
     const RT = acharRuntime();
+    envolverVTAHK();
     if (!RT || RT.__vtHum) return;
     RT.__vtHum = true;
     clearInterval(iv);
@@ -14840,29 +15016,48 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
       };
     } catch (e) {}
 
+    const pausaSegura = () => {
+      try {
+        const core = RT.core, cfg = core && core.cfg;
+        if (!cfg || !cfg.ligado) return false;
+        if (core.bloqueado && core.bloqueado()) return false;
+        if (core.emEncontro && core.emEncontro()) return false;
+        if (RT.emEncontro && RT.emEncontro()) return false;
+        const atividade = RT.atividadeAtual ? RT.atividadeAtual() : '';
+        return ATIVIDADES_PAUSA_SEGURAS.has(atividade);
+      } catch (e) { return false; }
+    };
     const pausa = () => {
       setTimeout(() => {
         try {
-          const core = RT.core;
-          const ok = core && core.cfg && core.cfg.ligado && !(core.bloqueado && core.bloqueado());
-          if (ok && typeof core.pausar === 'function' && typeof core.retomar === 'function') {
+          const core = RT.core, cfg = core && core.cfg;
+          if (pausaSegura() && typeof core.pausar === 'function' && typeof core.retomar === 'function') {
             const ms = Math.round(rnd(1500, 9000));
             if (typeof RT.log === 'function') RT.log('Humanizador: pausa de ' + (ms / 1000).toFixed(1) + 's');
-            core.pausar();
-            setTimeout(() => { try { core.retomar(); } catch (e) {} pausa(); }, ms);
+            // Pausa temporária sem alternar()/salvar(): não grava ligado=false em vtCfg nem para os motores.
+            cfg.ligado = false;
+            setTimeout(() => {
+              try { if (cfg.ligado === false) cfg.ligado = true; } catch (e) {}
+              pausa();
+            }, ms);
           } else pausa();
         } catch (e) { pausa(); }
       }, rnd(90000, 300000));
     };
     pausa();
 
-    setInterval(() => {
+    const atualizarLimites = () => {
       try {
         const cfg = RT.core && RT.core.cfg;
         if (!cfg) return;
-        cfg.hp = Math.round(rnd(58, 76));
-        cfg.mp = Math.round(rnd(40, 62));
+        const hpBase = Number(cfg.hp), mpBase = Number(cfg.mp);
+        RT.limitesHumanos = {
+          hp: hpBase > 0 ? Math.round(rnd(58, 76)) : hpBase,
+          mp: mpBase > 0 ? Math.round(rnd(40, 62)) : mpBase,
+        };
       } catch (e) {}
-    }, 45000);
+    };
+    atualizarLimites();
+    setInterval(atualizarLimites, 45000);
   }, 500);
 })();

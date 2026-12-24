@@ -178,9 +178,12 @@
         const livre = (k) => agora() >= (proxima[k] || 0);
         const usar = (k, el) => { clicar(el); proxima[k] = agora() + 700 + Math.random() * 500; };
         const clicar = (el) => {
-            const o = { bubbles: true, cancelable: true, pointerId: 1, isPrimary: true, button: 0 };
-            for (const t of ['pointerdown', 'mousedown', 'pointerup', 'mouseup']) el.dispatchEvent(t.startsWith('pointer') ? new root.PointerEvent(t, o) : new root.MouseEvent(t, o));
-            el.click();
+            const sintetico = () => {
+                const o = { bubbles: true, cancelable: true, pointerId: 1, isPrimary: true, button: 0 };
+                for (const t of ['pointerdown', 'mousedown', 'pointerup', 'mouseup']) el.dispatchEvent(t.startsWith('pointer') ? new root.PointerEvent(t, o) : new root.MouseEvent(t, o));
+                el.click();
+            };
+            VTAHK.clique(el, sintetico);
         };
         const pronta = (b) => b && !b.disabled && !b.classList.contains('zero') && !b.classList.contains('rcb-recarga');
         const teclas = (s) => String(s || '').split(',').map(x => x.trim().toUpperCase()).filter(Boolean);
@@ -373,7 +376,7 @@
             const a = doc.createElement('a');
             a.href = URL.createObjectURL(blob);
             a.download = 'ARC-Dungeon-' + new Date(run.inicio).toISOString().replace(/[:.]/g, '-') + '.json';
-            doc.body.appendChild(a); a.click(); a.remove();
+            doc.body.appendChild(a); VTAHK.clique(a); a.remove();
             setTimeout(() => URL.revokeObjectURL(a.href), 30000);
             mostrar();
         };

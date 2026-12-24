@@ -542,7 +542,7 @@
         function fechar(el) {
             const x = botao(/^(fechar|[×✕✖x])$/i,el) || [...el.querySelectorAll('[title],span,div')].find(n=>vis(n)&&/^[×✕✖]$/.test(texto(n)));
             if (!x) return false;
-            x.click(); return true;
+            VTAHK.clique(x); return true;
         }
         // Converte um ponto do chão (x, z do mundo) em coordenadas do canvas pela
         // câmera do HD2D. null quando o HD2D está desligado ou o ponto sai da tela.
@@ -599,11 +599,14 @@
             if(!alvo || (alvo!==c && alvo.tagName!=='CANVAS') || x<24 || y<24 || x>w.innerWidth-24 || y>w.innerHeight-24) return false;
             const fr=f.getBoundingClientRect();
             if(doc.elementFromPoint(fr.left+x,fr.top+y)!==f) return false;
-            for (const type of ['pointermove','mousemove','pointerdown','mousedown','pointerup','mouseup','click']) {
-                const E = type.startsWith('pointer') ? w.PointerEvent : w.MouseEvent;
-                alvo.dispatchEvent(new E(type,{view:w,bubbles:true,cancelable:true,clientX:x,clientY:y,button:0,
-                    buttons:type.endsWith('down')?1:0,pointerType:'mouse',pointerId:1,isPrimary:true}));
-            }
+            const sintetico = () => {
+                for (const type of ['pointermove','mousemove','pointerdown','mousedown','pointerup','mouseup','click']) {
+                    const E = type.startsWith('pointer') ? w.PointerEvent : w.MouseEvent;
+                    alvo.dispatchEvent(new E(type,{view:w,bubbles:true,cancelable:true,clientX:x,clientY:y,button:0,
+                        buttons:type.endsWith('down')?1:0,pointerType:'mouse',pointerId:1,isPrimary:true}));
+                }
+            };
+            VTAHK.cliquePonto(w, x, y, sintetico);
             return true;
         }
         // Uma ação por ciclo permite interromper a troca se um chefe aparecer.
@@ -611,9 +614,9 @@
         function cancelarTroca(){
             if(!troca)return;
             const nao=doc.querySelector('#srvConf .srv-nao');
-            if(vis(nao))nao.click();
+            if(vis(nao))VTAHK.clique(nao);
             const x=doc.querySelector('.srv-win .srv-x');
-            if(vis(x))x.click();
+            if(vis(x))VTAHK.clique(x);
             troca=null;
         }
         function trocarServidor(permitir=()=>true){
@@ -640,13 +643,13 @@
             if(troca.destino===undefined){
                 itens.sort((a,b)=>+a.dataset.srv-+b.dataset.srv);
                 const item=itens.find(b=>+b.dataset.srv>atual)||itens[0];
-                troca.destino=+item.dataset.srv;item.click();return 'aguardando';
+                troca.destino=+item.dataset.srv;VTAHK.clique(item);return 'aguardando';
             }
             const item=itens.find(b=>+b.dataset.srv===troca.destino);
             if(!item?.classList.contains('sel'))return 'aguardando';
             if(!troca.entrou){
                 const entrar=doc.querySelector('.srv-win .srv-entrar');
-                if(vis(entrar) && !entrar.disabled){troca.entrou=true;entrar.click();}
+                if(vis(entrar) && !entrar.disabled){troca.entrou=true;VTAHK.clique(entrar);}
                 return 'aguardando';
             }
             const sim=doc.querySelector('#srvConf .srv-sim');
@@ -654,7 +657,7 @@
             if(texto(sim)!=='Trocar' || texto(doc.querySelector('#srvConf .srv-h'))!=='Trocar de servidor')
                 return fim('indisponivel');
             if(!permitir())return fim('semTempo');
-            troca.enviada=true;sim.click();return 'aguardando';
+            troca.enviada=true;VTAHK.clique(sim);return 'aguardando';
         }
         return {
             trocarServidor,cancelarTroca,
@@ -686,15 +689,15 @@
                 if(painel()){abertura='painel Profissões aberto; aguardando dados';return;}
                 if(agora()-abriuEm<1500)return;
                 const profissao=[...doc.querySelectorAll('button.rtp-prof')].find(vis) || botao(/^Profissões$/i);
-                if(profissao && !profissao.disabled){profissao.click();abriuEm=agora();abertura='aguardando painel Profissões';return;}
+                if(profissao && !profissao.disabled){VTAHK.clique(profissao);abriuEm=agora();abertura='aguardando painel Profissões';return;}
                 const menu=[...doc.querySelectorAll('button.rtp-menu')].find(vis) || botao(/^Menu(?: \(Esc\))?$/i);
                 if(typeof jogo?.ARC_PROF?.abrir==='function'){
                     const caixa=doc.querySelector('#rtpMenu');
-                    if(vis(caixa) && !caixa.classList.contains('rml-sai') && menu)menu.click();
+                    if(vis(caixa) && !caixa.classList.contains('rml-sai') && menu)VTAHK.clique(menu);
                     jogo.ARC_PROF.abrir('min');abriuEm=agora();abertura='aguardando dados da Mineração';return;
                 }
                 if(vis(doc.querySelector('#rtpMenu'))){abertura='menu aberto, mas Profissões não está disponível';return;}
-                if(menu && !menu.disabled){menu.click();abriuEm=agora();abertura='aguardando botão Profissões no menu';return;}
+                if(menu && !menu.disabled){VTAHK.clique(menu);abriuEm=agora();abertura='aguardando botão Profissões no menu';return;}
                 abertura='não encontrei o botão Menu nem a abertura de Profissões';
             },
             diagnosticoAbertura:()=>abertura,
@@ -716,9 +719,9 @@
             },
             prepararPainel(el){
                 const min=[...el.querySelectorAll('button.fx')].find(b=>/^Mineração(?:\s|Nv|$)/i.test(texto(b.querySelector('.fx-top b')||b)));
-                if(vis(min) && !min.classList.contains('on')){min.click();return false;}
+                if(vis(min) && !min.classList.contains('on')){VTAHK.clique(min);return false;}
                 const inicio=el.querySelector('.pr-aba[data-sub="inicio"]');
-                if(vis(inicio) && !inicio.classList.contains('on')){inicio.click();return false;}
+                if(vis(inicio) && !inicio.classList.contains('on')){VTAHK.clique(inicio);return false;}
                 return true;
             },
             agendaChefes:()=>lerAgendaChefes(doc,agora()),
@@ -739,8 +742,8 @@
                 if(vis(janelaOsric) && /Osric/i.test(texto(janelaOsric)))fechar(janelaOsric);
                 const el=painel();if(el)fechar(el);
             },
-            viajar(el){const b=botao(/^Ir para as Minas Profundas$/i,el);if(!b||b.disabled)return false;b.click();return true;},
-            comprar(el){const b=botao(/^Comprar picareta$/i,el);if(!b||b.disabled)return false;b.click();return true;}
+            viajar(el){const b=botao(/^Ir para as Minas Profundas$/i,el);if(!b||b.disabled)return false;VTAHK.clique(b);return true;},
+            comprar(el){const b=botao(/^Comprar picareta$/i,el);if(!b||b.disabled)return false;VTAHK.clique(b);return true;}
         };
     }
     // As médias incluem tentativas sem minério. Só a ficha real libera outro nível.
@@ -978,7 +981,7 @@
                 if(!permitido() || !runtime.canAct(modo))return;
                 pendente={t};espera=t+3000;
                 dizer('aguardando confirmação do conserto · '+valor+' de ouro');
-                b.click();
+                VTAHK.clique(b);
                 runtime.log('Mineração · solicitei conserto com Osric por '+valor+' de ouro.');
                 return;
             }

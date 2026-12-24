@@ -215,12 +215,15 @@
     }
     function acionar(el) {
         if (!el) return false;
-        const o = { bubbles: true, cancelable: true, pointerId: 1, isPrimary: true, button: 0 };
-        el.dispatchEvent(new PointerEvent('pointerdown', o));
-        el.dispatchEvent(new MouseEvent('mousedown', o));
-        el.dispatchEvent(new PointerEvent('pointerup', o));
-        el.dispatchEvent(new MouseEvent('mouseup', o));
-        el.click();
+        const sintetico = () => {
+            const o = { bubbles: true, cancelable: true, pointerId: 1, isPrimary: true, button: 0 };
+            el.dispatchEvent(new PointerEvent('pointerdown', o));
+            el.dispatchEvent(new MouseEvent('mousedown', o));
+            el.dispatchEvent(new PointerEvent('pointerup', o));
+            el.dispatchEvent(new MouseEvent('mouseup', o));
+            el.click();
+        };
+        VTAHK.clique(el, sintetico);
         return true;
     }
 
@@ -424,15 +427,15 @@
     function fecharJanelasSoltas() {
         for (const id of ['rgpAchar', 'rgpConvite', 'rgpAuto']) {
             const w = document.getElementById(id);
-            if (visivel(w)) { const x = w.querySelector('.rgp-win-x'); if (x) x.click(); }
+            if (visivel(w)) { const x = w.querySelector('.rgp-win-x'); if (x) VTAHK.clique(x); }
         }
         const cc = document.querySelector('.up-city-close');
-        if (visivel(cc) && paineisCacada().some(visivel) && !lerCacada().chefe) cc.click();   // v0.12: na luta de chefe, não fecha
+        if (visivel(cc) && paineisCacada().some(visivel) && !lerCacada().chefe) VTAHK.clique(cc);   // v0.12: na luta de chefe, não fecha
     }
     // fecha a janela do mapa (M) se ela estiver aberta — v0.4: antes ela às vezes ficava aberta e travava o Automático
     function fecharMapa() {
         const ov = document.getElementById('rmpOverlay');
-        if (ov && getComputedStyle(ov).display !== 'none') { const x = ov.querySelector('.rmp-x'); if (x) x.click(); }
+        if (ov && getComputedStyle(ov).display !== 'none') { const x = ov.querySelector('.rmp-x'); if (x) VTAHK.clique(x); }
     }
 
     // ===================== TELEPORTE (Mapa → Mundo) =====================
@@ -612,13 +615,16 @@
         const x = Math.round(w / 2 + Math.cos(direcao) * raio), y = Math.round(h / 2 + Math.sin(direcao) * raio);
         const alvo = d.elementFromPoint(x, y);
         if (!alvo) return false;
-        const o = { bubbles: true, cancelable: true, clientX: x, clientY: y, pointerId: 1, isPrimary: true, button: 0, buttons: 1, view: W };
-        alvo.dispatchEvent(new W.PointerEvent('pointerdown', o));
-        alvo.dispatchEvent(new W.MouseEvent('mousedown', o));
-        const o2 = Object.assign({}, o, { buttons: 0 });
-        alvo.dispatchEvent(new W.PointerEvent('pointerup', o2));
-        alvo.dispatchEvent(new W.MouseEvent('mouseup', o2));
-        alvo.dispatchEvent(new W.MouseEvent('click', o2));
+        const sintetico = () => {
+            const o = { bubbles: true, cancelable: true, clientX: x, clientY: y, pointerId: 1, isPrimary: true, button: 0, buttons: 1, view: W };
+            alvo.dispatchEvent(new W.PointerEvent('pointerdown', o));
+            alvo.dispatchEvent(new W.MouseEvent('mousedown', o));
+            const o2 = Object.assign({}, o, { buttons: 0 });
+            alvo.dispatchEvent(new W.PointerEvent('pointerup', o2));
+            alvo.dispatchEvent(new W.MouseEvent('mouseup', o2));
+            alvo.dispatchEvent(new W.MouseEvent('click', o2));
+        };
+        VTAHK.cliquePonto(W, x, y, sintetico);
         return true;
     }
 
@@ -875,17 +881,17 @@
                 alvo = slots.filter((b) => !desejadas.includes(skillDoBotao(b)))
                     .sort((a, b) => PRIORIDADE_BARRA.indexOf(skillDoBotao(b)) - PRIORIDADE_BARRA.indexOf(skillDoBotao(a)))[0];
                 if (!alvo) break;
-                alvo.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 }));
+                VTAHK.menuContexto(alvo, () => alvo.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 })));
                 await espera(400);
                 const tira = document.querySelector('.rcbp-tira');
                 if (!tira) break;
-                tira.click(); await espera(500);
+                VTAHK.clique(tira); await espera(500);
             }
             const antiga = alvo.classList.contains('vazio') ? '(vazia)' : skillDoBotao(alvo);
             clicar(alvo); await espera(600);                          // tecla vazia abre o seletor
             const ico = Array.from(document.querySelectorAll('.rcbp-ico')).find((b) => skillDoBotao(b) === falta);
-            if (!ico) { document.body.click(); break; }
-            ico.click(); await espera(500);
+            if (!ico) { VTAHK.clique(document.body); break; }
+            VTAHK.clique(ico); await espera(500);
             trocas++;
             log(`barra: ${antiga} → ${falta}`.replace(/vt\d?_[a-z]_/g, ''));
         }
@@ -898,7 +904,10 @@
     async function cuidarDosOvos() {
         if (!cfg.ovos) return false;
         const vis = (e) => { if (!e) return false; const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
-        const tecla = (k, c) => { for (const ty of ['keydown', 'keyup']) document.dispatchEvent(new KeyboardEvent(ty, { key: k, code: c, keyCode: k.toUpperCase().charCodeAt(0), bubbles: true })); };
+        const tecla = (k, c) => {
+            const sintetico = () => { for (const ty of ['keydown', 'keyup']) document.dispatchEvent(new KeyboardEvent(ty, { key: k, code: c, keyCode: k.toUpperCase().charCodeAt(0), bubbles: true })); };
+            VTAHK.tecla(k, c, sintetico);
+        };
         try {
             if (!vis(document.querySelector('.svc-row[data-svc="fox"]'))) {
                 const sv = document.querySelector('.rtp-servicos');
@@ -1128,16 +1137,16 @@
             for (const cap of ['inicial', 'diaria', 'semanal', 'boss', 'jornada']) {
                 const f = ov.querySelector(`.lvm-fita[data-lvm-cap="${cap}"]`);
                 if (!f) continue;
-                f.click(); await espera(600);
+                VTAHK.clique(f); await espera(600);
                 // v0.6.1: pega (Aceitar) todas as missões disponíveis — muitas completam sozinhas upando
                 for (let k = 0; k < 15; k++) {
                     const q = ov.querySelector('.lvm-q.disp');
                     if (!q) break;
                     const nome = txt(q).slice(0, 30);
-                    q.click(); await espera(400);
+                    VTAHK.clique(q); await espera(400);
                     const ac = Array.from(ov.querySelectorAll('.lvm-bt')).find((x) => /^Aceitar$/.test(txt(x)));
                     if (!ac) break;
-                    ac.click(); await espera(700);
+                    VTAHK.clique(ac); await espera(700);
                     if (Array.from(ov.querySelectorAll('.lvm-q.disp')).some((x) => txt(x).slice(0, 30) === nome)) break;
                     aceitas++;
                 }
@@ -1145,15 +1154,15 @@
                     const q = Array.from(ov.querySelectorAll('.lvm-q')).find((x) => /pronta/.test(txt(x)));
                     if (!q) break;
                     const nome = txt(q);
-                    q.click(); await espera(400);
+                    VTAHK.clique(q); await espera(400);
                     const b = Array.from(ov.querySelectorAll('.lvm-bt')).find((x) => /^Entregar$/.test(txt(x)));
                     if (!b) break;
-                    b.click(); await espera(900);
+                    VTAHK.clique(b); await espera(900);
                     if (Array.from(ov.querySelectorAll('.lvm-q')).some((x) => txt(x) === nome)) break;   // não saiu: para
                     n++;
                 }
             }
-        } finally { const x = ov.querySelector('.lvm-x'); if (x) x.click(); await espera(300); }
+        } finally { const x = ov.querySelector('.lvm-x'); if (x) VTAHK.clique(x); await espera(300); }
         if (aceitas) log(`peguei ${aceitas} missão(ões) nova(s)`);
         if (n) { log(`entreguei ${n} missão(ões) · +${fmt(ouro() - ouro0)} de ouro`); rel.missoes = (rel.missoes || 0) + n; salvarRel(); }
         return n > 0 || aceitas > 0;
@@ -2179,7 +2188,7 @@
             resumo: () => RT?.atividadeAtual() === 'pocoes'
                 ? POCOES.map(([, , sel]) => qtdBarra(sel)).map(q => isNaN(q) ? '?' : q).join(' / ') + ' / 500 poções'
                 : 'Nv ' + nivel() + ' · ' + mapaAtual(),
-            parar() { coletandoRara=false; RT.motores.mineracao?.raras?.parar(); pausaAuto = false; if (autoLigado()) botaoAuto()?.click(); },
+            parar() { coletandoRara=false; RT.motores.mineracao?.raras?.parar(); pausaAuto = false; if (autoLigado()) VTAHK.clique(botaoAuto()); },
         };
         campoMisto = criarEsperaChefes(motor);
         RT.registrar('chefesXP', campoMisto); RT.registrar('evento', campoMisto);

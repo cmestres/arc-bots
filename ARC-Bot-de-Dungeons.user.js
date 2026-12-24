@@ -116,14 +116,19 @@
   function tecla(k, curando = false) {
     if (RT && !(curando ? RT.enabled('dungeon') && !RT.core.captcha() : RT.canAct('dungeon'))) return;
     const c = /^\d$/.test(k) ? 'Digit' + k : 'Key' + k.toUpperCase();
-    for (const t of ['keydown', 'keyup']) doc.dispatchEvent(new root.KeyboardEvent(t, { key: k, code: c, keyCode: k.toUpperCase().charCodeAt(0), which: k.toUpperCase().charCodeAt(0), bubbles: true }));
+    const sintetico = () => { for (const t of ['keydown', 'keyup']) doc.dispatchEvent(new root.KeyboardEvent(t, { key: k, code: c, keyCode: k.toUpperCase().charCodeAt(0), which: k.toUpperCase().charCodeAt(0), bubbles: true })); };
+    VTAHK.tecla(k, c, sintetico);
   }
   // setas seguradas (andar)
   const seguradas = new Set();
   function segura(ks) {
     if (RT && !RT.canAct('dungeon')) ks = [];
     const f = campo(); const alvos = f ? [doc, f.document] : [doc];
-    const ev = (t, k) => { for (const tg of alvos) tg.dispatchEvent(new root.KeyboardEvent(t, { key: k, code: k, bubbles: true })); };
+    const ev = (t, k) => {
+      const sintetico = () => { for (const tg of alvos) tg.dispatchEvent(new root.KeyboardEvent(t, { key: k, code: k, bubbles: true })); };
+      if (t === 'keydown') VTAHK.teclaDown(k, k, sintetico);
+      else VTAHK.teclaUp(k, k, sintetico);
+    };
     for (const k of [...seguradas]) if (!ks.includes(k)) { ev('keyup', k); seguradas.delete(k); }
     for (const k of ks) if (!seguradas.has(k)) { ev('keydown', k); seguradas.add(k); }
   }
@@ -299,7 +304,7 @@
     segura([]); if (C.d.auto) C.V.auto(false);
     D.alvo = null; D.rota = null; D.ultPos = null; D.semAlvoT = 0;
     if (agora() - (D.entradaT ?? -Infinity) >= 3000) {
-      D.entradaT = agora(); b.click(); log('Galeria: entrando pela Entrada B liberada pelo jogo');
+      D.entradaT = agora(); VTAHK.clique(b); log('Galeria: entrando pela Entrada B liberada pelo jogo');
     }
     status = 'Galeria: aguardando a Entrada B';
     return true;
@@ -706,10 +711,10 @@
     // painel de vitória (100%): botão "Sair da ..." que NÃO é o do HUD
     const hud = doc.querySelector('.vt-chefe-hud');
     const bs = [...doc.querySelectorAll('button')].filter(b => b.offsetParent && /^Sair d/i.test(b.textContent.trim()) && !(hud && hud.contains(b)));
-    if (bs.length) { bs[0].click(); return true; }
+    if (bs.length) { VTAHK.clique(bs[0]); return true; }
     return false;
   }
-  function clicaDestravar() { const b = [...doc.querySelectorAll('.vt-chefe-hud button')].find(b => /Destravar/i.test(b.textContent)); if (b && !b.disabled) { b.click(); return true; } return false; }
+  function clicaDestravar() { const b = [...doc.querySelectorAll('.vt-chefe-hud button')].find(b => /Destravar/i.test(b.textContent)); if (b && !b.disabled) { VTAHK.clique(b); return true; } return false; }
 
   let status = '';
   // Desistir de uma partida. Em Chefes + Dungeon o bot sai da Dungeon e volta aos chefes;
@@ -731,7 +736,7 @@
     if (!box || box.offsetParent === null) return false;
     if (!/sair|abandon|deixar|tumba|dungeon|masmorra|galeria|fornalha/i.test(box.innerText || box.textContent || '')) return false;
     const sim = box.querySelector('#cfmYes'); if (!sim) return false;
-    sim.click(); return true;
+    VTAHK.clique(sim); return true;
   }
   function sairDesistindo(C) {
     segura([]); if (C.d.auto) C.V.auto(false);
@@ -899,7 +904,7 @@
     for (const [ux, uy] of dirs) { const p = { x: a.x+ux*48, y: a.y+uy*48 }; if (livre(p.x, p.y)) return p; }
     return null;
   }
-  function passoDg() {
+  async function passoDg() {
     const C = ctx(); if (!C || !C.M.dungeon) return;
     if (D.saindo) return sairDesistindo(C);
     if (DUNGEONS[cfg.dungeon]?.objetos && (!C.mini || C.M === C.base)) { pausarDg(C, 'Tumba: leitura do mapa ao vivo indisponível'); return; }
@@ -948,7 +953,7 @@
     // 1.9.0: nas Dungeons que o bot conhece (Tumba, Galeria, Fornalha) quem decide é o planejador
     // de objetivos. A gravação vira conhecimento (onde você ficou ao quebrar cada parede), não roteiro.
     // A rota gravada só conduz Dungeons sem perfil automático.
-    if (!DUNGEONS[cfg.dungeon] && seguirModelo(C)) return;
+    if (!DUNGEONS[cfg.dungeon] && await seguirModelo(C)) return;
     if (D.alvo?.t === 'alavanca') return acionarAlavanca(C, D.alvo);
 
     // chegou em cima do alvo. Baú não muda "ativa": confere pelo contador "Baús N/8" do HUD
@@ -1018,21 +1023,27 @@
   // ---------- Rota gravada (modelo) ----------
   // Segue o trajeto da partida manual. Lutas continuam com o bloco de combate acima.
   // Terminada ou sem conseguir avançar, o motor automático assume o que faltar.
-  function botaoHud(textoBotao) {
+  async function botaoHud(textoBotao) {
     const alvo = String(textoBotao || '').replace(/\s+/g, ' ').trim().toLowerCase();
     const b = [...doc.querySelectorAll('.vt-chefe-hud button')].find(x => x.offsetParent !== null && !x.disabled &&
       (x.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase().includes(alvo));
-    if (b) b.click();
-    return !!b;
+    if (!b) return false;
+    VTAHK.clique(b);
+    const texto = () => (b.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase();
+    await VTAHK.aguardar(() => !b.isConnected || b.offsetParent === null || b.disabled || !texto().includes(alvo), 300);
+    return true;
   }
   function cliqueCampo(C, u, v) {
     const cv = [...C.f.document.querySelectorAll('canvas')].sort((a, b) => b.clientWidth * b.clientHeight - a.clientWidth * a.clientHeight)[0];
     if (!cv) return false;
     const r = cv.getBoundingClientRect(), x = r.left + u * r.width, y = r.top + v * r.height;
     const W = C.f;
-    const o = { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0, pointerId: 1, isPrimary: true };
-    for (const t of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'])
-      cv.dispatchEvent(t.startsWith('pointer') ? new W.PointerEvent(t, o) : new W.MouseEvent(t, o));
+    const sintetico = () => {
+      const o = { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0, pointerId: 1, isPrimary: true };
+      for (const t of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'])
+        cv.dispatchEvent(t.startsWith('pointer') ? new W.PointerEvent(t, o) : new W.MouseEvent(t, o));
+    };
+    VTAHK.cliquePonto(W, x, y, sintetico);
     return true;
   }
   function confirmado(C,obj) {
@@ -1111,7 +1122,7 @@
     return true;
   }
   const APOIO_MS = 12000;   // tempo que o automático tem para resolver um obstáculo da rota
-  function seguirModelo(C) {
+  async function seguirModelo(C) {
     if (!MOD || !modelos?.usar() || D.reproFim) return false;
     // Durante o apoio o automático age (quebráveis, alavancas, estátuas). Depois a rota repete o mesmo passo.
     if (D.reproApoioAte) {
@@ -1129,7 +1140,7 @@
     }
     const alvoRota = objetivoDaRota(C,D.repro.atual());
     if (alvoRota===true) return true;
-    const r = alvoRota==='bloqueado' ? 'travado' : D.repro.passo(C, { confirmado: obj=>confirmado(C,obj), andaAte, segura, log, destravar: clicaDestravar, botao: botaoHud, clique: (u, v) => cliqueCampo(C, u, v) });
+    const r = alvoRota==='bloqueado' ? 'travado' : await D.repro.passo(C, { confirmado: obj=>confirmado(C,obj), andaAte, segura, log, destravar: clicaDestravar, botao: botaoHud, clique: (u, v) => cliqueCampo(C, u, v) });
     if (r === 'travado') {
       const i = D.repro.indice();
       D.reproTravas = D.reproTravas || {};
@@ -1150,7 +1161,7 @@
   // 1.6.2: moeda, baú ou câmara a até ~250 px de caminho é pega na hora, sem a penalidade de prioridade.
   // Antes o bot largava o que estava ao lado para ir a uma alavanca longe e depois voltava.
   const PERTO_CUSTO = 250;
-  function sairDg() { const b = [...doc.querySelectorAll('.vt-chefe-hud button')].find(b => /^Sair/i.test(b.textContent.trim())); if (b) b.click(); }
+  function sairDg() { const b = [...doc.querySelectorAll('.vt-chefe-hud button')].find(b => /^Sair/i.test(b.textContent.trim())); if (b) VTAHK.clique(b); }
 
   // ====================== ENTRAR NA DUNGEON ======================
   function chavesTxt() { const e = [...doc.querySelectorAll('*')].find(e => e.children.length < 3 && !e.closest('#arc-dgbot') && /Chaves de hoje:\s*\d+\/\d+/.test(e.textContent || '') && e.textContent.length < 120); return e ? e.textContent : ''; }
@@ -1162,7 +1173,7 @@
     for (let i = 0; i < 20; i++) { await sleep(250); if ([...doc.querySelectorAll('.amk-carta')].some(c => c.offsetParent)) return true; }
     return false;
   }
-  function fechaModal() { const b = [...doc.querySelectorAll('button')].find(b => b.offsetParent && /^Fechar$/.test((b.getAttribute('aria-label') || b.title || b.textContent || '').trim())); if (b) b.click(); }
+  function fechaModal() { const b = [...doc.querySelectorAll('button')].find(b => b.offsetParent && /^Fechar$/.test((b.getAttribute('aria-label') || b.title || b.textContent || '').trim())); if (b) VTAHK.clique(b); }
 
   async function entrar() {
     const info = listaDgs()[cfg.dungeon]; if (!info) { log('dungeon desconhecida: ' + cfg.dungeon); return 'erro'; }
@@ -1171,15 +1182,19 @@
     const nome = info.nome.toUpperCase();
     const tiers = [...doc.querySelectorAll('*')].filter(e => e.children.length === 0 && e.offsetParent && /^TIER [1-4]$/i.test(e.textContent.trim()));
     for (const te of tiers) {
-      (te.closest('button') || te.parentElement).click(); await sleep(450);
-      const carta = [...doc.querySelectorAll('.amk-carta')].find(c => c.offsetParent && c.innerText.toUpperCase().includes(nome));
+      const cartaDaDungeon = () => [...doc.querySelectorAll('.amk-carta')].find(c => c.offsetParent && c.innerText.toUpperCase().includes(nome));
+      VTAHK.clique(te.closest('button') || te.parentElement);
+      const apareceu = await VTAHK.aguardar(() => !!cartaDaDungeon(), 300);
+      if (!apareceu) await sleep(150);
+      const carta = cartaDaDungeon();
       if (!carta) continue;
       const b = [...carta.querySelectorAll('button')].find(b => b.offsetParent);
       const txt = b ? b.textContent.trim() : '';
       if (!b || !/^Entrar$/i.test(txt)) { log(info.nome + ': ' + (txt || 'indisponível')); fechaModal(); return txt && /fechad/i.test(txt) ? 'fechada' : 'bloqueada'; }
       const ch = chavesRestantes();
       if (ch === 0) { fechaModal(); return 'semchave'; }
-      b.click(); log('entrando: ' + info.nome + (ch != null ? ' (chaves: ' + ch + ')' : ''));
+      VTAHK.clique(b); log('entrando: ' + info.nome + (ch != null ? ' (chaves: ' + ch + ')' : ''));
+      if (await VTAHK.aguardar(() => naDungeon(), 300)) return 'ok';
       for (let i = 0; i < 40; i++) { await sleep(500); if (naDungeon()) { return 'ok'; } }
       const t = [...doc.querySelectorAll('*')].filter(e => e.offsetParent && e.children.length === 0 && !e.closest('#arc-dgbot') && /chave/i.test(e.textContent) && e.textContent.length < 160).map(e => e.textContent.trim()).pop();
       fechaModal(); log('não entrou' + (t ? ': ' + t : '')); return /sem chave|acabaram|0\//i.test(t || '') ? 'semchave' : 'erro';
@@ -1210,7 +1225,9 @@
       if (naDungeon()) {
         if (!D && !suportada(cfg.dungeon)) return terminar('Essa dungeon ainda não é suportada no automático (grave um modelo no Aprendizado ou use a Assistência, F7).');
         if (!D) { novaDg(); est.runs++; salvaEst(); }
-        fase = 'dungeon'; passoDg(); return;
+        fase = 'dungeon'; ocupado = true;
+        try { await passoDg(); } finally { ocupado = false; }
+        return;
       }
       // fora da dungeon
       segura([]);

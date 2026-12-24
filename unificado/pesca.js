@@ -189,7 +189,7 @@
             if (!botao) return false;
             if (botao.classList.contains('on')) return true;
             const agora = now();
-            if (!botao.disabled && agora - ultimaTrocaIsca >= 500) { ultimaTrocaIsca = agora; botao.click(); }
+            if (!botao.disabled && agora - ultimaTrocaIsca >= 500) { ultimaTrocaIsca = agora; VTAHK.clique(botao); }
             return false;
         }
         function instalarHook() {
@@ -201,14 +201,14 @@
         }
         function entrar() {
             const sim = doc.querySelector('#cfmYes');
-            if (sim?.offsetParent && /Enseada dos Pescadores/i.test(doc.querySelector('.mkt-confirm-txt')?.textContent || '')) { sim.click(); return; }
+            if (sim?.offsetParent && /Enseada dos Pescadores/i.test(doc.querySelector('.mkt-confirm-txt')?.textContent || '')) { VTAHK.clique(sim); return; }
             const menu = doc.querySelector('.rtp-menu'), pesca = doc.querySelector('.rtp-pesca');
-            if (pesca && !pesca.offsetParent) menu?.click();
-            else pesca?.click();
+            if (pesca && !pesca.offsetParent) VTAHK.clique(menu);
+            else VTAHK.clique(pesca);
         }
         function parar() {
             if (modo === 'chefesPesca' && doc.querySelector('#cfmNo')?.offsetParent &&
-                /Enseada dos Pescadores/i.test(doc.querySelector('.mkt-confirm-txt')?.textContent || '')) doc.querySelector('#cfmNo').click();
+                /Enseada dos Pescadores/i.test(doc.querySelector('.mkt-confirm-txt')?.textContent || '')) VTAHK.clique(doc.querySelector('#cfmNo'));
             if (mapa()?.ativa()) mapa().para('pausado');
             if (modo === 'pesca') vazios.clear();
             ultimoProgresso = zeroDesde = null; lancou = false; checarIscas = 0; ultimaFase = '';
@@ -250,7 +250,7 @@
             }
             zeroDesde = null;
             if (modo === 'pesca' && !emCurso && runtime.core?.checarServicos?.()) return;
-            doc.querySelector('#cupBox .cup-x')?.click();
+            VTAHK.clique(doc.querySelector('#cupBox .cup-x'));
             if (!preparado) {
                 if (!runtime.prepararColeta()) { runtime.status('Confirmando que a Caçada parou'); return; }
                 if (!runtime.prepararModo()) { runtime.status(`Trocando para Build ${runtime.buildNecessaria()}`); return; }

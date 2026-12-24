@@ -2,6 +2,15 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.11
+
+- **Humanizador mais seguro:** o fallback sintético só humaniza os eventos criados pelo próprio bot, preserva as coordenadas informadas (`clientX/clientY`), usa `pointerId: 1` e o init completo de `MouseEvent`/`PointerEvent`. O patch global de `EventTarget.prototype.dispatchEvent` deixa de ficar ativo depois do fallback.
+- **Pausa do humanizador:** só acontece em espera/upar fora de chefe, dungeon, pesca, mineração e Sobrevivência; não grava mais `ligado=false` em `vtCfg` (uma recarga durante a pausa não desliga o bot). Vida e Mana voltam a usar o valor salvo em `vtCfg` como base: o humanizador varia o limite efetivo sem alterar o objeto de configuração.
+- **CAPTCHA:** o observador reconhece o desafio também em iframe e com o texto do bot legado, não fica mais preso em `aguardando_novo_captcha` em Upar/Pescaria/Farm de poções, dá 20 s de espera quando o desafio ainda está aberto e zera as tentativas/flags após o sucesso.
+- **Ponte da extensão:** o fallback de `GM_xmlhttpRequest` passa a expor `responseHeaders`, e a leitura de comandos usa o relógio local quando o cabeçalho `Date` não é exposto; os comandos antigos do ntfy (mais de 10 min) voltam a ser ignorados na extensão.
+- **Build:** a ponte AHK virou `unificado/ponte-ahk.js` e é incluída por `unificado/build.py`; as alterações de clique físico foram portadas para os módulos de origem, e `python unificado/build.py --check` volta a passar.
+- **Para atualizar:** instale ou atualize `arc-hardening/vtbox.js` (versão 3.43.11) no Tampermonkey, ou rode `python renomear.py` para regenerar o bundle da extensão e recarregue a vtbox em `chrome://extensions`. Sem mudanças em builds, tiers, pontos ou gastos de ouro.
+
 ## vtbox.js 3.43.10
 
 - **Cliques e teclas físicos via AutoHotkey:** a `arc-hardening/vtbox.js` agora envia os cliques, cliques direitos e teclas para `arc-hardening/arc-cliques.ahk` em `http://127.0.0.1:8766`, e o AHK executa o clique/tecla físico (`isTrusted`). Se o AHK não estiver rodando ou não responder em 500 ms, o bot usa o evento sintético antigo como fallback. Downloads, importação de arquivo e `document.body.click()` continuam sintéticos. Para usar, execute `arc-cliques.ahk` junto do jogo; sem mudanças em builds, tiers, pontos ou gastos de ouro.

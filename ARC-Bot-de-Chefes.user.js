@@ -118,12 +118,15 @@
         // 3.38.0: botões de fechar continuam valendo com o bot desligado, para não deixar Magnus, Fox ou Valtor abertos.
         if (RT && !cfg.ligado && !el?.matches?.('.up-city-close, .riv-x, .wb-x')) return false;
         if (!el) return false;
-        const o = { bubbles: true, cancelable: true, pointerId: 1, isPrimary: true, button: 0 };
-        el.dispatchEvent(new PointerEvent('pointerdown', o));
-        el.dispatchEvent(new MouseEvent('mousedown', o));
-        el.dispatchEvent(new PointerEvent('pointerup', o));
-        el.dispatchEvent(new MouseEvent('mouseup', o));
-        el.click();
+        const sintetico = () => {
+            const o = { bubbles: true, cancelable: true, pointerId: 1, isPrimary: true, button: 0 };
+            el.dispatchEvent(new PointerEvent('pointerdown', o));
+            el.dispatchEvent(new MouseEvent('mousedown', o));
+            el.dispatchEvent(new PointerEvent('pointerup', o));
+            el.dispatchEvent(new MouseEvent('mouseup', o));
+            el.click();
+        };
+        VTAHK.clique(el, sintetico);
         return true;
     }
 
@@ -213,12 +216,18 @@
     }
 
     // ===================== AÇÕES =====================
+    // Limite efetivo de poção: o humanizador varia Vida/Mana sem alterar cfg (o valor salvo continua o do jogador).
+    function limiteHumano(tipo) {
+        const h = RT?.limitesHumanos?.[tipo];
+        return Number.isFinite(h) ? h : cfg[tipo];
+    }
     // Só antecipa uma cura que o limite normal ainda não teria disparado.
     // Não grava o limite temporário em cfg e não depende do tier do personagem.
     // 2.13.0: vale para todos os chefes globais T3 ou acima, não só Lichmor e Vulkaris.
     function anteciparVidaT3(hp) {
-        if (!RT || !cfg.ligado || !cfg.usarPocoes || !(cfg.hp > 0) ||
-            !(hp >= cfg.hp && hp < cfg.hpT3 && cfg.hpT3 <= 100)) return false;
+        const limite = limiteHumano('hp');
+        if (!RT || !cfg.ligado || !cfg.usarPocoes || !(limite > 0) ||
+            !(hp >= limite && hp < cfg.hpT3 && cfg.hpT3 <= 100)) return false;
         if (!arenaT3()) return false;
         return qtdNaBarra('.rcb-pot.rcb-hp') > POCAO_MIN;
     }
@@ -258,8 +267,8 @@
         const hp = porcentagem('rpv-hp');
         if (!(hp > 0)) return; // poções não ressuscitam o herói
         const tipos = [
-            { nome: 'vida', barra: 'rpv-hp', botao: '.rcb-pot.rcb-hp', limite: anteciparVidaT3(hp) ? cfg.hpT3 : cfg.hp },
-            { nome: 'mana', barra: 'rpv-mp', botao: '.rcb-pot.rcb-mp', limite: cfg.mp },
+            { nome: 'vida', barra: 'rpv-hp', botao: '.rcb-pot.rcb-hp', limite: anteciparVidaT3(hp) ? cfg.hpT3 : limiteHumano('hp') },
+            { nome: 'mana', barra: 'rpv-mp', botao: '.rcb-pot.rcb-mp', limite: limiteHumano('mp') },
             { nome: 'resistência', barra: 'rpv-st', botao: '.rcb-pot.rcb-stp', limite: cfg.res },
         ];
         for (const t of tipos) {
@@ -885,7 +894,7 @@
                 return [txtC(b),b.title,b.getAttribute('aria-label')].some(v=>/^(?:fechar(?: cupom)?|×|✕|✖|x)$/i.test((v||'').trim()));
             });
             if(!fechar)continue;
-            fechar.click();
+            VTAHK.clique(fechar);
             setTimeout(()=>{
                 if(!el.isConnected||!visivel(el))evento('Fechei o Cupom Relâmpago');
             },300);
@@ -913,7 +922,10 @@
     async function cuidarDosOvos() {
         if (!cfg.ovos || !manutencaoPermitida()) return false;
         const vis = (e) => { if (!e) return false; const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
-        const tecla = (k, c) => { for (const ty of ['keydown', 'keyup']) document.dispatchEvent(new KeyboardEvent(ty, { key: k, code: c, keyCode: k.toUpperCase().charCodeAt(0), bubbles: true })); };
+        const tecla = (k, c) => {
+            const sintetico = () => { for (const ty of ['keydown', 'keyup']) document.dispatchEvent(new KeyboardEvent(ty, { key: k, code: c, keyCode: k.toUpperCase().charCodeAt(0), bubbles: true })); };
+            VTAHK.tecla(k, c, sintetico);
+        };
         const permitido = () => cfg.ovos && manutencaoPermitida() &&
             !todos('button').some((b) => visivel(b) && /^Lutar agora$/i.test(txt(b)) && !painel.contains(b));
         const painelOvos = () => document.querySelector('.rst-corpo.rst-ovos');
@@ -1031,7 +1043,7 @@
     }
     function fecharCac() {
         const x = document.querySelector('.up-city-close');
-        if (visivel(x) && paineisCac().some(visivel) && !lerCac().chefe) x.click();
+        if (visivel(x) && paineisCac().some(visivel) && !lerCac().chefe) VTAHK.clique(x);
     }
     // v2.6: a janela da Caçada abre direto no ÚLTIMO continente usado (ex.: Vales Primaveris, Tier 1). Pra escolher
     // outro, antes é preciso voltar ao "Mapa-múndi". Os continentes ficam no #panelHunt e as dificuldades no #panelMapa.
@@ -1936,7 +1948,7 @@
         const a = document.createElement('a');
         a.href = URL.createObjectURL(new Blob([lista.map(e => new Date(e.t).toLocaleString('pt-BR') +
             ' [' + categoriaLog(e.msg) + '] ' + e.msg + ' ×' + (e.n || 1)).join('\n')], {type:'text/plain;charset=utf-8'}));
-        a.download = 'ARC-atividades-' + Date.now() + '.txt'; a.click();
+        a.download = 'ARC-atividades-' + Date.now() + '.txt'; VTAHK.clique(a);
         setTimeout(() => URL.revokeObjectURL(a.href), 3000);
     });
     // ----- funções liga/desliga -----

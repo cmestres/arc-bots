@@ -69,7 +69,7 @@
         };
         const acionar=e=>{
             if(!visivel(e)||e.disabled||e.getAttribute('aria-disabled')==='true')throw Error('Controle indisponível. Verifique o jogo.');
-            e.click();
+            VTAHK.clique(e);
         };
         const ir=async a=>{
             valida();

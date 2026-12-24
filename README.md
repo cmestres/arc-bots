@@ -425,6 +425,7 @@ Toda resposta traz botões: **Status · Relatório · Chat**; se houver problema
 - `ARC-Bot-de-Dungeons.user.js`: rotas e mecânicas das dungeons mapeadas.
 - `audit/ARC-Observador-Captcha.user.js`: CAPTCHA, OCR, tentativas e relatório.
 - `ARC-Alerta-de-Chat.user.js`: alertas por palavras-chave e contexto da conversa via ntfy.
+- `unificado/ponte-ahk.js`: ponte HTTP local com o AutoHotkey para cliques e teclas físicos (`isTrusted`).
 - `unificado/runtime.js`: exclusividade dos motores, pausa, cancelamento de tarefas e configuração do modo.
 - `unificado/modos.js`: tela inicial, seleção de alvo e encerramento da sessão.
 - `unificado/integracao.js`: integração das abas Modo, CAPTCHA e Chat e saúde do OCR.

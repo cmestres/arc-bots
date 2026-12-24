@@ -78,7 +78,12 @@
         return consultarSaude(opts);
       }
       const xhr = new XMLHttpRequest();
-      xhr.onload = () => opts.onload?.(xhr);
+      // GM_xmlhttpRequest expõe os cabeçalhos de resposta; o XHR nativo não tem essa propriedade.
+      const comCabecalhos = () => {
+        try { xhr.responseHeaders = xhr.getAllResponseHeaders(); } catch (e) {}
+        return xhr;
+      };
+      xhr.onload = () => opts.onload?.(comCabecalhos());
       xhr.onerror = () => opts.onerror?.(xhr);
       xhr.ontimeout = () => opts.ontimeout?.(xhr);
       xhr.onabort = () => opts.onabort?.(xhr);

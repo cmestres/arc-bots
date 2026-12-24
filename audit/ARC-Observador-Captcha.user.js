@@ -34,15 +34,23 @@
         return r.width > 0 && r.height > 0 && css.visibility !== 'hidden' && css.display !== 'none';
     }
     function detectarCaptcha(doc) {
-        for (const input of doc.querySelectorAll('input:not([type="hidden"])')) {
-            if (input.closest && input.closest('#arcbot, #arcchat')) continue;   // campos do próprio painel nunca são o CAPTCHA
-            if (!visivel(input, doc)) continue;
-            let el = input.parentElement;
-            for (let n = 0; el && n < 6 && el !== doc.body; n++, el = el.parentElement) {
-                const t = normalizar(texto(el));
-                if (t.length > 2000) break;
-                if (/captcha|type the numbers in the image|digite os numeros.*imagem|confirm it.s you|confirme que.*voce/.test(t) &&
-                    el.querySelector('canvas, img') && visivel(el, doc)) return { container: el, input };
+        const docs = [doc];
+        try {
+            for (const f of doc.querySelectorAll('iframe')) {
+                try { if (f.contentDocument) docs.push(f.contentDocument); } catch (e) {}
+            }
+        } catch (e) {}
+        for (const d of docs) {
+            for (const input of d.querySelectorAll('input:not([type="hidden"])')) {
+                if (input.closest && input.closest('#arcbot, #arcchat')) continue;   // campos do próprio painel nunca são o CAPTCHA
+                if (!visivel(input, d)) continue;
+                let el = input.parentElement;
+                for (let n = 0; el && n < 6 && el !== d.body; n++, el = el.parentElement) {
+                    const t = normalizar(texto(el));
+                    if (t.length > 2000) break;
+                    if (/captcha|type the numbers in the image|digite os numeros|confirm it.s you|confirme que.*voce/.test(t) &&
+                        el.querySelector('canvas, img') && visivel(el, d)) return { container: el, input, doc: d };
+                }
             }
         }
         return null;
@@ -57,20 +65,22 @@
         return id ? { chave: 'id:' + normal(id), nome: nome || id } : nome ? { chave: 'nome:' + normal(nome), nome } : null;
     }
     function fecharCaptcha(challenge, doc) {
-        for (let jan = challenge.container, n = 0; jan && jan !== doc.body && n < 3; jan = jan.parentElement, n++) {
+        const d = challenge.doc || doc;
+        for (let jan = challenge.container, n = 0; jan && jan !== d.body && n < 3; jan = jan.parentElement, n++) {
             const fechar = Array.from(jan.querySelectorAll('button, [role="button"]')).find((b) =>
-                visivel(b, doc) && !b.disabled && [texto(b), b.getAttribute('aria-label'), b.getAttribute('title')].some((s) =>
+                visivel(b, d) && !b.disabled && [texto(b), b.getAttribute('aria-label'), b.getAttribute('title')].some((s) =>
                     /^(?:(?:cancelar|cancel|fechar|close)(?:\s+(?:captcha|desafio|challenge|janela))?|[×✕✖x])$/i.test(normalizar(s || '').trim())));
-            if (fechar) { fechar.click(); return true; }
+            if (fechar) { VTAHK.clique(fechar); return true; }
         }
         return false;
     }
     function renovarCaptcha(challenge, doc) {
-        for (let jan = challenge.container, n = 0; jan && jan !== doc.body && n < 3; jan = jan.parentElement, n++) {
+        const d = challenge.doc || doc;
+        for (let jan = challenge.container, n = 0; jan && jan !== d.body && n < 3; jan = jan.parentElement, n++) {
             const renovar = Array.from(jan.querySelectorAll('button, [role="button"]')).find((b) =>
-                visivel(b, doc) && !b.disabled && [texto(b), b.getAttribute('aria-label'), b.getAttribute('title')].some((s) =>
+                visivel(b, d) && !b.disabled && [texto(b), b.getAttribute('aria-label'), b.getAttribute('title')].some((s) =>
                     /^(?:(?:atualizar|recarregar|renovar|trocar|refresh|reload)(?:\s+(?:imagem|captcha|desafio|image|challenge))?|nova imagem|novo captcha|novo desafio|new image|new captcha|new challenge)$/i.test(normalizar(s || '').trim())));
-            if (renovar) { renovar.click(); return true; }
+            if (renovar) { VTAHK.clique(renovar); return true; }
         }
         return false;
     }
@@ -133,8 +143,13 @@
             if (['upar', 'pesca', 'pocoes'].includes(run.atividade)) return 'desafio_concluido';
             if (observacao.arena) return 'entrada_observada';
         }
+        // Com o desafio ainda aberto, dá mais tempo para a validação do jogo antes de concluir que a resposta não entrou.
+        if (observacao.captcha) {
+            if (run.estado === 'rodando') return 'captcha_detectado';
+            if (run.estado === 'resposta_enviada' && observacao.agora - run.transicaoEm >= 20000) return 'resposta_sem_entrada_observada';
+            return null;
+        }
         if (run.estado === 'resposta_enviada' && observacao.agora - run.transicaoEm >= 8000) return 'resposta_sem_entrada_observada';
-        if (observacao.captcha) return run.estado === 'rodando' ? 'captcha_detectado' : null;
         if (run.estado === 'captcha_detectado') return 'aguardando_resultado';
         if (run.estado === 'aguardando_resultado' && observacao.agora - run.transicaoEm >= 8000) return 'fechado_sem_entrada_observada';
         return null;
@@ -162,14 +177,16 @@
         aparar(run);
         persistir();
     }
-    function pararBot() {
+    async function pararBot() {
         const botao = document.getElementById('arcbot-liga');
-        if (botao && botao.classList.contains('on')) botao.click();
+        const estavaLigado = !!(botao && botao.classList.contains('on'));
+        if (estavaLigado) VTAHK.clique(botao);
         const cfg = ler(CFG_KEY) || {};
         if (cfg.ligado !== false) {
             cfg.ligado = false;
             localStorage.setItem(CFG_KEY, JSON.stringify(cfg));
         }
+        if (estavaLigado) await VTAHK.aguardar(() => !botao.classList.contains('on'), 300);
         return !!botao && !botao.classList.contains('on');
     }
     function mostrar(mensagem) {
@@ -189,7 +206,7 @@
             if (run.pausado) pararBot();
             else if (run.estado === 'rodando' && !detectarCaptcha(document)) {
                 const b = document.getElementById('arcbot-liga');
-                if (b && !b.classList.contains('on')) b.click();
+                if (b && !b.classList.contains('on')) VTAHK.clique(b);
             }
         }
         mostrar(run.pausado ? 'Pausado pelo operador. Use Retomar ou o botão do Bot de Chefes.' : 'Ensaio retomado.');
@@ -216,7 +233,7 @@
         const url = URL.createObjectURL(new Blob([conteudo], { type: tipo }));
         const a = document.createElement('a');
         a.href = url; a.download = nome;
-        document.body.appendChild(a); a.click(); a.remove();
+        document.body.appendChild(a); VTAHK.clique(a); a.remove();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
     function salvarRelatorioFinal() {
@@ -292,7 +309,7 @@
             return null;
         }
     }
-    function falharSolver(estado, dados = {}) {
+    async function falharSolver(estado, dados = {}) {
         if (!run) return;
         if (FALHAS_CAPTCHA.includes(estado)) {
             registrar('falha_captcha', { motivo: estado, tentativa: run.tentativasChefe || 1, chefe: run.chefeAtual, ...dados });
@@ -303,7 +320,8 @@
             return;
         }
         run.estado = estado;
-        registrar(estado, { ...dados, botDesligadoConfirmado: pararBot() });
+        const confirmado = await pararBot();
+        registrar(estado, { ...dados, botDesligadoConfirmado: confirmado });
         salvarRelatorioFinal();
     }
     function tentarCaptcha(challenge) {
@@ -311,6 +329,8 @@
         run.tentativasChefe = (run.tentativasChefe || 0) + 1;
         run.estado = 'captcha_detectado'; run.transicaoEm = Date.now();
         run.hashDesafioAtual = null;
+        run.renovacaoSolicitada = false;
+        run.respostaRegistrada = false;
         const idDaCaptura = run.id, tentativa = run.tentativasChefe;
         registrar('tentativa_captcha', { numero: tentativa, chefe: run.chefeAtual });
         guardarImagem(challenge).then((imagem) => {
@@ -374,7 +394,7 @@
             run.estado = 'rodando';
             persistir();
             const b = document.getElementById('arcbot-liga');
-            if (b && !b.classList.contains('on')) b.click();
+            if (b && !b.classList.contains('on')) VTAHK.clique(b);
             return;
         }
         if (!cancelamento.solicitado) {
@@ -483,9 +503,9 @@
         if (RT) Object.assign(RT.core.cfg, cfg);
         else location.reload();
     }
-    function encerrar() {
+    async function encerrar() {
         if (!run) { mostrar('Nenhuma demonstração iniciada.'); return; }
-        const confirmado = pararBot();
+        const confirmado = await pararBot();
         run.estado = 'encerrado_pelo_operador';
         localStorage.removeItem(IGNORADOS_KEY);
         registrar('encerramento', { botDesligadoConfirmado: confirmado });
@@ -507,7 +527,7 @@
         encerrar(); return true;
     };
     let ocupado = false;
-    function observar() {
+    async function observar() {
         if (!run || ocupado) return;
         ocupado = true;
         try {
@@ -548,17 +568,14 @@
             }
             if (run.estado === 'aguardando_novo_captcha') {
                 processarRepeticao(challenge, arena);
-                if (!arena) {
-                    mostrar('CAPTCHA: tentativa ' + (run.tentativasChefe || 1) + '/' + LIMITE_TENTATIVAS_CAPTCHA + ' | aguardando nova leitura');
-                    return;
-                }
+                if (!arena && run.estado === 'aguardando_novo_captcha') mostrar('CAPTCHA: tentativa ' + (run.tentativasChefe || 1) + '/' + LIMITE_TENTATIVAS_CAPTCHA + ' | aguardando nova leitura');
             }
             const proximo = decidir(run, { captcha: !!challenge, arena, agora: Date.now() });
             if (proximo) {
                 if (FALHAS_CAPTCHA.includes(proximo)) { falharSolver(proximo); return; }
                 run.estado = proximo;
                 run.transicaoEm = Date.now();
-                registrar(proximo, { mapa, botDesligadoConfirmado: pararBot() });
+                registrar(proximo, { mapa, botDesligadoConfirmado: await pararBot() });
                 if (proximo === 'captcha_detectado') {
                     tentarCaptcha(challenge);
                 }
@@ -566,12 +583,16 @@
                     RT?.core.liberarCaptcha?.();
                     if (proximo === 'entrada_observada') run.entradasLiberadas = (run.entradasLiberadas || 0) + 1;
                     else run.desafiosResolvidos = (run.desafiosResolvidos || 0) + 1;
+                    run.tentativasChefe = 0;
+                    run.hashDesafioAtual = null;
+                    run.renovacaoSolicitada = false;
+                    run.respostaRegistrada = false;
                     descartarPixels(run);
                     if (run.modo === 'automatico') {
                         run.estado = 'rodando';
                         registrar('retomada_do_bot');
                         const b = document.getElementById('arcbot-liga');
-                        if (b && !b.classList.contains('on')) b.click();
+                        if (b && !b.classList.contains('on')) VTAHK.clique(b);
                     }
                     persistir();
                 }
@@ -583,7 +604,7 @@
             }
             mostrar(ultimoErro || run.estado + ' | entradas: ' + run.entradas + ' | CAPTCHA: ' + (run.tentativasChefe || 0) + '/' + LIMITE_TENTATIVAS_CAPTCHA + ' | liberadas: ' + (run.entradasLiberadas || 0) + ' | reentradas: ' + (run.desistencias || 0));
         } catch (e) {
-            try { pararBot(); } catch (ignorar) {}
+            try { await pararBot(); } catch (ignorar) {}
             if (run) { run.estado = 'erro_no_observador'; registrar('erro', { mensagem: 'Observador interrompido; verifique o estado do bot.' }); }
             mostrar('Observador interrompido. Confira se o bot está desligado e exporte o JSON.');
         } finally { ocupado = false; }

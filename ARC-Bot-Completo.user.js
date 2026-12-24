@@ -1860,12 +1860,18 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     }
 
     // ===================== AÇÕES =====================
+    // Limite efetivo de poção: o humanizador varia Vida/Mana sem alterar cfg (o valor salvo continua o do jogador).
+    function limiteHumano(tipo) {
+        const h = RT?.limitesHumanos?.[tipo];
+        return Number.isFinite(h) ? h : cfg[tipo];
+    }
     // Só antecipa uma cura que o limite normal ainda não teria disparado.
     // Não grava o limite temporário em cfg e não depende do tier do personagem.
     // 2.13.0: vale para todos os chefes globais T3 ou acima, não só Lichmor e Vulkaris.
     function anteciparVidaT3(hp) {
-        if (!RT || !cfg.ligado || !cfg.usarPocoes || !(cfg.hp > 0) ||
-            !(hp >= cfg.hp && hp < cfg.hpT3 && cfg.hpT3 <= 100)) return false;
+        const limite = limiteHumano('hp');
+        if (!RT || !cfg.ligado || !cfg.usarPocoes || !(limite > 0) ||
+            !(hp >= limite && hp < cfg.hpT3 && cfg.hpT3 <= 100)) return false;
         if (!arenaT3()) return false;
         return qtdNaBarra('.rcb-pot.rcb-hp') > POCAO_MIN;
     }
@@ -1905,8 +1911,8 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         const hp = porcentagem('rpv-hp');
         if (!(hp > 0)) return; // poções não ressuscitam o herói
         const tipos = [
-            { nome: 'vida', barra: 'rpv-hp', botao: '.rcb-pot.rcb-hp', limite: anteciparVidaT3(hp) ? cfg.hpT3 : cfg.hp },
-            { nome: 'mana', barra: 'rpv-mp', botao: '.rcb-pot.rcb-mp', limite: cfg.mp },
+            { nome: 'vida', barra: 'rpv-hp', botao: '.rcb-pot.rcb-hp', limite: anteciparVidaT3(hp) ? cfg.hpT3 : limiteHumano('hp') },
+            { nome: 'mana', barra: 'rpv-mp', botao: '.rcb-pot.rcb-mp', limite: limiteHumano('mp') },
             { nome: 'resistência', barra: 'rpv-st', botao: '.rcb-pot.rcb-stp', limite: cfg.res },
         ];
         for (const t of tipos) {
@@ -10225,15 +10231,23 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         return r.width > 0 && r.height > 0 && css.visibility !== 'hidden' && css.display !== 'none';
     }
     function detectarCaptcha(doc) {
-        for (const input of doc.querySelectorAll('input:not([type="hidden"])')) {
-            if (input.closest && input.closest('#arcbot, #arcchat')) continue;   // campos do próprio painel nunca são o CAPTCHA
-            if (!visivel(input, doc)) continue;
-            let el = input.parentElement;
-            for (let n = 0; el && n < 6 && el !== doc.body; n++, el = el.parentElement) {
-                const t = normalizar(texto(el));
-                if (t.length > 2000) break;
-                if (/captcha|type the numbers in the image|digite os numeros.*imagem|confirm it.s you|confirme que.*voce/.test(t) &&
-                    el.querySelector('canvas, img') && visivel(el, doc)) return { container: el, input };
+        const docs = [doc];
+        try {
+            for (const f of doc.querySelectorAll('iframe')) {
+                try { if (f.contentDocument) docs.push(f.contentDocument); } catch (e) {}
+            }
+        } catch (e) {}
+        for (const d of docs) {
+            for (const input of d.querySelectorAll('input:not([type="hidden"])')) {
+                if (input.closest && input.closest('#arcbot, #arcchat')) continue;   // campos do próprio painel nunca são o CAPTCHA
+                if (!visivel(input, d)) continue;
+                let el = input.parentElement;
+                for (let n = 0; el && n < 6 && el !== d.body; n++, el = el.parentElement) {
+                    const t = normalizar(texto(el));
+                    if (t.length > 2000) break;
+                    if (/captcha|type the numbers in the image|digite os numeros|confirm it.s you|confirme que.*voce/.test(t) &&
+                        el.querySelector('canvas, img') && visivel(el, d)) return { container: el, input, doc: d };
+                }
             }
         }
         return null;
@@ -10248,18 +10262,20 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         return id ? { chave: 'id:' + normal(id), nome: nome || id } : nome ? { chave: 'nome:' + normal(nome), nome } : null;
     }
     function fecharCaptcha(challenge, doc) {
-        for (let jan = challenge.container, n = 0; jan && jan !== doc.body && n < 3; jan = jan.parentElement, n++) {
+        const d = challenge.doc || doc;
+        for (let jan = challenge.container, n = 0; jan && jan !== d.body && n < 3; jan = jan.parentElement, n++) {
             const fechar = Array.from(jan.querySelectorAll('button, [role="button"]')).find((b) =>
-                visivel(b, doc) && !b.disabled && [texto(b), b.getAttribute('aria-label'), b.getAttribute('title')].some((s) =>
+                visivel(b, d) && !b.disabled && [texto(b), b.getAttribute('aria-label'), b.getAttribute('title')].some((s) =>
                     /^(?:(?:cancelar|cancel|fechar|close)(?:\s+(?:captcha|desafio|challenge|janela))?|[×✕✖x])$/i.test(normalizar(s || '').trim())));
             if (fechar) { VTAHK.clique(fechar); return true; }
         }
         return false;
     }
     function renovarCaptcha(challenge, doc) {
-        for (let jan = challenge.container, n = 0; jan && jan !== doc.body && n < 3; jan = jan.parentElement, n++) {
+        const d = challenge.doc || doc;
+        for (let jan = challenge.container, n = 0; jan && jan !== d.body && n < 3; jan = jan.parentElement, n++) {
             const renovar = Array.from(jan.querySelectorAll('button, [role="button"]')).find((b) =>
-                visivel(b, doc) && !b.disabled && [texto(b), b.getAttribute('aria-label'), b.getAttribute('title')].some((s) =>
+                visivel(b, d) && !b.disabled && [texto(b), b.getAttribute('aria-label'), b.getAttribute('title')].some((s) =>
                     /^(?:(?:atualizar|recarregar|renovar|trocar|refresh|reload)(?:\s+(?:imagem|captcha|desafio|image|challenge))?|nova imagem|novo captcha|novo desafio|new image|new captcha|new challenge)$/i.test(normalizar(s || '').trim())));
             if (renovar) { VTAHK.clique(renovar); return true; }
         }
@@ -10324,8 +10340,13 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             if (['upar', 'pesca', 'pocoes'].includes(run.atividade)) return 'desafio_concluido';
             if (observacao.arena) return 'entrada_observada';
         }
+        // Com o desafio ainda aberto, dá mais tempo para a validação do jogo antes de concluir que a resposta não entrou.
+        if (observacao.captcha) {
+            if (run.estado === 'rodando') return 'captcha_detectado';
+            if (run.estado === 'resposta_enviada' && observacao.agora - run.transicaoEm >= 20000) return 'resposta_sem_entrada_observada';
+            return null;
+        }
         if (run.estado === 'resposta_enviada' && observacao.agora - run.transicaoEm >= 8000) return 'resposta_sem_entrada_observada';
-        if (observacao.captcha) return run.estado === 'rodando' ? 'captcha_detectado' : null;
         if (run.estado === 'captcha_detectado') return 'aguardando_resultado';
         if (run.estado === 'aguardando_resultado' && observacao.agora - run.transicaoEm >= 8000) return 'fechado_sem_entrada_observada';
         return null;
@@ -10505,6 +10526,8 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         run.tentativasChefe = (run.tentativasChefe || 0) + 1;
         run.estado = 'captcha_detectado'; run.transicaoEm = Date.now();
         run.hashDesafioAtual = null;
+        run.renovacaoSolicitada = false;
+        run.respostaRegistrada = false;
         const idDaCaptura = run.id, tentativa = run.tentativasChefe;
         registrar('tentativa_captcha', { numero: tentativa, chefe: run.chefeAtual });
         guardarImagem(challenge).then((imagem) => {
@@ -10742,10 +10765,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             }
             if (run.estado === 'aguardando_novo_captcha') {
                 processarRepeticao(challenge, arena);
-                if (!arena) {
-                    mostrar('CAPTCHA: tentativa ' + (run.tentativasChefe || 1) + '/' + LIMITE_TENTATIVAS_CAPTCHA + ' | aguardando nova leitura');
-                    return;
-                }
+                if (!arena && run.estado === 'aguardando_novo_captcha') mostrar('CAPTCHA: tentativa ' + (run.tentativasChefe || 1) + '/' + LIMITE_TENTATIVAS_CAPTCHA + ' | aguardando nova leitura');
             }
             const proximo = decidir(run, { captcha: !!challenge, arena, agora: Date.now() });
             if (proximo) {
@@ -10760,6 +10780,10 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                     RT?.core.liberarCaptcha?.();
                     if (proximo === 'entrada_observada') run.entradasLiberadas = (run.entradasLiberadas || 0) + 1;
                     else run.desafiosResolvidos = (run.desafiosResolvidos || 0) + 1;
+                    run.tentativasChefe = 0;
+                    run.hashDesafioAtual = null;
+                    run.renovacaoSolicitada = false;
+                    run.respostaRegistrada = false;
                     descartarPixels(run);
                     if (run.modo === 'automatico') {
                         run.estado = 'rodando';
@@ -14578,7 +14602,9 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             onload: (r) => {
                 if (r.status !== 200 || !comandosLigados() || inicio !== gmLer('cmdSessao', 0) || cmdTopico !== topicoComandos(storage)) return;
                 const data = String(r.responseHeaders || '').match(/^date:[ \t]*([^\r\n]+)/im);
-                const agora = Date.parse(data?.[1] || '') / 1000;
+                const dataMs = Date.parse(data?.[1] || '') / 1000;
+                // Em XHR cross-origin o cabeçalho Date pode não ser exposto; usa o relógio local como reserva.
+                const agora = Number.isFinite(dataMs) ? dataMs : Date.now() / 1000;
                 let vistos = [];
                 try { vistos = JSON.parse(gmLer('cmdVistos', '[]')); } catch (e) {}
                 if (!Array.isArray(vistos)) vistos = [];

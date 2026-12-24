@@ -205,7 +205,7 @@
             if (melhor !== i) { i = melhor; falhas = 0; esperaAte = 0; feito = false; }
             return i;
         }
-        function passo(C, api) {
+        async function passo(C, api) {
             if (i >= passos.length) return 'fim';
             let p = passos[i];
             if (p.m !== C.M.nome) {
@@ -234,7 +234,7 @@
             if (!feito) {
                 if (p.b || p.c) {
                     if (agora() < esperaAte) return 'esperando';
-                    const ok = p.b ? api.botao(p.b) : api.clique(...p.c);
+                    const ok = p.b ? await api.botao(p.b) : api.clique(...p.c);
                     esperaAte = agora() + 700;
                     if (ok === false) {
                         if (++falhas >= 4) return 'travado';

@@ -223,7 +223,7 @@ test('sem imagem renovada não repete uma resposta já enviada', { timeout: 3000
     const h = observador({ captcha: true });
     const { promise } = await h.candidato();
     await h.timer(); await promise;
-    h.s.captcha = true; h.s.arena = false; h.s.now += 8000;
+    h.s.captcha = true; h.s.arena = false; h.s.now += 20000;
     h.hooks.observar(); h.s.now += 3000; h.hooks.observar(); h.hooks.observar();
     assert.equal(h.s.requests.length, 1);
     assert.equal(h.s.respostas, 1);

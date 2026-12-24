@@ -174,7 +174,7 @@
             const a=doc.createElement('a');
             a.href=URL.createObjectURL(new Blob([JSON.stringify(g.run)],{type:'application/json'}));
             a.download='arc-rotina-'+new Date(g.run.inicio).toISOString().replace(/[:.]/g,'-')+'.json';
-            doc.body.appendChild(a);a.click();a.remove();
+            doc.body.appendChild(a);VTAHK.clique(a);a.remove();
             root.setTimeout(()=>URL.revokeObjectURL(a.href),30000);
         };
         $('novo').onclick=()=>{
