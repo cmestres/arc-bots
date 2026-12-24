@@ -55,6 +55,7 @@
 
 ## Sem versão
 
+- **Cliques e teclas físicos via AutoHotkey:** a `arc-hardening/vtbox.js` agora envia os cliques, cliques direitos e teclas para `arc-hardening/arc-cliques.ahk` em `http://127.0.0.1:8766`, e o AHK executa o clique/tecla físico (`isTrusted`). Se o AHK não estiver rodando ou não responder em 500 ms, o bot usa o evento sintético antigo como fallback. Downloads, importação de arquivo e `document.body.click()` continuam sintéticos. Para usar, execute `arc-cliques.ahk` junto do jogo; sem mudanças em builds, tiers, pontos ou gastos de ouro.
 - **Limite conhecido do OCR:** a leitura de imagem (`/solve`) não passa pela ponte da extensão, e o servidor local só aceita `https://arcmmo.com` e `https://www.arcmmo.com`. Em outro subdomínio, o painel pode mostrar **pronto, sem chave** e a leitura falhar. Use um desses dois endereços. O limite é do servidor local, não do script: a lista de origens fica em `audit/captcha_solver.py`, linha 23 (`origin_allowed`). Uma correção futura deve ser feita no servidor, não no `vtbox.js`.
 - Em conflito de merge em `vtbox.version` ou `arc-hardening/vtbox.js`, mantenha o maior número em `vtbox.version` e reconstrua com `python renomear.py`. Nunca resolva o bundle na mão.
 - A versão do `manifest.json` fica em paralelo à do build e só sobe, à mão, quando mudam `manifest.json`, `bridge.js` ou `background.js`.
