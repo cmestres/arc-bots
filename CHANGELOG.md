@@ -2,6 +2,11 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.32
+
+- **Dungeon: fim das chaves:** quando as chaves do dia acabam, a carta da Dungeon troca **Entrar** por **Sem chaves**; o bot entendia isso como "dungeon bloqueada" e terminava com a mensagem errada. Agora reconhece **Sem chaves** (ou 0 chaves restantes) e termina com **"Acabaram as chaves de hoje."**, como descrito no README.
+- **Para atualizar:** atualize `arc-hardening/vtbox.js` (versão 3.43.32) no Tampermonkey, ou rode `python renomear.py` e recarregue a vtbox em `chrome://extensions`. Sem mudanças em builds, tiers, pontos ou ouro.
+
 ## vtbox.js 3.43.31
 
 - **Dungeon: poção de vida 10% mais cedo no chefe (Bot Completo):** o limiar extra de +10% ao enfrentar o chefe só valia no bot avulso; no Bot Completo a poção esperava o limite normal (65%) e o chefe da Fornalha tirava o resto da vida entre uma poção e outra. Agora o limiar do chefe vale também no Bot Completo (limitado a 95%), usando as mesmas poções e os mesmos intervalos de 0,7–1,2 s.

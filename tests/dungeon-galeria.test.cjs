@@ -104,6 +104,19 @@ test('Entrada B usa o botão liberado pelo jogo, limita repetições e respeita 
     assert.deepEqual(h.s.cliques, ['entradaB']);
 });
 
+test('3.43.32: carta com "Sem chaves" termina como semchave (não como bloqueada)', async () => {
+    const h = dungeon();
+    h.root.ARC_DUNGEON = { lista: { galeria: { nome: 'Galeria Esquecida' } } };
+    h.root.ARC_DUNGEONS_ABERTA = () => true;
+    const entrar = { textContent: 'Sem chaves', offsetParent: {}, click: () => h.s.cliques.push('sem') };
+    const carta = { offsetParent: {}, innerText: 'Galeria Esquecida', querySelectorAll: () => [entrar] };
+    const tier = { children: [], offsetParent: {}, textContent: 'TIER 1', closest: () => ({ click() {} }) };
+    const consulta = h.doc.querySelectorAll;
+    h.doc.querySelectorAll = sel => sel === '*' ? [tier] : sel === '.amk-carta' ? [carta] : consulta(sel);
+    assert.equal(await h.api.entrar(), 'semchave');
+    assert.deepEqual(h.s.cliques, []);
+});
+
 test('barreira de onda só entra no planejamento quando a colisão real confirma abertura', () => {
     const h = dungeon(); h.reproduzir(111863);
     const chegada = gravacao.rota.find(p => p[0] > 111863);

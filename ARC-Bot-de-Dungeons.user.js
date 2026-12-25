@@ -1192,7 +1192,15 @@
       if (!carta) continue;
       const b = [...carta.querySelectorAll('button')].find(b => b.offsetParent);
       const txt = b ? b.textContent.trim() : '';
-      if (!b || !/^Entrar$/i.test(txt)) { log(info.nome + ': ' + (txt || 'indisponível')); fechaModal(); return txt && /fechad/i.test(txt) ? 'fechada' : 'bloqueada'; }
+      // 3.43.32: com 0 chaves a carta mostra "Sem chaves" em vez de "Entrar"; antes isso virava
+      // "A dungeon escolhida está bloqueada agora" em vez de "Acabaram as chaves de hoje".
+      if (!b || !/^Entrar$/i.test(txt)) {
+        const semChave = /sem chave/i.test(txt) || chavesRestantes() === 0;
+        log(info.nome + ': ' + (txt || 'indisponível'));
+        fechaModal();
+        if (semChave) { log('Acabaram as chaves de hoje.'); return 'semchave'; }
+        return txt && /fechad/i.test(txt) ? 'fechada' : 'bloqueada';
+      }
       const ch = chavesRestantes();
       if (ch === 0) { fechaModal(); return 'semchave'; }
       VTAHK.clique(b); log('entrando: ' + info.nome + (ch != null ? ' (chaves: ' + ch + ')' : ''));
