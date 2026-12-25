@@ -9697,7 +9697,10 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     const pronta = seletor => { const b = doc.querySelector(seletor); return !b || (!b.disabled && !b.classList.contains('zero') && !b.classList.contains('rcb-recarga')); };
     const sorteia = () => 700 + Math.random() * 500; // no Bot Completo: 0,7s a 1,2s entre poções do mesmo tipo
     const mx = hpMax() || 1;
-    if (C.d.hp / mx * 100 < cfg.hpPct + (RT ? 0 : chefe ? 10 : 0) && (!RT || pronta('.rcb-pot.rcb-hp')) && agora() - (Z.potT || 0) >= (RT ? Z.potG || 0 : chefe ? 600 : 900)) { tecla(cfg.teclaHp, !!RT); Z.potT = agora(); Z.potG = sorteia(); }
+    // 3.43.31: no chefe, bebe 10% mais cedo também no Bot Completo (antes o +10 só valia fora do RT;
+    // na Fornalha o chefe tirava o resto da vida entre uma poção e outra).
+    const limiteHp = Math.min(95, cfg.hpPct + (chefe ? 10 : 0));
+    if (C.d.hp / mx * 100 < limiteHp && (!RT || pronta('.rcb-pot.rcb-hp')) && agora() - (Z.potT || 0) >= (RT ? Z.potG || 0 : chefe ? 600 : 900)) { tecla(cfg.teclaHp, !!RT); Z.potT = agora(); Z.potG = sorteia(); }
     if (C.d.st != null && C.d.st < cfg.stPct && (!RT || pronta('.rcb-pot.rcb-stp')) && agora() - (Z.stT || 0) >= (RT ? Z.stG || 0 : 3000)) { tecla(cfg.teclaSt, !!RT); Z.stT = agora(); Z.stG = sorteia(); }
     Z.mpMax = Math.max(Z.mpMax || 0, C.d.mana || 0);
     if (Z.mpMax && C.d.mana / Z.mpMax * 100 < cfg.mpPct && (!RT || pronta('.rcb-pot.rcb-mp')) && agora() - (Z.mpT || 0) >= (RT ? Z.mpG || 0 : 1500)) { tecla(cfg.teclaMp, !!RT); Z.mpT = agora(); Z.mpG = sorteia(); }
