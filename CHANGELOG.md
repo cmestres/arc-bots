@@ -2,6 +2,10 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## Sem versão
+
+- **`Iniciar-Bot.bat` (Windows):** inicia o `arc-hardening/arc-cliques.ahk` com AutoHotkey v2 e reutiliza ou sobe o OCR local (`Iniciar-OCR.bat`) em um único duplo clique. Se o `.venv-audit` não existir, mostra os comandos de preparação. Para iniciar junto com o Windows, crie um atalho de `Iniciar-Bot.bat` na pasta `shell:startup`. Sem mudança no versão do userscript.
+
 ## vtbox.js 3.43.13
 
 - **Cliques físicos no Chrome de verdade:** na extensão, todas as chamadas `GM_xmlhttpRequest` passam a ir pelo `bridge.js` + `background.js` (service worker), inclusive o ping/ação do AHK (`127.0.0.1:8766`), o `/solve` do OCR e o `ntfy.sh`. Antes o XHR da página era bloqueado pela CSP do `/jogar`; o AHK ficava offline e todo clique saía sintético (`isTrusted:false`), que o jogo registra como `real:0` no `/api/log`. O manifest da extensão sobe para **1.2.0** com permissões para `8766`, `localhost` e `ntfy.sh`. Mantenha `arc-cliques.ahk` rodando; `VTAHK._estado().online` deve ficar `true`.
