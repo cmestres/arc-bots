@@ -36,6 +36,9 @@ function dungeon(dungeon = 'galeria') {
         registrar(modo, motor) { this.motor = motor; } };
     class Clock extends Date { static now() { return s.now; } }
     const context = { window: root, ARCCompletoRuntime: runtime, Date: Clock,
+        VTAHK: { clique: el => el?.click?.(), cliquePonto: (w, x, y, falha) => falha?.(),
+            tecla: (k, c, falha) => falha?.(), teclaDown: (k, c, falha) => falha?.(), teclaUp: (k, c, falha) => falha?.(),
+            aguardar: cond => Promise.resolve(!!cond?.()) },
         setInterval: (fn, ms) => s.intervalos.push({ fn, ms }), setTimeout: fn => fn() };
     let source = fs.readFileSync(path.join(__dirname, '..', 'ARC-Bot-de-Dungeons.user.js'), 'utf8').replaceAll('\r\n', '\n');
     const marca = '  if (RT) {\n    RT.registrar';

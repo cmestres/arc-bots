@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+global.VTAHK = { clique: (el, falha) => (typeof falha === 'function' ? falha() : el?.click?.()) };
 const MOD = require('../unificado/dg-modelo.js');
 
 // Gravação real da Tumba, no formato do Aprendizado.
@@ -86,43 +87,43 @@ function cena(modelo) {
     return { C, api, r, feitos, passar: (ms) => { t += ms; }, passo: () => r.passo(C, api) };
 }
 
-test('reprodução segue os pontos, executa ações e espera o tempo gravado', () => {
+test('reprodução segue os pontos, executa ações e espera o tempo gravado', async () => {
     const modelo = MOD.validar({ formato: MOD.FORMATO, mapa: 'dg', chave: 'dg', passos: [
         { m: 'dg', x: 0, y: 0 }, { m: 'dg', x: 100, y: 0, b: 'Abrir' }, { m: 'dg', x: 100, y: 0, e: 2000 }, { m: 'dg', x: 200, y: 50, c: [0.5, 0.5] }] });
     const s = cena(modelo);
-    assert.equal(s.passo(), 'andando');                   // já está no ponto 1
-    assert.equal(s.passo(), 'andando'); assert.deepEqual(s.feitos.at(-1), ['anda', 100, 0]);
-    assert.equal(s.passo(), 'acao'); assert.deepEqual(s.feitos.at(-1), ['botao', 'Abrir']);
-    s.passar(800); assert.equal(s.passo(), 'andando');
-    assert.equal(s.passo(), 'esperando');
-    s.passar(1000); assert.equal(s.passo(), 'esperando');
-    s.passar(1100); assert.equal(s.passo(), 'andando');
-    assert.equal(s.passo(), 'andando'); assert.deepEqual(s.feitos.at(-1), ['anda', 200, 50]);
-    assert.equal(s.passo(), 'acao'); assert.deepEqual(s.feitos.at(-1), ['clique', 0.5, 0.5]);
-    s.passar(700); assert.equal(s.passo(), 'fim');
+    assert.equal(await s.passo(), 'andando');                   // já está no ponto 1
+    assert.equal(await s.passo(), 'andando'); assert.deepEqual(s.feitos.at(-1), ['anda', 100, 0]);
+    assert.equal(await s.passo(), 'acao'); assert.deepEqual(s.feitos.at(-1), ['botao', 'Abrir']);
+    s.passar(800); assert.equal(await s.passo(), 'andando');
+    assert.equal(await s.passo(), 'esperando');
+    s.passar(1000); assert.equal(await s.passo(), 'esperando');
+    s.passar(1100); assert.equal(await s.passo(), 'andando');
+    assert.equal(await s.passo(), 'andando'); assert.deepEqual(s.feitos.at(-1), ['anda', 200, 50]);
+    assert.equal(await s.passo(), 'acao'); assert.deepEqual(s.feitos.at(-1), ['clique', 0.5, 0.5]);
+    s.passar(700); assert.equal(await s.passo(), 'fim');
     assert.equal(s.r.progresso(), 100);
 });
 
-test('caminho fechado pede apoio sem pular pontos; troca de andar espera o próximo mapa', () => {
+test('caminho fechado pede apoio sem pular pontos; troca de andar espera o próximo mapa', async () => {
     const passos = [{ m: 'a1', x: 0, y: 0 }, { m: 'a1', x: 500, y: 0 }, { m: 'a2', x: 10, y: 10 }, { m: 'a2', x: 90, y: 10 }];
     const s = cena(MOD.validar({ formato: MOD.FORMATO, mapa: 'a1', chave: 'x', passos }));
     s.api.andaAte = () => false;
-    s.passo(); assert.equal(s.r.indice(), 1);
-    for (let k = 0; k < 12; k++) assert.equal(s.passo(), 'travado');
+    await s.passo(); assert.equal(s.r.indice(), 1);
+    for (let k = 0; k < 12; k++) assert.equal(await s.passo(), 'travado');
     assert.equal(s.r.indice(), 1, 'nunca pula o ponto por falta de caminho');
     s.api.andaAte = (c, alvo) => { s.C.px = alvo.x; s.C.py = alvo.y; return true; };
-    s.passo(); s.passo();
+    await s.passo(); await s.passo();
     assert.equal(s.r.indice(), 2);
-    assert.equal(s.passo(), 'mapa', 'espera o próximo andar');
+    assert.equal(await s.passo(), 'mapa', 'espera o próximo andar');
     s.C.M.nome = 'a2'; s.C.px = 10; s.C.py = 10;
-    assert.notEqual(s.passo(), 'mapa');
+    assert.notEqual(await s.passo(), 'mapa');
 });
 
 test('bot de Dungeon segue o modelo depois do combate e aceita Dungeons só com rota gravada', () => {
     const src = fs.readFileSync(path.join(__dirname, '..', 'ARC-Bot-de-Dungeons.user.js'), 'utf8');
-    const passo = src.slice(src.indexOf('  function passoDg()'), src.indexOf('  // ---------- Rota gravada'));
+    const passo = src.slice(src.indexOf('  async function passoDg()'), src.indexOf('  // ---------- Rota gravada'));
     // 1.9.0: a rota gravada só conduz Dungeons sem perfil automático; nas outras o planejador decide.
-    const replay = 'if (!DUNGEONS[cfg.dungeon] && seguirModelo(C)) return;';
+    const replay = 'if (!DUNGEONS[cfg.dungeon] && await seguirModelo(C)) return;';
     assert.ok(passo.includes(replay));
     assert.ok(passo.indexOf('if (perto && pd < 220') < passo.indexOf(replay));
     assert.ok(passo.indexOf(replay) < passo.indexOf('const L = listaAlvos(C)'));
@@ -172,19 +173,19 @@ test('ajuda do Aprendizado espera de 0,7s a 1,2s entre skills e entre poções d
     t += 501; passo(f); assert.deepEqual([conta('vida'), conta('Q')], [2, 2]);
 });
 
-test('rota parada 5 s vira travado e ressincroniza no ponto mais próximo depois do apoio', () => {
+test('rota parada 5 s vira travado e ressincroniza no ponto mais próximo depois do apoio', async () => {
     const passos = Array.from({ length: 20 }, (_, i) => ({ m: 'dg', x: i * 50, y: 0 }));
     const s = cena(MOD.validar({ formato: MOD.FORMATO, mapa: 'dg', chave: 'z', passos }));
     s.api.andaAte = () => true;                       // tenta andar, mas o personagem não sai do lugar
-    s.passo();                                         // chega no ponto 0
-    assert.equal(s.passo(), 'andando');
-    s.passar(4900); assert.equal(s.passo(), 'andando');
-    s.passar(200); assert.equal(s.passo(), 'travado');
+    await s.passo();                                   // chega no ponto 0
+    assert.equal(await s.passo(), 'andando');
+    s.passar(4900); assert.equal(await s.passo(), 'andando');
+    s.passar(200); assert.equal(await s.passo(), 'travado');
     // O automático abriu caminho e levou o personagem para perto do ponto 7.
     s.C.px = 352; s.C.py = 4;
     assert.equal(s.r.ressincronizar(s.C), 7);
     s.api.andaAte = (c, alvo) => { s.C.px = alvo.x; s.C.py = alvo.y; return true; };
-    assert.equal(s.passo(), 'andando');
+    assert.equal(await s.passo(), 'andando');
     assert.ok(s.r.indice() >= 7);
 });
 
@@ -205,7 +206,7 @@ test('ressincronizar avança até o ponto mais próximo, mas nunca passa por obj
 
 test('bot de Dungeon passa a vez ao automático quando a rota trava e desiste após 3 travas no mesmo ponto', () => {
     const src = fs.readFileSync(path.join(__dirname, '..', 'ARC-Bot-de-Dungeons.user.js'), 'utf8');
-    const seguir = src.slice(src.indexOf('  function seguirModelo(C)'), src.indexOf('  function sairDg()'));
+    const seguir = src.slice(src.indexOf('  async function seguirModelo(C)'), src.indexOf('  function sairDg()'));
     assert.match(seguir, /if \(r === 'travado'\)/);
     assert.match(seguir, /D\.reproApoioAte = agora\(\) \+ APOIO_MS/);
     assert.match(seguir, /D\.repro\.ressincronizar\(C, obj => confirmado\(C,obj\)\)/);

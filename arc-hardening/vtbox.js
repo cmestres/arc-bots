@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.43.27
+// @version      3.43.28
 // @updateURL    https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @downloadURL  https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
@@ -130,7 +130,7 @@
     };
   }
   if (typeof GM_info === 'undefined') {
-    window.GM_info = { script: { name: 'vtbox', version: '3.43.27' }, scriptHandler: 'extension' };
+    window.GM_info = { script: { name: 'vtbox', version: '3.43.28' }, scriptHandler: 'extension' };
   }
   if (typeof unsafeWindow === 'undefined') {
     window.unsafeWindow = window;
@@ -384,8 +384,6 @@
     if (!W) return null;
     try {
       const topo = W.document;
-      const direto = topo.querySelector('#vtCampo');
-      if (direto && direto.getClientRects().length) return direto;
       const candidatos = [];
       for (let i = 0; i < W.frames.length; i++) {
         try {
@@ -397,9 +395,13 @@
             candidatos.push(fe);
         } catch (e) {}
       }
-      if (!candidatos.length) return null;
+      // 3.43.28: na Dungeon o iframe do campo antigo (#vtCampo) continua na página, sobreposto pelo
+      // iframe da Dungeon. Focar #vtCampo primeiro mandava as setas para o mapa antigo e o herói não andava.
       const dg = candidatos.find(fe => { try { return !!fe.contentWindow.VT_MAPA?.dungeon; } catch (e) { return false; } });
       if (dg) return dg;
+      const direto = topo.querySelector('#vtCampo');
+      if (direto && direto.getClientRects().length) return direto;
+      if (!candidatos.length) return null;
       candidatos.sort((a, b) => b.clientWidth * b.clientHeight - a.clientWidth * a.clientHeight);
       return candidatos[0];
     } catch (e) { return null; }
@@ -9772,11 +9774,10 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
 
   function andaAte(C, alvoXY, chave, preciso) {
     const t = agora();
-    // Conta apenas deslocamento solicitado. Esperar uma interação no alvo não é travamento.
-    const longe = Math.hypot(alvoXY.x - C.px, alvoXY.y - C.py) >= 26;
-    if (!longe || !D.ultPos || D.rotaK !== chave ||
-        Math.hypot(C.px - D.ultPos.x, C.py - D.ultPos.y) >= 3) {
-      D.ultPos = longe ? { x: C.px, y: C.py } : null;
+    // 3.43.28: conta só deslocamento real (3 px). Antes, estar a menos de 26 px do alvo (sem chegar
+    // aos 10 px, por parede/obstáculo) zerava o relógio todo tique e o Destravar nunca era tentado.
+    if (!D.ultPos || D.rotaK !== chave || Math.hypot(C.px - D.ultPos.x, C.py - D.ultPos.y) >= 3) {
+      D.ultPos = { x: C.px, y: C.py };
       D.paradoT = t;
     }
     // A rota pode mudar sem o personagem andar. Só movimento reinicia o relógio.
@@ -10323,7 +10324,16 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
       if (ch === 0) { fechaModal(); return 'semchave'; }
       VTAHK.clique(b); log('entrando: ' + info.nome + (ch != null ? ' (chaves: ' + ch + ')' : ''));
       if (await VTAHK.aguardar(() => naDungeon(), 300)) return 'ok';
-      for (let i = 0; i < 40; i++) { await sleep(500); if (naDungeon()) { return 'ok'; } }
+      for (let i = 0; i < 40; i++) {
+        if (naDungeon()) return 'ok';
+        // 3.43.28: o jogo pode pedir confirmação ("Entrar na Fornalha…?") antes de trocar de mapa.
+        const box = doc.getElementById && doc.getElementById('cfmBox');
+        if (box && box.offsetParent !== null && /entrar|dungeon|fornalha|galeria|tumba|masmorra/i.test(box.innerText || box.textContent || '')) {
+          const sim = box.querySelector('#cfmYes');
+          if (sim) { VTAHK.clique(sim); log('confirmei a entrada na dungeon'); await sleep(600); continue; }
+        }
+        await sleep(500);
+      }
       const t = [...doc.querySelectorAll('*')].filter(e => e.offsetParent && e.children.length === 0 && !e.closest('#arc-dgbot') && /chave/i.test(e.textContent) && e.textContent.length < 160).map(e => e.textContent.trim()).pop();
       fechaModal(); log('não entrou' + (t ? ': ' + t : '')); return /sem chave|acabaram|0\//i.test(t || '') ? 'semchave' : 'erro';
     }
@@ -14287,7 +14297,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.43.27';
+    const VERSAO = '3.43.28';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',

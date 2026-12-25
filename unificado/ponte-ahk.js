@@ -243,8 +243,6 @@
     if (!W) return null;
     try {
       const topo = W.document;
-      const direto = topo.querySelector('#vtCampo');
-      if (direto && direto.getClientRects().length) return direto;
       const candidatos = [];
       for (let i = 0; i < W.frames.length; i++) {
         try {
@@ -256,9 +254,13 @@
             candidatos.push(fe);
         } catch (e) {}
       }
-      if (!candidatos.length) return null;
+      // 3.43.28: na Dungeon o iframe do campo antigo (#vtCampo) continua na página, sobreposto pelo
+      // iframe da Dungeon. Focar #vtCampo primeiro mandava as setas para o mapa antigo e o herói não andava.
       const dg = candidatos.find(fe => { try { return !!fe.contentWindow.VT_MAPA?.dungeon; } catch (e) { return false; } });
       if (dg) return dg;
+      const direto = topo.querySelector('#vtCampo');
+      if (direto && direto.getClientRects().length) return direto;
+      if (!candidatos.length) return null;
       candidatos.sort((a, b) => b.clientWidth * b.clientHeight - a.clientWidth * a.clientHeight);
       return candidatos[0];
     } catch (e) { return null; }

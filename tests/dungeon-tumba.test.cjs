@@ -25,6 +25,7 @@ function tumba(dungeon = 'tumba', opcoes = {}) {
         pausar(m){s.pausas.push(m);s.ligado=false;this.motor.parar();},atacar(){s.ataques++;} };
     class Clock extends Date {static now(){return s.now;}}
     const context = {window:root,ARCCompletoRuntime:runtime,ARCDungeonModelo:opcoes.MOD,Date:Clock,setInterval(){},
+        VTAHK:{clique:el=>el?.click?.(),cliquePonto:(w,x,y,falha)=>falha?.(),tecla:(k,c,falha)=>falha?.(),teclaDown:(k,c,falha)=>falha?.(),teclaUp:(k,c,falha)=>falha?.()},
         setTimeout(fn,ms){timers.push({em:s.now+ms,fn});}};
     const origem = fs.readFileSync(path.join(__dirname,'..','ARC-Bot-de-Dungeons.user.js'),'utf8').replaceAll('\r\n','\n');
     const marca = '  if (RT) {\n    RT.registrar'; assert.ok(origem.includes(marca));

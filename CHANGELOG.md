@@ -2,6 +2,13 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.28
+
+- **Dungeon: setas iam para o mapa antigo.** Ao entrar na Dungeon, o iframe do campo (`#vtCampo`, mapa da mina/campo anterior) continua na página, sobreposto pelo iframe da Dungeon. `focarFrameJogo` (ponte AHK) focava `#vtCampo` primeiro: o teclado físico ia para o mapa antigo e o herói **não andava** na Dungeon — o bot ficava em "indo: alavanca A1" até pausar por 150 s sem progresso. Agora o iframe visível com `VT_MAPA.dungeon` tem prioridade no foco; o resto (campo, mina, Upar) continua igual.
+- **Dungeon: entrada com confirmação e Destravar.** Na entrada, se o jogo pedir confirmação ("Entrar na Fornalha…?"), o bot confirma em **Ir** em vez de esperar 20 s e tentar de novo. E o relógio de "parado" do `andaAte` agora só reinicia com deslocamento real (3 px): antes, ficar a menos de 26 px do alvo sem conseguir chegar aos 10 px (parede/obstáculo) zerava o relógio e o **Destravar** nunca era clicado.
+- **Testes de Dungeon:** `dungeon-tumba` (41/41), `dungeon-galeria` (7/7) e `dg-modelo` (13/13) voltaram a passar (VTAHK de teste e chamadas `await` nas funções assíncronas).
+- **Para atualizar:** atualize `arc-hardening/vtbox.js` (versão 3.43.28) no Tampermonkey, ou rode `python renomear.py` e recarregue a vtbox em `chrome://extensions`. Sem mudanças em builds, tiers, pontos ou ouro.
+
 ## vtbox.js 3.43.27
 
 - **Diálogo pendente travava a coleta ("preparando Caçada para a coleta"):** qualquer confirmação aberta na tela (ex.: "Ir para Praça?") fazia `pararOndasParaAtividade` retornar `false` para sempre, e Minerar (pepita)/Mineração pausavam com `Sem resposta em preparando Caçada para a coleta`. Agora, se o diálogo não é o de parar a Caçada, o bot clica em **Cancelar** e libera a coleta no tique seguinte; o de parar a Caçada continua sendo confirmado em **Ir**.
