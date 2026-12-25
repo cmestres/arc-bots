@@ -1,5 +1,6 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
+global.VTAHK={clique:el=>el?.click?.(),cliquePonto:(w,x,y,falha)=>falha?.()};
 const {interfaceJogo,criar,ficha}=require('../unificado/mineracao');
 
 function tela({minas=true,nativa=true,carregamento=0}={}){

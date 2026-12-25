@@ -2,6 +2,13 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.23
+
+- **Minerar (pepita) — contagem de pepitas:** antes uma pepita registrada bloqueava qualquer outra por 10 s e um único crédito na carteira só era aceito se fosse exatamente 8, 11, 14 ou 25 mil; dois prêmios próximos (ou somados no mesmo crédito, ex.: 33.000 = 25.000 + 8.000) podiam passar batido e o bot ia além do limite diário. Agora cada pepita conta, inclusive quando o crédito soma duas ou três e quando chegam em sequência; no fallback pelo chat, cada valor da mensagem conta. Outros ganhos de ouro e o conserto continuam fora da conta.
+- **Minerar (pepita) — menos tempo parado após troca de servidor:** a ficha de profissão é do personagem, não do servidor. O bot deixa de reabrir **Profissões** só porque trocou de servidor (inclusive quando a troca estava indisponível) e volta a mirar o Ferro da tela nova cerca de 2 s mais cedo; XP e durabilidade continuam sendo medidos a partir da última ficha real e a releitura de 30 s segue valendo.
+- **Testes de Mineração/Pescaria:** os testes de `mineracao-ouro`, `mineracao-interface`, `mina-percurso`, `conserto-osric`, `chefes-mineracao`, `chefes-mineracao-janelas` e `pesca` agora definem o `VTAHK` de teste (como `farm-janelas`/`unificado` já faziam) e voltam a passar; novos testes cobrem a contagem de pepitas e a ficha após troca.
+- **Para atualizar:** atualize `arc-hardening/vtbox.js` (versão 3.43.23) no Tampermonkey, ou rode `python renomear.py` e recarregue a vtbox em `chrome://extensions`. Sem mudanças em builds, tiers, pontos ou ouro; o OCR local não muda.
+
 ## vtbox.js 3.43.22
 
 - **CAPTCHA pausava o próprio observador:** ao detectar o desafio, o observador desliga o bot com um clique físico no botão de ligar; esse clique era lido como clique do operador (`pausa_pelo_operador`), o ensaio congelava em "Pausado pelo operador" e o OCR só era usado se alguém clicasse **Retomar**. Agora o clique que o próprio observador dá no botão não conta como pausa do operador; cliques manuais no botão (e F8) continuam pausando o ensaio como antes. `definirPausa` também não registra retomada quando o ensaio já não estava pausado.

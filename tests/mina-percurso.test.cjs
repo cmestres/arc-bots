@@ -1,5 +1,6 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
+global.VTAHK={clique:el=>el?.click?.(),cliquePonto:(w,x,y,falha)=>falha?.()};
 const {criar,motivoPausa,varredura,naRegiao,interfaceJogo,lerImagem}=require('../unificado/mineracao');
 
 test('seleciona área ainda não vista conforme a posição e o alcance, sem repetir o trajeto manual',()=>{

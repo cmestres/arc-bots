@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.43.22
+// @version      3.43.23
 // @updateURL    https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @downloadURL  https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
@@ -130,7 +130,7 @@
     };
   }
   if (typeof GM_info === 'undefined') {
-    window.GM_info = { script: { name: 'vtbox', version: '3.43.22' }, scriptHandler: 'extension' };
+    window.GM_info = { script: { name: 'vtbox', version: '3.43.23' }, scriptHandler: 'extension' };
   }
   if (typeof unsafeWindow === 'undefined') {
     window.unsafeWindow = window;
@@ -12731,6 +12731,15 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     const VALORES_PEPITA=[8000,11000,14000,25000];
     const LIMITE_PEPITAS=10;
     const MINHOCAS_PESCA=100;
+    // 3.43.23: um único crédito na carteira pode somar mais de uma pepita (dois prêmios lidos juntos).
+    // Devolve os valores que somam o delta, do menor nº de pepitas para o maior; null se não for pepita.
+    function valoresPepita(delta){
+        if(!Number.isFinite(delta) || delta<VALORES_PEPITA[0])return null;
+        for(const a of VALORES_PEPITA)if(delta===a)return [a];
+        for(const a of VALORES_PEPITA)for(const b of VALORES_PEPITA)if(delta===a+b)return [a,b];
+        for(const a of VALORES_PEPITA)for(const b of VALORES_PEPITA)for(const c of VALORES_PEPITA)if(delta===a+b+c)return [a,b,c];
+        return null;
+    }
     function criarContadorPepitas({memoria=null,agora=Date.now,dia=d=>d.toISOString().slice(0,10),personagem=()=>''}={}){
         const CHAVE='arc_pepitas_dia';
         const ler=()=>{try{const v=JSON.parse(memoria?.getItem(CHAVE)||'{}');return v&&typeof v==='object'?v:{};}catch{return {};}};
@@ -12794,7 +12803,14 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             if(resultado==='aguardando'){dizer('trocando servidor após a varredura');espera=t+350;return;}
             // No Minerar (pepita), ao menos 20 s entre trocas: dá tempo de ler a tela nova.
             trocando=false;proximaTroca=resultado==='confirmada'?(limitePepitas?t+20000:0):t+60000;
-            rota.reiniciar();parar();espera=t+2500;
+            rota.reiniciar();
+            // 3.43.23: no Minerar (pepita) a ficha de profissão é do personagem, não do servidor.
+            // Mantê-la (e adiar a releitura de 30 s) evita reabrir Profissões a cada troca e deixa o
+            // bot voltar a clicar no Ferro ~2 s mais cedo na tela nova; XP e durabilidade continuam
+            // medidos a partir da última ficha real.
+            parar(!!limitePepitas);
+            if(limitePepitas)ultimaFicha=Math.max(ultimaFicha,t);
+            espera=t+2500;
             if(resultado==='confirmada'){
                 bloqueios=[];
                 runtime.log('Mineração · servidor alterado. Conferindo mapa, ferramenta e favoritos.');
@@ -12811,8 +12827,9 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         function dizer(m){if(m!==estado){estado=m;runtime.status('Mineração · '+m);}}
         function pausa(m){esperasSemXP=0;dizer(m);if(aoPausar)aoPausar(m);else runtime.pausar('Mineração · '+m);}
         // 3.40.3: falhas avisadas pelo jogo ("não está cedendo") e pepitas de ouro.
-        let esperasSemXP=0,custoConserto=0,pepitas=0,ultimoTentado=null,semCeder=0,saldoAnterior=null,ultimaPepita=-Infinity;
+        let esperasSemXP=0,custoConserto=0,pepitas=0,ultimoTentado=null,semCeder=0,saldoAnterior=null;
         const fmt=n=>Number(n).toLocaleString('pt-BR');
+        const reValorPepita=new RegExp('\\b(?:'+VALORES_PEPITA.map(v=>fmt(v).replace('.','\\.')).join('|')+')\\b','g');
         // A falha acontece até no Ferro Nv 1 (é sorteio do jogo, e três falhas
         // desmoronam a rocha). Só a rocha que falhou fica de lado por 1 min.
         function naoCedeu(t){
@@ -12821,16 +12838,21 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             semCeder++;ultimoTentado=null;
             if(r.ponto)bloquearJazida(r,r.ponto,t,60000);
         }
+        // 3.43.23: cada prêmio conta uma vez; dois prêmios próximos (ou no mesmo crédito) não se perdem.
+        // A carteira e o chat são fontes exclusivas no mesmo tick (o chat só entra quando a carteira não é legível),
+        // então não há contagem dupla entre elas.
         function registrarPepita(t,valor){
-            if(t-ultimaPepita<10000)return;
-            ultimaPepita=t;pepitas++;
+            pepitas++;
             const r=contador?.somar(valor);
             runtime.log('Mineração · pepita de ouro: +'+fmt(valor)+' de ouro'+(r?' · '+r.n+'/'+LIMITE_PEPITAS+' hoje':''));
         }
         function lerChat(t){
             const saldo=ui.ouro?.();
             if(Number.isSafeInteger(saldo)){
-                if(saldoAnterior!==null && VALORES_PEPITA.includes(saldo-saldoAnterior))registrarPepita(t,saldo-saldoAnterior);
+                if(saldoAnterior!==null){
+                    const valores=valoresPepita(saldo-saldoAnterior);
+                    if(valores)for(const v of valores)registrarPepita(t,v);
+                }
                 saldoAnterior=saldo;
             }
             for(const linha of ui.novasMensagens?.()||[]){
@@ -12840,8 +12862,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                         contador?.encher();
                         runtime.log('Mineração · o jogo avisou que as pepitas do dia acabaram.');
                     }else if(!Number.isSafeInteger(saldo)){
-                        const valor=VALORES_PEPITA.find(v=>new RegExp('\\b'+fmt(v).replace('.','\\.')+'\\b').test(linha));
-                        if(valor)registrarPepita(t,valor);
+                        for(const m of linha.matchAll(reValorPepita))registrarPepita(t,+m[0].replace(/\./g,''));
                     }
                 }
             }
@@ -12965,14 +12986,15 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         }
         // Preserva uma quebra em andamento e, principalmente, um pagamento já
         // enviado. Cada retomada refaz apenas a aproximação/abertura necessária.
-        function parar(){
+        function parar(manterFicha=false){
             if(trocando)ui.cancelarTroca?.();
             trocando=false;fimDesde=ocupadoDesde=null;semClique=0;posicao='';parado=0;
             recuperouCaminho=recuperouXP=false;semRadarDesde=avisoColetaDesde=null;avisoColetaAntigo=false;
             if(pendente)pendente.t=null;
             saldoAnterior=null;
             procuras=dialogos=aguardarOsric=0;marchaOsric=null;
-            travado=0;viuBarra=false;premioAnterior=null;semAlvoDesde=0;radar?.limpar();inicioRadar=null;deslocamento=null;passos=0;ignorarAte=0;ritmo=estimador();lote=semCeder=0;coletaPronta=false;estavelDesde=null;ate.clear();espera=0;etapa='';anterior=null;alvo=null;verificada=false;falhas=0;estado='pausado';}
+            travado=0;viuBarra=false;premioAnterior=null;semAlvoDesde=0;radar?.limpar();inicioRadar=null;deslocamento=null;passos=0;ignorarAte=0;ritmo=estimador();lote=semCeder=0;coletaPronta=false;estavelDesde=null;ate.clear();espera=0;etapa='';alvo=null;falhas=0;estado='pausado';
+            if(!manterFicha){anterior=null;verificada=false;}}
         function passo(nome, ms, acao, max=4){
             const t=agora();
             // 3.38.0: mais de 45 s sem passar pela mesma etapa recomeça a conta (antes pausava na segunda leitura vazia).
@@ -13418,7 +13440,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         }});
         setInterval(motor.tick,210);setInterval(misto.tick,210);setInterval(pepita.tick,210);
     }
-    return {criarContadorPepitas,VALORES_PEPITA,LIMITE_PEPITAS,varredura,naRegiao,setorBusca,passoBusca,nasMinas,lerImagem,motivoPausa,estimador,criarOportunista,criarEsperaChefes,lerAgendaChefes,planejarAgenda,lerRotulos,escolherRara,criar,iniciar,ficha,ganho,escolher,ferro,gemas,interfaceJogo};
+    return {criarContadorPepitas,VALORES_PEPITA,valoresPepita,LIMITE_PEPITAS,varredura,naRegiao,setorBusca,passoBusca,nasMinas,lerImagem,motivoPausa,estimador,criarOportunista,criarEsperaChefes,lerAgendaChefes,planejarAgenda,lerRotulos,escolherRara,criar,iniciar,ficha,ganho,escolher,ferro,gemas,interfaceJogo};
 });
 
 (function(factory){
@@ -14236,7 +14258,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.43.22';
+    const VERSAO = '3.43.23';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',

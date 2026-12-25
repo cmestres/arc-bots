@@ -1,5 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+global.VTAHK = { clique: (el) => el?.click?.(), cliquePonto: (w, x, y, falha) => falha?.() };
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
