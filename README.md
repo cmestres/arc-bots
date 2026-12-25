@@ -359,6 +359,8 @@ No Bot Completo, o ciclo de poções verifica vida, mana e resistência a cada *
 
 As funções **Ovos**, **Caçada** e reposição de poções são compartilhadas fora das lutas. Ovos tenta até **6 prontos e 6 novos** por visita. Vendas automáticas rodam no modo Chefes globais e, desde a 3.43.14, também na manutenção do Upar, do farm de poções e da Dungeon (fora de Sobrevivência, Pescaria e Mineração). Avisos usam o mesmo tópico ntfy; **Ajustes → Avisar raridades → ALL** envia os itens recebidos detectados no chat, inclusive comuns.
 
+Em **Upar** e **Chefes + Upar**, desde a 3.43.15, o bot entrega as missões prontas (também durante o farm automático de poções) e confere **Menu → Conquistas** no início do modo e a cada 30 minutos: recebe o que já está pronto em cada categoria e o baú de nível do rodapé, que paga presa e ouro. Não persegue conquistas nem muda pontos escolhidos; os demais modos não mudam.
+
 As varreduras pesadas continuam separadas: chat uma vez por segundo; detecção de CAPTCHA uma vez por segundo na espera e a cada 250 ms com desafio/resultado pendente. Os módulos inativos não navegam nem combatem. Trocar de modo recarrega a página para descartar tarefas e rotas antigas; pausar cancela continuações pendentes.
 
 ## Configurar o CAPTCHA automático pela primeira vez

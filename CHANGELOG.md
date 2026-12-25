@@ -2,6 +2,11 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.15
+
+- **Missões e conquistas no Upar e no Chefes + Upar:** ao iniciar nesses modos, o bot entrega as missões prontas (inclusive durante o farm automático de poções, quando antes elas ficavam para depois) e abre **Menu → Conquistas** para receber o que já está pronto em cada categoria (**Coletar tudo**) e o **baú de nível** do rodapé, que paga presa e ouro. A verificação das conquistas se repete a cada **30 minutos** e só abre a janela quando o jogo informa que há algo pronto. Não persegue conquista nova, não muda os pontos escolhidos e fecha a janela e os avisos do jogo no fim. Evento e os demais modos não mudam.
+- **Para atualizar:** atualize `arc-hardening/vtbox.js` (versão 3.43.15) no Tampermonkey, ou rode `python renomear.py` e recarregue a vtbox em `chrome://extensions`. Sem mudanças em builds ou tiers; os baús de conquista creditam ouro e presa conforme as regras do jogo.
+
 ## vtbox.js 3.43.14
 
 - **Vendas também no Upar, no farm de poções e na Dungeon:** a rodada de vendas (**Anunciar no Valtor** e **Vender no Ferreiro**, conforme **Vendas → Perfil deste personagem** e **Vender a cada**, mínimo de 3 min) agora também roda na manutenção desses modos, fora das lutas. Antes só rodava nos modos de Chefes: em Upar e no farm de poções a mochila acumulava itens e o ouro ficava em 0. Por isso as habilidades que custam ouro (Ritmo de Caça R1, 150 ouro, e as seguintes) ficavam sem compra, com pontos parados, e as poções "acabando e sem ouro" mantinham o farm forçado. Chefes globais, Chefes + Upar, Chefes + Mineração, Chefes + Pescaria e Chefes + Dungeon continuam iguais; Sobrevivência, Pescaria e Mineração seguem sem vendas automáticas.

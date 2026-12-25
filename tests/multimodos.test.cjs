@@ -211,6 +211,60 @@ test('farm forçado sobe para o mapa do nível quando o personagem passa da faix
     assert.ok(h.mensagens.some(m => /mapa do farm atualizado para Espinhal Seco/.test(m)));
 });
 
+test('conquistas: Upar e Chefes + Upar resgatam no início e a cada 30 min; Evento não', async () => {
+    for (const modo of ['upar', 'chefesXP', 'evento']) {
+        const h = ambiente(modo);
+        let aberturas = 0;
+        h.window.ARC_CONQ = { abrir() { aberturas++; }, fechar() {} };
+        h.runtime.esperar = async () => {};
+        carregar(h, 'ARC-Bot-de-Upar.user.js', s => s
+          .replace('    if (RT) {\n        const motor = {', `
+          globalThis.upTeste = { tarefasIntegradas };
+          distribuirHabilidades = async () => false;
+          rotinaCampo = async () => false;
+          cuidarDoSpot = async () => {};
+          if (RT) { const motor = {`));
+        h.runtime.motores.chefesXP.permitido = () => true;
+        h.advance(2000000);
+        await h.context.upTeste.tarefasIntegradas();
+        assert.equal(aberturas, modo === 'evento' ? 0 : 1, modo + ': primeira verificação');
+        h.advance(60000);
+        await h.context.upTeste.tarefasIntegradas();
+        assert.equal(aberturas, modo === 'evento' ? 0 : 1, modo + ': não repete antes de 30 min');
+        h.advance(30 * 60000);
+        await h.context.upTeste.tarefasIntegradas();
+        assert.equal(aberturas, modo === 'evento' ? 0 : 2, modo + ': repete depois de 30 min');
+    }
+});
+
+test('conquistas também rodam durante o farm de poções do Upar e do Chefes + Upar', async () => {
+    for (const modo of ['upar', 'chefesXP']) {
+        const h = ambiente(modo);
+        let aberturas = 0;
+        h.cfg.farmarPocoes = true; h.cfg.farmPocoesMapa = 'portal4'; h.cfg.farmPocoesSpot = null;
+        h.window.ARC_CONQ = { abrir() { aberturas++; }, fechar() {} };
+        h.runtime.esperar = async () => {};
+        assert.equal(h.runtime.iniciarFarmPocoes({ forcado: true, mapa: 'portal4', nome: 'Clareira do Alvorecer', alvo: 250 }), true, modo);
+        const baseQuery = h.document.querySelector;
+        h.document.querySelector = sel => {
+            if (sel === '.rmp-mini') return { innerText: 'Espinhal Seco' };
+            const i = ['.rcb-pot.rcb-hp', '.rcb-pot.rcb-mp', '.rcb-pot.rcb-stp'].indexOf(sel);
+            if (i >= 0) return { innerText: '10', classList: { contains: () => false } };
+            return baseQuery(sel);
+        };
+        carregar(h, 'ARC-Bot-de-Upar.user.js', s => s
+          .replace('    if (RT) {\n        const motor = {', `
+          globalThis.upTeste = { tarefasIntegradas };
+          rotinaCampo = async () => false;
+          cuidarDoSpot = async () => {};
+          if (RT) { const motor = {`));
+        h.runtime.motores.chefesXP.permitido = () => true;
+        h.advance(2000000);
+        await h.context.upTeste.tarefasIntegradas();
+        assert.equal(aberturas, 1, modo + ': farm de poções verifica conquistas');
+    }
+});
+
 test('chefes de mapa repetem o alvo e não ficam presos no limite antigo de três entradas', async () => {
     const h = ambiente('mapa');
     carregar(h, 'ARC-Bot-de-Upar.user.js', s => s.replace('    if (RT) {\n        const motor = {', `

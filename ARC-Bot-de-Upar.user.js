@@ -1168,6 +1168,58 @@
         return n > 0 || aceitas > 0;
     }
 
+    // ===================== CONQUISTAS (v3.43.15) =====================
+    // Menu → Conquistas do jogo: recebe o que já está pronto em cada categoria ("Coletar tudo") e o baú
+    // de nível do rodapé, que paga presa e ouro. Não persegue conquista nem muda o que está em andamento.
+    async function resgatarConquistas() {
+        const pagina = typeof unsafeWindow !== 'undefined' ? unsafeWindow : (typeof window !== 'undefined' ? window : globalThis);
+        const conq = pagina.ARC_CONQ;
+        if (!conq || typeof conq.abrir !== 'function') return false;
+        if (typeof conq.prontas === 'function') { let n = NaN; try { n = Number(conq.prontas()); } catch (e) {} if (Number.isFinite(n) && n <= 0) return false; }
+        const ouro0 = ouro();
+        try { conq.abrir(); } catch (e) { return false; }
+        await espera(700);
+        const win = document.getElementById('rcqWin');
+        if (!win || win.hidden) { try { conq.fechar?.(); } catch (e) {} return false; }
+        // O baú de nível e as conquistas que dão pontos abrem um aviso em tela cheia que precisa de um clique.
+        const fecharFx = async () => {
+            for (let k = 0; k < 3; k++) {
+                const fx = document.querySelector('.elo-unlock');
+                if (!fx) break;
+                VTAHK.clique(fx); await espera(1100);
+            }
+        };
+        let abas = 0, baus = 0;
+        try {
+            for (let i = 0; i < 10; i++) {
+                await fecharFx();
+                const cat = win.querySelectorAll('.rcq-cat')[i];
+                if (!cat) break;
+                if (!cat.querySelector('.rcq-dot')) continue;
+                VTAHK.clique(cat); await espera(600);
+                const tudo = win.querySelector('.rcq-lcab .rcq-btn.ouro');
+                if (!tudo || tudo.disabled) continue;
+                VTAHK.clique(tudo); await espera(800);
+                abas++;
+            }
+            for (let k = 0; k < 3; k++) {
+                await fecharFx();
+                const bau = win.querySelector('.rcq-bau.tem');
+                if (!bau) break;
+                VTAHK.clique(bau); await espera(800);
+                baus++;
+            }
+        } finally {
+            await fecharFx();
+            const x = win.querySelector('.rcq-x');
+            if (x) VTAHK.clique(x); else try { conq.fechar?.(); } catch (e) {}
+            await espera(300);
+        }
+        const ganho = ouro() - ouro0;
+        if (abas || baus) log(`conquistas: ${abas} categoria(s) coletada(s) e ${baus} baú(s) de nível` + (ganho > 0 ? ` · +${fmt(ganho)} de ouro` : ''));
+        return abas > 0 || baus > 0;
+    }
+
     // ===================== EQUIPAR O MELHOR =====================
     async function equiparMelhores() {
         const b = Array.from(document.querySelectorAll('button')).find((x) => /Equipar os melhores/.test(txt(x)));
@@ -2018,6 +2070,12 @@
     async function tarefasIntegradas() {
         if (RT?.atividadeAtual() === 'pocoes') {
             if (RT.modoBase?.() === 'upar' && globalThis.ARCCompletoFarm?.podeDistribuir(RT) && !naArenaChefe() && pode('hab', 30000) && await distribuirHabilidades()) return;
+            // 3.43.15: Upar e Chefes + Upar também entregam missões e conquistas durante o farm de poções.
+            const base = RT.modoBase?.();
+            if (!naArenaChefe() && (base === 'upar' || base === 'chefesXP')) {
+                if (pode('missoes', 120000)) { try { if (await entregarMissoes()) return; } catch (e) { log('missões: ' + e.message); } }
+                if (pode('conquistas', 1800000)) { try { if (await resgatarConquistas()) return; } catch (e) { log('conquistas: ' + e.message); } }
+            }
             return tarefasPocoes();
         }
         if (naLutaPainel()) {
@@ -2043,6 +2101,8 @@
         if (cfg.ovos && !naArenaChefe() && pode('ovos', 300000)) { await cuidarDosOvos(); }
         if (!RT && !naArenaChefe() && pode('barra', 300000)) { try { if (await arrumarBarra()) return; } catch (e) { log('barra: ' + e.message); } }
         if (!naArenaChefe() && pode('missoes', 120000)) { try { if (await entregarMissoes()) return; } catch (e) { log('missões: ' + e.message); } }
+        // 3.43.15: conquistas só no Upar e no Chefes + Upar.
+        if (!naArenaChefe() && (RT?.modoBase?.() === 'upar' || RT?.modoBase?.() === 'chefesXP') && pode('conquistas', 1800000)) { try { if (await resgatarConquistas()) return; } catch (e) { log('conquistas: ' + e.message); } }
         if (pode('cacada', 60000)) { try { if (await cuidarDaCacada()) return; } catch (e) { if (pode('log-cac-erro', 600000)) log('Caçada: ' + e.message); } }
         if (naArenaChefe()) return;                          // lutando com chefe: não sai
         if (cfg.comprarPocoes && pode('pocoes', 12000)) { if (await reporPocoes()) return; }
@@ -2068,6 +2128,7 @@
         if (cfg.ovos && !naArenaChefe() && pode('ovos', 300000)) { await cuidarDosOvos(); }
         if (!naArenaChefe() && pode('barra', 300000)) { try { if (await arrumarBarra()) return; } catch (e) { log('barra: ' + e.message); } }
         if (!naArenaChefe() && pode('missoes', 120000)) { try { if (await entregarMissoes()) return; } catch (e) { log('missões: ' + e.message); } }
+        if (!naArenaChefe() && pode('conquistas', 1800000)) { try { if (await resgatarConquistas()) return; } catch (e) { log('conquistas: ' + e.message); } }
         if (pode('cacada', 60000)) { try { if (await cuidarDaCacada()) return; } catch (e) { if (pode('log-cac-erro', 600000)) log('Caçada: ' + e.message); } }
         if (naArenaChefe()) return;                          // lutando com chefe: não sai
         if (cfg.comprarPocoes && pode('pocoes', 12000)) { if (await reporPocoes()) return; }
