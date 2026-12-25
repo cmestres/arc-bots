@@ -2,6 +2,11 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.27
+
+- **Diálogo pendente travava a coleta ("preparando Caçada para a coleta"):** qualquer confirmação aberta na tela (ex.: "Ir para Praça?") fazia `pararOndasParaAtividade` retornar `false` para sempre, e Minerar (pepita)/Mineração pausavam com `Sem resposta em preparando Caçada para a coleta`. Agora, se o diálogo não é o de parar a Caçada, o bot clica em **Cancelar** e libera a coleta no tique seguinte; o de parar a Caçada continua sendo confirmado em **Ir**.
+- **Para atualizar:** atualize `arc-hardening/vtbox.js` (versão 3.43.27) no Tampermonkey, ou rode `python renomear.py` e recarregue a vtbox em `chrome://extensions`. Sem mudanças em builds, tiers, pontos ou ouro.
+
 ## vtbox.js 3.43.26
 
 - **Minerar (pepita)/Mineração travados em "preparando Caçada para a coleta":** o painel da Caçada fechado continua no DOM com o botão **Parar caçada** escondido; `lerCac()` contava esse botão oculto como Caçada ativa e `prepararColeta` reabria o painel para sempre até pausar com `Sem resposta em preparando Caçada para a coleta`. Agora só painéis visíveis contam; com a Caçada fechada, a coleta é liberada na hora. (Encontrado ao vivo na 3.43.25, que passou a parar a Caçada no Minerar (pepita).)

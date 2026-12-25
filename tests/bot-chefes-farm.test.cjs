@@ -253,6 +253,25 @@ test('3.43.25: painel fechado da Caçada com botão "Parar caçada" antigo não 
     assert.equal(runtime.core.prepararPesca(), true, 'Caçada fechada não bloqueia a coleta');
 });
 
+test('3.43.27: diálogo pendente que não é da Caçada é cancelado e não trava a coleta', () => {
+    const runtime = criarRuntime({ storage: { getItem: () => JSON.stringify({ modo: 'pepita' }), setItem() {} } });
+    const h = bot({ runtime, cacada: true, config: { cacada: true } });
+    let aberto = true, cancelou = 0;
+    const nao = { get innerText() { return 'Cancelar'; }, getBoundingClientRect: () => aberto ? ({ width: 80, height: 28 }) : ({ width: 0, height: 0 }),
+        click() { cancelou++; aberto = false; } };
+    const sim = { innerText: 'Ir', getBoundingClientRect: () => ({ width: 60, height: 28 }), click() {} };
+    const box = { get innerText() { return 'Ir para Praça? Ir Cancelar'; }, getBoundingClientRect: () => aberto ? ({ width: 300, height: 99 }) : ({ width: 0, height: 0 }),
+        querySelector: sel => sel === '#cfmNo' ? nao : sel === '#cfmYes' ? sim : null };
+    const baseGet = h.document.getElementById;
+    h.document.getElementById = id => id === 'cfmBox' ? box : baseGet(id);
+    const oculto = { getBoundingClientRect: () => ({ width: 0, height: 0 }), getAttribute: () => null, innerText: '' };
+    const baseQuery = h.document.querySelector;
+    h.document.querySelector = sel => sel === '.up-city-close' ? oculto : baseQuery(sel);
+    assert.equal(runtime.core.prepararPesca(), false, 'pede para cancelar o diálogo');
+    assert.equal(cancelou, 1);
+    assert.equal(runtime.core.prepararPesca(), true, 'libera a coleta depois de cancelar');
+});
+
 test('Caçada continua antes, durante e após 80 mil presas sem desligar a função salva', () => {
     for (const presas of [79999, 80000, 80001, 120000]) {
         const h = bot({ cacada: true, config: { cacada: true } });

@@ -3832,9 +3832,18 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         if (st.chefe) return false;
         const box = document.getElementById('cfmBox');
         if (visivel(box)) {
-            if (/(parar|encerrar|interromper)\s+(?:a\s+)?caçada/i.test(txtC(box)))
+            if (/(parar|encerrar|interromper)\s+(?:a\s+)?caçada/i.test(txtC(box))) {
                 clicar(box.querySelector('#cfmYes'));
-            return false;
+                return false;
+            }
+            // 3.43.27: um diálogo pendente qualquer (ex.: "Ir para Praça?") não é da Caçada e
+            // travava a coleta em "preparando Caçada para a coleta". Cancela e tenta no próximo tique.
+            const nao = box.querySelector('#cfmNo');
+            if (visivel(nao)) {
+                clicar(nao);
+                evento(atividade + ' · cancelei confirmação pendente: ' + txtC(box).slice(0, 40));
+                return false;
+            }
         }
         // 3.43.25: o botão compacto "Parar" da Caçada (.vlb-parar) também aparece fora do campo
         // (salão da mina). Antes só era usado na Pescaria; em Mineração/Pepita o bot apertava

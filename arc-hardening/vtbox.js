@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.43.26
+// @version      3.43.27
 // @updateURL    https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @downloadURL  https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
@@ -130,7 +130,7 @@
     };
   }
   if (typeof GM_info === 'undefined') {
-    window.GM_info = { script: { name: 'vtbox', version: '3.43.26' }, scriptHandler: 'extension' };
+    window.GM_info = { script: { name: 'vtbox', version: '3.43.27' }, scriptHandler: 'extension' };
   }
   if (typeof unsafeWindow === 'undefined') {
     window.unsafeWindow = window;
@@ -3956,9 +3956,18 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         if (st.chefe) return false;
         const box = document.getElementById('cfmBox');
         if (visivel(box)) {
-            if (/(parar|encerrar|interromper)\s+(?:a\s+)?caçada/i.test(txtC(box)))
+            if (/(parar|encerrar|interromper)\s+(?:a\s+)?caçada/i.test(txtC(box))) {
                 clicar(box.querySelector('#cfmYes'));
-            return false;
+                return false;
+            }
+            // 3.43.27: um diálogo pendente qualquer (ex.: "Ir para Praça?") não é da Caçada e
+            // travava a coleta em "preparando Caçada para a coleta". Cancela e tenta no próximo tique.
+            const nao = box.querySelector('#cfmNo');
+            if (visivel(nao)) {
+                clicar(nao);
+                evento(atividade + ' · cancelei confirmação pendente: ' + txtC(box).slice(0, 40));
+                return false;
+            }
         }
         // 3.43.25: o botão compacto "Parar" da Caçada (.vlb-parar) também aparece fora do campo
         // (salão da mina). Antes só era usado na Pescaria; em Mineração/Pepita o bot apertava
@@ -14278,7 +14287,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.43.26';
+    const VERSAO = '3.43.27';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',
