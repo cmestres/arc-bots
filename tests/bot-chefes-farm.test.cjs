@@ -221,6 +221,28 @@ test('Dungeon/Pescaria param a Caçada sem apagar a preferência e só liberam a
     assert.equal(runtime.core.cfg.cacada, true);
 });
 
+test('3.43.25: Minerar (pepita) para a Caçada antes de minerar e usa o botão compacto Parar', () => {
+    const runtime = criarRuntime({ storage: { getItem: () => JSON.stringify({ modo: 'pepita' }), setItem() {} } });
+    const h = bot({ runtime, cacada: true, config: { cacada: true } });
+    assert.equal(runtime.atividadeAtual(), 'pepita');
+    h.s.huntActive = true;
+    const baseQuery = h.document.querySelector;
+    let compactos = 0;
+    const compacto = { innerText: 'Parar', disabled: false, getBoundingClientRect: () => h.s.huntActive ? ({ width: 80, height: 28 }) : ({ width: 0, height: 0 }),
+        click() { compactos++; h.s.huntActive = false; }, getAttribute: () => null };
+    const oculto = { getBoundingClientRect: () => ({ width: 0, height: 0 }), getAttribute: () => null, innerText: '' };
+    h.document.querySelector = sel => sel === '.vlb-ctl button.vlb-parar' ? compacto : sel === '.up-city-close' ? oculto : baseQuery(sel);
+    // Pepita não mantém a Caçada ligada enquanto minera.
+    assert.equal(runtime.core.manterOndasNaColeta(), false);
+    // Para a Caçada pelo botão compacto antes de liberar a coleta.
+    assert.equal(runtime.core.prepararPesca(), false);
+    assert.equal(compactos, 1);
+    assert.equal(h.s.huntActive, false);
+    h.s.now += 700;
+    assert.equal(runtime.core.prepararPesca(), true, 'libera a coleta com a Caçada parada');
+    assert.equal(runtime.core.cfg.cacada, true, 'a preferência salva não é apagada');
+});
+
 test('Caçada continua antes, durante e após 80 mil presas sem desligar a função salva', () => {
     for (const presas of [79999, 80000, 80001, 120000]) {
         const h = bot({ cacada: true, config: { cacada: true } });

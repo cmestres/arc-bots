@@ -117,18 +117,19 @@ test('contador de pepitas guarda o dia e o personagem, e zera no dia seguinte',(
     nick='hitmaker';t+=86400000;assert.equal(c.estado().n,0);
 });
 
-function modoPepita({inicio=0,passo=11000,ouro=null}={}){
-    let t=0,saldo=2716,painel=false;const pausas=[],logs=[],avisos=[],msgs=[];let vistas=0;
+function modoPepita({inicio=0,passo=11000,ouro=null,trocar=false}={}){
+    let t=0,saldo=2716,painel=false,trocas=0;const pausas=[],logs=[],avisos=[],msgs=[];let vistas=0;
     const mem=memoria(),contador=criarContadorPepitas({memoria:mem,agora:()=>t,personagem:()=>'hitmaker'});
     for(let i=0;i<inicio;i++)contador.somar(8000);
     const ui={ouro:ouro||(()=>saldo),novasMensagens(){const n=msgs.slice(vistas);vistas=msgs.length;return n;},
         ler:()=>({mina:true,pos:[25,25],el:painel?{}:null,info:painel?{dur:50,max:81,nv:3,xp:1386}:null}),
         abrir(){painel=true;},fechar(){painel=false;return true;},prepararPainel:()=>true,campo:()=>true,andar:()=>true,alcance:()=>[18,10]};
+    if(trocar){ui.trocarServidor=()=>{trocas++;return 'confirmada';};ui.cancelarTroca=()=>{};}
     const radar={ler:()=>[],limpar(){},ocupado:()=>false,disponivel:()=>true};
     const rt={config:{},log:m=>logs.push(m),status(){},canAct:()=>!pausas.length,prepararColeta:()=>true,prepararModo:()=>true,
         pausar:m=>pausas.push(m),core:{cfg:{},notificar:(...a)=>avisos.push(a)}};
     const motor=criar(rt,ui,()=>t,radar,{modo:'pepita',contador,limitePepitas:10});
-    return {pausas,logs,avisos,contador,motor,msgs,ganhar(v){saldo+=v;},tick(n=1){for(let i=0;i<n;i++){motor.tick();t+=passo;}}};
+    return {pausas,logs,avisos,contador,motor,msgs,get trocas(){return trocas;},get saldo(){return saldo;},ganhar(v){saldo+=v;},tick(n=1){for(let i=0;i<n;i++){motor.tick();t+=passo;}}};
 }
 test('Minerar (pepita) conta pela carteira e desliga ao completar 10 no dia',()=>{
     const h=modoPepita({inicio:8});h.tick();
@@ -192,6 +193,18 @@ test('valoresPepita reconhece só somas dos prêmios (1 a 3 pepitas)',()=>{
     assert.equal(valoresPepita(100000),null);
 });
 
+test('3.43.25: pepita creditada enquanto o HUD some na troca de servidor ainda é contada',()=>{
+    let legivel=true;
+    const h=modoPepita({passo:1000,ouro:()=>legivel?h.saldo:null,trocar:true});
+    h.tick();                                    // primeira leitura da carteira
+    for(let i=0;i<40&&!h.trocas;i++)h.tick();
+    assert.ok(h.trocas>=1);
+    legivel=false;h.tick(2);                     // HUD indisponível durante a troca
+    h.ganhar(8000);                              // pepita cai no meio
+    legivel=true;h.tick();
+    assert.equal(h.contador.estado().n,1,'não perde a pepita creditada na troca');
+    assert.equal(h.contador.estado().ouro,8000);
+});
 test('3.43.23: Minerar (pepita) não reabre Profissões depois de trocar de servidor',()=>{
     let t=0,painel=false,trocas=0,temFerro=false;const estados=[],aberturas=[];
     const ui={ouro:()=>50000,novasMensagens:()=>[],

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.43.24
+// @version      3.43.25
 // @updateURL    https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @downloadURL  https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
@@ -130,7 +130,7 @@
     };
   }
   if (typeof GM_info === 'undefined') {
-    window.GM_info = { script: { name: 'vtbox', version: '3.43.24' }, scriptHandler: 'extension' };
+    window.GM_info = { script: { name: 'vtbox', version: '3.43.25' }, scriptHandler: 'extension' };
   }
   if (typeof unsafeWindow === 'undefined') {
     window.unsafeWindow = window;
@@ -3958,7 +3958,10 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                 clicar(box.querySelector('#cfmYes'));
             return false;
         }
-        const compacto = atividade === 'Pescaria' && document.querySelector('.vlb-ctl button.vlb-parar');
+        // 3.43.25: o botão compacto "Parar" da Caçada (.vlb-parar) também aparece fora do campo
+        // (salão da mina). Antes só era usado na Pescaria; em Mineração/Pepita o bot apertava
+        // outro "Parar" e a Caçada continuava, pausando com "Sem resposta em preparando Caçada".
+        const compacto = document.querySelector('.vlb-ctl button.vlb-parar');
         if (visivel(compacto) && /^parar$/i.test(txtC(compacto))) {
             if (compacto.disabled) return false;
             clicar(compacto);
@@ -4040,7 +4043,10 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         retomar() { if (!cfg.ligado) alternar(); },
         cuidandoOndas: () => cuidandoOndas,
         manterOndasNaColeta() {
-            if (!['mineracao', 'pepita', 'chefesMineracao', 'upar'].includes(RT.atividadeAtual()) ||
+            // 3.43.25: Minerar (pepita) fica no salão da mina trocando de servidor; a Caçada corre
+            // em outro mapa (ex.: Vales Primaveris) e, ativa, desencontrava o servidor do salão
+            // ("Você precisa de uma picareta"). No Minerar (pepita), a Caçada é parada antes de minerar.
+            if (!['mineracao', 'chefesMineracao', 'upar'].includes(RT.atividadeAtual()) ||
                 !cacadaHabilitada() || comprando || !manutencaoPermitida() || RT.emEncontro()) return false;
             if (visivel(document.getElementById('cfmBox')) || visivel(document.querySelector('.srv-win'))) return false;
             if (!pode('ondas-coleta', 3000)) return false;
@@ -4053,7 +4059,10 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             return true;
         },
         prepararPesca() {
-            if (['mineracao', 'pepita', 'chefesMineracao'].includes(RT.atividadeAtual()))
+            // 3.43.25: Minerar (pepita) sempre para a Caçada antes de minerar; a opção "Manter a Caçada
+            // ligada" continua valendo em Mineração, Chefes + Mineração e Upar.
+            if (RT.atividadeAtual() === 'pepita') return pararOndasParaAtividade('Mineração');
+            if (['mineracao', 'chefesMineracao'].includes(RT.atividadeAtual()))
                 return cacadaHabilitada() || pararOndasParaAtividade('Mineração');
             if (RT.atividadeAtual() === 'dungeon') return pararOndasParaAtividade('Dungeon');
             // A pesca roda a cada 40 ms. Aguarde a atualização das ondas e da confirmação.
@@ -12998,7 +13007,9 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             trocando=false;fimDesde=ocupadoDesde=null;semClique=0;posicao='';parado=0;
             recuperouCaminho=recuperouXP=false;semRadarDesde=avisoColetaDesde=null;avisoColetaAntigo=false;
             if(pendente)pendente.t=null;
-            saldoAnterior=null;
+            // 3.43.25: na troca de servidor do Minerar (pepita) o ouro é o mesmo da conta. Manter a
+            // última leitura evita perder uma pepita creditada enquanto o HUD ainda não voltou.
+            if(!manterFicha)saldoAnterior=null;
             procuras=dialogos=aguardarOsric=0;marchaOsric=null;
             travado=0;viuBarra=false;premioAnterior=null;semAlvoDesde=0;radar?.limpar();inicioRadar=null;deslocamento=null;passos=0;ignorarAte=0;ritmo=estimador();lote=semCeder=0;coletaPronta=false;estavelDesde=null;ate.clear();espera=0;etapa='';alvo=null;falhas=0;estado='pausado';
             if(!manterFicha){anterior=null;verificada=false;}}
@@ -14265,7 +14276,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.43.24';
+    const VERSAO = '3.43.25';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',

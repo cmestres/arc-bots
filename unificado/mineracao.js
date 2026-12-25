@@ -1052,7 +1052,9 @@
             trocando=false;fimDesde=ocupadoDesde=null;semClique=0;posicao='';parado=0;
             recuperouCaminho=recuperouXP=false;semRadarDesde=avisoColetaDesde=null;avisoColetaAntigo=false;
             if(pendente)pendente.t=null;
-            saldoAnterior=null;
+            // 3.43.25: na troca de servidor do Minerar (pepita) o ouro é o mesmo da conta. Manter a
+            // última leitura evita perder uma pepita creditada enquanto o HUD ainda não voltou.
+            if(!manterFicha)saldoAnterior=null;
             procuras=dialogos=aguardarOsric=0;marchaOsric=null;
             travado=0;viuBarra=false;premioAnterior=null;semAlvoDesde=0;radar?.limpar();inicioRadar=null;deslocamento=null;passos=0;ignorarAte=0;ritmo=estimador();lote=semCeder=0;coletaPronta=false;estavelDesde=null;ate.clear();espera=0;etapa='';alvo=null;falhas=0;estado='pausado';
             if(!manterFicha){anterior=null;verificada=false;}}

@@ -2,6 +2,12 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.25
+
+- **Minerar (pepita) e a Caçada:** com **Manter a Caçada ligada** marcado (opção que vem do Upar/Chefes), o bot iniciava/retomava a Caçada (ex.: em Vales Primaveris) enquanto minerava no salão da mina. Depois de uma troca de servidor, o jogo passou a responder **"Você precisa de uma picareta: fale com o Grumbar, na Praça."** a cada clique no Ferro, mesmo com a Picareta de Ferro na ficha, e o bot ficava em "sem XP · aguardando as jazidas renascerem" até pausar. Além disso, ao tentar parar a Caçada pelo salão, só encontrava o botão compacto **Parar** (`.vlb-parar`) na Pescaria e pausava em `Sem resposta em preparando Caçada para a coleta`. Agora o Minerar (pepita) para a Caçada antes de minerar, usa o botão compacto Parar em qualquer atividade e não religa a Caçada durante a coleta; a preferência salva continua valendo em Mineração, Chefes + Mineração e Upar.
+- **Pepita creditada na troca de servidor:** o ouro é o mesmo da conta entre servidores; a última leitura da carteira é mantida na troca do Minerar (pepita), então uma pepita creditada enquanto o HUD ainda está carregando não se perde mais na contagem.
+- **Para atualizar:** atualize `arc-hardening/vtbox.js` (versão 3.43.25) no Tampermonkey, ou rode `python renomear.py` e recarregue a vtbox em `chrome://extensions`. Sem mudanças em builds, tiers, pontos ou ouro.
+
 ## vtbox.js 3.43.24
 
 - **Build vazia (Build 2/3) na troca de build:** ao ativar uma Build 2/3 ainda vazia, o jogo pergunta **"Build vazia — Começar do zero ou copiar a atual?"** antes de trocar. O bot não respondia esse aviso e pausava com `Sem resposta em preparando build. Confira o jogo.` em Pescaria, Mineração, Minerar (pepita) e Dungeon. Agora ele escolhe **Começar do zero** (o mesmo critério da preparação de build já existente) e conclui a troca. Encontrado ao vivo no Minerar (pepita) com a Build 2 vazia.

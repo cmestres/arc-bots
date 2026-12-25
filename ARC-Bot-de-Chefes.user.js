@@ -2185,7 +2185,10 @@
                 clicar(box.querySelector('#cfmYes'));
             return false;
         }
-        const compacto = atividade === 'Pescaria' && document.querySelector('.vlb-ctl button.vlb-parar');
+        // 3.43.25: o botão compacto "Parar" da Caçada (.vlb-parar) também aparece fora do campo
+        // (salão da mina). Antes só era usado na Pescaria; em Mineração/Pepita o bot apertava
+        // outro "Parar" e a Caçada continuava, pausando com "Sem resposta em preparando Caçada".
+        const compacto = document.querySelector('.vlb-ctl button.vlb-parar');
         if (visivel(compacto) && /^parar$/i.test(txtC(compacto))) {
             if (compacto.disabled) return false;
             clicar(compacto);
@@ -2267,7 +2270,10 @@
         retomar() { if (!cfg.ligado) alternar(); },
         cuidandoOndas: () => cuidandoOndas,
         manterOndasNaColeta() {
-            if (!['mineracao', 'pepita', 'chefesMineracao', 'upar'].includes(RT.atividadeAtual()) ||
+            // 3.43.25: Minerar (pepita) fica no salão da mina trocando de servidor; a Caçada corre
+            // em outro mapa (ex.: Vales Primaveris) e, ativa, desencontrava o servidor do salão
+            // ("Você precisa de uma picareta"). No Minerar (pepita), a Caçada é parada antes de minerar.
+            if (!['mineracao', 'chefesMineracao', 'upar'].includes(RT.atividadeAtual()) ||
                 !cacadaHabilitada() || comprando || !manutencaoPermitida() || RT.emEncontro()) return false;
             if (visivel(document.getElementById('cfmBox')) || visivel(document.querySelector('.srv-win'))) return false;
             if (!pode('ondas-coleta', 3000)) return false;
@@ -2280,7 +2286,10 @@
             return true;
         },
         prepararPesca() {
-            if (['mineracao', 'pepita', 'chefesMineracao'].includes(RT.atividadeAtual()))
+            // 3.43.25: Minerar (pepita) sempre para a Caçada antes de minerar; a opção "Manter a Caçada
+            // ligada" continua valendo em Mineração, Chefes + Mineração e Upar.
+            if (RT.atividadeAtual() === 'pepita') return pararOndasParaAtividade('Mineração');
+            if (['mineracao', 'chefesMineracao'].includes(RT.atividadeAtual()))
                 return cacadaHabilitada() || pararOndasParaAtividade('Mineração');
             if (RT.atividadeAtual() === 'dungeon') return pararOndasParaAtividade('Dungeon');
             // A pesca roda a cada 40 ms. Aguarde a atualização das ondas e da confirmação.
