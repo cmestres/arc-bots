@@ -1938,6 +1938,18 @@
 
     const slot=modo=>modo==='joias'?2:modo==='pvp'?3:1;
     const q=s=>document.querySelector(s), all=s=>Array.from(document.querySelectorAll(s));
+    // 3.43.19: em Chefes + Upar a janela "Combate ao Chefe" fica aberta no campo e cobre os atalhos de pontos.
+    // Se o atalho está coberto, dispara o clique direto nele; a ficha abre por cima (z 4640 > 950).
+    function abrirAtalho(el){
+        if(!el)return false;
+        if(typeof el.click==='function'){
+            const r=el.getBoundingClientRect?.();
+            const topo=r&&r.width>0&&r.height>0&&typeof document.elementFromPoint==='function'
+                ? document.elementFromPoint(r.left+r.width/2,r.top+r.height/2):null;
+            if(topo&&topo!==el&&!el.contains(topo)){el.click();return true;}
+        }
+        VTAHK.clique(el);return true;
+    }
     function atributo(int,vel){
         if(!Number.isInteger(int)||int<0||!Number.isFinite(vel)||vel<1||vel>3)return null;
         // Com Fluxo 2 e Tempestade, 90 é uma estimativa. A ficha real prevalece.
@@ -2008,7 +2020,7 @@
             return base()&&rt.core.buildAtiva()===1&&(indice===0||hud==='1')&&(indice==null||indice===0)&&(!hud||hud==='1');
         };
         if(!valida()){log('Farm · sem confirmação da Build 1 para atributos');return false;}
-        VTAHK.clique(btn);
+        abrirAtalho(btn);
         let proprio=true,aplicou=false;   // 3.38.0: aberta por este ciclo desde o clique
         const row=nome=>all('.ric-atrib .ric-lin').find(e=>txt(e.querySelector('.ric-an'))===nome);
         const valor=nome=>txt(row(nome)?.querySelector('.ric-av b'));
@@ -2065,7 +2077,7 @@
         if(!base()||!visivel(skill)||visivel(q('#ricOverlay')))return aplicou;
         const chave=[cl,nv,modo,txt(attr),txt(skill)].join('|');
         if(reserva?.chave===chave&&Date.now()-reserva.em<180000)return aplicou;
-        VTAHK.clique(skill);habAbertaPeloFarm=true;
+        abrirAtalho(skill);habAbertaPeloFarm=true;
         try {
             await espera(650);
             const t=fichaFarm()?.heroTier?.()??tier(),plano=rotaBuild(cl,t,b);

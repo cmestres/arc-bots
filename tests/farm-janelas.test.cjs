@@ -5,12 +5,14 @@ global.ARCPrepararBuild = require('../unificado/builds');
 global.VTAHK = { clique: (el) => el?.click?.() };
 
 // Janela de habilidades simulada: um ponto por compra e caixa de confirmação opcional.
-function montar({ modo = 'farm', caixaOuro = false, pausarNoPasso = 0 } = {}) {
+function montar({ modo = 'farm', caixaOuro = false, pausarNoPasso = 0, coberto = false } = {}) {
     const s = { aberto: false, pontos: 4, ranks: {}, bloq: false, box: null, passos: 0, confirmou: 0, cancelou: 0 };
     const botoes = ['I', 'II', 'III', 'IV'].map((nome, i) => ({ nome, classList: { contains: () => i === 3 } }));
-    const ui = { '#vtCampo': { getAttribute: () => '?mapa=t&classe=lutador' }, '.rav-t[data-k="skill"]': { nome: '4', click() { s.aberto = true; } },
+    const atalho = { nome: '4', click() { s.aberto = true; } };
+    if (coberto) { atalho.getBoundingClientRect = () => ({ left: 10, top: 10, width: 30, height: 30 }); atalho.contains = () => false; }
+    const ui = { '#vtCampo': { getAttribute: () => '?mapa=t&classe=lutador' }, '.rav-t[data-k="skill"]': atalho,
         '.rhb-build.is-on': { dataset: { i: '0' } }, '.rhb-x': { click() { s.aberto = false; } } };
-    global.document = { querySelectorAll: (q) => q === '.rhb-aba' ? botoes : [], querySelector: (q) => {
+    global.document = { querySelectorAll: (q) => q === '.rhb-aba' ? botoes : [], elementFromPoint: () => ({ nome: 'wbList' }), querySelector: (q) => {
         if (q === '#rhbOverlay') return s.aberto ? {} : null;
         if (q === '#cfmBox') return s.box;
         if (q === '.rhb-pts b') return { nome: String(s.pontos) };
@@ -56,4 +58,17 @@ test('3.38.0: no preset só habilidades, o aviso de ouro é confirmado e nada fi
     assert.equal(h.s.confirmou, 1, 'confirma o aviso conhecido');
     assert.equal(h.s.box, null);
     assert.equal(h.s.aberto, false);
+});
+
+test('3.43.19: atalho coberto pela janela de chefes abre a janela pelo clique direto', async () => {
+    const h = montar({ modo: 'skills', coberto: true });
+    h.rt.buildNecessaria = () => 1;
+    const antes = global.VTAHK.clique;
+    let fisicos = 0;
+    global.VTAHK = { clique: (el) => { if (el && el.nome === '4') fisicos++; el?.click?.(); } };
+    try {
+        await h.rodar(async () => {});
+    } finally { global.VTAHK = antes; }
+    assert.equal(h.s.aberto, false);
+    assert.equal(fisicos, 0, 'não usa o clique físico que cairia na janela de chefes');
 });
