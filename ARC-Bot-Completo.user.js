@@ -6770,6 +6770,10 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             li = tela.querySelector(`.amut-li[data-li="${id}"]`);
         }
         if (!li) throw new Error('não achei ' + nome + ' na lista de mapas');
+        // 3.43.21: o mapa abre com a ficha do mapa atual (overlay de tela cheia #amuFicha) por cima
+        // da lista e engolia o clique no item. Fecha a ficha antes de escolher o destino.
+        const ficha = document.querySelector('.amf-x');
+        if (visivel(ficha)) { clicar(ficha); await espera(350); }
         clicar(li);
         await espera(600);
     }

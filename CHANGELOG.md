@@ -2,6 +2,12 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.21
+
+- **CAPTCHA não resolvido na extensão:** o OCR respondia **403 `unauthorized`** a todo `/solve` enviado pela ponte da extensão, porque o service worker manda `Origin: chrome-extension://<id>` e o servidor local só aceitava `https://arcmmo.com` e `https://www.arcmmo.com`. O painel mostrava "OCR local pronto, sem chave", mas cada leitura caía em `erro_no_servico_ocr` e o bot pausava no CAPTCHA. `audit/captcha_solver.py` agora aceita também a origem `chrome-extension://<32 letras>`; pedidos de outras origens continuam recusados.
+- **Mapa do Mundo — ficha "Você está aqui":** ao abrir o Mapa do Mundo, o jogo mostra a ficha do mapa atual (`#amuFicha`) como uma camada de tela cheia por cima da lista de mapas; o clique no item de destino caía nessa camada e o mapa continuava em "Você está aqui". O bot agora fecha a ficha (`.amf-x`) antes de escolher o mapa na lista. Antes ele repetia `indo para <mapa> ×N` sem sair da Praça.
+- **Para atualizar:** substitua `audit/captcha_solver.py` na cópia em uso (ex.: `audit/` do seu BOT) e reinicie o OCR local (feche o processo antigo e rode `iniciar_ocr.py`/`Iniciar-OCR.bat`); a correção só vale no processo novo. Atualize `arc-hardening/vtbox.js` (versão 3.43.21) no Tampermonkey, ou rode `python renomear.py` e recarregue a vtbox em `chrome://extensions`. Sem mudanças em builds, tiers, pontos ou ouro.
+
 ## vtbox.js 3.43.20
 
 - **Automático na cidade:** com o personagem na **Praça** (cidade), o bot deixava o Automático (F) ligado e o jogo ficava atacando os **bonecos de treino** — por exemplo, ao voltar de chefe ou arena. Agora, na Praça, o bot desliga o Automático e não religa enquanto estiver na cidade; ao entrar em campo ou arena ele volta normalmente.

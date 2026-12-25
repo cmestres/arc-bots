@@ -91,9 +91,11 @@ class SolverTests(unittest.TestCase):
             solver.decode_image("data:image/png;base64," + base64.b64encode(stream.getvalue()).decode())
 
     def test_origin_scope(self):
-        for origin in [None, "https://arcmmo.com", "https://www.arcmmo.com"]:
+        for origin in [None, "https://arcmmo.com", "https://www.arcmmo.com",
+                       "chrome-extension://abcdefghijklmnopabcdefghijklmnop"]:
             self.assertTrue(solver.origin_allowed(origin))
-        for origin in ["https://arcmmo.com.evil.test", "http://arcmmo.com", "https://evil.test"]:
+        for origin in ["https://arcmmo.com.evil.test", "http://arcmmo.com", "https://evil.test",
+                       "chrome-extension://curto", "chrome-extension://abcdefghijklmnopabcdefghijklmnop/"]:
             self.assertFalse(solver.origin_allowed(origin))
 
     def test_optional_auth_and_image_hash(self):

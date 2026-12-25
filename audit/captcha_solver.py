@@ -20,7 +20,10 @@ MAX_IMAGE_BYTES = 512_000
 def origin_allowed(origin: str | None) -> bool:
     if not origin:  # GM_xmlhttpRequest e clientes locais podem omitir Origin.
         return True
-    return origin in {"https://arcmmo.com", "https://www.arcmmo.com"}
+    if origin in {"https://arcmmo.com", "https://www.arcmmo.com"}:
+        return True
+    # O service worker da extensão envia POSTs com Origin chrome-extension://<id>.
+    return re.fullmatch(r"chrome-extension://[a-p]{32}", origin) is not None
 
 
 def decode_image(data_url: str) -> bytes:

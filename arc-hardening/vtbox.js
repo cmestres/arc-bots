@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.43.20
+// @version      3.43.21
 // @updateURL    https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @downloadURL  https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
@@ -130,7 +130,7 @@
     };
   }
   if (typeof GM_info === 'undefined') {
-    window.GM_info = { script: { name: 'vtbox', version: '3.43.20' }, scriptHandler: 'extension' };
+    window.GM_info = { script: { name: 'vtbox', version: '3.43.21' }, scriptHandler: 'extension' };
   }
   if (typeof unsafeWindow === 'undefined') {
     window.unsafeWindow = window;
@@ -6894,6 +6894,10 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             li = tela.querySelector(`.amut-li[data-li="${id}"]`);
         }
         if (!li) throw new Error('não achei ' + nome + ' na lista de mapas');
+        // 3.43.21: o mapa abre com a ficha do mapa atual (overlay de tela cheia #amuFicha) por cima
+        // da lista e engolia o clique no item. Fecha a ficha antes de escolher o destino.
+        const ficha = document.querySelector('.amf-x');
+        if (visivel(ficha)) { clicar(ficha); await espera(350); }
         clicar(li);
         await espera(600);
     }
@@ -14227,7 +14231,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.43.20';
+    const VERSAO = '3.43.21';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',

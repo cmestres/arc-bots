@@ -344,6 +344,33 @@ test('3.43.20: "Você está aqui" no mapa conta como já chegado', () => {
     assert.match(upar, /const naCidade = \(\) => \/\^Praça\/i\.test\(mapaAtual\(\)\);/);
 });
 
+test('3.43.21: ficha do mapa aberta não engole o clique no destino', async () => {
+    const h = ambiente('upar');
+    carregar(h, 'ARC-Bot-de-Upar.user.js', s => s.replace('    if (RT) {\n        const motor = {', `
+      globalThis.upTeste = { selecionarNaLista };
+      if (RT) { const motor = {`));
+    let fichaAberta = true, escolhido = null;
+    const r = () => ({ width: 100, height: 80 });
+    const fichaX = { id: 'amf-x', getBoundingClientRect: () => fichaAberta ? r() : { width: 0, height: 0 } };
+    const baseQS = h.document.querySelector;
+    h.document.querySelector = sel => sel === '.amf-x' ? fichaX : baseQS(sel);
+    const li = { id: 'portal32', getBoundingClientRect: r };
+    const tela = { querySelector: sel => sel.includes('portal32') ? li : null, querySelectorAll: () => [] };
+    const eventos = [];
+    const clicar = el => {
+        if (el === fichaX) { eventos.push('fecha-ficha'); fichaAberta = false; }
+        else if (el === li) { eventos.push(fichaAberta ? 'li-bloqueado' : 'seleciona'); if (!fichaAberta) escolhido = 'portal32'; }
+    };
+    const espera = async () => {};
+    await h.context.upTeste.selecionarNaLista(tela, 'portal32', 'Dunas Silentes', { clicar, espera });
+    assert.equal(escolhido, 'portal32', 'seleciona o mapa depois de fechar a ficha');
+    assert.deepEqual(eventos, ['fecha-ficha', 'seleciona']);
+    eventos.length = 0; escolhido = null;
+    await h.context.upTeste.selecionarNaLista(tela, 'portal32', 'Dunas Silentes', { clicar, espera });
+    assert.deepEqual(eventos, ['seleciona'], 'sem ficha aberta, clica direto no mapa');
+    assert.equal(escolhido, 'portal32');
+});
+
 test('janelas esquecidas abertas (Mapa do Mundo, Ranking, menu) são fechadas no ciclo do Upar', async () => {
     const h = ambiente('upar'), cliques = [];
     h.context.VTAHK = { clique(el) { cliques.push(el.id); if (el.onclick) el.onclick(); } };

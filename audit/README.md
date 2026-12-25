@@ -151,7 +151,7 @@ Os serviços anteriores limitavam o OCR a 12 ou 36 imagens e exigiam chave. Se a
 
 ## A chave ainda serve para alguma coisa?
 
-Sim: a chave autentica o cliente que chama o OCR. **Agora ela é opcional**, para simplificar a instalação local. O serviço padrão continua escutando somente em `127.0.0.1`, verifica o Host local e, quando o navegador informa Origin, aceita apenas `https://arcmmo.com` e `https://www.arcmmo.com`. Pedidos de leitura precisam usar JSON; formulários e `text/plain` são rejeitados. Essa verificação de formato e origem segue as medidas descritas pela [OWASP para APIs e requisições entre sites](https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html#disallowing-simple-requests).
+Sim: a chave autentica o cliente que chama o OCR. **Agora ela é opcional**, para simplificar a instalação local. O serviço padrão continua escutando somente em `127.0.0.1`, verifica o Host local e, quando o navegador informa Origin, aceita `https://arcmmo.com`, `https://www.arcmmo.com` e o do service worker da extensão (`chrome-extension://<32 letras>`), que é quem envia os POSTs pela ponte. Pedidos de leitura precisam usar JSON; formulários e `text/plain` são rejeitados. Essa verificação de formato e origem segue as medidas descritas pela [OWASP para APIs e requisições entre sites](https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html#disallowing-simple-requests).
 
 Sem chave, outros programas nesse computador também podem chamar o serviço. Quem quiser autenticação pode ativá-la explicitamente:
 
