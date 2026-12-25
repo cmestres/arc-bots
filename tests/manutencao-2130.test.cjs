@@ -102,9 +102,32 @@ test('farm sem ouro não roda em Sobrevivência nem sem mapa', () => {
 
 test('Upar usa mapa e meta do farm forçado', () => {
     const upar = fs.readFileSync(path.join(__dirname, '..', 'ARC-Bot-de-Upar.user.js'), 'utf8');
-    assert.match(upar, /const forcado = RT\.farmPocoesForcado\?\.\(\);/);
+    assert.match(upar, /let forcado = RT\.farmPocoesForcado\?\.\(\);/);
+    assert.match(upar, /RT\.atualizarFarmPocoesMapa\?\.\(melhor\[0\], melhor\[1\]\)/);
     assert.match(upar, /forcado\?\.mapa \|\| RT\.core\.cfg\.farmPocoesMapa/);
     assert.match(upar, /quantidades\.every\(q => q >= meta\)/);
+});
+
+test('farm forçado sobe de mapa pelo nível mantendo a meta e a persistência', () => {
+    const { rt, storage } = runtimeCom('upar');
+    assert.equal(rt.atualizarFarmPocoesMapa('portal23', 'Bosque das Miragens'), false, 'sem farm forçado não muda');
+    rt.iniciarFarmPocoes({ forcado: true, mapa: 'portal4', nome: 'Clareira do Alvorecer', alvo: 250 });
+    assert.equal(rt.atualizarFarmPocoesMapa('portal4', 'Clareira do Alvorecer'), false, 'mesmo mapa não grava');
+    assert.equal(rt.atualizarFarmPocoesMapa('portal23', 'Bosque das Miragens'), true);
+    assert.deepEqual(rt.farmPocoesForcado(), { mapa: 'portal23', nome: 'Bosque das Miragens', alvo: 250 });
+    const depois = criarRuntime({ storage });
+    assert.deepEqual(depois.farmPocoesForcado(), { mapa: 'portal23', nome: 'Bosque das Miragens', alvo: 250 }, 'recarga mantém o mapa novo');
+});
+
+test('3.43.14: vendas também na manutenção do Upar, do farm de poções e da Dungeon', () => {
+    const checar = trecho('    function checarVendas()', '    function checarServicos()');
+    assert.match(checar, /cfg\.vendaLeilao \|\| cfg\.vendaFerreiro/);
+    assert.match(checar, /pode\('vendas', Math\.max\(3, \+cfg\.vendaIntervalo \|\| 10\) \* 60000\)/);
+    assert.match(checar, /rodarVendas\(\)/);
+    const servicos = trecho('    function checarServicos()', '    async function rodarOvos()');
+    assert.match(servicos, /RT\?\.atividadeAtual\?\.\(\) === 'pocoes' && checarVendas\(\)/);
+    const manut = trecho('        manutencao() {', '    });');
+    assert.match(manut, /checarVendas\(\)/);
 });
 
 test('pesca combinada retoma com minhocas e expõe linha ocupada', () => {

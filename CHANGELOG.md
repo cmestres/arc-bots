@@ -2,6 +2,12 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.14
+
+- **Vendas também no Upar, no farm de poções e na Dungeon:** a rodada de vendas (**Anunciar no Valtor** e **Vender no Ferreiro**, conforme **Vendas → Perfil deste personagem** e **Vender a cada**, mínimo de 3 min) agora também roda na manutenção desses modos, fora das lutas. Antes só rodava nos modos de Chefes: em Upar e no farm de poções a mochila acumulava itens e o ouro ficava em 0. Por isso as habilidades que custam ouro (Ritmo de Caça R1, 150 ouro, e as seguintes) ficavam sem compra, com pontos parados, e as poções "acabando e sem ouro" mantinham o farm forçado. Chefes globais, Chefes + Upar, Chefes + Mineração, Chefes + Pescaria e Chefes + Dungeon continuam iguais; Sobrevivência, Pescaria e Mineração seguem sem vendas automáticas.
+- **Farm de poções sem ouro acompanha o nível:** o farm forçado por falta de ouro escolhia o mapa na largada e ficava nele. Agora ele sobe para o mapa do nível atual quando o personagem passa da faixa (ex.: Clareira do Alvorecer 1–10 → Trilha dos Ventos 11–16 → Bosque das Miragens 17–23 → …), mantendo a meta de 250 poções de cada tipo. O mapa novo fica salvo e sobrevive à recarga.
+- **Para atualizar:** atualize `arc-hardening/vtbox.js` (versão 3.43.14) no Tampermonkey, ou rode `python renomear.py` e recarregue a vtbox em `chrome://extensions`. Sem mudanças em builds ou tiers. O ouro das vendas passa a ser gasto nas regras atuais de poções e habilidades/maestrias (a partir de 150 ouro por maestria na Build 1, e compra de poções quando **Comprar poções** estiver ligado).
+
 ## Sem versão
 
 - **`Iniciar-Bot.bat` (Windows):** inicia o `arc-hardening/arc-cliques.ahk` com AutoHotkey v2 e reutiliza ou sobe o OCR local (`Iniciar-OCR.bat`) em um único duplo clique. Se o `.venv-audit` não existir, mostra os comandos de preparação. **`Instalar-Autostart-Bot.bat`** cria o atalho `ARC Bot.lnk` em `shell:startup` para subir AHK + OCR junto com o Windows. Sem mudança na versão do userscript.

@@ -1007,9 +1007,19 @@
         }
     }
 
+    // 3.43.14: vendas também na manutenção do Upar, do farm de poções e da Dungeon, fora dos modos de Chefes.
+    // Antes só rodarVendas rodava nos modos de Chefes; no Upar o ouro não subia e as habilidades ficavam sem compra.
+    function checarVendas() {
+        if (!cfg.ligado || comprando || captchaDesde || naArena() || sorteioAberto() || listaAberta() || RT?.emEncontro?.()) return false;
+        if (!(cfg.vendaLeilao || cfg.vendaFerreiro)) return false;
+        if (!pode('vendas', Math.max(3, +cfg.vendaIntervalo || 10) * 60000)) return false;
+        rodarVendas();
+        return true;
+    }
     function checarServicos() {
         if (comprando) return true;
         if (!RT?.farmPocoesForcado?.() && checarCompraPocoes()) return true;
+        if (RT?.atividadeAtual?.() === 'pocoes' && checarVendas()) return true;
         if (!cfg.ovos || !manutencaoPermitida() || RT?.emEncontro() || listaAberta() || !pode('ovos', 300000)) return false;
         if (RT?.atividadeAtual() === 'chefesMineracao') campoXP()?.interromper();
         rodarOvos();
@@ -2279,6 +2289,7 @@
             if (pode('farm-sem-ouro', 60000)) { const lista = faltando(); if (lista.length && semOuroParaPocoes(lista) && iniciarFarmSemOuro()) return true; }
             if (cfg.ovos && pode('ovos', 300000)) { rodarOvos(); return true; }
             if (cacadaHabilitada() && !resultadoCac() && pode('cacada', 60000)) { rodarCacada(); return true; }
+            if (checarVendas()) return true;
             return false;
         },
     });

@@ -188,6 +188,29 @@ test('farm de poções usa tarefa temporária, spot salvo e retoma a atividade e
     assert.ok(h.mensagens.some(m => /500 de vida, mana e resistência/.test(m)));
 });
 
+test('farm forçado sobe para o mapa do nível quando o personagem passa da faixa', async () => {
+    const h = ambiente('upar'), quantidades = [10, 20, 30];
+    h.cfg.farmarPocoes = true; h.cfg.farmPocoesMapa = 'portal4'; h.cfg.farmPocoesSpot = null;
+    assert.equal(h.runtime.iniciarFarmPocoes({ forcado: true, mapa: 'portal4', nome: 'Clareira do Alvorecer', alvo: 250 }), true);
+    const mapa = 'Clareira do Alvorecer';
+    const baseQuery = h.document.querySelector;
+    h.document.querySelector = sel => {
+        if (sel === '.rmp-mini') return { innerText: mapa };
+        const i = ['.rcb-pot.rcb-hp', '.rcb-pot.rcb-mp', '.rcb-pot.rcb-stp'].indexOf(sel);
+        if (i >= 0) return { innerText: String(quantidades[i]), classList: { contains: () => false } };
+        return baseQuery(sel);
+    };
+    carregar(h, 'ARC-Bot-de-Upar.user.js', s => s.replace('    if (RT) {\n        const motor = {', `
+      globalThis.upTeste = { tarefasPocoes };
+      irParaMapa = async m => { globalThis.mapaFarm = m[0]; };
+      if (RT) { const motor = {`));
+    // ambiente() devolve "Nv 70" em .rpv-par: o mapa do nível é portal35 (Espinhal Seco, 70–71).
+    await h.context.upTeste.tarefasPocoes();
+    assert.deepEqual(h.runtime.farmPocoesForcado(), { mapa: 'portal35', nome: 'Espinhal Seco', alvo: 250 });
+    assert.equal(h.context.mapaFarm, 'portal35');
+    assert.ok(h.mensagens.some(m => /mapa do farm atualizado para Espinhal Seco/.test(m)));
+});
+
 test('chefes de mapa repetem o alvo e não ficam presos no limite antigo de três entradas', async () => {
     const h = ambiente('mapa');
     carregar(h, 'ARC-Bot-de-Upar.user.js', s => s.replace('    if (RT) {\n        const motor = {', `

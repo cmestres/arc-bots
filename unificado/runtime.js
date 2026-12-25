@@ -156,6 +156,14 @@
             },
             farmPocoesAtiva: () => farmPocoes,
             farmPocoesForcado: () => farmForcado,
+            // 3.43.14: o farm forçado sobe para o mapa do nível atual quando o personagem passa da faixa; a meta continua.
+            atualizarFarmPocoesMapa(mapa, nome) {
+                if (!farmForcado || !mapa || String(mapa) === farmForcado.mapa) return false;
+                farmForcado = { ...farmForcado, mapa: String(mapa), nome: String(nome || mapa) };
+                try { storage.setItem(FARM_KEY, JSON.stringify({ ativo: true, forcado: farmForcado })); } catch (_) {}
+                api.log(`Farm de poções: mapa do farm atualizado para ${farmForcado.nome}`);
+                return true;
+            },
             // forcado: {mapa, nome, alvo}. Usado quando falta ouro para comprar poções.
             // Vale em qualquer modo exceto Sobrevivência, mesmo com a função Farmar poções desligada.
             iniciarFarmPocoes(opcoes = {}) {

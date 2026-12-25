@@ -1337,6 +1337,14 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             },
             farmPocoesAtiva: () => farmPocoes,
             farmPocoesForcado: () => farmForcado,
+            // 3.43.14: o farm forçado sobe para o mapa do nível atual quando o personagem passa da faixa; a meta continua.
+            atualizarFarmPocoesMapa(mapa, nome) {
+                if (!farmForcado || !mapa || String(mapa) === farmForcado.mapa) return false;
+                farmForcado = { ...farmForcado, mapa: String(mapa), nome: String(nome || mapa) };
+                try { storage.setItem(FARM_KEY, JSON.stringify({ ativo: true, forcado: farmForcado })); } catch (_) {}
+                api.log(`Farm de poções: mapa do farm atualizado para ${farmForcado.nome}`);
+                return true;
+            },
             // forcado: {mapa, nome, alvo}. Usado quando falta ouro para comprar poções.
             // Vale em qualquer modo exceto Sobrevivência, mesmo com a função Farmar poções desligada.
             iniciarFarmPocoes(opcoes = {}) {
@@ -2648,9 +2656,19 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         }
     }
 
+    // 3.43.14: vendas também na manutenção do Upar, do farm de poções e da Dungeon, fora dos modos de Chefes.
+    // Antes só rodarVendas rodava nos modos de Chefes; no Upar o ouro não subia e as habilidades ficavam sem compra.
+    function checarVendas() {
+        if (!cfg.ligado || comprando || captchaDesde || naArena() || sorteioAberto() || listaAberta() || RT?.emEncontro?.()) return false;
+        if (!(cfg.vendaLeilao || cfg.vendaFerreiro)) return false;
+        if (!pode('vendas', Math.max(3, +cfg.vendaIntervalo || 10) * 60000)) return false;
+        rodarVendas();
+        return true;
+    }
     function checarServicos() {
         if (comprando) return true;
         if (!RT?.farmPocoesForcado?.() && checarCompraPocoes()) return true;
+        if (RT?.atividadeAtual?.() === 'pocoes' && checarVendas()) return true;
         if (!cfg.ovos || !manutencaoPermitida() || RT?.emEncontro() || listaAberta() || !pode('ovos', 300000)) return false;
         if (RT?.atividadeAtual() === 'chefesMineracao') campoXP()?.interromper();
         rodarOvos();
@@ -3920,6 +3938,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             if (pode('farm-sem-ouro', 60000)) { const lista = faltando(); if (lista.length && semOuroParaPocoes(lista) && iniciarFarmSemOuro()) return true; }
             if (cfg.ovos && pode('ovos', 300000)) { rodarOvos(); return true; }
             if (cacadaHabilitada() && !resultadoCac() && pode('cacada', 60000)) { rodarCacada(); return true; }
+            if (checarVendas()) return true;
             return false;
         },
     });
@@ -8205,7 +8224,12 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     let ultimoXp = '', ultimoXpEm = Date.now(), ultimoNivel = 0;
     async function tarefasPocoes() {
         // Farm automático por falta de ouro: mapa e meta próprios, independente da função Farmar poções.
-        const forcado = RT.farmPocoesForcado?.();
+        let forcado = RT.farmPocoesForcado?.();
+        // 3.43.14: quando o nível passa da faixa do mapa forçado, o farm sobe para o mapa do nível atual.
+        if (forcado) {
+            const nv = nivel(), melhor = nv > 0 ? mapaAlvo(nv) : null;
+            if (melhor && melhor[0] !== forcado.mapa && RT.atualizarFarmPocoesMapa?.(melhor[0], melhor[1])) forcado = RT.farmPocoesForcado?.();
+        }
         if (!forcado && !RT.core.cfg.farmarPocoes) { RT.concluirFarmPocoes('Farm de poções desligado; retomando a atividade anterior.'); return; }
         const meta = forcado?.alvo || POCAO_ALVO;
         const quantidades = POCOES.map(([, , sel]) => qtdBarra(sel));

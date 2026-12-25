@@ -1967,7 +1967,12 @@
     let ultimoXp = '', ultimoXpEm = Date.now(), ultimoNivel = 0;
     async function tarefasPocoes() {
         // Farm automático por falta de ouro: mapa e meta próprios, independente da função Farmar poções.
-        const forcado = RT.farmPocoesForcado?.();
+        let forcado = RT.farmPocoesForcado?.();
+        // 3.43.14: quando o nível passa da faixa do mapa forçado, o farm sobe para o mapa do nível atual.
+        if (forcado) {
+            const nv = nivel(), melhor = nv > 0 ? mapaAlvo(nv) : null;
+            if (melhor && melhor[0] !== forcado.mapa && RT.atualizarFarmPocoesMapa?.(melhor[0], melhor[1])) forcado = RT.farmPocoesForcado?.();
+        }
         if (!forcado && !RT.core.cfg.farmarPocoes) { RT.concluirFarmPocoes('Farm de poções desligado; retomando a atividade anterior.'); return; }
         const meta = forcado?.alvo || POCAO_ALVO;
         const quantidades = POCOES.map(([, , sel]) => qtdBarra(sel));
