@@ -4,7 +4,7 @@
 
 ## Sem versão
 
-- **`Iniciar-Bot.bat` (Windows):** inicia o `arc-hardening/arc-cliques.ahk` com AutoHotkey v2 e reutiliza ou sobe o OCR local (`Iniciar-OCR.bat`) em um único duplo clique. Se o `.venv-audit` não existir, mostra os comandos de preparação. Para iniciar junto com o Windows, crie um atalho de `Iniciar-Bot.bat` na pasta `shell:startup`. Sem mudança no versão do userscript.
+- **`Iniciar-Bot.bat` (Windows):** inicia o `arc-hardening/arc-cliques.ahk` com AutoHotkey v2 e reutiliza ou sobe o OCR local (`Iniciar-OCR.bat`) em um único duplo clique. Se o `.venv-audit` não existir, mostra os comandos de preparação. **`Instalar-Autostart-Bot.bat`** cria o atalho `ARC Bot.lnk` em `shell:startup` para subir AHK + OCR junto com o Windows. Sem mudança na versão do userscript.
 
 ## vtbox.js 3.43.13
 
