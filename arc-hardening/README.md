@@ -13,7 +13,7 @@ Para manter a integração, edite `gm-shim.js` e gere o bundle novamente. O Chro
 
 A ponte AHK fica em `unificado/ponte-ahk.js`: para mudar cliques ou teclas físicos, edite esse módulo e rode `python unificado/build.py` (ou `--check`) antes de `python renomear.py`. O `build.py` também inclui os demais módulos de `unificado/`; não edite `ARC-Bot-Completo.user.js` à mão.
 
-A leitura de imagem (`/solve`) também passa pela ponte agora. O servidor local ainda valida `Origin` quando ele existe (`audit/captcha_solver.py`, `origin_allowed`); o service worker costuma chamar sem `Origin`. Em HTTPS, confirme `OCR local` como **pronto, sem chave** no painel. Para os cliques físicos (`isTrusted`), mantenha `arc-cliques.ahk` rodando e confira `VTAHK._estado().online === true`. No Windows, `Iniciar-Bot.bat`, na raiz do repositório, inicia o `arc-cliques.ahk` e o OCR juntos; para o iniciar com o Windows, rode `Instalar-Autostart-Bot.bat` uma vez (cria o atalho em `shell:startup`).
+A leitura de imagem (`/solve`) também passa pela ponte agora. O servidor local ainda valida `Origin` quando ele existe (`audit/captcha_solver.py`, `origin_allowed`); o service worker costuma chamar sem `Origin`. Em HTTPS, confirme `OCR local` como **pronto, sem chave** no painel. Para os cliques físicos (`isTrusted`), mantenha `arc-cliques.ahk` rodando e confira `VTAHK._estado().online === true`. No Windows, `Iniciar-Bot.bat`, na raiz do repositório, inicia o `arc-cliques.ahk` e o OCR juntos; para o iniciar com o Windows, rode `Instalar-Autostart-Bot.bat` uma vez (cria o atalho em `shell:startup`). No Linux, `arc-cliques-linux.py` responde o mesmo protocolo em `127.0.0.1:8766` com `xdotool`/`ydotool`, e `Iniciar-Bot.sh` sobe cliques + OCR (veja o README da raiz).
 
 ## Versões
 

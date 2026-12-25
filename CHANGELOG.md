@@ -52,6 +52,7 @@
 
 ## Sem versão
 
+- **Cliques físicos no Linux:** [arc-hardening/arc-cliques-linux.py](arc-hardening/arc-cliques-linux.py) é o equivalente do `arc-cliques.ahk` no Linux: escuta `127.0.0.1:8766` com o mesmo protocolo (`GET /ping`, `POST /acao` para clique esquerdo/direito e tecla/tecla segurada) usando `xdotool` (X11/XWayland, com ativação da janela pelo título) ou `ydotool` (Wayland nativo). O bot não mudou: continua testando a porta 8766 e usa o serviço que responder, sem detectar sistema operacional. [Iniciar-Bot.sh](Iniciar-Bot.sh) sobe cliques físicos e OCR juntos; sem `xdotool`/`ydotool` o bot segue no fallback sintético. Instruções e calibração de escala em **Cliques físicos no Linux** no README. Sem mudança na versão do userscript.
 - **`Iniciar-Bot.bat` (Windows):** inicia o `arc-hardening/arc-cliques.ahk` com AutoHotkey v2 e reutiliza ou sobe o OCR local (`Iniciar-OCR.bat`) em um único duplo clique. Se o `.venv-audit` não existir, mostra os comandos de preparação. **`Instalar-Autostart-Bot.bat`** cria o atalho `ARC Bot.lnk` em `shell:startup` para subir AHK + OCR junto com o Windows. Sem mudança na versão do userscript.
 
 ## vtbox.js 3.43.13

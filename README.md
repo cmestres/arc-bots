@@ -284,7 +284,7 @@ A Pescaria usa os estados expostos pelo próprio jogo: `#pescaHud` para ações 
 
 1. Instale ou atualize somente [ARC-Bot-Completo.user.js](ARC-Bot-Completo.user.js) no Tampermonkey. No GitHub, abra **Raw**, copie todo o conteúdo para o script completo existente e salve.
 2. Desative as cópias separadas de Chefes, Upar, Dungeons, Observador e qualquer outro bot nessa mesma aba. Recarregue o jogo e confirme que a versão do **ARC Bot Completo** corresponde à versão publicada no [histórico](CHANGELOG.md).
-3. Inicie o OCR local com [Iniciar-OCR.bat](Iniciar-OCR.bat), no Windows, ou [Iniciar-OCR.sh](Iniciar-OCR.sh), no Linux. No Windows, `Iniciar-Bot.bat` sobe o `arc-cliques.ahk` e o OCR juntos; para iniciar com o Windows, rode `Instalar-Autostart-Bot.bat` uma vez (ele cria um atalho em `shell:startup`). Na primeira instalação, prepare o Python conforme a seção abaixo.
+3. Inicie o OCR local com [Iniciar-OCR.bat](Iniciar-OCR.bat), no Windows, ou [Iniciar-OCR.sh](Iniciar-OCR.sh), no Linux. No Windows, `Iniciar-Bot.bat` sobe o `arc-cliques.ahk` e o OCR juntos; no Linux, [Iniciar-Bot.sh](Iniciar-Bot.sh) sobe os cliques físicos (`arc-cliques-linux.py`) e o OCR juntos (veja [Cliques físicos no Linux](#cliques-físicos-no-linux)). Para iniciar com o Windows, rode `Instalar-Autostart-Bot.bat` uma vez (ele cria um atalho em `shell:startup`). Na primeira instalação, prepare o Python conforme a seção abaixo.
    Na extensão, **acesso local pendente de permissão** ou **acesso local bloqueado pelo navegador** indica que a página não conseguiu consultar o serviço. O processo pode estar ativo mesmo assim. O painel só confirma **pronto, sem chave** após receber uma resposta válida.
 4. Na aba **Modo**, escolha a função e ajuste as opções. Ao dar Play, o bot aplica qualquer seleção pendente — inclusive outro mapa fixo dentro de Chefes de mapa — e recarrega automaticamente; depois, dê Play novamente para iniciar. **Aplicar modo e recarregar** continua disponível para salvar sem ligar. O bot fica pausado após a troca. Saia de uma luta antes de trocar.
 5. Em **Ajustes**, configure os limites de vida/mana/resistência e os atalhos de **buffs** e **skills**. São compartilhados entre os quatro modos. Coloque na barra do jogo as habilidades aprendidas que deseja usar.
@@ -511,6 +511,20 @@ Se a tarefa `ARC-OCR` iniciar no login e depois parar com `0xC000013A` (32212257
 3. Verifique se a tarefa continua em execução e se a consulta a `/health` retorna `status` igual a `ready`. Repita a verificação no próximo login. O teste local confirmou a inicialização pelo Agendador. A validação após reiniciar o Windows ficou pendente.
 
 **Atenção ao reinstalar.** O [instalador do Windows](unificado/Instalar-Autostart-Windows.ps1) ainda registra `python.exe` e pode desfazer esse ajuste. Confira a ação após reinstalar. Para reverter, restaure o executável original e reinicie a tarefa. A mudança é local a cada PC e dispensa atualização do Tampermonkey.
+
+### Cliques físicos no Linux
+
+No Windows quem move o mouse e aperta as teclas é o `arc-hardening/arc-cliques.ahk` (AutoHotkey). No Linux o mesmo serviço HTTP de `127.0.0.1:8766` é feito por [arc-hardening/arc-cliques-linux.py](arc-hardening/arc-cliques-linux.py), com o mesmo protocolo (`GET /ping` e `POST /acao`: `C|x|y|título`, `R`, `K|vk`, `D`, `U`). **O bot não muda**: ele testa a porta 8766 e usa o que estiver respondendo, então o Windows continua igual e não existe detecção de sistema operacional no código do userscript/extensão.
+
+- **X11 ou XWayland:** instale `xdotool` (`sudo apt install xdotool`). O serviço também ativa a janela do Chrome pelo título antes do clique/tecla.
+- **Wayland nativo:** o `xdotool` só enxerga janelas XWayland. Ou abra o Chrome com `--ozone-platform=x11`, ou use `ydotool` (daemon `ydotool` rodando e permissão udev; use `--backend ydotool` ou `ARC_CLIQUE_BACKEND=ydotool`). No Wayland o serviço não ativa a janela pelo título: deixe o Chrome focado.
+- **Atalho único:** `./Iniciar-Bot.sh` sobe os cliques físicos e o OCR se ainda não estiverem rodando (equivale ao `Iniciar-Bot.bat`). Também dá para rodar só o serviço:
+  ```bash
+  .venv-audit/bin/python arc-hardening/arc-cliques-linux.py
+  curl http://127.0.0.1:8766/ping   # {"ok":true,"dpiScale":1.0}
+  ```
+- **Escala da tela:** o padrão é `--dpi-scale 1.0` (escala 100% e zoom 100%). Em escala fracionária (125%/150%) ou se os cliques errarem o alvo, ajuste `--dpi-scale` (ou `ARC_CLIQUE_DPI_SCALE=1.25`) e, se preciso, `--no-activate`. A calibração depende do compositor/navegador; confira com o indicador de cliques do próprio jogo.
+- Sem `xdotool`/`ydotool` o bot continua funcionando pelo fallback sintético (`isTrusted:false`).
 
 ### Autostart no Linux
 
