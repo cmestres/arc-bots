@@ -2011,7 +2011,10 @@
         if (pode('chefe-mapa', 15000)) await enfrentarChefe(alvo);
     }
     async function tarefasIntegradas() {
-        if (RT?.atividadeAtual() === 'pocoes') return tarefasPocoes();
+        if (RT?.atividadeAtual() === 'pocoes') {
+            if (RT.modoBase?.() === 'upar' && globalThis.ARCCompletoFarm?.podeDistribuir(RT) && !naArenaChefe() && pode('hab', 30000) && await distribuirHabilidades()) return;
+            return tarefasPocoes();
+        }
         if (naLutaPainel()) {
             ultimoXpEm = Date.now();
             if (RT?.atividadeAtual() === 'mapa' && cuidarBauChefeMapa()) return;

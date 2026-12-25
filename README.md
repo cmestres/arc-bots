@@ -91,7 +91,7 @@ Clique em **–** para recolher o painel. O botão flutuante verde com ▶ indic
 
 **Upar e Chefes + Upar usam o mesmo plano de pontos**, inclusive quando acionados pela Rotina. O plano salvo passa a valer no modo misto logo após atualizar, se as builds coincidirem. Para evitar gastos, pause antes da atualização e escolha **Manual** em Pontos. A opção vale para os dois modos. Para ativar o plano, selecione a mesma build em ambos, escolha o preset e aplique. Em outra build, Chefes + Upar preserva o preset e suspende a distribuição.
 
-O bot só distribui durante a atividade de campo. O favorito tem prioridade, e gastos já enviados ao jogo não podem ser desfeitos. Atributos compartilhados só mudam com **Farm · INT → VIT + habilidades** da Build 1. Maestrias podem gastar ouro e ranks máximos podem exigir Pedra para reverter. Nenhuma compra automática de pontos foi acrescentada aos outros modos. A aba Builds mantém sua preparação explícita.
+O bot só distribui durante a atividade de campo. No Upar, isso inclui o farm automático de poções (atividade `pocoes` com modo base Upar); Evento e os demais modos continuam sem distribuição automática. O favorito tem prioridade, e gastos já enviados ao jogo não podem ser desfeitos. Atributos compartilhados só mudam com **Farm · INT → VIT + habilidades** da Build 1. Maestrias podem gastar ouro e ranks máximos podem exigir Pedra para reverter. Nenhuma compra automática de pontos foi acrescentada aos outros modos. A aba Builds mantém sua preparação explícita.
 
 ## Chefes + Pescaria · 3.28.0
 

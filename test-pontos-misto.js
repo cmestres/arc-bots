@@ -25,7 +25,8 @@ test('matriz de atividades, Rotina, planos e builds',()=>{
             }
         }
     }
-    assert.equal(farm.podeDistribuir(ambiente('upar',false,'farm',1,true).rt),false);
+    assert.equal(farm.podeDistribuir(ambiente('upar',false,'farm',1,true).rt),true);
+    assert.equal(farm.podeDistribuir(ambiente('globais',false,'farm',1,true).rt),false);
 });
 test('o favorito, o chefe de mapa, a pausa e a build divergente revogam a autorização',()=>{
     const {rt,estado}=ambiente('chefesXP',true,'farm',1);

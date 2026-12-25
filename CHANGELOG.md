@@ -2,6 +2,13 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.12
+
+- **Pontos durante o farm de poções no Upar:** quando o modo base é Upar e o farm automático de poções assume a atividade (`pocoes`), o bot continua distribuindo pontos de atributo e habilidade conforme o preset escolhido. Antes a distribuição parava enquanto o farm de poções estava ativo e os pontos acumulavam.
+- A regra continua restrita ao Upar (`modoBase === 'upar'`); Evento, Dungeon, Mineração, Pescaria, Sobrevivência, o preset Manual e build divergente permanecem sem distribuição.
+- Em Upar, atributos e habilidades podem ser gastos durante o farm de poções; **Farm · INT → VIT + habilidades** continua sendo o único preset que altera atributos.
+- **Para atualizar:** instale ou atualize `arc-hardening/vtbox.js` (versão 3.43.12) no Tampermonkey, ou rode `python renomear.py` para regenerar o bundle da extensão e recarregue a vtbox em `chrome://extensions`. Sem mudanças em tiers ou receitas.
+
 ## vtbox.js 3.43.11
 
 - **Humanizador mais seguro:** o fallback sintético só humaniza os eventos criados pelo próprio bot, preserva as coordenadas informadas (`clientX/clientY`), usa `pointerId: 1` e o init completo de `MouseEvent`/`PointerEvent`. O patch global de `EventTarget.prototype.dispatchEvent` deixa de ficar ativo depois do fallback.

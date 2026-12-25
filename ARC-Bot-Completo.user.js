@@ -5883,16 +5883,20 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     function proxima(plano,nv,ranks){
         return plano.find(([lv,id,r])=>lv<=nv && (ranks[id]??0)<r);
     }
+    // Em Upar, o farm automático de poções mantém modoBase 'upar' e atividade 'pocoes'.
+    function pontoEmCampoUp(rt) {
+        return rt.canAct('upar') || (rt.atividadeAtual?.() === 'pocoes' && rt.modoBase?.() === 'upar');
+    }
     // A atividade efetiva inclui a Rotina. A permissão expira assim que o favorito tem prioridade.
     function campoDePontos(rt) {
-        if (rt.canAct('upar')) return true;
+        if (pontoEmCampoUp(rt)) return true;
         if (!rt.canAct('chefesXP') || rt.config.builds?.upar !== rt.buildNecessaria()) return false;
         const campo = rt.motores?.chefesXP;
         return !!campo?.permitido?.() && !campo.emChefeMapa?.() && !rt.emEncontro();
     }
     // Ao perder a janela de campo, só feche a ficha aberta pelo próprio ciclo.
     function janelaDoFarm(rt) {
-        return rt.canAct('upar') || (rt.canAct('chefesXP') && !rt.emEncontro());
+        return pontoEmCampoUp(rt) || (rt.canAct('chefesXP') && !rt.emEncontro());
     }
     function podeDistribuir(rt, modo = rt.config.presetFarm) {
         return ['farm','skills','joias','pvp'].includes(modo) && rt.config.presetFarm === modo &&
@@ -8244,7 +8248,10 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         if (pode('chefe-mapa', 15000)) await enfrentarChefe(alvo);
     }
     async function tarefasIntegradas() {
-        if (RT?.atividadeAtual() === 'pocoes') return tarefasPocoes();
+        if (RT?.atividadeAtual() === 'pocoes') {
+            if (RT.modoBase?.() === 'upar' && globalThis.ARCCompletoFarm?.podeDistribuir(RT) && !naArenaChefe() && pode('hab', 30000) && await distribuirHabilidades()) return;
+            return tarefasPocoes();
+        }
         if (naLutaPainel()) {
             ultimoXpEm = Date.now();
             if (RT?.atividadeAtual() === 'mapa' && cuidarBauChefeMapa()) return;

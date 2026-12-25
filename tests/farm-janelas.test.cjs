@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const farm = require('../unificado/farm');
 global.ARCPrepararBuild = require('../unificado/builds');
+global.VTAHK = { clique: (el) => el?.click?.() };
 
 // Janela de habilidades simulada: um ponto por compra e caixa de confirmação opcional.
 function montar({ modo = 'farm', caixaOuro = false, pausarNoPasso = 0 } = {}) {
