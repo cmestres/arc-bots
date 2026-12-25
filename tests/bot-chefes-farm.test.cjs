@@ -108,6 +108,7 @@ function bot({ config = {}, sorteio = false, busy = false, hp = 30, mp = 100, re
         },
         localStorage: { getItem: (k) => storage.get(k) || null, setItem: (k, v) => storage.set(k, v), removeItem: (k) => storage.delete(k) },
         GM_xmlhttpRequest: (req) => s.requests.push(req), confirm: () => true,
+        VTAHK: { clique: (el) => el?.click?.(), cliquePonto: (w, x, y, falha) => falha?.() },
     };
     const source = fs.readFileSync(path.join(__dirname, '../ARC-Bot-de-Chefes.user.js'), 'utf8');
     vm.runInNewContext(source.replace(/\}\)\(\);\s*$/, `
@@ -164,6 +165,38 @@ test('troca de Build abre Menu e Habilidades uma única vez, sem alternar o Menu
     assert.equal(runtime.core.garantirBuild(1), true);
     assert.equal(runtime.core.buildAtiva(), 1);
     assert.equal(menus, 1); assert.equal(habilidades, 1);
+});
+
+test('3.43.24: Build vazia responde "Começar do zero" no aviso do jogo antes de ativar a Build 2', () => {
+    const runtime = criarRuntime({ storage: { getItem: () => JSON.stringify({ modo: 'mineracao' }), setItem() {} } });
+    const h = bot({ runtime });
+    let habVisivel = false, buildVisivel = false, pergVisivel = false, zeroCliques = 0, buildOn = false;
+    const caixa = (vis, click, classes = () => false) => ({ dataset: {}, disabled: false, classList: { contains: classes },
+        getBoundingClientRect: () => ({ width: vis() ? 300 : 0, height: vis() ? 400 : 0 }), click, dispatchEvent() {}, querySelector: () => null, innerText: '' });
+    const menu = caixa(() => true, () => {}, c => c === 'is-on');
+    const hab = caixa(() => habVisivel, () => { buildVisivel = true; });
+    const habOculto = caixa(() => false, () => { throw new Error('não pode clicar no Habilidades oculto da barra'); });
+    const build = caixa(() => buildVisivel, () => { pergVisivel = true; }, c => c === 'is-on' && buildOn); build.dataset.i = '1';
+    const zero = caixa(() => pergVisivel, () => { zeroCliques++; pergVisivel = false; buildOn = true; });
+    const perg = { innerText: 'Build vazia A Build 2 está vazia. Começar do zero ou copiar a atual?',
+        getBoundingClientRect: () => ({ width: pergVisivel ? 200 : 0, height: pergVisivel ? 80 : 0 }),
+        querySelector: sel => sel === 'button.rbp-zero' ? zero : null, classList: { contains: () => false } };
+    const baseQuery = h.document.querySelector, baseAll = h.document.querySelectorAll;
+    h.document.querySelector = sel => sel === '.rtp-menu' ? menu : sel === '.rtp-hab' ? habOculto : sel === '#rhbBuildPerg' ? perg : baseQuery(sel);
+    h.document.querySelectorAll = sel => sel === '.rtp-hab' ? [habOculto, hab] : sel === '.rhb-build' && buildVisivel ? [build] : baseAll(sel);
+    assert.equal(runtime.core.garantirBuild(2), false);
+    habVisivel = true; h.s.now += 1000;
+    assert.equal(runtime.core.garantirBuild(2), false);
+    h.s.now += 1000;
+    assert.equal(runtime.core.garantirBuild(2), false);
+    assert.equal(pergVisivel, true, 'o jogo pediu a confirmação de Build vazia');
+    h.s.now += 1000;
+    assert.equal(runtime.core.garantirBuild(2), false);
+    assert.equal(zeroCliques, 1, 'escolhe Começar do zero');
+    assert.equal(pergVisivel, false);
+    h.s.now += 1000;
+    assert.equal(runtime.core.garantirBuild(2), true, 'ativa a Build 2 depois do aviso');
+    assert.equal(runtime.core.buildAtiva(), 2);
 });
 
 test('cancelar esperas na pausa libera o estado ocupado de compras e ovos', async () => {

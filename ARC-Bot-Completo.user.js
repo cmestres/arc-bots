@@ -3885,6 +3885,13 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         garantirBuild(numero) {
             const agora = Date.now();
             if (agora < buildUiAte) return false;
+            // 3.43.24: Build 2/3 vazia. O jogo pergunta "Build vazia — Começar do zero ou copiar a atual?"
+            // antes de ativar; sem responder, a troca de build (Pescaria, Mineração, Pepita, Dungeon) pausava.
+            const vazia = document.querySelector('#rhbBuildPerg');
+            if (visivel(vazia) && /Build vazia/i.test(vazia.querySelector('.rbp-tit')?.textContent || vazia.innerText || '')) {
+                const zero = vazia.querySelector('button.rbp-zero');
+                if (zero && visivel(zero)) { clicar(zero); buildUiAte = agora + 800; return false; }
+            }
             const botoes = [...document.querySelectorAll('.rhb-build')];
             if (!botoes.length || !botoes.some(visivel)) {
                 const hab = [...document.querySelectorAll('.rtp-hab')].find(visivel);

@@ -2,6 +2,12 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.24
+
+- **Build vazia (Build 2/3) na troca de build:** ao ativar uma Build 2/3 ainda vazia, o jogo pergunta **"Build vazia — Começar do zero ou copiar a atual?"** antes de trocar. O bot não respondia esse aviso e pausava com `Sem resposta em preparando build. Confira o jogo.` em Pescaria, Mineração, Minerar (pepita) e Dungeon. Agora ele escolhe **Começar do zero** (o mesmo critério da preparação de build já existente) e conclui a troca. Encontrado ao vivo no Minerar (pepita) com a Build 2 vazia.
+- **Testes do Bot de Chefes:** o harness de `bot-chefes-farm.test.cjs` agora fornece o `VTAHK` de teste; o arquivo passa inteiro (49/49, antes 16/32) e ganhou o caso da Build vazia.
+- **Para atualizar:** atualize `arc-hardening/vtbox.js` (versão 3.43.24) no Tampermonkey, ou rode `python renomear.py` e recarregue a vtbox em `chrome://extensions`. Sem mudanças em builds já montadas, tiers, pontos ou ouro.
+
 ## vtbox.js 3.43.23
 
 - **Minerar (pepita) — contagem de pepitas:** antes uma pepita registrada bloqueava qualquer outra por 10 s e um único crédito na carteira só era aceito se fosse exatamente 8, 11, 14 ou 25 mil; dois prêmios próximos (ou somados no mesmo crédito, ex.: 33.000 = 25.000 + 8.000) podiam passar batido e o bot ia além do limite diário. Agora cada pepita conta, inclusive quando o crédito soma duas ou três e quando chegam em sequência; no fallback pelo chat, cada valor da mensagem conta. Outros ganhos de ouro e o conserto continuam fora da conta.
