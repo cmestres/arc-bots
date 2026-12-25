@@ -2695,7 +2695,9 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     };
     function lerCac() {
         if (resultadoCac()) return { ativa: false, encerrada: true };
-        const ps = paineisCac();
+        // 3.43.25: o painel da Caçada fechado guarda o botão "Parar caçada" no DOM. Contar botão
+        // oculto como Caçada ativa fazia o bot reabrir o painel para sempre em preparando Caçada.
+        const ps = paineisCac().filter(visivel);
         const t = ps.map(txtC).join(' ');
         const bts = ps.flatMap((p) => Array.from(p.querySelectorAll('button')));
         const parar = bts.find((b) => /Parar caçada/.test(txtC(b)));

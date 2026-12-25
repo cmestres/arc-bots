@@ -2,6 +2,11 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.26
+
+- **Minerar (pepita)/Mineração travados em "preparando Caçada para a coleta":** o painel da Caçada fechado continua no DOM com o botão **Parar caçada** escondido; `lerCac()` contava esse botão oculto como Caçada ativa e `prepararColeta` reabria o painel para sempre até pausar com `Sem resposta em preparando Caçada para a coleta`. Agora só painéis visíveis contam; com a Caçada fechada, a coleta é liberada na hora. (Encontrado ao vivo na 3.43.25, que passou a parar a Caçada no Minerar (pepita).)
+- **Para atualizar:** atualize `arc-hardening/vtbox.js` (versão 3.43.26) no Tampermonkey, ou rode `python renomear.py` e recarregue a vtbox em `chrome://extensions`. Sem mudanças em builds, tiers, pontos ou ouro.
+
 ## vtbox.js 3.43.25
 
 - **Minerar (pepita) e a Caçada:** com **Manter a Caçada ligada** marcado (opção que vem do Upar/Chefes), o bot iniciava/retomava a Caçada (ex.: em Vales Primaveris) enquanto minerava no salão da mina. Depois de uma troca de servidor, o jogo passou a responder **"Você precisa de uma picareta: fale com o Grumbar, na Praça."** a cada clique no Ferro, mesmo com a Picareta de Ferro na ficha, e o bot ficava em "sem XP · aguardando as jazidas renascerem" até pausar. Além disso, ao tentar parar a Caçada pelo salão, só encontrava o botão compacto **Parar** (`.vlb-parar`) na Pescaria e pausava em `Sem resposta em preparando Caçada para a coleta`. Agora o Minerar (pepita) para a Caçada antes de minerar, usa o botão compacto Parar em qualquer atividade e não religa a Caçada durante a coleta; a preferência salva continua valendo em Mineração, Chefes + Mineração e Upar.

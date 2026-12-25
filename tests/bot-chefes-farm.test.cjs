@@ -243,6 +243,16 @@ test('3.43.25: Minerar (pepita) para a Caçada antes de minerar e usa o botão c
     assert.equal(runtime.core.cfg.cacada, true, 'a preferência salva não é apagada');
 });
 
+test('3.43.25: painel fechado da Caçada com botão "Parar caçada" antigo não prende a coleta', () => {
+    const runtime = criarRuntime({ storage: { getItem: () => JSON.stringify({ modo: 'pepita' }), setItem() {} } });
+    const h = bot({ runtime, cacada: true, config: { cacada: true } });
+    const escondido = { innerText: 'Parar caçada', disabled: false, getBoundingClientRect: () => ({ width: 0, height: 0 }), getAttribute: () => null, click() {} };
+    const painel = { innerText: '', getBoundingClientRect: () => ({ width: 0, height: 0 }), querySelectorAll: sel => sel === 'button' ? [escondido] : [] };
+    const baseGet = h.document.getElementById;
+    h.document.getElementById = id => id === 'panelHunt' ? painel : baseGet(id);
+    assert.equal(runtime.core.prepararPesca(), true, 'Caçada fechada não bloqueia a coleta');
+});
+
 test('Caçada continua antes, durante e após 80 mil presas sem desligar a função salva', () => {
     for (const presas of [79999, 80000, 80001, 120000]) {
         const h = bot({ cacada: true, config: { cacada: true } });

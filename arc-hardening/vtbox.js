@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.43.25
+// @version      3.43.26
 // @updateURL    https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @downloadURL  https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
@@ -130,7 +130,7 @@
     };
   }
   if (typeof GM_info === 'undefined') {
-    window.GM_info = { script: { name: 'vtbox', version: '3.43.25' }, scriptHandler: 'extension' };
+    window.GM_info = { script: { name: 'vtbox', version: '3.43.26' }, scriptHandler: 'extension' };
   }
   if (typeof unsafeWindow === 'undefined') {
     window.unsafeWindow = window;
@@ -2819,7 +2819,9 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     };
     function lerCac() {
         if (resultadoCac()) return { ativa: false, encerrada: true };
-        const ps = paineisCac();
+        // 3.43.25: o painel da Caçada fechado guarda o botão "Parar caçada" no DOM. Contar botão
+        // oculto como Caçada ativa fazia o bot reabrir o painel para sempre em preparando Caçada.
+        const ps = paineisCac().filter(visivel);
         const t = ps.map(txtC).join(' ');
         const bts = ps.flatMap((p) => Array.from(p.querySelectorAll('button')));
         const parar = bts.find((b) => /Parar caçada/.test(txtC(b)));
@@ -14276,7 +14278,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.43.25';
+    const VERSAO = '3.43.26';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',
