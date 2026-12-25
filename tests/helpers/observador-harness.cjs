@@ -87,6 +87,11 @@ module.exports = function observador({ captcha = false, estado = 'rodando', pref
         GM_xmlhttpRequest(req) { const n = s.requests.length; s.requests.push(req); ready(req); pendentes.get(n)?.(req); },
         URL: { createObjectURL: (value) => { blob = value; return 'blob:local'; }, revokeObjectURL() {} },
         atob: (value) => Buffer.from(value, 'base64').toString('binary'),
+        VTAHK: {
+            // Clique físico: os listeners de clique da página veem o evento antes do botão agir.
+            clique(el) { (docListeners.get('click') || []).forEach((fn) => fn({ target: el, isTrusted: true })); el.click?.(); },
+            aguardar(cond) { return Promise.resolve(!!cond()); },
+        },
     };
     const source = fs.readFileSync(path.join(__dirname, '../../audit/ARC-Observador-Captcha.user.js'), 'utf8');
     vm.runInNewContext(source.replace(/\}\)\(\);\s*$/, 'globalThis.hooks = { observar, definirPausa, getRun: () => run };\n})();'), context);

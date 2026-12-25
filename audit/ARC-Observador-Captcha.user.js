@@ -180,13 +180,14 @@
     async function pararBot() {
         const botao = document.getElementById('arcbot-liga');
         const estavaLigado = !!(botao && botao.classList.contains('on'));
-        if (estavaLigado) VTAHK.clique(botao);
+        if (estavaLigado) { cliqueDoObservador = true; VTAHK.clique(botao); }
         const cfg = ler(CFG_KEY) || {};
         if (cfg.ligado !== false) {
             cfg.ligado = false;
             localStorage.setItem(CFG_KEY, JSON.stringify(cfg));
         }
         if (estavaLigado) await VTAHK.aguardar(() => !botao.classList.contains('on'), 300);
+        cliqueDoObservador = false;
         return !!botao && !botao.classList.contains('on');
     }
     function mostrar(mensagem) {
@@ -200,6 +201,7 @@
     }
     function definirPausa(pausado, controlarBot = true) {
         if (!run || !ESTADOS_ATIVOS.includes(run.estado)) return;
+        if (!!run.pausado === !!pausado) return;
         run.pausado = !!pausado;
         registrar(run.pausado ? 'pausa_pelo_operador' : 'retomada_pelo_operador');
         if (controlarBot) {
@@ -526,7 +528,7 @@
         if (!run || !ESTADOS_ATIVOS.includes(run.estado)) return false;
         encerrar(); return true;
     };
-    let ocupado = false;
+    let ocupado = false, cliqueDoObservador = false;
     async function observar() {
         if (!run || ocupado) return;
         ocupado = true;
@@ -730,6 +732,9 @@
             registrar('retomada_apos_recarga');
         }
         document.addEventListener('click', (e) => {
+            // 3.43.22: o clique físico que o próprio observador dá no botão para pausar o bot
+            // não é do operador; antes ele marcava pausa_pelo_operador e congelava o observador no CAPTCHA.
+            if (cliqueDoObservador) return;
             if (e.isTrusted && e.target.closest('#arcbot-liga')) {
                 devolverControleManual();
                 setTimeout(sincronizarControleManual, 0);

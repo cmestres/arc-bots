@@ -2,6 +2,11 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.22
+
+- **CAPTCHA pausava o próprio observador:** ao detectar o desafio, o observador desliga o bot com um clique físico no botão de ligar; esse clique era lido como clique do operador (`pausa_pelo_operador`), o ensaio congelava em "Pausado pelo operador" e o OCR só era usado se alguém clicasse **Retomar**. Agora o clique que o próprio observador dá no botão não conta como pausa do operador; cliques manuais no botão (e F8) continuam pausando o ensaio como antes. `definirPausa` também não registra retomada quando o ensaio já não estava pausado.
+- **Para atualizar:** atualize `arc-hardening/vtbox.js` (versão 3.43.22) no Tampermonkey, ou rode `python renomear.py` e recarregue a vtbox em `chrome://extensions` (mantenha o modo do desenvolvedor ligado). Sem mudanças em builds, tiers, pontos ou ouro; o OCR local não precisa de nova alteração além do `captcha_solver.py` da 3.43.21.
+
 ## vtbox.js 3.43.21
 
 - **CAPTCHA não resolvido na extensão:** o OCR respondia **403 `unauthorized`** a todo `/solve` enviado pela ponte da extensão, porque o service worker manda `Origin: chrome-extension://<id>` e o servidor local só aceitava `https://arcmmo.com` e `https://www.arcmmo.com`. O painel mostrava "OCR local pronto, sem chave", mas cada leitura caía em `erro_no_servico_ocr` e o bot pausava no CAPTCHA. `audit/captcha_solver.py` agora aceita também a origem `chrome-extension://<32 letras>`; pedidos de outras origens continuam recusados.

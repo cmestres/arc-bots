@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.43.21
+// @version      3.43.22
 // @updateURL    https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @downloadURL  https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
@@ -130,7 +130,7 @@
     };
   }
   if (typeof GM_info === 'undefined') {
-    window.GM_info = { script: { name: 'vtbox', version: '3.43.21' }, scriptHandler: 'extension' };
+    window.GM_info = { script: { name: 'vtbox', version: '3.43.22' }, scriptHandler: 'extension' };
   }
   if (typeof unsafeWindow === 'undefined') {
     window.unsafeWindow = window;
@@ -10667,13 +10667,14 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     async function pararBot() {
         const botao = document.getElementById('vtbox-liga');
         const estavaLigado = !!(botao && botao.classList.contains('on'));
-        if (estavaLigado) VTAHK.clique(botao);
+        if (estavaLigado) { cliqueDoObservador = true; VTAHK.clique(botao); }
         const cfg = ler(CFG_KEY) || {};
         if (cfg.ligado !== false) {
             cfg.ligado = false;
             localStorage.setItem(CFG_KEY, JSON.stringify(cfg));
         }
         if (estavaLigado) await VTAHK.aguardar(() => !botao.classList.contains('on'), 300);
+        cliqueDoObservador = false;
         return !!botao && !botao.classList.contains('on');
     }
     function mostrar(mensagem) {
@@ -10687,6 +10688,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     }
     function definirPausa(pausado, controlarBot = true) {
         if (!run || !ESTADOS_ATIVOS.includes(run.estado)) return;
+        if (!!run.pausado === !!pausado) return;
         run.pausado = !!pausado;
         registrar(run.pausado ? 'pausa_pelo_operador' : 'retomada_pelo_operador');
         if (controlarBot) {
@@ -11013,7 +11015,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         if (!run || !ESTADOS_ATIVOS.includes(run.estado)) return false;
         encerrar(); return true;
     };
-    let ocupado = false;
+    let ocupado = false, cliqueDoObservador = false;
     async function observar() {
         if (!run || ocupado) return;
         ocupado = true;
@@ -11217,6 +11219,9 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             registrar('retomada_apos_recarga');
         }
         document.addEventListener('click', (e) => {
+            // 3.43.22: o clique físico que o próprio observador dá no botão para pausar o bot
+            // não é do operador; antes ele marcava pausa_pelo_operador e congelava o observador no CAPTCHA.
+            if (cliqueDoObservador) return;
             if (e.isTrusted && e.target.closest('#vtbox-liga')) {
                 devolverControleManual();
                 setTimeout(sincronizarControleManual, 0);
@@ -14231,7 +14236,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.43.21';
+    const VERSAO = '3.43.22';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',
