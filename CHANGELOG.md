@@ -2,6 +2,11 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.17
+
+- **Farm de poções sem ouro avança a progressão do mapa:** quando o mapa do nível está preso a um chefe de progressão (ex.: Vale Sereno exige derrotar Thornmaw, em Bosque das Miragens), o farm forçado enfrenta os chefes pendentes em ordem (Krolgar → Skarwing → Thornmaw) e só então sobe para o mapa do nível. Antes ficava no mapa liberado mais baixo (Clareira do Alvorecer) com punição de XP. Durante a luta o bot espera, com Automático e cura ligados, e retoma o farm depois.
+- **Para atualizar:** atualize `arc-hardening/vtbox.js` (versão 3.43.17) no Tampermonkey, ou rode `python renomear.py` e recarregue a vtbox em `chrome://extensions`. Sem mudanças em builds ou tiers.
+
 ## vtbox.js 3.43.16
 
 - **Farm de poções sem ouro só muda para mapa liberado:** a subida de mapa pelo nível (3.43.14) agora só escolhe mapas já abertos no jogo. Se o mapa do nível estiver preso a um chefe de progressão (ex.: Bosque das Miragens pede derrotar Skarwing), o farm segue no melhor mapa liberado em vez de repetir "indo para…" sem sair do lugar. Os chefes de progressão continuam com o Upar normal quando o farm termina.

@@ -7534,7 +7534,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
 
     // Grupo e progressão em campo. Todas as ações passam pela atividade Upar.
     const jogoUp=()=>typeof unsafeWindow==='undefined'?window:unsafeWindow;
-    const emUp=()=>cfg.ligado&&(!RT||['upar','chefesXP','evento'].includes(RT.atividadeAtual())&&RT.canAct(RT.atividadeAtual()));
+    const emUp=()=>cfg.ligado&&(!RT||['upar','chefesXP','evento','pocoes'].includes(RT.atividadeAtual())&&RT.canAct(RT.atividadeAtual()));
     const opcaoUp=k=>RT?RT.config[k]:cfg[k];
     const buscarPartyMelhor=()=>(RT?RT.core?.cfg?.buscarPartyMelhor:cfg.buscarPartyMelhor)!==false;
     const escolhaCampo=()=>RT?.config.campos?.[RT.atividadeAtual()] || {modo:'automatico',mapa:''};
@@ -8284,8 +8284,24 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     let pausaAuto = false;          // true enquanto o bot anda/teleporta (aí o Automático fica desligado de propósito)
     let ultimoXp = '', ultimoXpEm = Date.now(), ultimoNivel = 0;
     async function tarefasPocoes() {
+        // 3.43.17: durante a luta com chefe (progressão ou chefe de mapa) só espera; o Automático e a cura seguem.
+        if (naArenaChefe() || naLutaPainel()) { ultimoXpEm = Date.now(); return; }
         // Farm automático por falta de ouro: mapa e meta próprios, independente da função Farmar poções.
         let forcado = RT.farmPocoesForcado?.();
+        // 3.43.17: se o mapa do nível está preso a um chefe de progressão, derrota o primeiro chefe pendente da cadeia.
+        if (forcado) {
+            const nv = nivel(), alvoNivel = nv > 0 ? mapaAlvo(nv) : null, indice = alvoNivel ? MAPAS.indexOf(alvoNivel) : -1;
+            for (let i = 1; i <= indice; i++) {
+                const m = MAPAS[i], e = acesso(m);
+                if (!e || e.ok !== false || !exigeChefe(e)) continue;
+                const ant = MAPAS[i - 1];
+                if (chefeFeito(ant) === true) continue;
+                if (pode('chefe-farm:' + ant[0], 60000)) {
+                    try { await enfrentarChefe(ant); } catch (err) { fecharMundo(); log('Chefe · ' + err.message); }
+                }
+                return;
+            }
+        }
         // 3.43.14: quando o nível passa da faixa do mapa forçado, o farm sobe para o mapa do nível atual.
         // 3.43.16: só escolhe um mapa já liberado; mapa preso a chefe de progressão fica para o Upar normal.
         if (forcado) {
