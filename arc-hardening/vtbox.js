@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.43.15
+// @version      3.43.16
 // @updateURL    https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @downloadURL  https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
@@ -130,7 +130,7 @@
     };
   }
   if (typeof GM_info === 'undefined') {
-    window.GM_info = { script: { name: 'vtbox', version: '3.43.15' }, scriptHandler: 'extension' };
+    window.GM_info = { script: { name: 'vtbox', version: '3.43.16' }, scriptHandler: 'extension' };
   }
   if (typeof unsafeWindow === 'undefined') {
     window.unsafeWindow = window;
@@ -6617,6 +6617,15 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         for (const m of MAPAS) if (nv >= m[2]) alvo = m;   // o mapa mais alto que o nível já libera
         return alvo;
     }
+    // 3.43.16: mapa do nível para o farm forçado, pulando os bloqueados por chefe ou por nível (acesso().ok === false).
+    function mapaFarmDoNivel(nv) {
+        const alvo = mapaAlvo(nv);
+        for (let i = MAPAS.indexOf(alvo); i >= 0; i--) {
+            const m = MAPAS[i], e = acesso(m);
+            if (!e || e.ok !== false) return m;
+        }
+        return alvo;
+    }
     // ===================== ATRIBUTOS =====================
     // Tier 1: tudo em Força. Tier 2+: Força até o Dano Físico passar do limite, depois Inteligência até 95, depois Força.
     const LIMITE_FISICO = { 1: 999999, 2: 560, 3: 1100, 4: 1100 };
@@ -8402,8 +8411,9 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         // Farm automático por falta de ouro: mapa e meta próprios, independente da função Farmar poções.
         let forcado = RT.farmPocoesForcado?.();
         // 3.43.14: quando o nível passa da faixa do mapa forçado, o farm sobe para o mapa do nível atual.
+        // 3.43.16: só escolhe um mapa já liberado; mapa preso a chefe de progressão fica para o Upar normal.
         if (forcado) {
-            const nv = nivel(), melhor = nv > 0 ? mapaAlvo(nv) : null;
+            const nv = nivel(), melhor = nv > 0 ? mapaFarmDoNivel(nv) : null;
             if (melhor && melhor[0] !== forcado.mapa && RT.atualizarFarmPocoesMapa?.(melhor[0], melhor[1])) forcado = RT.farmPocoesForcado?.();
         }
         if (!forcado && !RT.core.cfg.farmarPocoes) { RT.concluirFarmPocoes('Farm de poções desligado; retomando a atividade anterior.'); return; }
@@ -14158,7 +14168,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.43.15';
+    const VERSAO = '3.43.16';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',

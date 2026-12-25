@@ -211,6 +211,27 @@ test('farm forçado sobe para o mapa do nível quando o personagem passa da faix
     assert.ok(h.mensagens.some(m => /mapa do farm atualizado para Espinhal Seco/.test(m)));
 });
 
+test('farm forçado só sobe para mapa liberado (pula mapa preso a chefe de progressão)', async () => {
+    const h = ambiente('upar'), quantidades = [10, 20, 30];
+    h.cfg.farmarPocoes = true; h.cfg.farmPocoesMapa = 'portal4'; h.cfg.farmPocoesSpot = null;
+    h.window.arcTpEstado = id => id === 'portal35' ? { ok: false, rot: 'Chefe: Skarwing' } : { ok: true };
+    assert.equal(h.runtime.iniciarFarmPocoes({ forcado: true, mapa: 'portal35', nome: 'Espinhal Seco', alvo: 250 }), true);
+    const baseQuery = h.document.querySelector;
+    h.document.querySelector = sel => {
+        if (sel === '.rmp-mini') return { innerText: 'Espinhal Seco' };
+        const i = ['.rcb-pot.rcb-hp', '.rcb-pot.rcb-mp', '.rcb-pot.rcb-stp'].indexOf(sel);
+        if (i >= 0) return { innerText: String(quantidades[i]), classList: { contains: () => false } };
+        return baseQuery(sel);
+    };
+    carregar(h, 'ARC-Bot-de-Upar.user.js', s => s.replace('    if (RT) {\n        const motor = {', `
+      globalThis.upTeste = { tarefasPocoes };
+      irParaMapa = async m => { globalThis.mapaFarm = m[0]; };
+      if (RT) { const motor = {`));
+    await h.context.upTeste.tarefasPocoes();
+    assert.equal(h.runtime.farmPocoesForcado().mapa, 'portal34', 'desce para o mapa liberado mais alto');
+    assert.equal(h.context.mapaFarm, 'portal34');
+});
+
 test('conquistas: Upar e Chefes + Upar resgatam no início e a cada 30 min; Evento não', async () => {
     for (const modo of ['upar', 'chefesXP', 'evento']) {
         const h = ambiente(modo);

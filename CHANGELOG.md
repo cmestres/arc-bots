@@ -2,6 +2,11 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.16
+
+- **Farm de poções sem ouro só muda para mapa liberado:** a subida de mapa pelo nível (3.43.14) agora só escolhe mapas já abertos no jogo. Se o mapa do nível estiver preso a um chefe de progressão (ex.: Bosque das Miragens pede derrotar Skarwing), o farm segue no melhor mapa liberado em vez de repetir "indo para…" sem sair do lugar. Os chefes de progressão continuam com o Upar normal quando o farm termina.
+- **Para atualizar:** atualize `arc-hardening/vtbox.js` (versão 3.43.16) no Tampermonkey, ou rode `python renomear.py` e recarregue a vtbox em `chrome://extensions`. Sem mudanças em builds ou tiers.
+
 ## vtbox.js 3.43.15
 
 - **Missões e conquistas no Upar e no Chefes + Upar:** ao iniciar nesses modos, o bot entrega as missões prontas (inclusive durante o farm automático de poções, quando antes elas ficavam para depois) e abre **Menu → Conquistas** para receber o que já está pronto em cada categoria (**Coletar tudo**) e o **baú de nível** do rodapé, que paga presa e ouro. A verificação das conquistas se repete a cada **30 minutos** e só abre a janela quando o jogo informa que há algo pronto. Não persegue conquista nova, não muda os pontos escolhidos e fecha a janela e os avisos do jogo no fim. Evento e os demais modos não mudam.
