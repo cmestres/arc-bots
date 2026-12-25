@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.43.29
+// @version      3.43.30
 // @updateURL    https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @downloadURL  https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
@@ -130,7 +130,7 @@
     };
   }
   if (typeof GM_info === 'undefined') {
-    window.GM_info = { script: { name: 'vtbox', version: '3.43.29' }, scriptHandler: 'extension' };
+    window.GM_info = { script: { name: 'vtbox', version: '3.43.30' }, scriptHandler: 'extension' };
   }
   if (typeof unsafeWindow === 'undefined') {
     window.unsafeWindow = window;
@@ -2184,13 +2184,22 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             let servicos = todos('.rtp-servicos').find(visivel);
             if (!servicos) {
                 const menu = todos('button.rtp-menu').find(visivel);
-                if (menu && !menu.classList.contains('is-on')) { clicar(menu); await espera(450); }
+                if (menu && !menu.classList.contains('is-on')) {
+                    clicar(menu);
+                    // 3.43.30: o menu abre animado. Espera o item Serviços aparecer de verdade em vez de
+                    // clicar na posição antiga/oculta e falhar com "não achei o Magnus em Serviços".
+                    for (let i = 0; i < 10 && !todos('.rtp-servicos').some(visivel); i++) await espera(150);
+                }
                 servicos = todos('.rtp-servicos').find(visivel) || document.querySelector('.rtp-servicos');
             }
             if (!servicos) throw new Error('não achei Serviços no menu');
             clicar(servicos);
-            await espera(700);
-            const svc = todos('button.svc-row[data-svc="loja"]').find(visivel);
+            await espera(500);
+            let svc = null;
+            for (let i = 0; i < 12 && !svc; i++) {
+                svc = todos('button.svc-row[data-svc="loja"]').find(visivel);
+                if (!svc) await espera(200);
+            }
             if (!svc) throw new Error('não achei o Magnus em Serviços');
             clicar(svc);
             await espera(800);
@@ -14301,7 +14310,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.43.29';
+    const VERSAO = '3.43.30';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',

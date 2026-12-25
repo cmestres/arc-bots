@@ -2,6 +2,11 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.30
+
+- **Compra de poções no Magnus falhava com "não achei o Magnus em Serviços":** o bot abria o menu e clicava em Serviços depois de um tempo fixo (450 ms) e procurava a linha do Magnus com outro tempo fixo (700 ms). Se o menu ainda estava animando, o clique caía no lugar errado e a compra não acontecia — na Dungeon ficava sem poções de vida e morria nas ondas e no chefe. Agora espera o item Serviços e a linha do Magnus ficarem visíveis de verdade (até ~1,2 s e ~2,4 s). Encontrado ao vivo na Fornalha com "Comprar poções no Magnus" ligado.
+- **Para atualizar:** atualize `arc-hardening/vtbox.js` (versão 3.43.30) no Tampermonkey, ou rode `python renomear.py` e recarregue a vtbox em `chrome://extensions`. Sem mudanças em builds, tiers, pontos ou ouro.
+
 ## vtbox.js 3.43.29
 
 - **Build 2/3 vazia copia a build atual:** na confirmação **"Build vazia — Começar do zero ou copiar a atual?"**, o bot escolhia **Começar do zero**: na Dungeon (que usa a Build 2) o personagem ficava sem habilidades e morria nas ondas e no chefe. Agora escolhe **Copiar a Build atual** (ex.: Build 1 de combate); se a cópia não estiver disponível, volta a **Começar do zero**. Encontrado ao vivo na Fornalha de Brasgor.
