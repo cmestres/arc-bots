@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.43.17
+// @version      3.43.18
 // @updateURL    https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @downloadURL  https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
@@ -130,7 +130,7 @@
     };
   }
   if (typeof GM_info === 'undefined') {
-    window.GM_info = { script: { name: 'vtbox', version: '3.43.17' }, scriptHandler: 'extension' };
+    window.GM_info = { script: { name: 'vtbox', version: '3.43.18' }, scriptHandler: 'extension' };
   }
   if (typeof unsafeWindow === 'undefined') {
     window.unsafeWindow = window;
@@ -6827,6 +6827,30 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         const ov = document.getElementById('rmpOverlay');
         if (ov && getComputedStyle(ov).display !== 'none') { const x = ov.querySelector('.rmp-x'); if (x) VTAHK.clique(x); }
     }
+    // 3.43.18: janelas do jogo que ficam abertas por engano (Mapa do Mundo, Ranking, menu Esc, ficha, habilidades,
+    // missões e conquistas) bloqueiam os cliques do bot e travam o Upar e o farm de poções. Fecha uma por vez.
+    function fecharJanelasPresas() {
+        const mundo = document.getElementById('amuTela');
+        if (visivel(mundo)) {
+            const x = ['.amf-x', '.amut-x'].map(s => document.querySelector(s)).find(visivel);
+            if (x) { VTAHK.clique(x); return true; }
+        }
+        const mapa = document.getElementById('rmpOverlay');
+        if (mapa && getComputedStyle(mapa).display !== 'none') { const x = mapa.querySelector('.rmp-x'); if (x) { VTAHK.clique(x); return true; } }
+        const ranking = document.getElementById('rrkOverlay');
+        if (ranking && !ranking.hidden) { const x = ranking.querySelector('.rrk-x'); if (x) { VTAHK.clique(x); return true; } }
+        const conq = document.getElementById('rcqWin');
+        if (conq && !conq.hidden) { const x = conq.querySelector('.rcq-x'); if (x) { VTAHK.clique(x); return true; } }
+        const ficha = document.getElementById('ricOverlay');
+        if (visivel(ficha)) { const x = ficha.querySelector('.ric-info .ric-x'); if (x) { VTAHK.clique(x); return true; } }
+        const hab = document.getElementById('rhbOverlay');
+        if (visivel(hab)) { const x = hab.querySelector('.rhb-x'); if (x) { VTAHK.clique(x); return true; } }
+        const miss = document.getElementById('lvmOv');
+        if (visivel(miss)) { const x = miss.querySelector('.lvm-x'); if (x) { VTAHK.clique(x); return true; } }
+        const menu = document.querySelector('button.rtp-menu.is-on');
+        if (menu) { VTAHK.clique(menu); return true; }
+        return false;
+    }
 
     // ===================== TELEPORTE (Mapa → Mundo) =====================
     // Abre o mapa (M) → "Mundo" → escolhe o mapa na lista. Funciona sem VIP.
@@ -8558,6 +8582,8 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                 if(coletandoRara){ultimoXpEm=Date.now();return;}
             } catch(e){coletandoRara=false;raras.parar();if(pode('erro-min',60000))log('Mineração · '+e.message);}
         } else coletandoRara=false;
+        // 3.43.18: janela esquecida aberta (Mapa do Mundo, Ranking, menu, ficha...) bloqueia os cliques: fecha antes de seguir.
+        if (!pausaAuto && !naArenaChefe() && !naLutaPainel() && pode('janelas-presas', 3000) && fecharJanelasPresas()) return;
         if (RT && !naArenaChefe() && (RT.atividadeAtual() === 'pocoes'
             ? RT.core.checarServicos?.() : RT.manutencao())) return;
         try {
@@ -14184,7 +14210,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.43.17';
+    const VERSAO = '3.43.18';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',

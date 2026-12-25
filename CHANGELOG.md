@@ -2,6 +2,11 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.18
+
+- **Janelas esquecidas abertas:** quando o **Mapa do Mundo**, o **Ranking**, o **menu (Esc)**, a ficha de **Atributos**, **Habilidades**, o livro de **Missões** ou **Conquistas** ficam abertos sobre o jogo, o bot fecha a janela sozinho antes de continuar (no ciclo do Upar e do farm de poções). Antes, uma janela aberta por engano bloqueava os atalhos de pontos: a distribuição repetia "janela indisponível" / "prévia divergente", os pontos ficavam parados e o bot parecia travado. Não fecha nada durante luta, viagem ou arena.
+- **Para atualizar:** atualize `arc-hardening/vtbox.js` (versão 3.43.18) no Tampermonkey, ou rode `python renomear.py` e recarregue a vtbox em `chrome://extensions`. Sem mudanças em builds ou tiers.
+
 ## vtbox.js 3.43.17
 
 - **Farm de poções sem ouro avança a progressão do mapa:** quando o mapa do nível está preso a um chefe de progressão (ex.: Vale Sereno exige derrotar Thornmaw, em Bosque das Miragens), o farm forçado enfrenta os chefes pendentes em ordem (Krolgar → Skarwing → Thornmaw) e só então sobe para o mapa do nível. Antes ficava no mapa liberado mais baixo (Clareira do Alvorecer) com punição de XP. Durante a luta o bot espera, com Automático e cura ligados, e retoma o farm depois.

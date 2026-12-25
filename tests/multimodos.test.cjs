@@ -318,6 +318,33 @@ test('conquistas também rodam durante o farm de poções do Upar e do Chefes + 
     }
 });
 
+test('janelas esquecidas abertas (Mapa do Mundo, Ranking, menu) são fechadas no ciclo do Upar', async () => {
+    const h = ambiente('upar'), cliques = [];
+    h.context.VTAHK = { clique(el) { cliques.push(el.id); if (el.onclick) el.onclick(); } };
+    const vis = () => ({ width: 100, height: 100 });
+    const mundo = { id: 'amuTela', getBoundingClientRect: vis, querySelector: () => null };
+    const xMundo = { id: 'amut-x', getBoundingClientRect: vis };
+    const xRank = { id: 'rrk-x', getBoundingClientRect: vis };
+    const menu = { id: 'menu' };
+    let atual = { mundo: true, ranking: false, menu: false };
+    h.document.getElementById = id => id === 'amuTela' && atual.mundo ? mundo : id === 'rrkOverlay' && atual.ranking ? { hidden: false, querySelector: s => s === '.rrk-x' ? xRank : null } : null;
+    const baseQS = h.document.querySelector;
+    h.document.querySelector = sel => sel === '.amut-x' && atual.mundo ? xMundo : sel === 'button.rtp-menu.is-on' && atual.menu ? menu : baseQS(sel);
+    carregar(h, 'ARC-Bot-de-Upar.user.js', s => s.replace('    if (RT) {\n        const motor = {', `
+      globalThis.upTeste = { fecharJanelasPresas };
+      if (RT) { const motor = {`));
+    assert.equal(h.context.upTeste.fecharJanelasPresas(), true);
+    assert.deepEqual(cliques, ['amut-x'], 'fecha o Mapa do Mundo');
+    atual = { mundo: false, ranking: true, menu: false };
+    assert.equal(h.context.upTeste.fecharJanelasPresas(), true);
+    assert.deepEqual(cliques, ['amut-x', 'rrk-x'], 'fecha o Ranking');
+    atual = { mundo: false, ranking: false, menu: true };
+    assert.equal(h.context.upTeste.fecharJanelasPresas(), true);
+    assert.deepEqual(cliques, ['amut-x', 'rrk-x', 'menu'], 'fecha o menu Esc');
+    atual = { mundo: false, ranking: false, menu: false };
+    assert.equal(h.context.upTeste.fecharJanelasPresas(), false, 'nada aberto: não clica');
+});
+
 test('chefes de mapa repetem o alvo e não ficam presos no limite antigo de três entradas', async () => {
     const h = ambiente('mapa');
     carregar(h, 'ARC-Bot-de-Upar.user.js', s => s.replace('    if (RT) {\n        const motor = {', `
