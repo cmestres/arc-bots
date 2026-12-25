@@ -2,6 +2,11 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.29
+
+- **Build 2/3 vazia copia a build atual:** na confirmação **"Build vazia — Começar do zero ou copiar a atual?"**, o bot escolhia **Começar do zero**: na Dungeon (que usa a Build 2) o personagem ficava sem habilidades e morria nas ondas e no chefe. Agora escolhe **Copiar a Build atual** (ex.: Build 1 de combate); se a cópia não estiver disponível, volta a **Começar do zero**. Encontrado ao vivo na Fornalha de Brasgor.
+- **Para atualizar:** atualize `arc-hardening/vtbox.js` (versão 3.43.29) no Tampermonkey, ou rode `python renomear.py` e recarregue a vtbox em `chrome://extensions`. Sem mudanças em tiers, pontos ou ouro.
+
 ## vtbox.js 3.43.28
 
 - **Dungeon: setas iam para o mapa antigo.** Ao entrar na Dungeon, o iframe do campo (`#vtCampo`, mapa da mina/campo anterior) continua na página, sobreposto pelo iframe da Dungeon. `focarFrameJogo` (ponte AHK) focava `#vtCampo` primeiro: o teclado físico ia para o mapa antigo e o herói **não andava** na Dungeon — o bot ficava em "indo: alavanca A1" até pausar por 150 s sem progresso. Agora o iframe visível com `VT_MAPA.dungeon` tem prioridade no foco; o resto (campo, mina, Upar) continua igual.

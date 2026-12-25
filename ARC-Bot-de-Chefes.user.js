@@ -2254,6 +2254,10 @@
             // antes de ativar; sem responder, a troca de build (Pescaria, Mineração, Pepita, Dungeon) pausava.
             const vazia = document.querySelector('#rhbBuildPerg');
             if (visivel(vazia) && /Build vazia/i.test(vazia.querySelector('.rbp-tit')?.textContent || vazia.innerText || '')) {
+                // 3.43.29: copiar a Build atual (ex.: Build 1 de combate) para a Build 2/3 vazia. Antes
+                // começava do zero: na Dungeon o personagem ficava sem skills e morria nas ondas e no chefe.
+                const copia = vazia.querySelector('button.rbp-ok');
+                if (copia && visivel(copia)) { clicar(copia); buildUiAte = agora + 800; return false; }
                 const zero = vazia.querySelector('button.rbp-zero');
                 if (zero && visivel(zero)) { clicar(zero); buildUiAte = agora + 800; return false; }
             }

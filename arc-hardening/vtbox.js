@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.43.28
+// @version      3.43.29
 // @updateURL    https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @downloadURL  https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
@@ -130,7 +130,7 @@
     };
   }
   if (typeof GM_info === 'undefined') {
-    window.GM_info = { script: { name: 'vtbox', version: '3.43.28' }, scriptHandler: 'extension' };
+    window.GM_info = { script: { name: 'vtbox', version: '3.43.29' }, scriptHandler: 'extension' };
   }
   if (typeof unsafeWindow === 'undefined') {
     window.unsafeWindow = window;
@@ -4029,6 +4029,10 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             // antes de ativar; sem responder, a troca de build (Pescaria, Mineração, Pepita, Dungeon) pausava.
             const vazia = document.querySelector('#rhbBuildPerg');
             if (visivel(vazia) && /Build vazia/i.test(vazia.querySelector('.rbp-tit')?.textContent || vazia.innerText || '')) {
+                // 3.43.29: copiar a Build atual (ex.: Build 1 de combate) para a Build 2/3 vazia. Antes
+                // começava do zero: na Dungeon o personagem ficava sem skills e morria nas ondas e no chefe.
+                const copia = vazia.querySelector('button.rbp-ok');
+                if (copia && visivel(copia)) { clicar(copia); buildUiAte = agora + 800; return false; }
                 const zero = vazia.querySelector('button.rbp-zero');
                 if (zero && visivel(zero)) { clicar(zero); buildUiAte = agora + 800; return false; }
             }
@@ -14297,7 +14301,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.43.28';
+    const VERSAO = '3.43.29';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',
