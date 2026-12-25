@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
+global.VTAHK = { clique: (el) => el?.click?.() };
 const { integrarPainel, integrarChat, integrarFarmPocoes, aplicarModoPendente, iniciarAutomaticoSeNecessario, fotoAtividade, VERSAO } = require('../unificado/integracao.js');
 
 class El {

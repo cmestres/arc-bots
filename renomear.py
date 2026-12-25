@@ -116,8 +116,8 @@ def gerar():
 
 def montar_bundle(VERSAO):
     shim = SHIM.read_text(encoding="utf-8")
-    if "return consultarSaude(opts);" not in shim:
-        sys.exit("Shim sem a ponte de saúde do OCR. O bundle foi preservado.")
+    if "consultarPonte(opts)" not in shim:
+        sys.exit("Shim sem a ponte do service worker. O bundle foi preservado.")
     shim, n_gminfo = re.subn(
         r"(window\.GM_info = \{ script: \{ name: 'vtbox', version: ')[^'\n]+(?=')",
         rf"\g<1>{VERSAO}",

@@ -187,8 +187,22 @@
     return window.VTRuntime || window.vtRuntime || window.ARCCompletoRuntime || null;
   }
 
+  // Reduz a assinatura no page JS: os nomes continuam acessiveis, mas saem de Object.keys(window).
+  function esconderGlobais() {
+    const nomes = ['VTAHK', 'VTRuntime', 'ARCCompletoFarm', 'ARCCompletoModos', 'ARCCompletoPainel',
+      'ARCPrepararBuild', 'ARCDungeonModelo', 'ARC_DG_MODELOS_EMBUTIDOS', 'GM_getValue', 'GM_setValue',
+      'GM_deleteValue', 'GM_listValues', 'GM_xmlhttpRequest', 'GM_info', 'unsafeWindow'];
+    for (const nome of nomes) {
+      try {
+        const d = Object.getOwnPropertyDescriptor(window, nome);
+        if (d && d.configurable && d.enumerable) Object.defineProperty(window, nome, { ...d, enumerable: false });
+      } catch (e) {}
+    }
+  }
+
   envolverVTAHK();
-  const ATIVIDADES_PAUSA_SEGURAS = new Set(['globais', 'mapa', 'upar', 'chefesXP']);
+  esconderGlobais();
+  const ATIVIDADES_PAUSA_SEGURAS = new Set(['globais', 'mapa', 'upar', 'chefesXP', 'pocoes']);
 
   const iv = setInterval(() => {
     const RT = acharRuntime();

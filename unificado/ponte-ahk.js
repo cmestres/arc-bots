@@ -16,16 +16,13 @@
     catch (e) { return ''; }
   }
 
-  // No Tampermonkey o GM_xmlhttpRequest nativo nao sofre a CSP da pagina; na extensao
-  // (shim com scriptHandler 'extension') usamos o XHR normal, como o /solve do OCR ja faz.
-  const gmNativo = () => typeof GM_xmlhttpRequest === 'function' &&
-    typeof GM_info !== 'undefined' && GM_info && GM_info.scriptHandler && GM_info.scriptHandler !== 'extension';
-
+  // No Tampermonkey o GM_xmlhttpRequest e nativo; na extensao o shim o encaminha pelo
+  // service worker. Nos dois casos a CSP da pagina nao bloqueia o AHK local.
   function requisitar(o) {
-    if (gmNativo()) {
+    if (typeof GM_xmlhttpRequest === 'function') {
       GM_xmlhttpRequest({
         method: o.metodo, url: o.url, timeout: o.timeout, headers: o.headers, data: o.data,
-        onload: (r) => o.onload(r.status, r.responseText || ''),
+        onload: (r) => o.onload(r.status, r.responseText || r.response || ''),
         onerror: () => o.onerror(),
         ontimeout: () => o.ontimeout(),
         onabort: () => o.onerror(),

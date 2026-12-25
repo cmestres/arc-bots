@@ -2,6 +2,15 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.13
+
+- **Cliques físicos no Chrome de verdade:** na extensão, todas as chamadas `GM_xmlhttpRequest` passam a ir pelo `bridge.js` + `background.js` (service worker), inclusive o ping/ação do AHK (`127.0.0.1:8766`), o `/solve` do OCR e o `ntfy.sh`. Antes o XHR da página era bloqueado pela CSP do `/jogar`; o AHK ficava offline e todo clique saía sintético (`isTrusted:false`), que o jogo registra como `real:0` no `/api/log`. O manifest da extensão sobe para **1.2.0** com permissões para `8766`, `localhost` e `ntfy.sh`. Mantenha `arc-cliques.ahk` rodando; `VTAHK._estado().online` deve ficar `true`.
+- **Humanizador:** agora também faz as pausas humanas curtas durante a atividade `pocoes` (farm automático de poções), fora de arena/chefe.
+- **Farm sem ouro:** o farm automático de poções escolhe o mapa mais próximo do nível atual em vez de sempre a Clareira do Alvorecer; evita um personagem de Nv 20+ preso em mapa Nv 1–10.
+- **Menos assinaturas na página:** os globais do bot (`VTAHK`, `VTRuntime`, `ARCCompleto*`, `GM_*`, `unsafeWindow`) deixam de aparecer em `Object.keys(window)`.
+- **Grupo:** comparação de servidor de membros agora normaliza nome/id com `servidorMembro` em `lerMembros` e `convocarPtFixa`.
+- **Para atualizar:** atualize `arc-hardening/vtbox.js` (versão 3.43.13) no Tampermonkey, ou rode `python renomear.py` e recarregue a vtbox em `chrome://extensions` (manifest **1.2.0**). Mantenha o `arc-cliques.ahk` aberto para cliques `isTrusted`. Sem mudanças em builds ou tiers; gastos de pontos/ouro seguem as regras atuais.
+
 ## vtbox.js 3.43.12
 
 - **Pontos durante o farm de poções no Upar:** quando o modo base é Upar e o farm automático de poções assume a atividade (`pocoes`), o bot continua distribuindo pontos de atributo e habilidade conforme o preset escolhido. Antes a distribuição parava enquanto o farm de poções estava ativo e os pontos acumulavam.

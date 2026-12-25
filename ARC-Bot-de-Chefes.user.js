@@ -368,7 +368,7 @@
         POCOES.filter(p => qtdNaBarra(p.botao) < limite);
 
     let comprando = false;
-    // 2.13.0: sem ouro para um lote do que falta, liga o farm de poções no mapa mais fácil.
+    // 2.13.0: sem ouro para um lote do que falta, liga o farm de poções no mapa mais próximo do nível.
     const ouroAtual = () => { const n = parseInt((document.querySelector('.cw-gold')?.textContent || '').replace(/\D/g, ''), 10); return Number.isFinite(n) ? n : NaN; };
     function semOuroParaPocoes(lista) {
         const ouro = ouroAtual();
@@ -378,11 +378,15 @@
     function iniciarFarmSemOuro(motivo = 'sem ouro') {
         if (!RT?.iniciarFarmPocoes || RT.farmPocoesAtiva?.()) return false;
         const mapas = (RT.motores.mapa?.mapas || []).filter(m => Array.isArray(m) && m[0]);
-        const facil = mapas.slice().sort((a, b) => (a[2] || 0) - (b[2] || 0))[0];
-        if (!facil) return false;
-        if (!RT.iniciarFarmPocoes({ forcado: true, mapa: facil[0], nome: facil[1], alvo: POCAO_FARM_SEM_OURO })) return false;
-        evento(`poções acabando e ${motivo}: farm automático em ${facil[1]} até ${POCAO_FARM_SEM_OURO} de cada`);
-        avisar('ARC: farm de poções automático', `Sem ouro para repor poções. Farmando em ${facil[1]} até ${POCAO_FARM_SEM_OURO} de cada; os chefes voltam depois.`, 'test_tube', 3);
+        const nv = Number(JOGO?.ArcChar?.get?.()?.level) || Number(RT.motores.mapa?.nivel?.()) || 0;
+        const doNivel = nv > 0
+            ? mapas.filter(m => Number.isFinite(+m[2]) && +m[2] <= nv).sort((a, b) => (+b[2]) - (+a[2]))[0]
+            : null;
+        const alvo = doNivel || mapas.slice().sort((a, b) => (a[2] || 0) - (b[2] || 0))[0];
+        if (!alvo) return false;
+        if (!RT.iniciarFarmPocoes({ forcado: true, mapa: alvo[0], nome: alvo[1], alvo: POCAO_FARM_SEM_OURO })) return false;
+        evento(`poções acabando e ${motivo}: farm automático em ${alvo[1]} até ${POCAO_FARM_SEM_OURO} de cada`);
+        avisar('ARC: farm de poções automático', `Sem ouro para repor poções. Farmando em ${alvo[1]} até ${POCAO_FARM_SEM_OURO} de cada; os chefes voltam depois.`, 'test_tube', 3);
         return true;
     }
     // Só reserva o intervalo de compra quando algum estoque realmente está baixo.

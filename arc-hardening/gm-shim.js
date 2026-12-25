@@ -27,56 +27,66 @@
       return r;
     };
   }
-  const OCR_HEALTH = 'http://127.0.0.1:8765/health';
 
   // A ponte só atende HTTPS, no domínio principal ou em subdomínios.
   const HOST_DO_JOGO = /^(?:.+\.)?arcmmo\.com$/.test(location.hostname);
-  const PONTE_OCR = HOST_DO_JOGO && location.protocol === 'https:';
+  const PONTE = HOST_DO_JOGO && location.protocol === 'https:';
 
-  function consultarSaude(opts) {
-    const timeout = Math.min(6500, Math.ceil(Number(opts.timeout)) || 6500);
+  // Todas as requisições GM passam pelo service worker na extensão: assim a CSP da
+  // página (connect-src) não bloqueia AHK local, OCR local nem ntfy.sh.
+  function consultarPonte(opts) {
+    if (!PONTE || typeof MessageChannel !== 'function') return null;
+    const method = String(opts.method || 'GET').toUpperCase();
+    if (method !== 'GET' && method !== 'POST') return null;
+    const timeout = Math.max(1, Math.min(25000, Math.ceil(Number(opts.timeout)) || 10000));
+    const headers = {};
+    if (opts.headers && typeof opts.headers === 'object') {
+      for (const [k, v] of Object.entries(opts.headers)) headers[String(k)] = String(v);
+    }
+    const data = opts.data == null ? '' : String(opts.data);
     let channel, timer, done = false;
-    function finish(error, status = 0, body = '') {
+    function finish(error, status = 0, body = '', responseHeaders = '') {
       if (done) return;
       done = true;
       clearTimeout(timer);
       channel?.port1.close();
+      const resposta = {
+        status, statusText: '', responseText: body, response: body,
+        responseHeaders, finalUrl: String(opts.url || ''), error: error || null,
+      };
       const cb = !error ? opts.onload :
         error === 'ABORTED' ? opts.onabort ?? opts.onerror :
         error.endsWith('TIMEOUT') ? opts.ontimeout ?? opts.onerror :
         opts.onerror ?? opts.ontimeout;
-      cb?.({ status, responseText: body, response: body, error });
+      cb?.(resposta);
     }
     try {
       channel = new MessageChannel();
-      timer = setTimeout(() => finish('SHIM_TIMEOUT'), timeout);
+      timer = setTimeout(() => finish('SHIM_TIMEOUT'), timeout + 1500);
       channel.port1.onmessageerror = () => finish('INVALID_REPLY');
       channel.port1.onmessage = ({ data: r }) => {
         if (typeof r?.ok !== 'boolean' || !Number.isInteger(r.status) ||
-            typeof r.body !== 'string' ||
-            (r.ok ? r.error !== null : typeof r.error !== 'string' || !r.error))
-          return finish('INVALID_REPLY');
-        finish(r.error, r.status, r.body);
+            typeof r.body !== 'string' || typeof r.headers !== 'string' ||
+            (r.error !== null && typeof r.error !== 'string')) return finish('INVALID_REPLY');
+        finish(r.error, r.status, r.body, r.headers);
       };
-      window.postMessage({ url: opts.url, method: 'GET', timeout },
-        location.origin, [channel.port2]);
-    } catch {
+      window.postMessage({
+        type: 'GM_REQUEST', url: String(opts.url || ''), method, headers, data, timeout,
+      }, location.origin, [channel.port2]);
+      return { abort() { finish('ABORTED'); } };
+    } catch (e) {
       queueMicrotask(() => finish('DISPATCH_FAILED'));
+      return { abort() { finish('ABORTED'); } };
     }
-    return { abort() { finish('ABORTED'); } };
   }
 
   if (typeof GM_xmlhttpRequest !== 'function') {
-    if (HOST_DO_JOGO && !PONTE_OCR) {
+    if (HOST_DO_JOGO && !PONTE) {
       console.warn('[vtbox] Página em HTTP: a ponte do OCR exige HTTPS. Abra o jogo com https://.');
     }
     window.GM_xmlhttpRequest = function (opts) {
-      if (PONTE_OCR &&
-          String(opts.method || 'GET').toUpperCase() === 'GET' &&
-          (opts.url === OCR_HEALTH ||
-           opts.url === 'http://localhost:8765/health')) {
-        return consultarSaude(opts);
-      }
+      const ponte = consultarPonte(opts);
+      if (ponte) return ponte;
       const xhr = new XMLHttpRequest();
       // GM_xmlhttpRequest expõe os cabeçalhos de resposta; o XHR nativo não tem essa propriedade.
       const comCabecalhos = () => {

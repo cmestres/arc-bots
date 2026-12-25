@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.43.12
+// @version      3.43.13
 // @updateURL    https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @downloadURL  https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
@@ -45,56 +45,66 @@
       return r;
     };
   }
-  const OCR_HEALTH = 'http://127.0.0.1:8765/health';
 
   // A ponte só atende HTTPS, no domínio principal ou em subdomínios.
   const HOST_DO_JOGO = /^(?:.+\.)?arcmmo\.com$/.test(location.hostname);
-  const PONTE_OCR = HOST_DO_JOGO && location.protocol === 'https:';
+  const PONTE = HOST_DO_JOGO && location.protocol === 'https:';
 
-  function consultarSaude(opts) {
-    const timeout = Math.min(6500, Math.ceil(Number(opts.timeout)) || 6500);
+  // Todas as requisições GM passam pelo service worker na extensão: assim a CSP da
+  // página (connect-src) não bloqueia AHK local, OCR local nem ntfy.sh.
+  function consultarPonte(opts) {
+    if (!PONTE || typeof MessageChannel !== 'function') return null;
+    const method = String(opts.method || 'GET').toUpperCase();
+    if (method !== 'GET' && method !== 'POST') return null;
+    const timeout = Math.max(1, Math.min(25000, Math.ceil(Number(opts.timeout)) || 10000));
+    const headers = {};
+    if (opts.headers && typeof opts.headers === 'object') {
+      for (const [k, v] of Object.entries(opts.headers)) headers[String(k)] = String(v);
+    }
+    const data = opts.data == null ? '' : String(opts.data);
     let channel, timer, done = false;
-    function finish(error, status = 0, body = '') {
+    function finish(error, status = 0, body = '', responseHeaders = '') {
       if (done) return;
       done = true;
       clearTimeout(timer);
       channel?.port1.close();
+      const resposta = {
+        status, statusText: '', responseText: body, response: body,
+        responseHeaders, finalUrl: String(opts.url || ''), error: error || null,
+      };
       const cb = !error ? opts.onload :
         error === 'ABORTED' ? opts.onabort ?? opts.onerror :
         error.endsWith('TIMEOUT') ? opts.ontimeout ?? opts.onerror :
         opts.onerror ?? opts.ontimeout;
-      cb?.({ status, responseText: body, response: body, error });
+      cb?.(resposta);
     }
     try {
       channel = new MessageChannel();
-      timer = setTimeout(() => finish('SHIM_TIMEOUT'), timeout);
+      timer = setTimeout(() => finish('SHIM_TIMEOUT'), timeout + 1500);
       channel.port1.onmessageerror = () => finish('INVALID_REPLY');
       channel.port1.onmessage = ({ data: r }) => {
         if (typeof r?.ok !== 'boolean' || !Number.isInteger(r.status) ||
-            typeof r.body !== 'string' ||
-            (r.ok ? r.error !== null : typeof r.error !== 'string' || !r.error))
-          return finish('INVALID_REPLY');
-        finish(r.error, r.status, r.body);
+            typeof r.body !== 'string' || typeof r.headers !== 'string' ||
+            (r.error !== null && typeof r.error !== 'string')) return finish('INVALID_REPLY');
+        finish(r.error, r.status, r.body, r.headers);
       };
-      window.postMessage({ url: opts.url, method: 'GET', timeout },
-        location.origin, [channel.port2]);
-    } catch {
+      window.postMessage({
+        type: 'GM_REQUEST', url: String(opts.url || ''), method, headers, data, timeout,
+      }, location.origin, [channel.port2]);
+      return { abort() { finish('ABORTED'); } };
+    } catch (e) {
       queueMicrotask(() => finish('DISPATCH_FAILED'));
+      return { abort() { finish('ABORTED'); } };
     }
-    return { abort() { finish('ABORTED'); } };
   }
 
   if (typeof GM_xmlhttpRequest !== 'function') {
-    if (HOST_DO_JOGO && !PONTE_OCR) {
+    if (HOST_DO_JOGO && !PONTE) {
       console.warn('[vtbox] Página em HTTP: a ponte do OCR exige HTTPS. Abra o jogo com https://.');
     }
     window.GM_xmlhttpRequest = function (opts) {
-      if (PONTE_OCR &&
-          String(opts.method || 'GET').toUpperCase() === 'GET' &&
-          (opts.url === OCR_HEALTH ||
-           opts.url === 'http://localhost:8765/health')) {
-        return consultarSaude(opts);
-      }
+      const ponte = consultarPonte(opts);
+      if (ponte) return ponte;
       const xhr = new XMLHttpRequest();
       // GM_xmlhttpRequest expõe os cabeçalhos de resposta; o XHR nativo não tem essa propriedade.
       const comCabecalhos = () => {
@@ -120,7 +130,7 @@
     };
   }
   if (typeof GM_info === 'undefined') {
-    window.GM_info = { script: { name: 'vtbox', version: '3.43.12' }, scriptHandler: 'extension' };
+    window.GM_info = { script: { name: 'vtbox', version: '3.43.13' }, scriptHandler: 'extension' };
   }
   if (typeof unsafeWindow === 'undefined') {
     window.unsafeWindow = window;
@@ -147,16 +157,13 @@
     catch (e) { return ''; }
   }
 
-  // No Tampermonkey o GM_xmlhttpRequest nativo nao sofre a CSP da pagina; na extensao
-  // (shim com scriptHandler 'extension') usamos o XHR normal, como o /solve do OCR ja faz.
-  const gmNativo = () => typeof GM_xmlhttpRequest === 'function' &&
-    typeof GM_info !== 'undefined' && GM_info && GM_info.scriptHandler && GM_info.scriptHandler !== 'extension';
-
+  // No Tampermonkey o GM_xmlhttpRequest e nativo; na extensao o shim o encaminha pelo
+  // service worker. Nos dois casos a CSP da pagina nao bloqueia o AHK local.
   function requisitar(o) {
-    if (gmNativo()) {
+    if (typeof GM_xmlhttpRequest === 'function') {
       GM_xmlhttpRequest({
         method: o.metodo, url: o.url, timeout: o.timeout, headers: o.headers, data: o.data,
-        onload: (r) => o.onload(r.status, r.responseText || ''),
+        onload: (r) => o.onload(r.status, r.responseText || r.response || ''),
         onerror: () => o.onerror(),
         ontimeout: () => o.ontimeout(),
         onabort: () => o.onerror(),
@@ -2126,7 +2133,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         POCOES.filter(p => qtdNaBarra(p.botao) < limite);
 
     let comprando = false;
-    // 2.13.0: sem ouro para um lote do que falta, liga o farm de poções no mapa mais fácil.
+    // 2.13.0: sem ouro para um lote do que falta, liga o farm de poções no mapa mais próximo do nível.
     const ouroAtual = () => { const n = parseInt((document.querySelector('.cw-gold')?.textContent || '').replace(/\D/g, ''), 10); return Number.isFinite(n) ? n : NaN; };
     function semOuroParaPocoes(lista) {
         const ouro = ouroAtual();
@@ -2136,11 +2143,15 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     function iniciarFarmSemOuro(motivo = 'sem ouro') {
         if (!RT?.iniciarFarmPocoes || RT.farmPocoesAtiva?.()) return false;
         const mapas = (RT.motores.mapa?.mapas || []).filter(m => Array.isArray(m) && m[0]);
-        const facil = mapas.slice().sort((a, b) => (a[2] || 0) - (b[2] || 0))[0];
-        if (!facil) return false;
-        if (!RT.iniciarFarmPocoes({ forcado: true, mapa: facil[0], nome: facil[1], alvo: POCAO_FARM_SEM_OURO })) return false;
-        evento(`poções acabando e ${motivo}: farm automático em ${facil[1]} até ${POCAO_FARM_SEM_OURO} de cada`);
-        avisar('ARC: farm de poções automático', `Sem ouro para repor poções. Farmando em ${facil[1]} até ${POCAO_FARM_SEM_OURO} de cada; os chefes voltam depois.`, 'test_tube', 3);
+        const nv = Number(JOGO?.ArcChar?.get?.()?.level) || Number(RT.motores.mapa?.nivel?.()) || 0;
+        const doNivel = nv > 0
+            ? mapas.filter(m => Number.isFinite(+m[2]) && +m[2] <= nv).sort((a, b) => (+b[2]) - (+a[2]))[0]
+            : null;
+        const alvo = doNivel || mapas.slice().sort((a, b) => (a[2] || 0) - (b[2] || 0))[0];
+        if (!alvo) return false;
+        if (!RT.iniciarFarmPocoes({ forcado: true, mapa: alvo[0], nome: alvo[1], alvo: POCAO_FARM_SEM_OURO })) return false;
+        evento(`poções acabando e ${motivo}: farm automático em ${alvo[1]} até ${POCAO_FARM_SEM_OURO} de cada`);
+        avisar('ARC: farm de poções automático', `Sem ouro para repor poções. Farmando em ${alvo[1]} até ${POCAO_FARM_SEM_OURO} de cada; os chefes voltam depois.`, 'test_tube', 3);
         return true;
     }
     // Só reserva o intervalo de compra quando algum estoque realmente está baixo.
@@ -7648,7 +7659,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         if(!emUp()||!ptFixaAtiva()||!souLider()||!protegerGrupoFixo()||!m||m!==mapaAlvoPtFixa(nv)){limpar();return false;}
         const p=G()?.party?.(),eu=membros().find(x=>x.nick===chaveUp());
         const ausentes=membrosPtFixa().filter(x=>{
-            if(x.online!==true||x.inHunt||eu?.serv&&x.serv&&x.serv!==eu.serv)return false;
+            if(x.online!==true||x.inHunt||eu?.serv&&x.serv&&servidorMembro(x.serv)!==servidorMembro(eu.serv))return false;
             const sala=baseSala(x.room);
             return !!sala&&sala!==m[0]&&MAPAS.some(a=>a[0]===sala);
         });
@@ -7717,7 +7728,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         const sala=new Map(perto().map(x=>[x.nick,x]));
         return lista.filter(x=>x.nick&&x.nick!==eu).map(x=>{
             const u=sala.get(x.nick),r=baseSala(x.room);
-            const outro=!!(x.serv&&meu?.serv&&x.serv!==meu.serv);
+            const outro=!!(x.serv&&meu?.serv&&servidorMembro(x.serv)!==servidorMembro(meu.serv));
             const online=!!x.online&&!x.inHunt&&!outro;
             const aqui=online&&(r?r===m[0]:!!u);
             const local=online&&r?MAPAS.find(a=>a[0]===r):aqui?m:null;
@@ -14062,7 +14073,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.43.12';
+    const VERSAO = '3.43.13';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',
@@ -14993,8 +15004,22 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     return window.VTRuntime || window.vtRuntime || window.ARCCompletoRuntime || null;
   }
 
+  // Reduz a assinatura no page JS: os nomes continuam acessiveis, mas saem de Object.keys(window).
+  function esconderGlobais() {
+    const nomes = ['VTAHK', 'VTRuntime', 'ARCCompletoFarm', 'ARCCompletoModos', 'ARCCompletoPainel',
+      'ARCPrepararBuild', 'ARCDungeonModelo', 'ARC_DG_MODELOS_EMBUTIDOS', 'GM_getValue', 'GM_setValue',
+      'GM_deleteValue', 'GM_listValues', 'GM_xmlhttpRequest', 'GM_info', 'unsafeWindow'];
+    for (const nome of nomes) {
+      try {
+        const d = Object.getOwnPropertyDescriptor(window, nome);
+        if (d && d.configurable && d.enumerable) Object.defineProperty(window, nome, { ...d, enumerable: false });
+      } catch (e) {}
+    }
+  }
+
   envolverVTAHK();
-  const ATIVIDADES_PAUSA_SEGURAS = new Set(['globais', 'mapa', 'upar', 'chefesXP']);
+  esconderGlobais();
+  const ATIVIDADES_PAUSA_SEGURAS = new Set(['globais', 'mapa', 'upar', 'chefesXP', 'pocoes']);
 
   const iv = setInterval(() => {
     const RT = acharRuntime();

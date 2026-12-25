@@ -1297,7 +1297,7 @@
         if(!emUp()||!ptFixaAtiva()||!souLider()||!protegerGrupoFixo()||!m||m!==mapaAlvoPtFixa(nv)){limpar();return false;}
         const p=G()?.party?.(),eu=membros().find(x=>x.nick===chaveUp());
         const ausentes=membrosPtFixa().filter(x=>{
-            if(x.online!==true||x.inHunt||eu?.serv&&x.serv&&x.serv!==eu.serv)return false;
+            if(x.online!==true||x.inHunt||eu?.serv&&x.serv&&servidorMembro(x.serv)!==servidorMembro(eu.serv))return false;
             const sala=baseSala(x.room);
             return !!sala&&sala!==m[0]&&MAPAS.some(a=>a[0]===sala);
         });
@@ -1366,7 +1366,7 @@
         const sala=new Map(perto().map(x=>[x.nick,x]));
         return lista.filter(x=>x.nick&&x.nick!==eu).map(x=>{
             const u=sala.get(x.nick),r=baseSala(x.room);
-            const outro=!!(x.serv&&meu?.serv&&x.serv!==meu.serv);
+            const outro=!!(x.serv&&meu?.serv&&servidorMembro(x.serv)!==servidorMembro(meu.serv));
             const online=!!x.online&&!x.inHunt&&!outro;
             const aqui=online&&(r?r===m[0]:!!u);
             const local=online&&r?MAPAS.find(a=>a[0]===r):aqui?m:null;
