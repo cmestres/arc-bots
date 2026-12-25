@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.43.19
+// @version      3.43.20
 // @updateURL    https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @downloadURL  https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
@@ -130,7 +130,7 @@
     };
   }
   if (typeof GM_info === 'undefined') {
-    window.GM_info = { script: { name: 'vtbox', version: '3.43.19' }, scriptHandler: 'extension' };
+    window.GM_info = { script: { name: 'vtbox', version: '3.43.20' }, scriptHandler: 'extension' };
   }
   if (typeof unsafeWindow === 'undefined') {
     window.unsafeWindow = window;
@@ -6619,6 +6619,8 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     // ===================== LEITURA DO JOGO =====================
     const nivel = () => { const m = txt(document.querySelector('.rpv-par')).match(/Nv\s*(\d+)/); return m ? +m[1] : 0; };
     const mapaAtual = () => txt(document.querySelector('.rmp-mini')).replace(/^[\d,\s]+/, '');
+    // 3.43.20: na Praça (cidade), com o Automático ligado, o jogo ataca os bonecos de treino.
+    const naCidade = () => /^Praça/i.test(mapaAtual());
     const pctBarra = (sel) => { const i = document.querySelector(sel); const w = i && i.firstElementChild && parseFloat(i.firstElementChild.style.width); return isNaN(w) ? 100 : w; };
     const xpTexto = () => txt(document.querySelector('.hc-xp'));
     const ouro = () => parseInt(txt(document.querySelector('.cw-gold')).replace(/\D/g, ''), 10) || 0;
@@ -6910,6 +6912,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             const motivo = txt(ir);
             fecharMundo(clicar);
             if (/Chefe/i.test(motivo)) return 'chefe';
+            if (/Você está aqui/i.test(motivo)) return 'ok';   // 3.43.20: o jogo já está neste mapa
             throw new Error(nome + ' bloqueado: ' + motivo);
         }
         if(!valido()){fecharMundo(clicar);return 'cancelado';}
@@ -7251,7 +7254,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     // ===================== COMBATE =====================
     const botaoAuto = () => document.querySelector('button.rcb-auto');
     const autoLigado = () => { const b = botaoAuto(); return !!b && b.classList.contains('is-on'); };
-    function ligarAuto() { if (!RT?.perseguicaoChefes?.aproximando() && !autoLigado() && pode('auto', 2500)) clicar(botaoAuto()); }
+    function ligarAuto() { if (!naCidade() && !RT?.perseguicaoChefes?.aproximando() && !autoLigado() && pode('auto', 2500)) clicar(botaoAuto()); }
     function usarPocoes() {
         if (RT) return; // vigia compartilhada de 50 ms
         const tipos = [['.rpv-hp', '.rcb-pot.rcb-hp', cfg.hp, 'v'], ['.rpv-mp', '.rcb-pot.rcb-mp', cfg.mp, 'm'], ['.rpv-st', '.rcb-pot.rcb-stp', cfg.res, 'r']];
@@ -8654,9 +8657,11 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             usarPocoes();
             // v0.9: habilidades rodam aqui também, sem depender do loop principal (que fica ocupado com janelas)
             if (!pausaAuto && !document.querySelector('#rhbOverlay, #lvmOv, #rmpOverlay') && Date.now() - ultimoXpEm < SEM_XP_MS) usarHabilidades();
-            if (!pausaAuto && !RT?.perseguicaoChefes?.aproximando() && !autoLigado() && pode('auto-vigia', 1500)) {
+            if (!pausaAuto && !RT?.perseguicaoChefes?.aproximando() && !naCidade() && !autoLigado() && pode('auto-vigia', 1500)) {
                 clicar(botaoAuto());
                 if (pode('log-auto', 60000)) log('o Automático tinha desligado; liguei de novo');
+            } else if (!pausaAuto && naCidade() && autoLigado() && pode('auto-cidade', 2000)) {
+                clicar(botaoAuto());   // 3.43.20: na Praça o Automático fica desligado (sem bater nos bonecos de treino)
             }
         } catch (e) {}
     }
@@ -14222,7 +14227,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.43.19';
+    const VERSAO = '3.43.20';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',

@@ -2,6 +2,12 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.20
+
+- **Automático na cidade:** com o personagem na **Praça** (cidade), o bot deixava o Automático (F) ligado e o jogo ficava atacando os **bonecos de treino** — por exemplo, ao voltar de chefe ou arena. Agora, na Praça, o bot desliga o Automático e não religa enquanto estiver na cidade; ao entrar em campo ou arena ele volta normalmente.
+- **Mapa "Você está aqui":** se a tela do Mapa do Mundo já mostrar o destino como "Você está aqui" (ex.: logo após vencer um chefe de progressão, que leva ao mapa novo), o bot considera que já chegou, em vez de registrar `Teleporte · <mapa> bloqueado: Você está aqui` e tentar de novo.
+- **Para atualizar:** atualize `arc-hardening/vtbox.js` (versão 3.43.20) no Tampermonkey, ou rode `python renomear.py` e recarregue a vtbox em `chrome://extensions`. Sem mudanças em builds ou tiers.
+
 ## vtbox.js 3.43.19
 
 - **Pontos em Chefes + Upar:** com a janela **Combate ao Chefe** aberta no campo (esperando favorito), ela fica por cima dos atalhos **Pts. de atributo livres** e **Pts. de hab. livres**: o clique físico caía na janela e a distribuição repetia `janela indisponível ou edição pendente` a cada 30 s, deixando pontos parados. Agora, quando o atalho está coberto, o bot dispara o clique direto no atalho; a ficha e a janela de Habilidades abrem por cima da janela de chefes e compram normalmente. Sem mudança no clique físico quando o atalho está livre.

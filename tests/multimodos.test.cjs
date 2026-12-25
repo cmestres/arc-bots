@@ -318,6 +318,32 @@ test('conquistas também rodam durante o farm de poções do Upar e do Chefes + 
     }
 });
 
+test('3.43.20: na Praça o Automático fica desligado (sem bater nos bonecos de treino)', () => {
+    const h = ambiente('upar');
+    let ligado = true, cliques = 0;
+    const auto = { classList: { contains: () => ligado }, click() { cliques++; ligado = !ligado; } };
+    const baseQS = h.document.querySelector;
+    let mapa = '69,59Praça';
+    h.document.querySelector = sel => sel === '.rmp-mini' ? { innerText: mapa } : sel === 'button.rcb-auto' ? auto : baseQS(sel);
+    h.context.VTAHK = { clique(el) { el.click(); } };
+    carregar(h, 'ARC-Bot-de-Upar.user.js');
+    const vigia = h.intervalos.find(i => i.fn.name === 'vigiaRapido');
+    vigia.fn();
+    assert.equal(ligado, false, 'desliga o Automático na cidade');
+    cliques = 0; h.advance(2000); vigia.fn();
+    assert.equal(ligado, false, 'não religa na cidade');
+    assert.equal(cliques, 0);
+    mapa = '23,64Ermo Rachado';
+    h.advance(2000); vigia.fn();
+    assert.equal(ligado, true, 'no campo religa o Automático');
+});
+
+test('3.43.20: "Você está aqui" no mapa conta como já chegado', () => {
+    const upar = fs.readFileSync(path.join(__dirname, '..', 'ARC-Bot-de-Upar.user.js'), 'utf8');
+    assert.match(upar, /if \(\/Você está aqui\/i\.test\(motivo\)\) return 'ok';/);
+    assert.match(upar, /const naCidade = \(\) => \/\^Praça\/i\.test\(mapaAtual\(\)\);/);
+});
+
 test('janelas esquecidas abertas (Mapa do Mundo, Ranking, menu) são fechadas no ciclo do Upar', async () => {
     const h = ambiente('upar'), cliques = [];
     h.context.VTAHK = { clique(el) { cliques.push(el.id); if (el.onclick) el.onclick(); } };
