@@ -660,6 +660,20 @@ test('3.43.61: Chefes + Upar inicia a Caçada quando ela está parada', async ()
     assert.equal(h.s.huntActive, true, 'Caçada deve ficar ativa');
 });
 
+test('3.43.63: Caçada ativa em janela flutuante/recolhida não reabre o menu nem clica em Caçada de novo', async () => {
+    const runtime = criarRuntime({ storage: { getItem: () => JSON.stringify({ modo: 'chefesXP' }), setItem() {} } });
+    runtime.prepararModo = () => true; runtime.esperar = async () => {};
+    const h = bot({ runtime, cacada: true, config: { cacada: true, entrarChefes: true } });
+    h.s.now = 100000;
+    h.document.getElementById('panelHunt').getBoundingClientRect = () => ({ width: 0, height: 0 });
+    const base = h.document.querySelector.bind(h.document);
+    h.document.querySelector = sel => String(sel).includes('.char-arena') ? h.el('arena') : base(sel);
+    h.api.tick();
+    for (let i = 0; i < 15; i++) await new Promise(r => setImmediate(r));
+    assert.equal(h.s.clicks.includes('cacar'), false, 'não deve clicar em Caçar com Caçada já ativa');
+    assert.equal(h.s.clicks.includes('continente'), false, 'não deve reabrir a lista de continentes');
+});
+
 test('a aproximação do chefe segura o Automático até liberar o movimento', () => {
     const runtime=criarRuntime({storage:{getItem:()=>null,setItem(){}}});
     const h=bot({runtime,config:{perseguirChefes:true}});

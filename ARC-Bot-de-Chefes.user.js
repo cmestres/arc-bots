@@ -1235,16 +1235,20 @@
     };
     function lerCac() {
         if (resultadoCac()) return { ativa: false, encerrada: true };
+        // 3.43.63: a Caçada também roda numa janela flutuante/recolhida (fora de #panelHunt visível).
+        // O jogo usa .char-arena/.boss-hud/.fish-hud dentro de #panelHunt para indicar Caçada ativa;
+        // reconhecer isso evita clicar em "Caçada" de novo e repetir o aviso "Você já está numa caçada".
+        const emJogo = document.querySelector('#panelHunt .char-arena, #panelHunt .boss-hud, #panelHunt .fish-hud');
         // 3.43.25: o painel da Caçada fechado guarda o botão "Parar caçada" no DOM. Contar botão
         // oculto como Caçada ativa fazia o bot reabrir o painel para sempre em preparando Caçada.
-        const ps = paineisCac().filter(visivel);
+        const ps = paineisCac().filter((p) => visivel(p) || (!!emJogo && p.id === 'panelHunt'));
         const t = ps.map(txtC).join(' ');
         const bts = ps.flatMap((p) => Array.from(p.querySelectorAll('button')));
         const parar = bts.find((b) => /Parar caçada/.test(txtC(b)));
         const desistir = bts.find((b) => /^Desistir$/.test(txtC(b)));
         const m = t.match(/·\s*(Normal|Veterano|Elite|Pesadelo|Calamidade|Apocalipse)\s*·\s*Onda\s*(\d+)/);
         const chefe = /^Chefe\s*—/.test(t) && !!desistir;
-        return { ativa: !!m || !!parar || chefe, chefe, parar, desistir, dif: m ? m[1] : '', onda: m ? +m[2] : 0 };
+        return { ativa: !!m || !!parar || chefe || !!emJogo, chefe, parar, desistir, dif: m ? m[1] : '', onda: m ? +m[2] : 0 };
     }
     function fecharCac() {
         const x = document.querySelector('.up-city-close');

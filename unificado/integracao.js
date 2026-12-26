@@ -261,7 +261,11 @@
         // 3.43.38: quem clicou em LIGADO/Play quer o bot rodando; o recarregamento retoma sozinho
         // (se o Aplicar falhar na validação, o painel limpa a marca e mostra o erro no log).
         try { localStorage.setItem('arcCompletoAgendaRetomar', '1'); } catch (_) {}
-        aplicar.click();
+        // 3.43.63: clique físico (isTrusted=true) quando o jogo está em foco; o jogo registra cliques
+        // sintéticos no log de ações como real:0.
+        const vta = globalThis.VTAHK;
+        if (vta && typeof vta.clique === 'function' && typeof vta.emFoco === 'function' && vta.emFoco()) vta.clique(aplicar);
+        else aplicar.click();
         return true;
     }
 

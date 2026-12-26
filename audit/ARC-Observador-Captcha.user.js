@@ -191,15 +191,19 @@
         return !!botao && !botao.classList.contains('on');
     }
     // 3.43.39: depois do CAPTCHA o bot precisa voltar ligado. O clique físico pode ser perdido
-    // (janela sem foco/transição de arena), então confere e, se preciso, usa o clique direto.
+    // (janela sem foco/transição de arena), então confere e tenta de novo.
+    // 3.43.63: sem foco, espera o jogo voltar em vez de usar click() sintético (real:0 no log de ações).
     async function retomarBot() {
         const ligado = () => !!document.getElementById('arcbot-liga')?.classList.contains('on');
         if (ligado()) return true;
-        const b = document.getElementById('arcbot-liga');
-        if (b) VTAHK.clique(b);
-        if (await VTAHK.aguardar(ligado, 900)) return true;
+        for (let i = 0; i < 6; i++) {
+            const b = document.getElementById('arcbot-liga');
+            if (b && (globalThis.VTAHK?.emFoco?.() !== false)) VTAHK.clique(b);
+            if (await VTAHK.aguardar(ligado, 400)) return true;
+        }
         const el = document.getElementById('arcbot-liga');
-        if (el && !el.classList.contains('on')) el.click();
+        // Só usa o clique DOM se o AHK estiver fora do ar; com AHK online, tentativa física não confiável evita real:0.
+        if (el && !el.classList.contains('on') && globalThis.VTAHK?._estado?.().online === false) el.click();
         return await VTAHK.aguardar(ligado, 600);
     }
     function mostrar(mensagem) {

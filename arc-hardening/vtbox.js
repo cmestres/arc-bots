@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.43.62
+// @version      3.43.63
 // @updateURL    https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @downloadURL  https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
@@ -130,7 +130,7 @@
     };
   }
   if (typeof GM_info === 'undefined') {
-    window.GM_info = { script: { name: 'vtbox', version: '3.43.62' }, scriptHandler: 'extension' };
+    window.GM_info = { script: { name: 'vtbox', version: '3.43.63' }, scriptHandler: 'extension' };
   }
   if (typeof unsafeWindow === 'undefined') {
     window.unsafeWindow = window;
@@ -3134,16 +3134,20 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     };
     function lerCac() {
         if (resultadoCac()) return { ativa: false, encerrada: true };
+        // 3.43.63: a Caçada também roda numa janela flutuante/recolhida (fora de #panelHunt visível).
+        // O jogo usa .char-arena/.boss-hud/.fish-hud dentro de #panelHunt para indicar Caçada ativa;
+        // reconhecer isso evita clicar em "Caçada" de novo e repetir o aviso "Você já está numa caçada".
+        const emJogo = document.querySelector('#panelHunt .char-arena, #panelHunt .boss-hud, #panelHunt .fish-hud');
         // 3.43.25: o painel da Caçada fechado guarda o botão "Parar caçada" no DOM. Contar botão
         // oculto como Caçada ativa fazia o bot reabrir o painel para sempre em preparando Caçada.
-        const ps = paineisCac().filter(visivel);
+        const ps = paineisCac().filter((p) => visivel(p) || (!!emJogo && p.id === 'panelHunt'));
         const t = ps.map(txtC).join(' ');
         const bts = ps.flatMap((p) => Array.from(p.querySelectorAll('button')));
         const parar = bts.find((b) => /Parar caçada/.test(txtC(b)));
         const desistir = bts.find((b) => /^Desistir$/.test(txtC(b)));
         const m = t.match(/·\s*(Normal|Veterano|Elite|Pesadelo|Calamidade|Apocalipse)\s*·\s*Onda\s*(\d+)/);
         const chefe = /^Chefe\s*—/.test(t) && !!desistir;
-        return { ativa: !!m || !!parar || chefe, chefe, parar, desistir, dif: m ? m[1] : '', onda: m ? +m[2] : 0 };
+        return { ativa: !!m || !!parar || chefe || !!emJogo, chefe, parar, desistir, dif: m ? m[1] : '', onda: m ? +m[2] : 0 };
     }
     function fecharCac() {
         const x = document.querySelector('.up-city-close');
@@ -6652,7 +6656,14 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
             const r=el.getBoundingClientRect?.();
             const topo=r&&r.width>0&&r.height>0&&typeof document.elementFromPoint==='function'
                 ? document.elementFromPoint(r.left+r.width/2,r.top+r.height/2):null;
-            if(topo&&topo!==el&&!el.contains(topo)){el.click();return true;}
+            if(topo&&topo!==el&&!el.contains(topo)){
+                // 3.43.63: em vez de click() sintético (real:0 no log do jogo), libera o overlay por um instante e clica fisicamente.
+                if(typeof VTAHK?.clique==='function'&&VTAHK.emFoco?.()!==false){
+                    try{topo.style.pointerEvents='none';setTimeout(()=>{if(topo.style.pointerEvents==='none')topo.style.pointerEvents='';},280);}catch(_){}
+                    VTAHK.clique(el);return true;
+                }
+                el.click();return true;
+            }
         }
         VTAHK.clique(el);return true;
     }
@@ -11399,15 +11410,19 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         return !!botao && !botao.classList.contains('on');
     }
     // 3.43.39: depois do CAPTCHA o bot precisa voltar ligado. O clique físico pode ser perdido
-    // (janela sem foco/transição de arena), então confere e, se preciso, usa o clique direto.
+    // (janela sem foco/transição de arena), então confere e tenta de novo.
+    // 3.43.63: sem foco, espera o jogo voltar em vez de usar click() sintético (real:0 no log de ações).
     async function retomarBot() {
         const ligado = () => !!document.getElementById('vtbox-liga')?.classList.contains('on');
         if (ligado()) return true;
-        const b = document.getElementById('vtbox-liga');
-        if (b) VTAHK.clique(b);
-        if (await VTAHK.aguardar(ligado, 900)) return true;
+        for (let i = 0; i < 6; i++) {
+            const b = document.getElementById('vtbox-liga');
+            if (b && (globalThis.VTAHK?.emFoco?.() !== false)) VTAHK.clique(b);
+            if (await VTAHK.aguardar(ligado, 400)) return true;
+        }
         const el = document.getElementById('vtbox-liga');
-        if (el && !el.classList.contains('on')) el.click();
+        // Só usa o clique DOM se o AHK estiver fora do ar; com AHK online, tentativa física não confiável evita real:0.
+        if (el && !el.classList.contains('on') && globalThis.VTAHK?._estado?.().online === false) el.click();
         return await VTAHK.aguardar(ligado, 600);
     }
     function mostrar(mensagem) {
@@ -15198,7 +15213,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.43.62';
+    const VERSAO = '3.43.63';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',
@@ -15396,7 +15411,11 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         // 3.43.38: quem clicou em LIGADO/Play quer o bot rodando; o recarregamento retoma sozinho
         // (se o Aplicar falhar na validação, o painel limpa a marca e mostra o erro no log).
         try { localStorage.setItem('vtAgendaRetomar', '1'); } catch (_) {}
-        aplicar.click();
+        // 3.43.63: clique físico (isTrusted=true) quando o jogo está em foco; o jogo registra cliques
+        // sintéticos no log de ações como real:0.
+        const vta = globalThis.VTAHK;
+        if (vta && typeof vta.clique === 'function' && typeof vta.emFoco === 'function' && vta.emFoco()) vta.clique(aplicar);
+        else aplicar.click();
         return true;
     }
 
