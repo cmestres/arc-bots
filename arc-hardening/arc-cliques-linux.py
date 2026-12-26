@@ -19,6 +19,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import random
 import re
 import shutil
 import subprocess
@@ -92,7 +93,8 @@ class Xdotool:
             return False
         if cmd == "K":
             self.run(["key", "--clearmodifiers", nome])
-            time.sleep(0.018)
+            # 3.43.33: tempo de tecla aleatorio entre 35 e 95 ms (um humano nao segura sempre 18 ms)
+            time.sleep(random.uniform(0.035, 0.095))
         elif cmd == "D":
             self.run(["keydown", nome])
         else:
@@ -128,7 +130,7 @@ class Ydotool:
             return False
         if cmd == "K":
             self.run(["key", f"{cod}:1", f"{cod}:0"])
-            time.sleep(0.018)
+            time.sleep(random.uniform(0.035, 0.095))
         elif cmd == "D":
             self.run(["key", f"{cod}:1"])
         else:

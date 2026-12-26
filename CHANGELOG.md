@@ -2,6 +2,13 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.33
+
+- **Skills e buffs em todos os modos, por tecla física:** o Bot Completo agora usa **todos os atalhos da barra que tenham skill alocada** (ordem da barra), e não só a lista de buffs/skills de Ajustes, disparando a **tecla física** do atalho (`VTAHK.tecla` → AHK `K|vk`, `isTrusted: true` como teclado real); o clique no botão da barra fica só como reserva quando o rótulo não é uma tecla conhecida ou o AHK falha. Antes as skills eram acionadas por clique no botão.
+- **Upar e Chefes + Upar no campo:** durante o farm, as skills/buffs ficam com o bot (uma a cada 0,7–1,2 s, pulando as em recarga) e o Automático do jogo (F) continua ligado; as poções seguem com o Automático. O **Evento** também passa a usar as skills/buffs da barra pelo bot (poções, cartas, vendas, ovos e pontos continuam sem ação do bot).
+- **Tempo de tecla aleatório:** `arc-cliques.ahk` e `arc-cliques-linux.py` agora seguram a tecla por um tempo sorteado entre **35 e 95 ms** (antes 18 ms fixos), mais parecido com um toque humano.
+- **Para atualizar:** atualize `arc-hardening/vtbox.js` (versão 3.43.33) no Tampermonkey, ou rode `python renomear.py` e recarregue a vtbox em `chrome://extensions`. Para o tempo de tecla novo, substitua também `arc-hardening/arc-cliques.ahk` (Windows) e reinicie o AutoHotkey, ou `arc-hardening/arc-cliques-linux.py` (Linux) e reinicie o serviço. Sem mudanças em builds, tiers, pontos ou ouro.
+
 ## vtbox.js 3.43.32
 
 - **Dungeon: fim das chaves:** quando as chaves do dia acabam, a carta da Dungeon troca **Entrar** por **Sem chaves**; o bot entendia isso como "dungeon bloqueada" e terminava com a mensagem errada. Agora reconhece **Sem chaves** (ou 0 chaves restantes) e termina com **"Acabaram as chaves de hoje."**, como descrito no README.

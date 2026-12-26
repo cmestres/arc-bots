@@ -147,7 +147,8 @@ ExecutarComando(corpo) {
         AtivarJanela(titulo)
         if (cmd = "K") {
             TeclaFisica(vk, true)
-            Sleep(18)
+            ; 3.43.33: tempo de tecla aleatorio entre 35 e 95 ms (um humano nao segura sempre 18 ms)
+            Sleep(Random(35, 95))
             TeclaFisica(vk, false)
         } else if (cmd = "D") {
             TeclaFisica(vk, true)

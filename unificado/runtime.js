@@ -211,7 +211,8 @@
             pausar(motivo) { core?.pausar(); api.sync(); if (motivo) api.log(motivo); },
             status(mensagem) { core?.status(mensagem); },
             log(mensagem) { core?.log(mensagem); },
-            atacar() { if (atividade() !== 'evento' && core?.cfg.usarSkills && core.cfg.ligado && !core.bloqueado()) core.atacar(); },
+            // 3.43.33: skills também no Evento; a escolha de quais atalhos usar vem da barra do jogo.
+            atacar() { if (core?.cfg.usarSkills && core.cfg.ligado && !core.bloqueado()) core.atacar(); },
             manutencao() { return atividade() !== 'evento' && !!core?.manutencao(); },
             emEncontro() { return ['globais', 'chefesXP', 'chefesMineracao', 'chefesPesca', 'evento'].includes(atividade()) ? !!core?.emEncontro() : !!motores[atividade()]?.emEncontro?.(); },
             ativarPontosManuais() {

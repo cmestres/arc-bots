@@ -120,7 +120,7 @@ function bot({ config = {}, sorteio = false, busy = false, hp = 30, mp = 100, re
         isBusy: () => comprando, setBusy: (v) => { comprando = v; }, setSearch: (fn) => { procurarChefe = fn; }, TICK_MS, SKILL_GAP_MS };
     })();`), context);
     context.api.setBusy(busy);
-    return { s, api: context.api, document, jogo: window, el, ids, storage, vida, mana, resistencia, skills, put, mensagem: (texto) => el('mensagem', texto) };
+    return { s, api: context.api, document, jogo: window, context, el, ids, storage, vida, mana, resistencia, skills, put, mensagem: (texto) => el('mensagem', texto) };
 }
 
 test('as poções continuam na espera, no sorteio e enquanto uma tarefa de fundo está ocupada', () => {
@@ -314,10 +314,6 @@ test('em todos os modos, skills esperam de 0,7s a 1,2s entre si e pulam as que e
     for (const modo of ['upar', 'globais', 'chefesXP', 'dungeon', 'mapa', 'sobrevivencia', 'mineracao', 'pesca']) {
         const runtime = criarRuntime({ storage: { getItem: () => JSON.stringify({ modo }), setItem() {} } });
         const h = bot({ runtime }), usadas = () => h.s.clicks.filter((n) => n.startsWith('skill'));
-        if (['upar', 'chefesXP'].includes(modo)) {
-            h.api.usarHabilidades(); assert.deepEqual(usadas(), [], 'no farm só o Automático usa skills');
-            h.s.now += 100; h.jogo.ARC_VTCACA = { chefeMapa: () => true };
-        }
         h.api.cfg.buffs = 'Z'; h.api.cfg.skills = '4';
         const esperas = new Set();
         for (let i = 0; i < 40; i++) {
@@ -342,6 +338,26 @@ test('em todos os modos, skills esperam de 0,7s a 1,2s entre si e pulam as que e
         h.skills[0].classList.remove('rcb-recarga'); h.s.now += 100;
         h.api.usarHabilidades(); assert.deepEqual(usadas(), ['skill-4', 'skill-Z']);
     }
+});
+
+test('3.43.33: skills usam a tecla física de todos os atalhos alocados; clique só como reserva', () => {
+    const h = bot(), teclas = [];
+    h.context.VTAHK.tecla = (key, code) => { teclas.push([key, code]); };
+    h.skills.push(h.el('skill-F1', 'F1'));
+    h.api.usarHabilidades();
+    assert.deepEqual(teclas.at(-1), ['z', 'KeyZ'], 'tecla física do atalho da barra');
+    h.skills[0].classList.add('rcb-recarga'); h.s.now += 1300;
+    h.api.usarHabilidades();
+    assert.deepEqual(teclas.at(-1), ['4', 'Digit4']);
+    h.skills[1].classList.add('rcb-recarga'); h.s.now += 1300;
+    h.api.usarHabilidades();
+    assert.equal(teclas.length, 2, 'F1 não é tecla mapeada');
+    assert.ok(h.s.clicks.includes('skill-F1'), 'sem tecla conhecida, clica no botão');
+    // AHK falhou/offline: a tecla física cai no clique do botão.
+    h.skills[0].classList.remove('rcb-recarga'); h.skills[1].classList.remove('rcb-recarga');
+    h.context.VTAHK.tecla = (key, code, falha) => { falha?.(); };
+    h.s.now += 1300; h.api.usarHabilidades();
+    assert.ok(h.s.clicks.includes('skill-Z'), 'falha da tecla física usa o clique');
 });
 
 test('cura tem vigia independente de 50 ms e a verificação de skills roda a 100 ms, respeitando a recarga', () => {
@@ -975,7 +991,7 @@ test('T3 e Evento entram sem favorito abaixo de 80%, após priorizar favoritos e
     assert.ok(!a.h.s.clicks.includes('aba-t3'));
 });
 
-test('modo Evento entra somente no Evento abaixo de 90%, sem poções/skills e com Automático nativo', () => {
+test('modo Evento entra somente no Evento abaixo de 90%, sem poções, com skills e Automático nativo', () => {
     const runtime = criarRuntime({ storage: { getItem: () => JSON.stringify({ modo: 'evento' }), setItem() {} } });
     const h = bot({ runtime, config: { entrarChefes: true, usarPocoes: true, usarSkills: true, ovos: true, comprarPocoes: true } });
     let interrompido = 0, aguardando = 0;
@@ -1002,7 +1018,8 @@ test('modo Evento entra somente no Evento abaixo de 90%, sem poções/skills e c
     assert.ok(h.s.clicks.includes('join-Evento')); assert.ok(!h.s.clicks.includes('join-Favorito'));
     assert.equal(interrompido, 1);
     h.s.clicks = []; h.api.usarPocoes(); h.api.usarHabilidades(); runtime.atacar();
-    assert.equal(h.s.clicks.length, 0, 'mesmo com as opções globais ligadas, poções e skills ficam bloqueadas');
+    assert.equal(h.s.clicks.filter((n) => ['vida','mana','resistencia'].includes(n)).length, 0, 'poções continuam bloqueadas no Evento');
+    assert.ok(h.s.clicks.some((n) => n.startsWith('skill')), 'skills da barra agora também no Evento');
     assert.equal(runtime.manutencao(), false, 'vendas, ovos e manutenção não rodam no Evento');
     h.api.garantirAutomatico(); assert.ok(h.s.clicks.includes('auto'), 'o Automático nativo continua sendo ligado');
 });

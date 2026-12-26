@@ -1394,7 +1394,8 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             pausar(motivo) { core?.pausar(); api.sync(); if (motivo) api.log(motivo); },
             status(mensagem) { core?.status(mensagem); },
             log(mensagem) { core?.log(mensagem); },
-            atacar() { if (atividade() !== 'evento' && core?.cfg.usarSkills && core.cfg.ligado && !core.bloqueado()) core.atacar(); },
+            // 3.43.33: skills também no Evento; a escolha de quais atalhos usar vem da barra do jogo.
+            atacar() { if (core?.cfg.usarSkills && core.cfg.ligado && !core.bloqueado()) core.atacar(); },
             manutencao() { return atividade() !== 'evento' && !!core?.manutencao(); },
             emEncontro() { return ['globais', 'chefesXP', 'chefesMineracao', 'chefesPesca', 'evento'].includes(atividade()) ? !!core?.emEncontro() : !!motores[atividade()]?.emEncontro?.(); },
             ativarPontosManuais() {
@@ -1865,6 +1866,16 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         }
         return barra;
     }
+    // 3.43.33: tecla física (AHK) para o atalho mostrado no botão da barra. Devolve null quando o
+    // rótulo não é uma tecla conhecida (aí o clique no botão continua como reserva).
+    function teclaDaBarra(rotulo) {
+        const r = String(rotulo || '').trim().toUpperCase();
+        if (/^\d$/.test(r)) return { key: r, code: 'Digit' + r };
+        if (/^[A-Z]$/.test(r)) return { key: r.toLowerCase(), code: 'Key' + r };
+        const especiais = { 'ESPAÇO': ' ', 'ESPACO': ' ', 'SPACE': ' ', 'ENTER': 'Enter', 'TAB': 'Tab', 'ESC': 'Escape', 'ESCAPE': 'Escape', 'SHIFT': 'Shift', 'CTRL': 'Control', 'ALT': 'Alt' };
+        const e = especiais[r];
+        return e ? { key: e, code: e === ' ' ? 'Space' : e } : null;
+    }
 
     // ===================== AÇÕES =====================
     // Limite efetivo de poção: o humanizador varia Vida/Mana sem alterar cfg (o valor salvo continua o do jogador).
@@ -1934,8 +1945,9 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         }
     }
 
-    // Usa os buffs configurados (padrão X) e todas as habilidades de ataque assim que saem da recarga.
-    // O Automático do jogo só solta uma a cada ~5s; aqui nenhuma fica parada esperando.
+    // Usa todos os atalhos com skill alocada na barra (ordem da barra) assim que saem da recarga.
+    // 3.43.33: dispara a tecla física do atalho (isTrusted, como teclado real) em todos os modos,
+    // inclusive Upar e Chefes + Upar no campo; o clique no botão fica só como reserva.
     const lista = (txt) => String(txt || '').split(',').map((s) => s.trim().toUpperCase()).filter(Boolean);
     const avisarRaridade = (rar) => {
         const filtro = lista(cfg.avisarRaridades);
@@ -1975,9 +1987,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     // Espera um intervalo sorteado entre 0,7s e 1,2s depois de cada habilidade usada.
     let proximaSkill = 0;
     function usarHabilidades() {
-        if (RT?.atividadeAtual() === 'evento') return;
-        if (!pode('qualquer-skill', SKILL_GAP_MS)) return;          // uma por vez, pra o jogo não engolir o clique
-        if (soAutomatico()) return;
+        if (!pode('qualquer-skill', SKILL_GAP_MS)) return;          // uma por vez, pra o jogo não engolir a tecla
         try {
             if (usarCartaPronta()) return;
         } catch (e) {
@@ -1985,10 +1995,12 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         }
         if (Date.now() < proximaSkill) return;
         const barra = mapearHabilidades();
-        for (const tecla of [...lista(cfg.buffs), ...lista(cfg.skills)]) {
+        for (const tecla of barra.keys()) {
             const b = barra.get(tecla);
             if (!b || !pode('sk-' + tecla, SKILL_GAP_MS)) continue;
-            clicar(b);
+            const t = teclaDaBarra(tecla);
+            if (t && typeof VTAHK?.tecla === 'function') VTAHK.tecla(t.key, t.code, () => clicar(b));
+            else clicar(b);
             proximaSkill = Date.now() + 700 + Math.random() * 500;
             return;                                                    // próxima no próximo ciclo
         }
