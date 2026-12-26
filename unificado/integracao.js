@@ -45,6 +45,9 @@
         api.iniciarVigia(document, runtime);
         const iniciarOCR = () => {
             if (api.aplicarModoPendente(document, globalThis.ARCCompletoRuntime)) return;
+            // 3.43.44: confere uma vez por ativação do bot se a barra de skills segue o preset
+            // (ajusta sozinha se a chave estiver ligada). Não fica verificando a cada ciclo.
+            try { globalThis.ARCCompletoFarm?.conferirBarraAoIniciar?.(runtime, m => runtime?.log?.(m)); } catch (_) {}
             if (runtime?.config.modo === 'sobrevivencia') return;
             api.verificarERetomarOCR(document, runtime);
         };

@@ -1,7 +1,9 @@
 const assert=require('node:assert/strict'),f=require('./unificado/farm');
+global.VTAHK={clique:el=>el?.click?.(),cliquePonto:(w,x,y,falha)=>falha?.(),tecla:(k,c,falha)=>falha?.()};
+const LIMITES={1:100,2:200,3:400,4:600};
 const totals=[];
 let combinacoes=0,validas=0,niveis=0;
-for(const cl of Object.keys(f.nomes))for(let t=1;t<=3;t++)for(let b=1;b<=3;b++){
+for(const cl of Object.keys(f.nomes))for(let t=1;t<=4;t++)for(let b=1;b<=3;b++){
     const rota=f.rotaBuild(cl,t,b),ref=f.referencia(cl,t,b);
     const {ativos,orcamento,total}=f.otimizar(cl,t,b,ref);
     let max=0;
@@ -19,7 +21,7 @@ for(const cl of Object.keys(f.nomes))for(let t=1;t<=3;t++)for(let b=1;b<=3;b++){
     const gasto={},ranks={};let custo=0,ouro=0;
     const skills=new Map(f.catalogo[cl].map(x=>[x[0],x]));
     const permitidas=[[],['Arcanista','Mestre do Up'],['Delver','Joalheiro','Arcanista'],['Gladiador','Arcanista']];
-    for(let nv=1;nv<=t*100;nv++){
+    for(let nv=1;nv<=LIMITES[t];nv++){
         niveis++;
         for(const evento of rota.filter(a=>a[0]===nv)){
             const [,id,r,c,g]=evento;
@@ -57,7 +59,7 @@ for(const cl of Object.keys(f.nomes))for(let t=1;t<=3;t++)for(let b=1;b<=3;b++){
     assert(Math.abs(obtido-max)<1e-6);
     totals.push({cl,t,b,custo,ouro,gasto});
 }
-assert.equal(totals.length,54);
+assert.equal(totals.length,72);
 for(const [m,slot] of [['farm',1],['skills',1],['joias',2],['pvp',3],['manual',0],['simular',0],['original',0]]){
  for(let a=1;a<=3;a++)for(let b=1;b<=3;b++)for(let c=1;c<=3;c++){
     const rt={config:{presetFarm:m},canAct:()=>true,core:{buildAtiva:()=>a,bloqueado:()=>false},buildNecessaria:()=>b};
@@ -90,7 +92,7 @@ async function simular(cl,t,b){
             ranks[id]=(ranks[id]||0)+1;saldo-=item[3];assert(saldo>=0);
         }}:{nome:(ranks[id]||0)+'/5'}};
     }};
-    for(nv=2;nv<=100*t;nv++){
+    for(nv=2;nv<=LIMITES[t];nv++){
         saldo++;
         await f.executar(api);
         assert(!aberto);
@@ -100,7 +102,7 @@ async function simular(cl,t,b){
 }
 (async()=>{
  let n=0;
- for(const cl of Object.keys(f.nomes))for(const t of [1,2,3])for(const b of [1,2,3])n+=await simular(cl,t,b);
+ for(const cl of Object.keys(f.nomes))for(const t of [1,2,3,4])for(const b of [1,2,3])n+=await simular(cl,t,b);
  console.log(n+' compras de habilidades simuladas sem jogo real');
 })().catch(e=>{console.error(e);process.exitCode=1;});
 

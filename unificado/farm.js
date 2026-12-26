@@ -1791,6 +1791,14 @@
 ["vt3_s_lua","Bênção da Lua",3,30,"reforço",0.0,0],
 ["vt3_s_coro","Coro Celestial",3,45,"ataque",63.1,1],
 ["vt3_s_luacheia","Lua Cheia",3,60,"ataque",100.38,3]]};
+    // T4 (3.43.44): técnicas e passivas do Tier 4 conforme data_skills; área/PvP marcados pela descrição.
+    Object.entries({
+cavaleiro:[["vt4_c_lanca","Lança do Firmamento",4,1,"ataque",157.4,1],["vt4_c_cruz","Cruz do Firmamento",4,10,"ataque",226.46,1],["vt4_c_estrelas","Julgamento Estelar",4,20,"ataque",112.64,2],["vt4_c_aureola","Auréola do Paladino",4,30,"reforço",0,4],["vt4_c_tempestade","Tempestade Celeste",4,45,"ataque",147.3,1],["vt4_c_firmamento","Queda do Firmamento",4,60,"ataque",150.63,1],["c4_fe","Fé do Firmamento",4,10,"base",0,0],["c4_ira","Julgamento Celeste",4,20,"crit",0,0],["c4_armadura","Armadura Estelar",4,25,"vida",0,0]],
+magico:[["vt4_m_estrela","Estrela Cadente",4,1,"ataque",112.14,2],["vt4_m_gravidade","Poço Gravitacional",4,10,"ataque",108.62,1],["vt4_m_raios","Tempestade do Vazio",4,20,"ataque",253.14,2],["vt4_m_relogio","Relógio Cósmico",4,30,"reforço",0,4],["vt4_m_sinfonia","Sinfonia Cósmica",4,45,"ataque",120.45,1],["vt4_m_bigbang","Big Bang",4,60,"ataque",167.59,2],["m4_cosmos","Poder Cósmico",4,10,"base",0,0],["m4_foco","Olhar do Vazio",4,25,"crit",0,0],["m4_veu","Véu das Estrelas",4,30,"vida",0,0]],
+arqueira:[["vt4_a_gelida","Flecha Estelar Gélida",4,1,"ataque",186.2,1],["vt4_a_ardente","Chuva Ardente",4,10,"ataque",148.92,2],["vt4_a_prisma","Flecha Prismática",4,20,"ataque",156.64,1],["vt4_a_constelacao","Constelação",4,30,"reforço",0,4],["vt4_a_estrelas","Rajada de Estrelas",4,45,"ataque",121.45,1],["vt4_a_supernova","Supernova",4,60,"ataque",138.84,1],["a4_mira","Mira Estelar",4,10,"base",0,0],["a4_olho","Olho da Constelação",4,20,"crit",0,0],["a4_manto","Manto Celeste",4,25,"vida",0,0]],
+heroifoice:[["vt4_f_ossos","Ceifa dos Ossos",4,1,"ataque",180.8,2],["vt4_f_profano","Ritual Profano",4,10,"ataque",123.85,2],["vt4_f_berserk","Berserk Sangrento",4,20,"ataque",151.71,1],["vt4_f_coroa","Coroa de Ossos",4,30,"reforço",0,4],["vt4_f_colheita","Colheita Sangrenta",4,45,"ataque",146.05,1],["vt4_f_apocalipse","Apocalipse do Ceifador",4,60,"ataque",222.81,1],["f4_gume","Gume Sangrento",4,10,"base",0,0],["f4_sede","Sede de Ossos",4,20,"crit",0,0],["f4_couraca","Couraça de Ossos",4,25,"vida",0,0]],
+lutador:[["vt4_l_magma","Soco de Magma",4,1,"ataque",235,2],["vt4_l_terremoto","Terremoto",4,10,"ataque",112.62,1],["vt4_l_vulcanico","Salto Vulcânico",4,20,"ataque",138.86,1],["vt4_l_coracao","Coração de Magma",4,30,"reforço",0,4],["vt4_l_milpunhos","Mil Punhos de Magma",4,45,"ataque",129.25,1],["vt4_l_colosso","Colosso de Magma",4,60,"ataque",138.81,1],["l4_braco","Punho de Magma",4,10,"base",0,0],["l4_furia","Fúria do Colosso",4,20,"crit",0,0],["l4_pele","Pele de Rocha",4,25,"vida",0,0]],
+sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","Vinhas Sagradas",4,10,"ataque",87.77,2],["vt4_s_floresta","Floresta Sagrada",4,20,"ataque",109.88,1],["vt4_s_arvore","Árvore da Vida",4,30,"reforço",0,4],["vt4_s_revoada","Revoada da Vida",4,45,"ataque",86.35,1],["vt4_s_genese","Gênese",4,60,"ataque",135.28,1],["s4_luz","Luz da Vida",4,10,"base",0,0],["s4_fe","Fé Florescente",4,20,"crit",0,0],["s4_veu","Casca Sagrada",4,25,"vida",0,0]]}).forEach(([cl,lista])=>catalogo[cl].push(...lista));
     const nomes={sacerdotisa:'Sacerdotisa',magico:'Mágico',lutador:'Lutador',arqueira:'Arqueira',heroifoice:'Ceifador',cavaleiro:'Cavaleiro'};
     for(const lista of Object.values(catalogo))for(const [id,n,t] of lista)itens[id]=[n,t];
     Object.assign(itens,{
@@ -1801,22 +1809,45 @@
         g_passo_arena:['Passo de Arena','Gladiador'],g_folego_arena:['Fôlego de Arena','Gladiador'],g_pele_dura:['Pele Dura','Gladiador'],g_golpe_sujo:['Golpe Sujo','Gladiador'],g_vigor_campeao:['Vigor de Campeão','Gladiador'],
         g_campeao_coliseu:['Campeão do Coliseu','Gladiador']
     });
+    // 3.43.44: ordem da barra = prioridade de uso. O bot dispara pela ordem da barra, então:
+    //  1º buff (reforço), depois os ataques na ordem de maior dano/recarga ajustado pelos ranks.
+    //  Farm: área primeiro (limpar grupos) e depois alvo único.
+    //  World Boss: alvo único/dano puro por DPS.
+    //  DG: poucas de área (no máximo 2, para os grupos fáceis) e o resto alvo único, priorizando o chefe.
+    //  PvP: controle/PvP primeiro, depois dano; utilidade por último.
     function barra(cl,t,nv,tipo,ranks){
         const disponiveis=catalogo[cl].filter(([id,,tr,lv])=>tr<=t&&lv<=nv&&(!ranks||ranks[id]));
         const ganho=r=>{const extra=(ranks?.[r[0]]||1)-1;return r[5]*(1+.10*extra)/(1-.05*extra)};
-        const dano=disponiveis.filter(r=>r[5]).sort((a,b)=>ganho(b)-ganho(a));
+        const area=r=>(r[6]&1)!==0, pvp=r=>(r[6]&2)!==0;
+        const dano=disponiveis.filter(r=>r[5]&&r[4]==='ataque').sort((a,b)=>ganho(b)-ganho(a));
         const lista=[];
-        const incluir=r=>{if(r&&!lista.includes(r))lista.push(r)};
-        const grupo=tipo==='dg', duelo=tipo==='pvp';
-        incluir(disponiveis.filter(r=>r[4]==='reforço').at(-1));
-        if(grupo||duelo)incluir(disponiveis.find(r=>r[6]&4));
-        incluir(dano[0]);
-        if(grupo||duelo||tipo==='farm'){
-            const foco=disponiveis.filter(r=>r[6]&(duelo?2:1)).sort((a,b)=>ganho(b)-ganho(a));
-            foco.filter(r=>!lista.includes(r)).slice(0,duelo?4:tipo==='farm'?2:3).forEach(incluir);
+        const incluir=r=>{if(r&&!lista.includes(r)&&lista.length<8)lista.push(r)};
+        const buff=disponiveis.filter(r=>r[4]==='reforço').at(-1);
+        const util=disponiveis.filter(r=>r[4]==='utilidade'&&(r[6]&4)).sort((a,b)=>ganho(b)-ganho(a))[0];
+        incluir(buff);
+        if(tipo==='pvp'){
+            dano.filter(pvp).forEach(incluir);
+            dano.filter(r=>!pvp(r)).forEach(incluir);
+            incluir(util);
+        }else if(tipo==='dg'){
+            const areaSkills=dano.filter(area).slice(0,2);
+            // Reserva as vagas das poucas de área e preenche o resto com alvo único (chefe).
+            const restam=8-lista.length-areaSkills.length;
+            dano.filter(r=>!area(r)).slice(0,Math.max(0,restam)).forEach(incluir);
+            areaSkills.forEach(incluir);
+        }else if(tipo==='farm'||tipo==='boss'){
+            if(tipo==='farm'){
+                dano.filter(area).forEach(incluir);
+                dano.filter(r=>!area(r)).forEach(incluir);
+                incluir(util);
+            }else{
+                dano.forEach(incluir);
+                incluir(util);
+            }
+        }else{
+            dano.forEach(incluir);
+            incluir(util);
         }
-        if(tipo==='farm')incluir(disponiveis.find(r=>r[4]==='utilidade'&&(r[6]&4)));
-        dano.forEach(incluir);
         return lista.slice(0,8);
     }
     Object.assign(itens,{
@@ -1825,8 +1856,10 @@
         p_linha_forte:['Linha Forte','Pescador'],p_pesca_farta:['Pesca Farta','Pescador'],
         p_faro_raridade:['Faro de Raridade','Pescador'],p_mestre_aguas:['Mestre das Águas','Pescador']
     });
+    // 3.43.44: nível máximo por Tier do herói (T1 100, T2 200, T3 400, T4 600).
+    const LIMITES_TIER={1:100,2:200,3:400,4:600};
     function criarEspecial(cl,t,b,tipo){
-        const pvp=b===3,rota=[],ranks={},gastos={},limite=100*t;
+        const pvp=b===3,rota=[],ranks={},gastos={},limite=LIMITES_TIER[t]||100*t;
         const arc=[['a_mente_afiada',5,10],['a_fluxo',2,10],['a_poder_arcano',5,25],['a_tempestade',1,40]];
         const dg=[['d_chave_mestra',5,10],['d_saqueador',2,10],['d_pele_pedra',5,25],['d_lenda_masmorra',1,40]];
         const forja=[['j_maos_ourives',5,10],['j_olho_clinico',5,10],['j_pechincha',5,25],
@@ -1878,7 +1911,7 @@
     // Maximiza o dano estimado dos ataques com o orçamento livre de ranks.
     const mult=r=>(1+.10*(r-1))/(1-.05*(r-1));
     function otimizar(cl,t,b,original){
-        const fim=100*t,final=Object.fromEntries(original.map(x=>[x[1],x[2]]));
+        const fim=LIMITES_TIER[t]||100*t,final=Object.fromEntries(original.map(x=>[x[1],x[2]]));
         const tipo=['','farm','dg','pvp'][b];
         const ativos=barra(cl,t,fim,tipo,final).filter(x=>x[5]);
         const peso=x=>x[5]*(b===3?1:(x[6]&1)?(b===2?2:1.5):1);
@@ -1916,10 +1949,40 @@
         return {rota,ativos,orcamento,total:melhor.total};
     }
     function referencia(cl,t,b,tipo){return b===1?planos[cl][t]:criarEspecial(cl,t,b,tipo);}
+    // 3.43.44: estende a rota de Build 1 até o novo teto do Tier (T3 400, T4 600), preenchendo
+    // os pontos restantes com as técnicas e passivas disponíveis, da maior contribuição de dano/peso para a menor.
+    function estenderPlano(cl,t,fim,base){
+        const rota=(base||planos[cl]?.[t]||[]).map(x=>x.slice());
+        if(!rota.length)return rota;
+        const fimBase=rota.reduce((m,x)=>Math.max(m,x[0]),1);
+        const ranks={};for(const [,id,r] of rota)ranks[id]=Math.max(ranks[id]||0,r);
+        const cand=(catalogo[cl]||[]).filter(x=>x[2]<=t);
+        const peso=x=>x[5]?x[5]*(x[6]&1?1.5:1):({base:.5,crit:5,vida:1}[x[4]]||1);
+        let saldo=Math.max(0,fimBase-1-rota.reduce((s,x)=>s+x[3],0));
+        for(let nv=fimBase;nv<=fim;nv++){
+            if(nv>fimBase)saldo++;
+            for(;;){
+                const opcoes=cand.filter(x=>x[3]<=nv&&(ranks[x[0]]||0)<4)
+                    .map(x=>{const r=ranks[x[0]]||0;return{x,c:2**r,w:peso(x)*(1+.1*r)/(1-.05*r)};})
+                    .filter(o=>o.c<=saldo).sort((a,b)=>b.w-a.w||a.c-b.c);
+                if(!opcoes.length)break;
+                const {x,c}=opcoes[0],id=x[0];
+                saldo-=c;ranks[id]=(ranks[id]||0)+1;
+                rota.push([nv,id,ranks[id],c,0]);
+            }
+        }
+        return rota.sort((a,b)=>a[0]-b[0]);
+    }
+    if(planos.magico){for(const cl of Object.keys(planos)){
+        if(!planos[cl][3])continue;
+        const base3=planos[cl][3].map(x=>x.slice());
+        planos[cl][3]=estenderPlano(cl,3,LIMITES_TIER[3],base3);
+        planos[cl][4]=estenderPlano(cl,4,LIMITES_TIER[4],base3);
+    }}
 
     const especiais=new Map();
     function rotaBuild(cl,t,b,tipo){
-        if(!Object.hasOwn(planos,cl)||![1,2,3].includes(t)||![1,2,3].includes(b))return [];
+        if(!Object.hasOwn(planos,cl)||![1,2,3,4].includes(t)||![1,2,3].includes(b))return [];
 
         const chave=[cl,t,b,tipo==='pesca'&&b===2?1:0].join('/');
         if(!especiais.has(chave))especiais.set(chave,otimizar(cl,t,b,referencia(cl,t,b,tipo)).rota);
@@ -1991,7 +2054,7 @@
     }
     function autorizado(rt,modo,t,abas,build){
         return podeDistribuir(rt,modo)&&build===String(slot(modo)-1)&&
-            [1,2,3].includes(t)&&abas.length===4&&abas.every((a,i)=>a.nome===['I','II','III','IV'][i]&&a.lock===(i>=t));
+            [1,2,3,4].includes(t)&&abas.length===4&&abas.every((a,i)=>a.nome===['I','II','III','IV'][i]&&a.lock===(i>=t));
     }
     const paginaFarm=()=>typeof unsafeWindow!=='undefined'?unsafeWindow:globalThis;
     const fichaFarm=()=>paginaFarm().ArcChar;
@@ -2085,7 +2148,7 @@
             const linha=id=>q('[data-rhbid="'+id+'"]');
             const rank=id=>{const m=txt(linha(id)?.querySelector('.rhb-lv,.rmm-lv')).match(/^(\d+)\s*\/\s*[15]$/);return m?+m[1]:null};
             const pontos=()=>{const s=txt(q('.rhb-pts b'));return /^\d+$/.test(s)?+s:null};
-            const aba=a=>abrirAba(typeof a==='number'?[null,/^I$/,/^II$/,/^III$/][a]:new RegExp(a));
+            const aba=a=>abrirAba(typeof a==='number'?[null,/^I$/,/^II$/,/^III$/,/^IV$/][a]:new RegExp(a));
             const aviso=m=>log(('Build '+b)+' · '+cl+' T'+t+' Nv '+nv+' · '+m);
             let alterou=aplicou;
             if(!plano.length||!ok()){aviso('janela, tier ou build não confirmados');return alterou;}
@@ -2159,6 +2222,67 @@
             }
         }
     }
-    return {planos,itens,podeDistribuir,atributo,gratuita,proxima,autorizado,executar,nomes,rotaBuild,resumoBuild,catalogo,referencia,otimizar};
+    // ===================== 3.43.44: BARRA DE SKILLS (preset, conferência e ajuste automático) =====================
+    const BARRA_PREFS_KEY='arcBarraCfgV1';
+    function lerPrefsBarra(){try{return Object.assign({auto:true,ligar:true,objetivo:'auto'},JSON.parse(localStorage.getItem(BARRA_PREFS_KEY)||'{}'));}catch{return{auto:true,ligar:true,objetivo:'auto'};}}
+    function salvarPrefsBarra(p){try{const v=Object.assign(lerPrefsBarra(),p);localStorage.setItem(BARRA_PREFS_KEY,JSON.stringify(v));return v;}catch{return lerPrefsBarra();}}
+    function teclasBarra(){
+        const chaves=['4','5','6','7','Q','E','Z','X'];
+        const dom=[...document.querySelectorAll('button.rcb-sk')].map(b=>{const k=(b.querySelector('.rcb-k')?.innerText||b.querySelector('.rcb-k')?.textContent||'').trim();return (k|| (b.innerText||b.textContent||'').trim().split(/\s+/).pop()||'').toUpperCase();});
+        for(let i=0;i<Math.min(dom.length,8);i++)if(dom[i])chaves[i]=dom[i];
+        return chaves;
+    }
+    function barraIds(cl,t,nv,tipo){
+        const b=tipo==='pvp'?3:['dg','pesca'].includes(tipo)?2:1;
+        const rota=rotaBuild(cl,t,b,tipo),ate=rota.filter(x=>x[0]<=nv),ranks=Object.fromEntries(ate.map(x=>[x[1],x[2]]));
+        return barra(cl,t,nv,b===2?'dg':tipo,ranks).map(x=>x[0]);
+    }
+    function objetivoBarraAtual(rt,cl,t,nv,tipo){
+        if(['farm','boss','dg','pvp'].includes(tipo))return tipo;
+        const ativo=rt?.core?.buildAtiva?.()??(rt?.config?.presetFarm==='joias'?2:rt?.config?.presetFarm==='pvp'?3:1);
+        if(ativo===3)return 'pvp';
+        if(ativo===2)return 'dg';
+        const modo=rt?.atividadeAtual?.()||rt?.modoBase?.()||'';
+        return ['globais','chefesXP','mapa','chefesMineracao','chefesPesca','evento'].includes(modo)?'boss':'farm';
+    }
+    function nomesBarra(ids,teclas){return ids.map((id,i)=>(teclas[i]||i+1)+':'+(itens[id]?.[0]||id));}
+    function conferirBarra({cl,t,nv,tipo,auto=false,rt,log=()=>{}}={}){
+        const AC=paginaFarm().ArcChar;
+        if(!AC?.vtBarraOf||!AC?.setVtBarra||!cl||!t||!nv)return {ok:false,erro:'ficha do jogo indisponível',aplicada:false,texto:'Barra de skills: ficha do jogo indisponível.'};
+        const alvoTipo=objetivoBarraAtual(rt,cl,t,nv,tipo);
+        const teclas=teclasBarra();
+        const todas=barraIds(cl,t,nv,alvoTipo);
+        const aprendidas=new Set((AC.vtTecnicas?.()||[]).filter(s=>AC.skillLevelOf?.(s.id)>0).map(s=>s.id));
+        const recomendada=todas.filter(id=>aprendidas.has(id)).slice(0,8);
+        const atual=(AC.vtBarraOf()||[]).filter(Boolean);
+        const igual=atual.length===recomendada.length&&atual.every((id,i)=>id===recomendada[i]);
+        let aplicada=false;
+        if(!igual&&auto){
+            try{
+                for(let i=0;i<8;i++)AC.setVtBarra(i,null);
+                recomendada.forEach((id,i)=>AC.setVtBarra(i,id));
+                aplicada=true;
+            }catch(e){}
+        }
+        const agora=(AC.vtBarraOf()||[]).filter(Boolean);
+        const okAgora=agora.length===recomendada.length&&agora.every((id,i)=>id===recomendada[i]);
+        const lista=nomesBarra(recomendada,teclas).join(' · ');
+        const txt=okAgora
+            ? ((aplicada?'Barra ajustada (':'Barra de skills OK (')+alvoTipo+'): '+lista)
+            : 'Barra fora do preset ('+alvoTipo+'). Ordem recomendada: '+lista+' | Atual: '+(agora.length?nomesBarra(agora,teclas).join(' · '):'vazia');
+        try{log(txt);}catch(e){}
+        return {ok:okAgora,igual,aplicada,tipo:alvoTipo,atual:agora,recomendada,teclas,texto:txt,cl,t,nv};
+    }
+    function conferirBarraAoIniciar(rt,log){
+        try{
+            const prefs=lerPrefsBarra();if(!prefs.ligar)return null;
+            const AC=paginaFarm().ArcChar,cl=AC?.activeKey?.(),t=AC?.heroTier?.(),nv=AC?.get?.()?.level;
+            if(!cl||!t||!nv)return null;
+            const tipo=prefs.objetivo&&prefs.objetivo!=='auto'?prefs.objetivo:undefined;
+            return conferirBarra({cl,t,nv,tipo,auto:prefs.auto!==false,rt,log});
+        }catch(e){return null;}
+    }
+    return {planos,itens,podeDistribuir,atributo,gratuita,proxima,autorizado,executar,nomes,rotaBuild,resumoBuild,catalogo,referencia,otimizar,
+        barraIds,teclasBarra,lerPrefsBarra,salvarPrefsBarra,conferirBarra,conferirBarraAoIniciar};
 });
 

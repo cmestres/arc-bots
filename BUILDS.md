@@ -2,11 +2,15 @@
 
 Os planos começam no nível 1 de cada tier. Cada nível seguinte acrescenta um ponto de habilidade e um de atributo. Os três orçamentos de habilidades são independentes. Os atributos são comuns às builds.
 
-| Objetivo | T1 • 99 pontos | T2 • 199 pontos | T3 • 299 pontos |
-|---|---|---|---|
-| 1 • Farm e World Boss | Mestre do Up 25 e Arcanista 27–29 | Mestre do Up 25 e Arcanista 29 | Mestre do Up 25–29 e Arcanista 29 |
-| 2 • Profissão e DG | Profissão 50, Delver 25, Arcanista 10 | Profissão 50, Delver 31, Arcanista 25 | Profissão 50, Delver 40, Arcanista 31 |
-| 3 • PvP VIP | Gladiador 25 e Arcanista 25 | Gladiador 32 e Arcanista 31 | Gladiador 42 e Arcanista 34 |
+| Objetivo | T1 • 100 Nv | T2 • 200 Nv | T3 • 400 Nv | T4 • 600 Nv |
+|---|---|---|---|---|
+| 1 • Farm e World Boss | Mestre do Up 25 e Arcanista 27–29 | Mestre do Up 25 e Arcanista 29 | Mestre do Up 29 e Arcanista 29 | Mestre do Up 29 e Arcanista 29 (até 593 pts em técnicas/passivas) |
+| 2 • Profissão e DG | Profissão 50, Delver 25, Arcanista 10 | Profissão 50, Delver 31, Arcanista 25 | Profissão 50, Delver 40, Arcanista 31 | Profissão 50, Delver 40, Arcanista 31 (até 302 pts em Luta) |
+| 3 • PvP VIP | Gladiador 25 e Arcanista 25 | Gladiador 32 e Arcanista 31 | Gladiador 42 e Arcanista 34 | Gladiador 42 e Arcanista 34 (até 308 pts em Luta) |
+
+Desde a 3.43.44, o otimizador vale para os quatro Tiers (níveis máximos 100, 200, 400 e 600) e inclui as técnicas e passivas T4 das seis classes. O T3 estende a rota de Build 1 até o Nv 400 e o T4 é gerado pelo mesmo planejador.
+
+**Revisão de presets e barra (T1–T4, 3.43.44):** os 72 planos (6 classes × 4 Tiers × 3 builds) passam na validação: 23.400 estados de nível, 1.138.944 vetores enumerados e 7.620 compras simuladas. A distribuição de ranks dos ataques é ótima por programação dinâmica **dentro da barra de referência**; os presets de maestrias continuam heurísticos (documentado abaixo): Build 1 prioriza Farm/World Boss (Mestre do Up + Arcanista), Build 2 DG (Profissão + Delver + Arcanista) e Build 3 PvP (Gladiador + Arcanista). Com apenas 3 builds, Farm e World Boss compartilham a Build 1; para DPS puro de World Boss, os 25 pontos de Mestre do Up não somam dano, mas seguem necessários para o farm/XP da mesma build. A ordem da barra passou a ser prioridade de uso: buff/reforço em 1º; Farm com área primeiro; World Boss por DPS puro; DG com no máximo 2 de área e maioria alvo único (chefe); PvP com controle/PvP primeiro. O painel Builds permite conferir e ajustar a barra automaticamente pelo jogo (`setVtBarra`).
 
 Cada célula mostra pontos investidos. A Build 2 maximiza uma profissão à escolha entre Joalheiro e Pescador. Com saldo suficiente, Joalheiro fecha Mãos de Ourives no nível 10, Olho Clínico no 19 e Pechincha no 28. Obra-Prima entra no 40. As duas profissões custam 13.500 de ouro cada até o nível 51. A partir do 52 entram técnicas e Delver. Sobram 14, 93 e 178 pontos para técnicas, passivas e reservas em cada tier. No T3, seis dos 31 pontos de Arcanista vão para Barreira, por defesa.
 

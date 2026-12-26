@@ -31,11 +31,17 @@
           <p id="ab-status" role="status">Na Build 2 escolha uma profissão. São 50 pontos e 13.500 de ouro até o Nv 51. O bot fica pausado ao final.</p>
           <div class="sec">Consultar plano · sem gastos</div>
           <label class="lin">Classe<select id="ab-classe"></select></label>
-          <label class="lin">Tier de consulta<select id="ab-tier"><option value="1">I</option><option value="2">II</option><option value="3">III</option></select></label>
-          <label class="lin">Nível<input id="ab-nv" type="number" min="1" max="300" style="width:76px"></label>
+          <label class="lin">Tier de consulta<select id="ab-tier"><option value="1">I</option><option value="2">II</option><option value="3">III</option><option value="4">IV</option></select></label>
+          <label class="lin">Nível<input id="ab-nv" type="number" min="1" max="600" style="width:76px"></label>
           <label class="lin">Plano<select id="ab-tipo"><option value="farm">1 · Farm</option><option value="boss">1 · World Boss</option><option value="dg">2 · Joalheiro e DG</option><option value="pesca">2 · Pescador e DG</option><option value="pvp">3 · PvP (VIP)</option></select></label>
           <p id="ab-impacto"></p><div id="ab-resumo" style="padding:10px;border:1px solid #6696aa55;border-radius:10px;white-space:pre-line;line-height:1.6"></div>
-          <div class="sec">Barra sugerida · ajuste no jogo</div><p id="ab-barra"></p>
+          <div class="sec">Barra sugerida · ordem de uso (bot começa pela primeira)</div><p id="ab-barra"></p>
+          <div class="sec">Conferir / ajustar barra de skills</div>
+          <label class="lin">Objetivo<select id="ab-barra-tipo"><option value="auto">Automático (pela build/modo)</option><option value="farm">Farm (área primeiro)</option><option value="boss">World Boss (alvo único)</option><option value="dg">DG (alvo único, 2 de área)</option><option value="pvp">PvP</option></select></label>
+          <label><input type="checkbox" id="ab-barra-auto"> Ajustar a barra automaticamente pelo bot</label>
+          <label><input type="checkbox" id="ab-barra-ligar"> Conferir ao ligar o bot (uma vez por ativação)</label>
+          <button id="ab-barra-conferir" style="border-color:#dfb066">Conferir barra de skills</button>
+          <p id="ab-barra-res" style="white-space:pre-line"></p>
           <details><summary>Ver compras por nível</summary><div style="max-height:205px;overflow:auto;white-space:pre-line" id="ab-rota"></div></details>
           <p>A consulta não altera o personagem. Ajuste a barra e faça a Forja manualmente.</p><p id="ab-config"></p>`;
         corpo.appendChild(pag);
@@ -59,33 +65,55 @@
         for(const [id,n] of Object.entries(api.nomes)){
             const opt=doc.createElement('option');opt.value=id;opt.textContent=n;el('classe').appendChild(opt);
         }
+        const LIMITES=[0,100,200,400,600];
         const atual=doc.querySelector('#vtCampo')?.getAttribute('src')?.match(/[?&]classe=([a-z]+)/)?.[1];
         el('classe').value=Object.hasOwn(api.nomes,atual)?atual:Object.keys(api.nomes)[0];
-        el('tier').value=String(Math.min(3,Math.ceil((runtime.motores.mapa?.nivel?.()||1)/100)));
-        el('nv').value=String(runtime.motores.mapa?.nivel?.()||1);
+        const nivelAtual=Math.max(1,+(runtime.motores.mapa?.nivel?.()||1));
+        const tierDeNv=n=>n<=100?1:n<=200?2:n<=400?3:4;
+        el('tier').value=String(tierDeNv(nivelAtual));
+        el('nv').value=String(Math.min(nivelAtual,LIMITES[tierDeNv(nivelAtual)]));
         el('tipo').value='farm';
+        function salvarBarraPrefs(){
+            return api.salvarPrefsBarra?.({objetivo:el('barra-tipo').value,auto:el('barra-auto').checked,ligar:el('barra-ligar').checked})||{};
+        }
         function mostrar(){
             const cl=el('classe').value,t=+el('tier').value,tipo=el('tipo').value;
-            const nv=Math.min(t*100,Math.max(1,Math.floor(+el('nv').value)||1));
-            el('nv').max=t*100;el('nv').value=nv;
+            const max=LIMITES[t]||600;
+            const nv=Math.min(max,Math.max(1,Math.floor(+el('nv').value)||1));
+            el('nv').max=max;el('nv').value=nv;
             const {b,rota,ate,resumo,barra,ouro}=api.resumoBuild(cl,t,nv,tipo);
             const proxima=rota[ate.length],saldo=nv-1-Object.values(resumo).reduce((a,x)=>a+x,0);
             const linha=([lv,id,r,c,g])=>'Nv '+lv+' · '+api.itens[id][0]+' R'+r+' · '+c+' pt'+(g?' · '+g+' ouro':'');
             el('impacto').textContent={
-                farm:'Mestre do Up e Arcanista. Garanta Ritmo 5 antes dos outros ranks.',
-                boss:'Mesmas compras do farm. Barra por dano teórico por segundo em um alvo, supondo todos os acertos.',
-                dg:'Joalheiro até Nv 51. Depois, técnicas e Delver. Arcanista ofensivo usa 10 pt no T1 e 25 no T2/T3. Com pouco crítico, ranks de ataque podem render mais no T1.',
+                farm:'Mestre do Up e Arcanista. Garanta Ritmo 5 antes dos outros ranks. Barra: buff primeiro, depois área e alvo único por DPS.',
+                boss:'Mesmas compras do farm. Barra por dano teórico por segundo em um alvo único, supondo todos os acertos.',
+                dg:'Joalheiro até Nv 51. Depois, técnicas e Delver. Barra com no máximo 2 habilidades de área (grupos fáceis) e o restante alvo único para o chefe.',
                 pesca:'Pescador até Nv 51. Mesmo plano de combate de Joalheiro. Escolha uma profissão por build.',
-                pvp:'Gladiador e Arcanista. Priorize controle, defesa e dano concentrado. Requer Build 3 VIP liberada.'
+                pvp:'Gladiador e Arcanista. Priorize controle, defesa e dano concentrado. Barra PvP primeiro, depois dano. Requer Build 3 VIP liberada.'
             }[tipo];
             el('resumo').textContent='Build '+b+' · '+(nv-1-saldo)+' / '+(nv-1)+' pontos · '+saldo+' em reserva\n'+
                 Object.entries(resumo).map(([k,v])=>k+' '+v).join(' · ')+'\nOuro de maestrias · '+ouro.toLocaleString('pt-BR')+
                 '\nPróxima · '+(proxima?linha(proxima):'Fim do plano');
-            el('barra').textContent=barra.join(' · ')||'Aguardando a primeira técnica.';
+            el('barra').textContent=barra.length?barra.map((n,i)=>(i+1)+'º '+n).join(' · '):'Aguardando a primeira técnica.';
             el('rota').textContent=rota.map(linha).join('\n');
             const cfg=runtime.config.builds;
             el('config').textContent='Salvo · Upar B'+cfg.upar+' · Chefes globais B'+cfg.globais+' · Dungeon B'+cfg.dungeon;
         }
+        const prefsBarra=api.lerPrefsBarra?.()||{objetivo:'auto',auto:true,ligar:true};
+        if(el('barra-tipo'))el('barra-tipo').value=prefsBarra.objetivo||'auto';
+        if(el('barra-auto'))el('barra-auto').checked=prefsBarra.auto!==false;
+        if(el('barra-ligar'))el('barra-ligar').checked=prefsBarra.ligar!==false;
+        for(const id of ['barra-tipo','barra-auto','barra-ligar']){const e=el(id);if(e)e.addEventListener('change',()=>{salvarBarraPrefs();mostrar();});}
+        if(el('barra-conferir'))el('barra-conferir').onclick=()=>{
+            try{
+                const cl=el('classe').value,t=+el('tier').value,nv=Math.min(LIMITES[t]||600,Math.max(1,Math.floor(+el('nv').value)||1));
+                const objetivo=el('barra-tipo')?.value||'auto';
+                salvarBarraPrefs();
+                const r=api.conferirBarra?.({cl,t,nv,tipo:objetivo==='auto'?undefined:objetivo,auto:!!el('barra-auto')?.checked,rt:runtime,log:m=>runtime.log?.('Barra · '+m)});
+                el('barra-res').textContent=r?.texto||'Não foi possível conferir a barra (abrar o jogo com o herói ativo).';
+                mostrar();
+            }catch(e){el('barra-res').textContent='Erro: '+e.message;}
+        };
         pag.addEventListener('change',mostrar);pag.addEventListener('keydown',e=>e.stopPropagation());mostrar();
     }
 

@@ -2,6 +2,12 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.44
+
+- **Builds T1–T4 (Farm, World Boss, DG e PvP) e barra de skills:** o planejador agora cobre os quatro Tiers (níveis 100/200/400/600), inclui as técnicas e passivas T4 das seis classes e valida 72 planos (6 classes × 4 Tiers × 3 builds). No T3 a rota de Build 1 foi estendida até 400 e o T4 foi gerado (Build 1: Mestre do Up/Arcanista; Build 2: profissão/Delver/Arcanista; Build 3: Gladiador/Arcanista); o otimizador de ranks de ataque acompanha o teto de cada Tier.
+- **Barra pensada para DPS:** a ordem é prioridade de uso (o bot dispara pela ordem da barra). Buff/reforço sempre em 1º; Farm: área primeiro e depois alvo único; World Boss: dano puro em ordem de DPS; DG: no máximo 2 habilidades de área e o restante alvo único, priorizando o chefe; PvP: controle/PvP primeiro. O painel Builds mostra a ordem numerada e ganhou **Objetivo**, **Ajustar a barra automaticamente**, **Conferir ao ligar o bot** e o botão **Conferir barra de skills**, que lê a barra real, mostra a ordem recomendada com os atalhos (`4:… · 5:…`) e, com o ajuste automático ligado, aplica pelo próprio jogo (`ArcChar.setVtBarra`). A conferência roda uma vez por ativação do bot (não fica checando a cada ciclo).
+- **Para atualizar:** atualize `arc-hardening/vtbox.js` (versão 3.43.44) no Tampermonkey, ou rode `python renomear.py` e recarregue a vtbox em `chrome://extensions`. As preferências de barra ficam salvas no navegador; o AHK/Linux não mudam.
+
 ## vtbox.js 3.43.43
 
 - **Atraso das skills compensado:** o teto interno do sorteio depois do fim da recarga foi ajustado para **0,5–1,0 s** para compensar a checagem a cada 100 ms e o intervalo entre teclas; do fim da recarga até a tecla física, o tempo observado fica dentro de **0,5–1,2 s**.
