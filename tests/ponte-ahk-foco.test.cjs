@@ -47,23 +47,24 @@ function carregar(emFoco) {
     return { api: janela.VTAHK, enviados, el, doc };
 }
 
-test('3.43.60: sem foco no jogo a ponte não manda clique/tecla física para a janela errada', () => {
+test('3.43.62: sem foco no jogo a ponte não manda clique/tecla física nem sintética (nada de real:0)', () => {
     const { api, enviados, el, doc } = carregar(false);
     api.ping();
     assert.equal(api.emFoco(), false);
     api.clique(el);
     assert.equal(enviados.length, 0, 'não pode mandar C| para o AHK');
-    assert.equal(el.clicado, 1, 'fallback DOM ainda clica no botão certo');
+    assert.equal(el.clicado, 0, 'sem foco não pode disparar click() sintético isTrusted=false');
     let sinteticas = 0;
     api.tecla('4', 'Digit4', () => { sinteticas += 1; });
     api.cliquePonto(null, 50, 60, () => { sinteticas += 1; });
     assert.equal(enviados.length, 0, 'não pode digitar 4/Q/E/Z/X em outra tela');
-    assert.equal(sinteticas, 2, 'fallbacks sintéticos assumem');
+    assert.equal(sinteticas, 0, 'sem foco espera voltar o foco em vez de sintético real:0');
     // aba visível mas sem foco (outra janela na frente) também bloqueia
     doc.visibilityState = 'visible';
     doc.hasFocus = () => false;
     api.clique(el);
     assert.equal(enviados.length, 0);
+    assert.equal(el.clicado, 0);
 });
 
 test('3.43.60: com o jogo em foco os comandos físicos continuam saindo normalmente', () => {

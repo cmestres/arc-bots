@@ -173,6 +173,8 @@
   // 3.43.60: clique/tecla fisicos so podem sair quando a aba do jogo esta visivel e focada.
   // Sem isso, com o bot ligado em outra aba ou janela, o AHK digitava atalhos de skills (4,5,6,7,Q,E,Z,X)
   // e clicava na tela errada (terminal, navegador, etc.) e mudava opcoes sem querer.
+  // 3.43.62: sem foco, nao dispara fallback sintetico (isTrusted=false): o jogo registra "real: 0" no
+  // log de acoes (acoes_log.js) e isso vira assinatura de bot. Aguarda voltar o foco para clicar de verdade.
   function jogoEmFoco() {
     try {
       if (!W || !W.document) return false;
@@ -206,7 +208,7 @@
   function clique(el, aoFalhar) {
     const falha = typeof aoFalhar === 'function' ? aoFalhar : () => { if (el && typeof el.click === 'function') el.click(); };
     if (!W) { falha(); return; }
-    if (!jogoEmFoco()) { falha(); return; }
+    if (!jogoEmFoco()) return;
     const p = coordenadaElemento(el);
     if (!p) { falha(); return; }
     // 3.43.59: se o painel do bot cobre o elemento do jogo (ex.: botão Mundo no mapa com o layout largo),
@@ -231,7 +233,7 @@
       try { el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 })); } catch (e) {}
     };
     if (!W) { falha(); return; }
-    if (!jogoEmFoco()) { falha(); return; }
+    if (!jogoEmFoco()) return;
     const p = coordenadaElemento(el);
     if (!p) { falha(); return; }
     enviar('R|' + p.x + '|' + p.y + '|' + tituloJogo(), falha);
@@ -240,7 +242,7 @@
   function cliquePonto(win, x, y, aoFalhar, botao) {
     const falha = typeof aoFalhar === 'function' ? aoFalhar : () => {};
     if (!W || !Number.isFinite(x) || !Number.isFinite(y)) { falha(); return; }
-    if (!jogoEmFoco()) { falha(); return; }
+    if (!jogoEmFoco()) return;
     const p = paraTela(pontoNoTopo(win, x, y));
     if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) { falha(); return; }
     enviar((botao === 'right' ? 'R' : 'C') + '|' + p.x + '|' + p.y + '|' + tituloJogo(), falha);
@@ -250,7 +252,7 @@
     const falha = typeof aoFalhar === 'function' ? aoFalhar : () => {};
     const vk = virtualKey(key, code);
     if (!W || !vk) { falha(); return; }
-    if (!jogoEmFoco()) { falha(); return; }
+    if (!jogoEmFoco()) return;
     if (online !== false) focarFrameJogo();
     enviar('K|' + vk + '|' + tituloJogo(), falha);
   }
@@ -259,7 +261,7 @@
     const falha = typeof aoFalhar === 'function' ? aoFalhar : () => {};
     const vk = virtualKey(key, code);
     if (!W || !vk) { falha(); return; }
-    if (!jogoEmFoco()) { falha(); return; }
+    if (!jogoEmFoco()) return;
     if (online !== false) focarFrameJogo();
     enviar('D|' + vk + '|' + tituloJogo(), falha);
   }
@@ -268,7 +270,7 @@
     const falha = typeof aoFalhar === 'function' ? aoFalhar : () => {};
     const vk = virtualKey(key, code);
     if (!W || !vk) { falha(); return; }
-    if (!jogoEmFoco()) { falha(); return; }
+    if (!jogoEmFoco()) return;
     if (online !== false) focarFrameJogo();
     enviar('U|' + vk + '|' + tituloJogo(), falha);
   }

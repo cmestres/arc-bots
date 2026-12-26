@@ -2,6 +2,11 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.62
+
+- **Sem cliques sintéticos em segundo plano (`real:0`):** o jogo registra cada clique no log de ações com `real: 1` (evento confiável) ou `real: 0` (`isTrusted=false`). Desde a 3.43.60, ao sair da aba do jogo, o bot continuava clicando pelo fallback sintético e enchia o log de `real: 0`; isso é uma assinatura forte de automação. Agora, sem a aba do jogo visível e focada, a ponte não clica nem tecla nada (nem sintético) e espera o foco voltar para mandar evento físico confiável.
+- **Para atualizar:** recarregue `arc-hardening/vtbox.js` (versão 3.43.62) no Tampermonkey ou em `chrome://extensions` e dê F5 no jogo. Mantenha a aba do jogo em foco enquanto o bot roda. Sem mudanças em builds, tiers, pontos ou ouro.
+
 ## vtbox.js 3.43.61
 
 - **Caçada retomada em Chefes + Upar:** quando o jogo mostra "Você caiu!" (botão **Caçar de novo**) no modo Chefes + Upar, o bot agora clica e retoma a Caçada; antes só Upar, Chefes globais e Chefes de mapa faziam isso e o painel ficava em "Caçada encerrada". A mesma retomada vale para Chefes + Mineração, Chefes + Pescaria e Chefes + Dungeon. Se a Caçada estiver parada (ex.: depois de F5), Chefes + Upar também inicia a Caçada sozinho quando a opção Caçada está ligada, abrindo o Menu de Funções quando o botão Caçada está recolhido.
