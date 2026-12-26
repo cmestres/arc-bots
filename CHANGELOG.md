@@ -2,6 +2,11 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.55
+
+- **Switch menor e layout simétrico:** o interruptor vertical ficou 20×36 (bolinha 14px) e os espaçamentos/raios/paddings da lateral, cartões, abas e área de trabalho foram equalizados.
+- **Para atualizar:** atualize `arc-hardening/vtbox.js` (versão 3.43.55) no Tampermonkey, ou rode `python renomear.py` e recarregue a vtbox em `chrome://extensions`. Sem mudanças em builds, tiers, pontos, ouro ou no AHK/Linux.
+
 ## vtbox.js 3.43.54
 
 - **Título ARCBOT SUPREME + switch vertical:** o painel passou a se chamar **ARCBOT SUPREME**; o interruptor de ligar/desligar ficou vertical, ao lado do título sem sobrepor, com o símbolo de power (⏻) desenhado na bolinha, que desce e fica verde quando ligado.

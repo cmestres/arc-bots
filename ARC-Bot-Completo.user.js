@@ -3914,6 +3914,22 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
 #arcbot .mestre.on{background:#1e8f63!important;box-shadow:inset 0 0 0 1px #2fbd84!important}
 #arcbot .mestre.on::after{top:21px!important;left:3px!important;background:#fff!important;color:#17804f!important}
 #arcbot .mestre:focus-visible{outline:2px solid #e0a84a;outline-offset:2px}
+/* 3.43.55: switch menor e alinhamentos simétricos */
+#arcbot .mestre{width:20px!important;height:36px!important;min-width:20px!important;border-radius:10px!important}
+#arcbot .mestre::after{width:14px!important;height:14px!important;top:3px!important;left:3px!important;font-size:9px!important}
+#arcbot .mestre.on::after{top:19px!important;left:3px!important}
+#arcbot .cab{padding:14px 14px 12px!important;align-items:center!important;gap:9px!important}
+#arcbot .cab .logo{flex:none;width:30px!important;height:30px!important}
+#arcbot .ib{width:22px!important;height:22px!important;display:grid;place-items:center;flex:none}
+#arcbot .side-scroll{padding:12px 12px 14px!important;gap:8px!important}
+#arcbot .st,#arcbot .cards .card,#arcbot .abas .aba,#arcbot .side-label{border-radius:11px}
+#arcbot .cards{gap:7px!important}
+#arcbot .abas{gap:4px!important}
+#arcbot .side-label{padding:6px 6px 0!important}
+#arcbot .st{padding:12px 13px!important}
+#arcbot .cards .card{padding:10px 9px!important}
+#arcbot .abas .aba{padding:10px 12px!important}
+#arcbot:not(.min) .corpo{padding:18px 22px!important}
 `;
     document.head.appendChild(estilo);
 
