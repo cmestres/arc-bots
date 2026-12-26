@@ -2,6 +2,12 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.60
+
+- **Cliques e teclas só na tela do jogo:** com o bot ligado em outra aba ou janela, o AHK continuava mandando cliques e atalhos de skills (4, 5, 6, 7, Q, E, Z, X) para a tela errada, digitando lixo no terminal/navegador e mudando opções sem querer. Agora a ponte confere se a aba do jogo está visível e focada; sem foco, usa o fallback sintético (ou não envia) e o AHK também se recusa a clicar/digitar se a janela do jogo não estiver ativa.
+- **Função pendente visível no painel:** quando a Função escolhida na lista é diferente do modo salvo (ex.: lista em Chefes + Mineração e barra lateral em Chefes + Upar), o painel avisa "Selecionado: … — clique em Aplicar modo e recarregar" e destaca o botão Aplicar.
+- **Para atualizar:** recarregue `arc-hardening/vtbox.js` (versão 3.43.60) no Tampermonkey ou em `chrome://extensions`, e reinicie `arc-cliques.ahk` para aplicar a verificação de janela ativa. Sem mudanças em builds, tiers, pontos ou ouro.
+
 ## vtbox.js 3.43.59
 
 - **Clique físico através do painel:** quando o painel cobre um botão do jogo (ex.: **Mundo** no mapa com o layout largo), o clique do bot atravessa o painel por um instante em vez de acertar o próprio painel; corrige o erro recorrente `Teleporte · a lista de mapas não abriu`.

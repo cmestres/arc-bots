@@ -577,6 +577,14 @@
             $('arc-rotina-controles').hidden = modo !== 'rotina';
             $('arc-modo-descricao').textContent = descricoes[modo];
             $('arc-modo-fixo-linha').hidden = false;
+            // 3.43.60: deixa visivel quando a Funcao escolhida ainda e so uma previa (nao foi aplicada).
+            // Antes dava para ver "Chefes + Mineracao" na lista e "Chefes + Upar" na barra lateral sem aviso.
+            const pendente = modo !== cfg.modo;
+            const bt = $('arc-modo-aplicar'), msg = $('arc-modo-mensagem');
+            if (bt && bt.style) bt.style.outline = pendente ? '2px solid #e0a84a' : '';
+            if (msg) msg.textContent = pendente
+                ? 'Selecionado: ' + (runtime.MODOS[modo] || modo) + '. Ainda é só uma prévia — clique em Aplicar modo e recarregar para ativar.'
+                : (String(msg.textContent || '').startsWith('Selecionado:') ? '' : msg.textContent);
         }
         pagina.addEventListener('change', e => { if (e.target.id === 'arc-modo-escolha') atualizarEscolha();
             if (e.target.id === 'arc-modo-dg') desenharModelo();

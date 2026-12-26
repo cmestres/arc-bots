@@ -135,7 +135,8 @@ ExecutarComando(corpo) {
         x := partes[2] + 0
         y := partes[3] + 0
         titulo := partes.Length >= 4 ? partes[4] : ""
-        AtivarJanela(titulo)
+        if (!AtivarJanela(titulo))
+            return false
         CliqueFisico(x, y, cmd)
         return true
     }
@@ -144,7 +145,8 @@ ExecutarComando(corpo) {
         if (vk <= 0 || vk > 255)
             return false
         titulo := partes.Length >= 3 ? partes[3] : ""
-        AtivarJanela(titulo)
+        if (!AtivarJanela(titulo))
+            return false
         if (cmd = "K") {
             TeclaFisica(vk, true)
             ; 3.43.33: tempo de tecla aleatorio entre 35 e 95 ms (um humano nao segura sempre 18 ms)
@@ -162,13 +164,18 @@ ExecutarComando(corpo) {
 
 AtivarJanela(titulo) {
     if (titulo = "")
-        return
+        return true
+    ; 3.43.60: nunca manda clique/tecla para outra janela. Se o jogo nao esta na frente e a janela
+    ; com esse titulo nao existe (ex.: outra aba ativa no Chrome), devolve false para cair no fallback.
+    if WinActive(titulo)
+        return true
+    if !WinExist(titulo)
+        return false
     try {
-        if (!WinActive(titulo) && WinExist(titulo)) {
-            WinActivate(titulo)
-            WinWaitActive(titulo, , 0.25)
-        }
+        WinActivate(titulo)
+        WinWaitActive(titulo, , 0.35)
     }
+    return WinActive(titulo)
 }
 
 CliqueFisico(x, y, cmd) {

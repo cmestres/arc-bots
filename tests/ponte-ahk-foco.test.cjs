@@ -1,0 +1,82 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+function carregar(emFoco) {
+    const enviados = [];
+    const doc = {
+        title: 'ARC — Jogar',
+        visibilityState: emFoco ? 'visible' : 'hidden',
+        hasFocus: () => emFoco,
+        getElementById: () => null,
+        querySelector: () => null,
+        body: {},
+        documentElement: {},
+    };
+    const janela = {
+        document: doc,
+        innerWidth: 1280, innerHeight: 720, outerWidth: 1280, outerHeight: 760,
+        screenX: 0, screenY: 0, devicePixelRatio: 1, frames: [],
+        visualViewport: { scale: 1, offsetLeft: 0, offsetTop: 0 },
+    };
+    const ctx = {
+        window: janela,
+        document: doc,
+        GM_xmlhttpRequest: (o) => {
+            if (o.method === 'GET') { o.onload({ status: 200, responseText: '{"ok":true,"dpiScale":1}' }); return; }
+            enviados.push(o.data);
+            o.onload({ status: 200, responseText: 'OK' });
+        },
+        setTimeout: (fn) => 0,
+        setInterval: () => 0,
+        clearTimeout: () => {},
+        XMLHttpRequest: function () {},
+        Number, String, Math, Date, JSON, Promise, Object, Array, Boolean, parseFloat, isNaN,
+    };
+    ctx.globalThis = ctx;
+    const codigo = fs.readFileSync(path.join(__dirname, '..', 'unificado', 'ponte-ahk.js'), 'utf8');
+    vm.runInNewContext(codigo, ctx, { filename: 'ponte-ahk.js' });
+    const el = {
+        nodeType: 1, isConnected: true, ownerDocument: doc,
+        getBoundingClientRect: () => ({ left: 100, top: 100, width: 40, height: 20 }),
+        click() { el.clicado += 1; return true; },
+        clicado: 0,
+    };
+    return { api: janela.VTAHK, enviados, el, doc };
+}
+
+test('3.43.60: sem foco no jogo a ponte não manda clique/tecla física para a janela errada', () => {
+    const { api, enviados, el, doc } = carregar(false);
+    api.ping();
+    assert.equal(api.emFoco(), false);
+    api.clique(el);
+    assert.equal(enviados.length, 0, 'não pode mandar C| para o AHK');
+    assert.equal(el.clicado, 1, 'fallback DOM ainda clica no botão certo');
+    let sinteticas = 0;
+    api.tecla('4', 'Digit4', () => { sinteticas += 1; });
+    api.cliquePonto(null, 50, 60, () => { sinteticas += 1; });
+    assert.equal(enviados.length, 0, 'não pode digitar 4/Q/E/Z/X em outra tela');
+    assert.equal(sinteticas, 2, 'fallbacks sintéticos assumem');
+    // aba visível mas sem foco (outra janela na frente) também bloqueia
+    doc.visibilityState = 'visible';
+    doc.hasFocus = () => false;
+    api.clique(el);
+    assert.equal(enviados.length, 0);
+});
+
+test('3.43.60: com o jogo em foco os comandos físicos continuam saindo normalmente', () => {
+    const { api, enviados, el, doc } = carregar(true);
+    api.ping();
+    assert.equal(api.emFoco(), true);
+    api.clique(el);
+    assert.equal(enviados.length, 1);
+    assert.match(enviados[0], /^C\|\d+\|\d+\|ARC — Jogar$/);
+    api.tecla('4', 'Digit4');
+    assert.equal(enviados.length, 2);
+    assert.match(enviados[1], /^K\|52\|ARC — Jogar$/);
+    doc.visibilityState = 'hidden';
+    api.tecla('q', 'KeyQ');
+    assert.equal(enviados.length, 2);
+});
