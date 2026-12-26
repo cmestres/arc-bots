@@ -2015,7 +2015,7 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
                 ? document.elementFromPoint(r.left+r.width/2,r.top+r.height/2):null;
             if(topo&&topo!==el&&!el.contains(topo)){
                 // 3.43.63: em vez de click() sintético (real:0 no log do jogo), libera o overlay por um instante e clica fisicamente.
-                if(typeof VTAHK?.clique==='function'&&VTAHK.emFoco?.()!==false){
+                if(typeof VTAHK?.clique==='function'){
                     try{topo.style.pointerEvents='none';setTimeout(()=>{if(topo.style.pointerEvents==='none')topo.style.pointerEvents='';},280);}catch(_){}
                     VTAHK.clique(el);return true;
                 }

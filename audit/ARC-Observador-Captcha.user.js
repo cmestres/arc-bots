@@ -202,8 +202,8 @@
             if (await VTAHK.aguardar(ligado, 400)) return true;
         }
         const el = document.getElementById('arcbot-liga');
-        // Só usa o clique DOM se o AHK estiver fora do ar; com AHK online, tentativa física não confiável evita real:0.
-        if (el && !el.classList.contains('on') && globalThis.VTAHK?._estado?.().online === false) el.click();
+        // Só usa o clique DOM quando nao existe ponte AHK (testes); com AHK, nunca gera real:0.
+        if (el && !el.classList.contains('on') && !globalThis.VTAHK) el.click();
         return await VTAHK.aguardar(ligado, 600);
     }
     function mostrar(mensagem) {

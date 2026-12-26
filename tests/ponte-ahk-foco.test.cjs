@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-function carregar(emFoco) {
+function carregar(emFoco, statusPost = 200) {
     const enviados = [];
     const doc = {
         title: 'ARC — Jogar',
@@ -27,7 +27,7 @@ function carregar(emFoco) {
         GM_xmlhttpRequest: (o) => {
             if (o.method === 'GET') { o.onload({ status: 200, responseText: '{"ok":true,"dpiScale":1}' }); return; }
             enviados.push(o.data);
-            o.onload({ status: 200, responseText: 'OK' });
+            o.onload({ status: statusPost, responseText: 'OK' });
         },
         setTimeout: (fn) => 0,
         setInterval: () => 0,
@@ -80,4 +80,15 @@ test('3.43.60: com o jogo em foco os comandos físicos continuam saindo normalme
     doc.visibilityState = 'hidden';
     api.tecla('q', 'KeyQ');
     assert.equal(enviados.length, 2);
+});
+
+test('3.43.64: se o AHK recusar/falhar, não existe mais fallback sintético (nem quando o jogo está em foco)', () => {
+    const { api, el } = carregar(true, 400);
+    api.ping();
+    let fallbacks = 0;
+    api.clique(el, () => { fallbacks += 1; });
+    api.tecla('4', 'Digit4', () => { fallbacks += 1; });
+    api.cliquePonto(null, 50, 60, () => { fallbacks += 1; });
+    assert.equal(fallbacks, 0);
+    assert.equal(el.clicado, 0);
 });

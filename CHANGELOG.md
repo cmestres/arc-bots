@@ -2,6 +2,12 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.64
+
+- **Zero clique sintético de fallback:** removido o último fallback `isTrusted=false` da ponte AHK. Agora clique/tecla só saem como evento físico confiável; se o AHK recusar, falhar ou o jogo perder o foco, a ação é simplesmente pulada (sem `el.click()`/evento sintético e sem `real:0` no log do jogo). A única exceção é o link de download do próprio painel, que não tem rótulo e não entra no `acoes_log`.
+- **Auditoria dos demais pontos:** aplicar modo pendente, retomar após CAPTCHA e atalho coberto pela janela de chefe também passam a usar clique físico; com o jogo em foco ou AHK online não há mais clique sintético no fluxo normal.
+- **Para atualizar:** recarregue `arc-hardening/vtbox.js` (versão 3.43.64) no Tampermonkey ou em `chrome://extensions`, dê F5 no jogo e mantenha a aba do jogo em foco. Sem mudanças em builds, tiers, pontos ou ouro.
+
 ## vtbox.js 3.43.63
 
 - **Auditoria de cliques sintéticos (`real:0`):** além do fallback em segundo plano da 3.43.62, os pontos restantes que ainda podiam gerar clique com `isTrusted=false` passam a usar clique físico quando o jogo está em foco: aplicar modo pendente, retomar o bot após CAPTCHA e atalhos cobertos pela janela de chefe. Com o AHK online, o uso normal não gera mais clique sintético.

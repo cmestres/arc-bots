@@ -264,7 +264,7 @@
         // 3.43.63: clique físico (isTrusted=true) quando o jogo está em foco; o jogo registra cliques
         // sintéticos no log de ações como real:0.
         const vta = globalThis.VTAHK;
-        if (vta && typeof vta.clique === 'function' && typeof vta.emFoco === 'function' && vta.emFoco()) vta.clique(aplicar);
+        if (vta && typeof vta.clique === 'function') vta.clique(aplicar);
         else aplicar.click();
         return true;
     }

@@ -1,7 +1,7 @@
 // ===================== PONTE DE CLIQUES FISICOS (AutoHotkey) =====================
 // O bot fala com arc-hardening/arc-cliques.ahk por HTTP local (127.0.0.1:8766). O AHK move o
-// mouse/pressiona a tecla de verdade, gerando eventos isTrusted. Se o AHK nao responder em
-// tempo curto, o primitivo sintetico original e chamado como fallback.
+// mouse/pressiona a tecla de verdade, gerando eventos isTrusted. 3.43.64: só evento físico;
+// sem fallback sintético (isTrusted=false = real:0 no log de ações do jogo).
 (function () {
   const W = typeof window !== 'undefined' ? window : null;
   const BASE = 'http://127.0.0.1:8766';
@@ -63,9 +63,10 @@
     } catch (e) { pingando = false; online = false; }
   }
 
-  function enviar(comando, aoFalhar) {
-    const falha = typeof aoFalhar === 'function' ? aoFalhar : () => {};
-    if (!W || online === false) { falha(); return; }
+  // 3.43.64: NUNCA chama fallback sintetico (isTrusted=false vira real:0 no log de acoes do jogo).
+  // Se o AHK estiver fora do ar ou a acao falhar, simplesmente espera/perde aquela acao.
+  function enviar(comando) {
+    if (!W || online === false) return;
     let terminado = false;
     try {
       requisitar({
@@ -75,21 +76,19 @@
           if (terminado) return;
           terminado = true;
           if (status >= 200 && status < 300) { online = true; return; }
-          falha();
+          // 400 = AHK recusou (janela do jogo nao estava ativa); nao vira clique sintetico.
         },
         onerror: () => {
           if (terminado) return;
           terminado = true;
           online = false;
-          falha();
         },
         ontimeout: () => {
           if (terminado) return;
           terminado = true;
-          falha();
         },
       });
-    } catch (e) { online = false; falha(); }
+    } catch (e) { online = false; }
   }
 
   // Converte um ponto em CSS px de qualquer janela/iframe para CSS px do viewport principal.
@@ -188,12 +187,16 @@
     return 0;
   }
 
-  function clique(el, aoFalhar) {
-    const falha = typeof aoFalhar === 'function' ? aoFalhar : () => { if (el && typeof el.click === 'function') el.click(); };
-    if (!W) { falha(); return; }
+  function clique(el) {
+    if (!W) return;
     if (!jogoEmFoco()) return;
     const p = coordenadaElemento(el);
-    if (!p) { falha(); return; }
+    if (!p) {
+      // 3.43.64: link de download (sem tamanho na tela) e o unico caso que ainda usa click() direto;
+      // o anchor nao tem rotulo, entao o acoes_log do jogo nao registra real:0.
+      try { if (el && String(el.tagName || '').toUpperCase() === 'A' && el.download && typeof el.click === 'function') el.click(); } catch (e) {}
+      return;
+    }
     // 3.43.59: se o painel do bot cobre o elemento do jogo (ex.: botão Mundo no mapa com o layout largo),
     // deixa o clique físico atravessar o painel por um instante em vez de acertar o próprio painel.
     try {
@@ -208,54 +211,47 @@
         }
       }
     } catch (e) {}
-    enviar('C|' + p.x + '|' + p.y + '|' + tituloJogo(), falha);
+    enviar('C|' + p.x + '|' + p.y + '|' + tituloJogo());
   }
 
-  function menuContexto(el, aoFalhar) {
-    const falha = typeof aoFalhar === 'function' ? aoFalhar : () => {
-      try { el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 })); } catch (e) {}
-    };
-    if (!W) { falha(); return; }
+  function menuContexto(el) {
+    if (!W) return;
     if (!jogoEmFoco()) return;
     const p = coordenadaElemento(el);
-    if (!p) { falha(); return; }
-    enviar('R|' + p.x + '|' + p.y + '|' + tituloJogo(), falha);
+    if (!p) return;
+    enviar('R|' + p.x + '|' + p.y + '|' + tituloJogo());
   }
 
   function cliquePonto(win, x, y, aoFalhar, botao) {
-    const falha = typeof aoFalhar === 'function' ? aoFalhar : () => {};
-    if (!W || !Number.isFinite(x) || !Number.isFinite(y)) { falha(); return; }
+    if (!W || !Number.isFinite(x) || !Number.isFinite(y)) return;
     if (!jogoEmFoco()) return;
     const p = paraTela(pontoNoTopo(win, x, y));
-    if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) { falha(); return; }
-    enviar((botao === 'right' ? 'R' : 'C') + '|' + p.x + '|' + p.y + '|' + tituloJogo(), falha);
+    if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) return;
+    enviar((botao === 'right' ? 'R' : 'C') + '|' + p.x + '|' + p.y + '|' + tituloJogo());
   }
 
-  function tecla(key, code, aoFalhar) {
-    const falha = typeof aoFalhar === 'function' ? aoFalhar : () => {};
+  function tecla(key, code) {
     const vk = virtualKey(key, code);
-    if (!W || !vk) { falha(); return; }
+    if (!W || !vk) return;
     if (!jogoEmFoco()) return;
     if (online !== false) focarFrameJogo();
-    enviar('K|' + vk + '|' + tituloJogo(), falha);
+    enviar('K|' + vk + '|' + tituloJogo());
   }
 
-  function teclaDown(key, code, aoFalhar) {
-    const falha = typeof aoFalhar === 'function' ? aoFalhar : () => {};
+  function teclaDown(key, code) {
     const vk = virtualKey(key, code);
-    if (!W || !vk) { falha(); return; }
+    if (!W || !vk) return;
     if (!jogoEmFoco()) return;
     if (online !== false) focarFrameJogo();
-    enviar('D|' + vk + '|' + tituloJogo(), falha);
+    enviar('D|' + vk + '|' + tituloJogo());
   }
 
-  function teclaUp(key, code, aoFalhar) {
-    const falha = typeof aoFalhar === 'function' ? aoFalhar : () => {};
+  function teclaUp(key, code) {
     const vk = virtualKey(key, code);
-    if (!W || !vk) { falha(); return; }
+    if (!W || !vk) return;
     if (!jogoEmFoco()) return;
     if (online !== false) focarFrameJogo();
-    enviar('U|' + vk + '|' + tituloJogo(), falha);
+    enviar('U|' + vk + '|' + tituloJogo());
   }
 
   // Aguarda uma condicao virar verdadeira, em polling curto, sem passar do timeout.
