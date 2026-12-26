@@ -116,7 +116,7 @@
             </div>
             <div id="arc-chefesxp-janela-op">
               <div class="sec">Horário dos chefes (Brasília)</div>
-              <p>Faixas gerais: usadas quando não há horário por nome de chefe abaixo. Nelas o bot procura os favoritos; fora delas, só farm, sem abrir a lista. Pode haver várias faixas por dia; todas vazias = chefes o dia todo. Aceita virar a meia-noite (22:00 às 02:00).</p>
+              <p>Faixas gerais: usadas quando não há horário por nome de chefe abaixo. Nelas o bot procura os favoritos; fora delas, só farm, sem abrir a lista. Pode haver várias faixas por dia; todas vazias = chefes o dia todo. Aceita virar a meia-noite (22:00 às 02:00). Digite no formato HH:MM — “2” vira 02:00 e “5:30” vira 05:30.</p>
               <div id="arc-chefesxp-faixas"></div>
               <button class="bt sec" id="arc-chefesxp-add-faixa" type="button">Adicionar faixa</button>
               <div class="sec">Horário por nome do chefe</div>
@@ -358,6 +358,22 @@
         $('arc-chefesxp-baixa-vida').checked = !!runtime.core?.cfg?.entrarBaixaVida;
         // 3.43.36: várias faixas de horário para os chefes e horário próprio por nome de chefe.
         const horaOk = v => /^([01]\d|2[0-3]):[0-5]\d$/.test(v || '');
+        // 3.43.38: aceita "2", "02", "2:3", "0230", "2h30" etc. e devolve "HH:MM". Evita o campo de
+        // hora nativo ficar em "02:--" (valor vazio) quando a pessoa digita só a hora sem os minutos.
+        const horaTexto = v => {
+            let s = String(v || '').trim().toLowerCase().replace(/\s+/g, '');
+            if (!s) return '';
+            s = s.replace('h', ':').replace('.', ':');
+            if (/^\d{1,2}$/.test(s)) { const h = +s; return h >= 0 && h <= 23 ? String(h).padStart(2, '0') + ':00' : ''; }
+            if (/^\d{3,4}$/.test(s)) {
+                const h = +s.slice(0, -2), m = +s.slice(-2);
+                return h <= 23 && m <= 59 ? String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0') : '';
+            }
+            const mm = s.match(/^(\d{1,2}):(\d{1,2})$/);
+            if (!mm) return '';
+            const h = +mm[1], m = +mm[2];
+            return h <= 23 && m <= 59 ? String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0') : '';
+        };
         const normalNome = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/★/g, '').replace(/\s+/g, ' ').trim();
         let faixasChefe = [];
         if (Array.isArray(cfg.chefesFaixas) && cfg.chefesFaixas.length) faixasChefe = cfg.chefesFaixas.map(f => ({ inicio: f.inicio, fim: f.fim }));
@@ -399,12 +415,17 @@
             const linhas = faixasChefe.length ? faixasChefe : [{ inicio: '', fim: '' }];
             linhas.forEach((f, i) => {
                 const row = doc.createElement('div'); row.className = 'lin arc-chefesxp-faixa';
-                const ini = doc.createElement('input'); ini.type = 'time'; ini.className = 'arc-chefesxp-ini'; ini.value = f.inicio || '';
-                const mudar = () => { sincronizarFaixasDoDom(); atualizarHiddenChefe(); };
-                ini.addEventListener('change', mudar); ini.addEventListener('input', mudar);
+                const campoHora = (cls, valor) => {
+                    const inp = doc.createElement('input'); inp.type = 'text'; inp.className = cls; inp.placeholder = 'HH:MM';
+                    inp.maxLength = 5; inp.setAttribute?.('inputmode', 'numeric'); inp.style.width = '64px'; inp.value = valor || '';
+                    const normalizar = () => { const h = horaTexto(inp.value); if (h) inp.value = h; };
+                    const mudar = () => { normalizar(); sincronizarFaixasDoDom(); atualizarHiddenChefe(); };
+                    inp.addEventListener('change', mudar); inp.addEventListener('blur', mudar); inp.addEventListener('input', () => { sincronizarFaixasDoDom(); atualizarHiddenChefe(); });
+                    return inp;
+                };
+                const ini = campoHora('arc-chefesxp-ini', f.inicio);
                 const ate = doc.createElement('span'); ate.textContent = 'às';
-                const fim = doc.createElement('input'); fim.type = 'time'; fim.className = 'arc-chefesxp-fim'; fim.value = f.fim || '';
-                fim.addEventListener('change', mudar); fim.addEventListener('input', mudar);
+                const fim = campoHora('arc-chefesxp-fim', f.fim);
                 const rem = doc.createElement('button'); rem.type = 'button'; rem.className = 'bt sec arc-chefesxp-remover'; rem.textContent = '✕';
                 rem.addEventListener('click', () => { sincronizarFaixasDoDom(); faixasChefe.splice(i, 1); desenharFaixasChefe(); });
                 row.appendChild(ini); row.appendChild(ate); row.appendChild(fim); row.appendChild(rem); box.appendChild(row);
@@ -420,11 +441,18 @@
                 nome.placeholder = 'Nome do chefe'; nome.setAttribute?.('list', 'arc-chefesxp-boss-nomes'); nome.value = b.nome || '';
                 const mudar = () => { sincronizarBossDoDom(); atualizarHiddenChefe(); };
                 nome.addEventListener('change', mudar); nome.addEventListener('input', mudar);
-                const ini = doc.createElement('input'); ini.type = 'time'; ini.className = 'arc-chefesxp-boss-ini'; ini.value = b.inicio || '';
-                ini.addEventListener('change', mudar); ini.addEventListener('input', mudar);
+                const campoHora = (cls, valor) => {
+                    const inp = doc.createElement('input'); inp.type = 'text'; inp.className = cls; inp.placeholder = 'HH:MM';
+                    inp.maxLength = 5; inp.setAttribute?.('inputmode', 'numeric'); inp.style.width = '64px'; inp.value = valor || '';
+                    const normalizar = () => { const h = horaTexto(inp.value); if (h) inp.value = h; };
+                    inp.addEventListener('change', () => { normalizar(); sincronizarBossDoDom(); atualizarHiddenChefe(); });
+                    inp.addEventListener('blur', () => { normalizar(); sincronizarBossDoDom(); atualizarHiddenChefe(); });
+                    inp.addEventListener('input', mudar);
+                    return inp;
+                };
+                const ini = campoHora('arc-chefesxp-boss-ini', b.inicio);
                 const ate = doc.createElement('span'); ate.textContent = 'às';
-                const fim = doc.createElement('input'); fim.type = 'time'; fim.className = 'arc-chefesxp-boss-fim'; fim.value = b.fim || '';
-                fim.addEventListener('change', mudar); fim.addEventListener('input', mudar);
+                const fim = campoHora('arc-chefesxp-boss-fim', b.fim);
                 const rem = doc.createElement('button'); rem.type = 'button'; rem.className = 'bt sec arc-chefesxp-boss-remover'; rem.textContent = '✕';
                 rem.addEventListener('click', () => { sincronizarBossDoDom(); bossChefe.splice(i, 1); desenharBossChefe(); });
                 row.appendChild(nome); row.appendChild(ini); row.appendChild(ate); row.appendChild(fim); row.appendChild(rem); box.appendChild(row);
@@ -435,9 +463,10 @@
             sincronizarFaixasDoDom();
             const out = [];
             for (const f of faixasChefe) {
-                const inicio = (f.inicio || '').trim(), fim = (f.fim || '').trim();
-                if (!inicio && !fim) continue;
-                if (!horaOk(inicio) || !horaOk(fim)) throw new Error('Preencha início e fim de cada faixa de horário dos chefes, ou apague a linha vazia.');
+                const brutoIni = (f.inicio || '').trim(), brutoFim = (f.fim || '').trim();
+                if (!brutoIni && !brutoFim) continue;
+                const inicio = horaTexto(brutoIni), fim = horaTexto(brutoFim);
+                if (!horaOk(inicio) || !horaOk(fim)) throw new Error('Preencha início e fim de cada faixa de horário dos chefes no formato HH:MM (ex.: 02:00 às 05:00), ou apague a linha vazia.');
                 out.push({ inicio, fim });
             }
             return out;
@@ -446,10 +475,11 @@
             sincronizarBossDoDom();
             const out = [], pos = new Map();
             for (const r of bossChefe) {
-                const nome = (r.nome || '').trim(), inicio = (r.inicio || '').trim(), fim = (r.fim || '').trim();
-                if (!nome && !inicio && !fim) continue;
+                const nome = (r.nome || '').trim(), brutoIni = (r.inicio || '').trim(), brutoFim = (r.fim || '').trim();
+                if (!nome && !brutoIni && !brutoFim) continue;
                 if (!nome) throw new Error('Diga o nome do chefe no horário por chefe (ou apague a linha vazia).');
-                if (!horaOk(inicio) || !horaOk(fim)) throw new Error('Preencha início e fim do horário de ' + nome + '.');
+                const inicio = horaTexto(brutoIni), fim = horaTexto(brutoFim);
+                if (!horaOk(inicio) || !horaOk(fim)) throw new Error('Preencha início e fim do horário de ' + nome + ' no formato HH:MM (ex.: 20:00 às 21:00).');
                 const chave = normalNome(nome);
                 if (pos.has(chave)) {
                     const alvo = out[pos.get(chave)];
@@ -584,7 +614,12 @@
                     builds: { ...cfg.builds, [$('arc-modo-escolha').value]: +$('arc-modo-build').value } });
                 runtime.encerrarAuditoria?.();
                 location.reload();
-            } catch (e) { $('arc-modo-mensagem').textContent = e.message; }
+            } catch (e) {
+                $('arc-modo-mensagem').textContent = e.message;
+                // 3.43.38: o Play/LIGADO não pode mais ficar preso "desligado" em silêncio se o Aplicar falhar.
+                try { localStorage.removeItem('arcCompletoAgendaRetomar'); } catch (_) {}
+                runtime.log?.('Modo: ' + e.message);
+            }
         });
         $('arc-modo-encerrar').addEventListener('click', () => {
             runtime.pausar();

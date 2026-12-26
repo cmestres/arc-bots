@@ -352,3 +352,29 @@ test('Gravação de rotina pausa o bot, recarrega e mantém o modo anterior',()=
         assert.equal(recargas,1);
     }finally{global.location=location;global.sessionStorage=sessionStorage;}
 });
+
+test('3.43.38: horários digitados como "2", "5:3", "0230" ou "11h45" viram HH:MM ao aplicar (inclusive no horário por chefe)', () => {
+    let h = painel(), recargas = 0;
+    const anterior = global.location; global.location = { reload() { recargas++; } };
+    const trocar = modo => { h.$('arc-modo-escolha').value = modo; h.$('arc-modos').listeners.change({ target: h.$('arc-modo-escolha') }); };
+    const faixa = i => h.$('arc-chefesxp-faixas').querySelectorAll('.arc-chefesxp-faixa')[i];
+    const boss = i => h.$('arc-chefesxp-boss-lista').querySelectorAll('.arc-chefesxp-boss')[i];
+    try {
+        trocar('chefesXP');
+        faixa(0).querySelector('.arc-chefesxp-ini').value = '2'; faixa(0).querySelector('.arc-chefesxp-fim').value = '5:30';
+        h.$('arc-chefesxp-add-faixa').click();
+        faixa(1).querySelector('.arc-chefesxp-ini').value = '0230'; faixa(1).querySelector('.arc-chefesxp-fim').value = '11h45';
+        h.$('arc-chefesxp-add-boss').click();
+        boss(0).querySelector('.arc-chefesxp-boss-nome').value = 'Lichmor';
+        boss(0).querySelector('.arc-chefesxp-boss-ini').value = '20'; boss(0).querySelector('.arc-chefesxp-boss-fim').value = '2130';
+        h.$('arc-modo-aplicar').click();
+        assert.equal(recargas, 1, h.$('arc-modo-mensagem').textContent);
+        const salvo = JSON.parse(h.valores.get(CHAVE));
+        assert.deepEqual(salvo.chefesFaixas, [{ inicio: '02:00', fim: '05:30' }, { inicio: '02:30', fim: '11:45' }]);
+        assert.deepEqual(salvo.chefesPorBoss, [{ nome: 'Lichmor', faixas: [{ inicio: '20:00', fim: '21:30' }] }]);
+        assert.equal(salvo.chefesInicio, '02:00'); assert.equal(salvo.chefesFim, '05:30');
+        // horário inválido de verdade continua recusado e explica o formato
+        faixa(0).querySelector('.arc-chefesxp-ini').value = '99'; h.$('arc-modo-aplicar').click();
+        assert.match(h.$('arc-modo-mensagem').textContent, /HH:MM/);
+    } finally { global.location = anterior; }
+});

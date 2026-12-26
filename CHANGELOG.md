@@ -2,6 +2,12 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.38
+
+- **Horários dos chefes aceitam digitação simples:** os campos de hora das faixas e do horário por chefe viraram texto com leitura flexível: `2` → `02:00`, `5` → `05:00`, `0230` → `02:30`, `11h45` → `11:45`, `20:30` → `20:30`. Antes o campo nativo podia ficar em `02:--` (sem os minutos), o valor chegava vazio ao bot e a faixa era recusada como incompleta.
+- **LIGADO/Play com alteração pendente agora inicia o bot:** ao clicar em ligar com um modo ou horário ainda não aplicado, o bot aplica a configuração, recarrega e **retoma ligado** sozinho (antes ficava desligado após o recarregamento, pedindo outro clique). Se a configuração pendente for inválida, o erro aparece também no log além da mensagem do painel, em vez de o bot ficar desligado sem explicação.
+- **Para atualizar:** atualize `arc-hardening/vtbox.js` (versão 3.43.38) no Tampermonkey, ou rode `python renomear.py` e recarregue a vtbox em `chrome://extensions`. Sem mudanças em builds, tiers, pontos, ouro ou no AHK/Linux.
+
 ## vtbox.js 3.43.37
 
 - **Chefes + Upar · horário por nome de chefe agora é exclusivo:** se houver pelo menos um chefe na lista **Horário por nome do chefe**, o bot procura **só os chefes assinalados**, cada um dentro das suas faixas. Na faixa dele, só entra nos assinalados que estão na hora; fora de todas as faixas, só farma e não abre a lista de chefes. Favoritos não assinalados ficam de fora e as faixas gerais não são usadas enquanto a lista por chefe existir. Sem horário por chefe, as faixas gerais continuam valendo (vazio = dia todo).

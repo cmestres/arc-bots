@@ -255,6 +255,9 @@
         // 3.43.36: clique DOM no próprio botão (síncrono e sem depender da coordenada do painel/AHK).
         // Antes o clique físico podia cair fora do botão quando o painel estava rolado, e o modo
         // pendente ficava preso: cada LIGADO pausava e recarregava de novo, voltando ao modo salvo.
+        // 3.43.38: quem clicou em LIGADO/Play quer o bot rodando; o recarregamento retoma sozinho
+        // (se o Aplicar falhar na validação, o painel limpa a marca e mostra o erro no log).
+        try { localStorage.setItem('arcCompletoAgendaRetomar', '1'); } catch (_) {}
         aplicar.click();
         return true;
     }
