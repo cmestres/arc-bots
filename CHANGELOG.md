@@ -2,6 +2,11 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.57
+
+- **Correção efetiva do minimizar:** o listener de restaurar do cabeçalho ignorava o clique no botão minimizar (antes o mesmo clique ligava e desligava o modo minimizado na hora).
+- **Para atualizar:** atualize `arc-hardening/vtbox.js` (versão 3.43.57) no Tampermonkey, ou rode `python renomear.py` e recarregue a vtbox em `chrome://extensions`.
+
 ## vtbox.js 3.43.56
 
 - **Minimizar com o bot ligado:** o clique no botão de minimizar não é mais desfeito pelo clique de restaurar do cabeçalho; o painel minimiza para o ícone normalmente.

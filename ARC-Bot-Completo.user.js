@@ -4204,8 +4204,9 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         if (a.dataset.p === 'rel') desenharRelatorio();
     });
     // 3.43.50: minimizado (só o ícone) — clicar no ícone restaura, inclusive no Bot Completo.
-    painel.querySelector('.cab')?.addEventListener('click', () => {
+    painel.querySelector('.cab')?.addEventListener('click', (e) => {
         if (!painel.classList.contains('min')) return;
+        if (e.target.closest?.('#arcbot-min, #arcbot-liga')) return; // 3.43.56: não desfaz o próprio clique de minimizar
         painel.classList.remove('min'); try { localStorage.setItem('arcBotMin', ''); } catch (_) {}
     });
     if (RT && globalThis.ARCCompletoPainel) globalThis.ARCCompletoPainel.montar(painel);
@@ -4213,8 +4214,9 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         $('arcbot-min').addEventListener('click', () => { painel.classList.toggle('min'); localStorage.setItem('arcBotMin', painel.classList.contains('min') ? '1' : ''); });
         if (localStorage.getItem('arcBotMin')) painel.classList.add('min');
         // 3.43.50: minimizado mostra só o ícone; clicar no ícone restaura o painel.
-        painel.querySelector('.cab')?.addEventListener('click', () => {
+        painel.querySelector('.cab')?.addEventListener('click', (e) => {
             if (!painel.classList.contains('min')) return;
+            if (e.target.closest?.('#arcbot-min, #arcbot-liga')) return;
             painel.classList.remove('min'); localStorage.setItem('arcBotMin', '');
         });
         (() => {

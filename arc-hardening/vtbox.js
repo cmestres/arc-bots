@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.43.56
+// @version      3.43.57
 // @updateURL    https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @downloadURL  https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
@@ -130,7 +130,7 @@
     };
   }
   if (typeof GM_info === 'undefined') {
-    window.GM_info = { script: { name: 'vtbox', version: '3.43.56' }, scriptHandler: 'extension' };
+    window.GM_info = { script: { name: 'vtbox', version: '3.43.57' }, scriptHandler: 'extension' };
   }
   if (typeof unsafeWindow === 'undefined') {
     window.unsafeWindow = window;
@@ -4328,8 +4328,9 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         if (a.dataset.p === 'rel') desenharRelatorio();
     });
     // 3.43.50: minimizado (só o ícone) — clicar no ícone restaura, inclusive no Bot Completo.
-    painel.querySelector('.cab')?.addEventListener('click', () => {
+    painel.querySelector('.cab')?.addEventListener('click', (e) => {
         if (!painel.classList.contains('min')) return;
+        if (e.target.closest?.('#vtbox-min, #vtbox-liga')) return; // 3.43.56: não desfaz o próprio clique de minimizar
         painel.classList.remove('min'); try { localStorage.setItem('vtMin', ''); } catch (_) {}
     });
     if (RT && globalThis.ARCCompletoPainel) globalThis.ARCCompletoPainel.montar(painel);
@@ -4337,8 +4338,9 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         $('vtbox-min').addEventListener('click', () => { painel.classList.toggle('min'); localStorage.setItem('vtMin', painel.classList.contains('min') ? '1' : ''); });
         if (localStorage.getItem('vtMin')) painel.classList.add('min');
         // 3.43.50: minimizado mostra só o ícone; clicar no ícone restaura o painel.
-        painel.querySelector('.cab')?.addEventListener('click', () => {
+        painel.querySelector('.cab')?.addEventListener('click', (e) => {
             if (!painel.classList.contains('min')) return;
+            if (e.target.closest?.('#vtbox-min, #vtbox-liga')) return;
             painel.classList.remove('min'); localStorage.setItem('vtMin', '');
         });
         (() => {
@@ -15129,7 +15131,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.43.56';
+    const VERSAO = '3.43.57';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',
