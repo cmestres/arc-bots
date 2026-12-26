@@ -116,11 +116,11 @@
             </div>
             <div id="arc-chefesxp-janela-op">
               <div class="sec">Horário dos chefes (Brasília)</div>
-              <p>Faixas em que o bot procura chefes. Fora delas, só farm, sem abrir a lista. Pode haver várias faixas por dia; todas vazias = chefes o dia todo. Aceita virar a meia-noite (22:00 às 02:00).</p>
+              <p>Faixas gerais: usadas quando não há horário por nome de chefe abaixo. Nelas o bot procura os favoritos; fora delas, só farm, sem abrir a lista. Pode haver várias faixas por dia; todas vazias = chefes o dia todo. Aceita virar a meia-noite (22:00 às 02:00).</p>
               <div id="arc-chefesxp-faixas"></div>
               <button class="bt sec" id="arc-chefesxp-add-faixa" type="button">Adicionar faixa</button>
               <div class="sec">Horário por nome do chefe</div>
-              <p>Opcional. O chefe com horário próprio é procurado só nas faixas dele, mesmo fora da janela geral; os outros seguem a janela geral. Para mais de uma faixa do mesmo chefe, adicione uma linha para cada uma.</p>
+              <p>Se houver qualquer chefe aqui, <b>só os assinalados</b> são procurados, cada um dentro das suas faixas: na faixa de um chefe, o bot entra só nos chefes assinalados que estiverem na hora; fora de todas as faixas, só farma sem abrir a lista (as faixas gerais acima não são usadas). Chefes favoritos não listados ficam de fora. Para mais de uma faixa do mesmo chefe, adicione uma linha para cada uma.</p>
               <div id="arc-chefesxp-boss-lista"></div>
               <button class="bt sec" id="arc-chefesxp-add-boss" type="button">Adicionar horário por chefe</button>
               <datalist id="arc-chefesxp-boss-nomes"></datalist>

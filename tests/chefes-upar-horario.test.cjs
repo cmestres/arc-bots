@@ -119,7 +119,7 @@ test('3.43.36: várias faixas por dia (com virada da meia-noite) e faixa igual a
     assert.equal(dentroJanelaChefes(normalizarConfig({ chefesFaixas: [] }), hora(3)), true);
 });
 
-test('3.43.36: horário por nome do chefe manda no chefe dele e não interfere nos demais', () => {
+test('3.43.37: com horário por nome de chefe, só os assinalados entram — na faixa deles; fora, só farm', () => {
     const cfg = normalizarConfig({ chefesFaixas: [{ inicio: '10:00', fim: '12:00' }], chefesPorBoss: [
         { nome: 'Lichmor', faixas: [{ inicio: '20:00', fim: '21:00' }, { inicio: '23:00', fim: '23:30' }] },
         { nome: 'Vulkaris', faixas: [{ inicio: '11:00', fim: '13:00' }] },
@@ -133,18 +133,27 @@ test('3.43.36: horário por nome do chefe manda no chefe dele e não interfere n
     assert.equal(chefeNaJanelaChefes(cfg, 'Lichmór', hora(8, 10)), true);
     assert.equal(chefeNaJanelaChefes(cfg, 'Vulkaris', hora(11, 30)), true);
     assert.equal(chefeNaJanelaChefes(cfg, 'Vulkaris', hora(12, 30)), true, 'a faixa própria pode passar da janela geral');
-    assert.equal(chefeNaJanelaChefes(cfg, 'Vulkaris', hora(10, 30)), false, 'a faixa própria substitui a geral para ele');
-    assert.equal(chefeNaJanelaChefes(cfg, 'Outro Chefe', hora(10, 30)), true, 'sem faixa própria segue a janela geral');
+    assert.equal(chefeNaJanelaChefes(cfg, 'Vulkaris', hora(10, 30)), false, 'antes da faixa dele fica só farm');
+    assert.equal(chefeNaJanelaChefes(cfg, 'Outro Chefe', hora(10, 30)), false, 'não assinalado fica de fora mesmo na janela geral');
     assert.equal(chefeNaJanelaChefes(cfg, 'Outro Chefe', hora(20, 15)), false);
-    // a lista abre se a janela geral OU alguma faixa própria está aberta
+    // a lista só abre se algum chefe assinalado está na faixa dele agora (a janela geral é ignorada)
+    assert.equal(procurarChefesAgoraEm(cfg, hora(10, 30)), false);
+    assert.equal(procurarChefesAgoraEm(cfg, hora(11, 30)), true);
     assert.equal(procurarChefesAgoraEm(cfg, hora(15)), false);
     assert.equal(procurarChefesAgoraEm(cfg, hora(20, 15)), true);
     assert.equal(procurarChefesAgoraEm(cfg, hora(8, 10)), true);
-    // sem janela geral, um chefe com faixa própria continua funcionando fora dela
+    // apenas um chefe assinalado: os demais favoritos não são procurados
     const soBoss = normalizarConfig({ chefesPorBoss: [{ nome: 'Lichmor', faixas: [{ inicio: '20:00', fim: '21:00' }] }] });
-    assert.equal(chefeNaJanelaChefes(soBoss, 'Outro', hora(15)), true);
+    assert.equal(chefeNaJanelaChefes(soBoss, 'Outro', hora(15)), false);
     assert.equal(chefeNaJanelaChefes(soBoss, 'Lichmor', hora(15)), false);
     assert.equal(chefeNaJanelaChefes(soBoss, 'Lichmor', hora(20, 30)), true);
+    assert.equal(procurarChefesAgoraEm(soBoss, hora(15)), false);
+    assert.equal(procurarChefesAgoraEm(soBoss, hora(20, 30)), true);
+    // sem horário por chefe, as faixas gerais continuam valendo (vazio = dia todo)
+    const geral = normalizarConfig({ chefesFaixas: [{ inicio: '07:00', fim: '09:00' }] });
+    assert.equal(chefeNaJanelaChefes(geral, 'Outro', hora(8)), true);
+    assert.equal(chefeNaJanelaChefes(geral, 'Outro', hora(10)), false);
+    assert.equal(chefeNaJanelaChefes(normalizarConfig({}), 'Outro', hora(3)), true);
 });
 
 test('3.43.36: runtime expõe chefeNaJanela e mantém o comportamento antigo de chefesInicio/Fim', () => {
@@ -154,8 +163,10 @@ test('3.43.36: runtime expõe chefeNaJanela e mantém o comportamento antigo de 
     assert.equal(r.chefeNaJanela('Lichmor', hora(10)), false);
     assert.equal(r.chefeNaJanela('Lichmor', hora(20, 30)), true);
     assert.equal(r.chefeNaJanela('Outro', hora(10)), false);
+    assert.equal(r.chefeNaJanela('Outro', hora(8)), false, 'com horário por chefe, não assinalado não entra');
     assert.equal(r.procurarChefesAgora(hora(20, 30)), true);
     assert.equal(r.procurarChefesAgora(hora(10)), false);
+    assert.equal(r.procurarChefesAgora(hora(8)), false, 'janela geral ignorada quando há horário por chefe');
     // salvar só o par antigo reescreve a faixa única
     r.registrarCore({ cfg: { ligado: true }, bloqueado: () => false, pausar() {}, log() {}, status() {}, emEncontro: () => false });
     r.salvar({ chefesInicio: '08:30', chefesFim: '13:00' });

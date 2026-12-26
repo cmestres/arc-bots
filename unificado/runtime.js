@@ -79,18 +79,25 @@
             : (config.chefesInicio && config.chefesFim ? [{ inicio: config.chefesInicio, fim: config.chefesFim }] : []);
         return dentroFaixasChefes(faixas, data);
     }
-    // 3.43.36: horário por nome do chefe. A faixa própria manda para aquele chefe;
-    // sem faixa própria, ele segue a janela geral.
+    // 3.43.37: horário por nome do chefe. Quando há qualquer horário por chefe, SÓ os chefes
+    // assinalados são procurados — cada um dentro das suas faixas. Chefe não assinalado fica de
+    // fora (mesmo na janela geral) e, fora de todas as faixas deles, o bot só farma. Sem horário
+    // por chefe, valem as faixas gerais (vazio = dia todo).
     function chefeNaJanelaChefes(config, nome, data = new Date()) {
-        const chave = nomeChefeNormal(nome);
-        const proprio = chave && (config.chefesPorBoss || []).find(b => nomeChefeNormal(b.nome) === chave);
-        if (proprio) return dentroFaixasChefes(proprio.faixas, data);
+        const lista = config.chefesPorBoss || [];
+        if (lista.length) {
+            const chave = nomeChefeNormal(nome);
+            const proprio = chave && lista.find(b => nomeChefeNormal(b.nome) === chave);
+            return proprio ? dentroFaixasChefes(proprio.faixas, data) : false;
+        }
         return dentroJanelaChefes(config, data);
     }
-    // Abre a lista se a janela geral está aberta ou se algum chefe tem faixa própria aberta agora.
+    // Abre a lista se há algum chefe assinalado na faixa dele agora (ou, sem horário por chefe,
+    // se a janela geral está aberta).
     function procurarChefesAgoraEm(config, data = new Date()) {
-        if (dentroJanelaChefes(config, data)) return true;
-        return (config.chefesPorBoss || []).some(b => dentroFaixasChefes(b.faixas, data));
+        const lista = config.chefesPorBoss || [];
+        if (lista.length) return lista.some(b => dentroFaixasChefes(b.faixas, data));
+        return dentroJanelaChefes(config, data);
     }
     function normalizarConfig(valor = {}) {
         const bruto = valor.nivelMaxMinerio;

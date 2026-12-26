@@ -1262,18 +1262,25 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             : (config.chefesInicio && config.chefesFim ? [{ inicio: config.chefesInicio, fim: config.chefesFim }] : []);
         return dentroFaixasChefes(faixas, data);
     }
-    // 3.43.36: horário por nome do chefe. A faixa própria manda para aquele chefe;
-    // sem faixa própria, ele segue a janela geral.
+    // 3.43.37: horário por nome do chefe. Quando há qualquer horário por chefe, SÓ os chefes
+    // assinalados são procurados — cada um dentro das suas faixas. Chefe não assinalado fica de
+    // fora (mesmo na janela geral) e, fora de todas as faixas deles, o bot só farma. Sem horário
+    // por chefe, valem as faixas gerais (vazio = dia todo).
     function chefeNaJanelaChefes(config, nome, data = new Date()) {
-        const chave = nomeChefeNormal(nome);
-        const proprio = chave && (config.chefesPorBoss || []).find(b => nomeChefeNormal(b.nome) === chave);
-        if (proprio) return dentroFaixasChefes(proprio.faixas, data);
+        const lista = config.chefesPorBoss || [];
+        if (lista.length) {
+            const chave = nomeChefeNormal(nome);
+            const proprio = chave && lista.find(b => nomeChefeNormal(b.nome) === chave);
+            return proprio ? dentroFaixasChefes(proprio.faixas, data) : false;
+        }
         return dentroJanelaChefes(config, data);
     }
-    // Abre a lista se a janela geral está aberta ou se algum chefe tem faixa própria aberta agora.
+    // Abre a lista se há algum chefe assinalado na faixa dele agora (ou, sem horário por chefe,
+    // se a janela geral está aberta).
     function procurarChefesAgoraEm(config, data = new Date()) {
-        if (dentroJanelaChefes(config, data)) return true;
-        return (config.chefesPorBoss || []).some(b => dentroFaixasChefes(b.faixas, data));
+        const lista = config.chefesPorBoss || [];
+        if (lista.length) return lista.some(b => dentroFaixasChefes(b.faixas, data));
+        return dentroJanelaChefes(config, data);
     }
     function normalizarConfig(valor = {}) {
         const bruto = valor.nivelMaxMinerio;
@@ -14007,11 +14014,11 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             </div>
             <div id="arc-chefesxp-janela-op">
               <div class="sec">Horário dos chefes (Brasília)</div>
-              <p>Faixas em que o bot procura chefes. Fora delas, só farm, sem abrir a lista. Pode haver várias faixas por dia; todas vazias = chefes o dia todo. Aceita virar a meia-noite (22:00 às 02:00).</p>
+              <p>Faixas gerais: usadas quando não há horário por nome de chefe abaixo. Nelas o bot procura os favoritos; fora delas, só farm, sem abrir a lista. Pode haver várias faixas por dia; todas vazias = chefes o dia todo. Aceita virar a meia-noite (22:00 às 02:00).</p>
               <div id="arc-chefesxp-faixas"></div>
               <button class="bt sec" id="arc-chefesxp-add-faixa" type="button">Adicionar faixa</button>
               <div class="sec">Horário por nome do chefe</div>
-              <p>Opcional. O chefe com horário próprio é procurado só nas faixas dele, mesmo fora da janela geral; os outros seguem a janela geral. Para mais de uma faixa do mesmo chefe, adicione uma linha para cada uma.</p>
+              <p>Se houver qualquer chefe aqui, <b>só os assinalados</b> são procurados, cada um dentro das suas faixas: na faixa de um chefe, o bot entra só nos chefes assinalados que estiverem na hora; fora de todas as faixas, só farma sem abrir a lista (as faixas gerais acima não são usadas). Chefes favoritos não listados ficam de fora. Para mais de uma faixa do mesmo chefe, adicione uma linha para cada uma.</p>
               <div id="arc-chefesxp-boss-lista"></div>
               <button class="bt sec" id="arc-chefesxp-add-boss" type="button">Adicionar horário por chefe</button>
               <datalist id="arc-chefesxp-boss-nomes"></datalist>

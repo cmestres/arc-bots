@@ -2,6 +2,11 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.37
+
+- **Chefes + Upar · horário por nome de chefe agora é exclusivo:** se houver pelo menos um chefe na lista **Horário por nome do chefe**, o bot procura **só os chefes assinalados**, cada um dentro das suas faixas. Na faixa dele, só entra nos assinalados que estão na hora; fora de todas as faixas, só farma e não abre a lista de chefes. Favoritos não assinalados ficam de fora e as faixas gerais não são usadas enquanto a lista por chefe existir. Sem horário por chefe, as faixas gerais continuam valendo (vazio = dia todo).
+- **Para atualizar:** atualize `arc-hardening/vtbox.js` (versão 3.43.37) no Tampermonkey, ou rode `python renomear.py` e recarregue a vtbox em `chrome://extensions`. Sem mudanças em builds, tiers, pontos, ouro ou no AHK/Linux.
+
 ## vtbox.js 3.43.36
 
 - **Chefes + Upar: várias faixas de horário:** em **Modo → Função → Chefes + Upar**, o horário dos chefes agora aceita **várias faixas por dia** (adicionar/remover linhas), cada uma aceitando virar a meia-noite; sem faixas, vale o dia todo. Configurações antigas (início/fim simples) continuam valendo e são lidas como uma faixa.
