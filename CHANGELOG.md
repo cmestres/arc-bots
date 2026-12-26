@@ -2,6 +2,11 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.39
+
+- **CAPTCHA: bot volta a ligar depois de resolver:** o observador de CAPTCHA automático pausava o bot ao detectar o desafio e tentava religar com um clique físico único no botão LIGADO; se esse clique fosse perdido (janela sem foco/transição de arena), o bot ficava desligado após o CAPTCHA. Agora ele confere o estado do botão e, se o clique físico não ligar em 0,9 s, usa o clique direto no botão.
+- **Para atualizar:** atualize `arc-hardening/vtbox.js` (versão 3.43.39) no Tampermonkey, ou rode `python renomear.py` e recarregue a vtbox em `chrome://extensions`. Sem mudanças em builds, tiers, pontos, ouro ou no AHK/Linux.
+
 ## vtbox.js 3.43.38
 
 - **Horários dos chefes aceitam digitação simples:** os campos de hora das faixas e do horário por chefe viraram texto com leitura flexível: `2` → `02:00`, `5` → `05:00`, `0230` → `02:30`, `11h45` → `11:45`, `20:30` → `20:30`. Antes o campo nativo podia ficar em `02:--` (sem os minutos), o valor chegava vazio ao bot e a faixa era recusada como incompleta.

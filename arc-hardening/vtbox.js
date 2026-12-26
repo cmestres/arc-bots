@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.43.38
+// @version      3.43.39
 // @updateURL    https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @downloadURL  https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
@@ -130,7 +130,7 @@
     };
   }
   if (typeof GM_info === 'undefined') {
-    window.GM_info = { script: { name: 'vtbox', version: '3.43.38' }, scriptHandler: 'extension' };
+    window.GM_info = { script: { name: 'vtbox', version: '3.43.39' }, scriptHandler: 'extension' };
   }
   if (typeof unsafeWindow === 'undefined') {
     window.unsafeWindow = window;
@@ -10990,6 +10990,18 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         cliqueDoObservador = false;
         return !!botao && !botao.classList.contains('on');
     }
+    // 3.43.39: depois do CAPTCHA o bot precisa voltar ligado. O clique físico pode ser perdido
+    // (janela sem foco/transição de arena), então confere e, se preciso, usa o clique direto.
+    async function retomarBot() {
+        const ligado = () => !!document.getElementById('vtbox-liga')?.classList.contains('on');
+        if (ligado()) return true;
+        const b = document.getElementById('vtbox-liga');
+        if (b) VTAHK.clique(b);
+        if (await VTAHK.aguardar(ligado, 900)) return true;
+        const el = document.getElementById('vtbox-liga');
+        if (el && !el.classList.contains('on')) el.click();
+        return await VTAHK.aguardar(ligado, 600);
+    }
     function mostrar(mensagem) {
         if (statusEl && statusEl.textContent !== mensagem) statusEl.textContent = mensagem;
         if (pausaEl) {
@@ -11007,8 +11019,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         if (controlarBot) {
             if (run.pausado) pararBot();
             else if (run.estado === 'rodando' && !detectarCaptcha(document)) {
-                const b = document.getElementById('vtbox-liga');
-                if (b && !b.classList.contains('on')) VTAHK.clique(b);
+                retomarBot();
             }
         }
         mostrar(run.pausado ? 'Pausado pelo operador. Use Retomar ou o botão do Bot de Chefes.' : 'Ensaio retomado.');
@@ -11393,8 +11404,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                     if (run.modo === 'automatico') {
                         run.estado = 'rodando';
                         registrar('retomada_do_bot');
-                        const b = document.getElementById('vtbox-liga');
-                        if (b && !b.classList.contains('on')) VTAHK.clique(b);
+                        retomarBot();
                     }
                     persistir();
                 }
@@ -14741,7 +14751,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.43.38';
+    const VERSAO = '3.43.39';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',

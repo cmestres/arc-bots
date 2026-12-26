@@ -10866,6 +10866,18 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         cliqueDoObservador = false;
         return !!botao && !botao.classList.contains('on');
     }
+    // 3.43.39: depois do CAPTCHA o bot precisa voltar ligado. O clique físico pode ser perdido
+    // (janela sem foco/transição de arena), então confere e, se preciso, usa o clique direto.
+    async function retomarBot() {
+        const ligado = () => !!document.getElementById('arcbot-liga')?.classList.contains('on');
+        if (ligado()) return true;
+        const b = document.getElementById('arcbot-liga');
+        if (b) VTAHK.clique(b);
+        if (await VTAHK.aguardar(ligado, 900)) return true;
+        const el = document.getElementById('arcbot-liga');
+        if (el && !el.classList.contains('on')) el.click();
+        return await VTAHK.aguardar(ligado, 600);
+    }
     function mostrar(mensagem) {
         if (statusEl && statusEl.textContent !== mensagem) statusEl.textContent = mensagem;
         if (pausaEl) {
@@ -10883,8 +10895,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         if (controlarBot) {
             if (run.pausado) pararBot();
             else if (run.estado === 'rodando' && !detectarCaptcha(document)) {
-                const b = document.getElementById('arcbot-liga');
-                if (b && !b.classList.contains('on')) VTAHK.clique(b);
+                retomarBot();
             }
         }
         mostrar(run.pausado ? 'Pausado pelo operador. Use Retomar ou o botão do Bot de Chefes.' : 'Ensaio retomado.');
@@ -11269,8 +11280,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                     if (run.modo === 'automatico') {
                         run.estado = 'rodando';
                         registrar('retomada_do_bot');
-                        const b = document.getElementById('arcbot-liga');
-                        if (b && !b.classList.contains('on')) VTAHK.clique(b);
+                        retomarBot();
                     }
                     persistir();
                 }
