@@ -2,6 +2,11 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.40
+
+- **Mercador de Skins (roleta) fecha sozinho:** a janela **“Mercador de Skins · Roleta”** (`#rskBox`) aparece de vez em quando por cima do jogo e o bot ficava travado porque não a fechava. Agora, em qualquer modo, o bot clica no **✕** dela assim que aparece (e tenta de novo se a roleta ainda estiver girando, quando o jogo ignora o fechar). Registra “Fechei o Mercador de Skins” no log ao fechar.
+- **Para atualizar:** atualize `arc-hardening/vtbox.js` (versão 3.43.40) no Tampermonkey, ou rode `python renomear.py` e recarregue a vtbox em `chrome://extensions`. Sem mudanças em builds, tiers, pontos, ouro ou no AHK/Linux.
+
 ## vtbox.js 3.43.39
 
 - **CAPTCHA: bot volta a ligar depois de resolver:** o observador de CAPTCHA automático pausava o bot ao detectar o desafio e tentava religar com um clique físico único no botão LIGADO; se esse clique fosse perdido (janela sem foco/transição de arena), o bot ficava desligado após o CAPTCHA. Agora ele confere o estado do botão e, se o clique físico não ligar em 0,9 s, usa o clique direto no botão.

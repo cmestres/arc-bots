@@ -2810,9 +2810,24 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         }
         return false;
     }
+    // 3.43.40: a janela "Mercador de Skins · Roleta" (#rskBox) aparece sozinha (evento/giro grátis)
+    // e fica por cima das outras janelas, travando os cliques do bot. Fecha pelo ✕ (.rk-x);
+    // enquanto a roleta está girando o jogo ignora o fechar, então tenta de novo no próximo ciclo.
+    function dispensarMercadorSkins(doc) {
+        const box = doc.querySelector?.('#rskBox');
+        if (!box || !visivel(box)) return false;
+        const x = box.querySelector('.rk-x');
+        if (!x || !visivel(x)) return false;
+        VTAHK.clique(x);
+        setTimeout(() => {
+            if ((!box.isConnected || !visivel(box)) && pode('log-mercador', 8000)) evento('Fechei o Mercador de Skins');
+        }, 450);
+        return true;
+    }
     function fecharPopups() {
         if(!cfg.ligado||captchaDesde||!pode('fechar-cupom',500))return;
         try {
+            if(dispensarMercadorSkins(document))return;
             if(dispensarCupom(document))return;
             for(const f of document.querySelectorAll('iframe')){
                 try{if(f.contentDocument&&dispensarCupom(f.contentDocument))return;}catch{}

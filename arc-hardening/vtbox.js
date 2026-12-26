@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.43.39
+// @version      3.43.40
 // @updateURL    https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @downloadURL  https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
@@ -130,7 +130,7 @@
     };
   }
   if (typeof GM_info === 'undefined') {
-    window.GM_info = { script: { name: 'vtbox', version: '3.43.39' }, scriptHandler: 'extension' };
+    window.GM_info = { script: { name: 'vtbox', version: '3.43.40' }, scriptHandler: 'extension' };
   }
   if (typeof unsafeWindow === 'undefined') {
     window.unsafeWindow = window;
@@ -2934,9 +2934,24 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         }
         return false;
     }
+    // 3.43.40: a janela "Mercador de Skins · Roleta" (#rskBox) aparece sozinha (evento/giro grátis)
+    // e fica por cima das outras janelas, travando os cliques do bot. Fecha pelo ✕ (.rk-x);
+    // enquanto a roleta está girando o jogo ignora o fechar, então tenta de novo no próximo ciclo.
+    function dispensarMercadorSkins(doc) {
+        const box = doc.querySelector?.('#rskBox');
+        if (!box || !visivel(box)) return false;
+        const x = box.querySelector('.rk-x');
+        if (!x || !visivel(x)) return false;
+        VTAHK.clique(x);
+        setTimeout(() => {
+            if ((!box.isConnected || !visivel(box)) && pode('log-mercador', 8000)) evento('Fechei o Mercador de Skins');
+        }, 450);
+        return true;
+    }
     function fecharPopups() {
         if(!cfg.ligado||captchaDesde||!pode('fechar-cupom',500))return;
         try {
+            if(dispensarMercadorSkins(document))return;
             if(dispensarCupom(document))return;
             for(const f of document.querySelectorAll('iframe')){
                 try{if(f.contentDocument&&dispensarCupom(f.contentDocument))return;}catch{}
@@ -14751,7 +14766,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.43.39';
+    const VERSAO = '3.43.40';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',

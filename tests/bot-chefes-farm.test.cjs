@@ -148,7 +148,7 @@ function bot({ config = {}, sorteio = false, busy = false, hp = 30, mp = 100, re
         registrarEntradaBaixaVida, confirmarEntradaBaixaVida, entradaBaixaVida: () => entradaBaixaVida,
         acompanharLuta, fecharLuta, atualizarPainel, desenharRelatorio, garantirAutomatico, rel: () => rel,
         infoItem, destinoVenda, perfilVendaAtual, definirPerfilVendas,
-        checarEvolucaoTier, evoluirTier, evoluirTierSeNecessario, deveEvoluirTier, ultimoEvento: () => ultimoEvento,
+        checarEvolucaoTier, evoluirTier, evoluirTierSeNecessario, deveEvoluirTier, ultimoEvento: () => ultimoEvento, fecharPopups,
         isBusy: () => comprando, setBusy: (v) => { comprando = v; }, setSearch: (fn) => { procurarChefe = fn; }, TICK_MS, SKILL_GAP_MS };
     })();`), context);
     context.api.setBusy(busy);
@@ -1182,4 +1182,21 @@ test('evolução fica de fora no Evento, Dungeon, Pesca e Mineração', () => {
         const h = bot({ runtime, evo: { nivel: 200, tier: 2, max: 200 } });
         assert.equal(h.api.deveEvoluirTier(), true, modo);
     }
+});
+
+test('3.43.40: fecha a janela do Mercador de Skins (roleta) que aparece por cima do jogo', () => {
+    const h = bot();
+    const box = h.el('rskBox'), x = h.el('rk-x', '✕');
+    let fechou = false;
+    box.querySelector = sel => sel === '.rk-x' ? x : null;
+    x.click = () => { h.s.clicks.push('rk-x'); fechou = true; };
+    const q = h.document.querySelector;
+    h.document.querySelector = sel => sel === '#rskBox' ? (fechou ? null : box) : q(sel);
+    h.s.now += 1000;
+    h.api.fecharPopups();
+    assert.ok(h.s.clicks.includes('rk-x'), 'clicou no ✕ da roleta');
+    // depois de fechada, não clica de novo
+    h.s.now += 600; h.s.clicks = [];
+    h.api.fecharPopups();
+    assert.ok(!h.s.clicks.includes('rk-x'));
 });
