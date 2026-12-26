@@ -3038,7 +3038,18 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     const cacadaHabilitada = () => cfg.cacada && !emDungeon();
     async function ligarCac() {
         if (!cacadaHabilitada() || !manutencaoPermitida()) return false;
-        if (!paineisCac().some(visivel)) { clicar(document.querySelector('.rtp-it[data-k="cacada"]')); await espera(1000); }
+        if (!paineisCac().some(visivel)) {
+            // 3.43.61: no HUD atual o item Caçada só fica visível com o Menu de Funções aberto.
+            const selCacada = '.rtp-it[data-k="cacada"], .rtp-it.rtp-cacada';
+            let btnCac = document.querySelector(selCacada);
+            if (!visivel(btnCac)) {
+                const menu = todos('button.rtp-menu').find(visivel);
+                if (menu) { clicar(menu); await espera(700); }
+                for (let i = 0; i < 4 && !visivel(btnCac); i++) { await espera(300); btnCac = document.querySelector(selCacada); }
+            }
+            if (btnCac && visivel(btnCac)) clicar(btnCac);
+            await espera(1000);
+        }
         const novamente = resultadoCac();
         if (novamente && cacadaHabilitada() && manutencaoPermitida()) {
             if (novamente.disabled) return false;
@@ -3145,7 +3156,11 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         if (!cacadaHabilitada() || comprando) return;
         cuidandoOndas = true;
         comprando = true;               // pausa o laço enquanto mexe na janela da Caçada
-        try { await cuidarDaCacada(); } catch (e) { if (e.name !== 'ArcPausa') console.error('[ARC bot] caçada', e); } finally { cuidandoOndas = false; comprando = false; }
+        try { await cuidarDaCacada(); } catch (e) { if (e.name !== 'ArcPausa') console.error('[ARC bot] caçada', e); } finally {
+            cuidandoOndas = false; comprando = false;
+            // Se não conseguiu deixar a Caçada ativa (ex.: HUD ainda carregando), tenta de novo em 10 s em vez de 60 s.
+            if (cacadaHabilitada() && !lerCac().ativa) ultimo['cacada'] = Date.now() - 50000;
+        }
     }
 
     // ===================== VENDAS (v2.0) =====================
@@ -3617,7 +3632,9 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         }
         fecharPopups();
         if (RT && modoGlobal() && !RT.prepararModo()) return;
-        if (cfg.cacada && !comprando && (!RT || ['upar', 'globais', 'mapa'].includes(RT.atividadeAtual())) &&
+        // 3.43.61: modos combinados (Chefes + Upar/Mineração/Pescaria/Dungeon) também retomam a Caçada
+        // na tela "Você caiu!"; antes só upar/globais/mapa clicavam em "Caçar de novo" e o bot ficava parado.
+        if (cfg.cacada && !comprando && (!RT || ['upar', 'globais', 'mapa', 'chefesXP', 'chefesMineracao', 'chefesPesca', 'chefesDungeon'].includes(RT.atividadeAtual())) &&
             resultadoCac() && manutencaoPermitida() && !RT?.emEncontro() && pode('retomar-ondas', 12000)) rodarCacada();
         // Também cuida do HP no sorteio, na espera e durante as tarefas assíncronas.
         try { vigiarVida(); } catch (e) { console.error('[ARC bot] poções', e); }
@@ -3649,6 +3666,8 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             if (['chefesXP', 'chefesMineracao', 'evento'].includes(RT?.atividadeAtual()) || (RT?.atividadeAtual() === 'chefesPesca' && campoXP())) {
                 if (!cfg.entrarChefes) { campoXP()?.interromper(); if (checarServicos()) return; status('entrada em chefes desligada · ative em Funções'); return; }
                 if (manutencaoMista()) return;
+                // 3.43.61: no Chefes + Upar a Caçada também é mantida ligada (inicia se parada e sobe de dificuldade).
+                if (RT?.atividadeAtual() === 'chefesXP' && cfg.cacada && !resultadoCac() && pode('cacada', 60000)) { rodarCacada(); return; }
                 procurarChefe();
                 return;
             }
@@ -4390,7 +4409,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         if (st.ativa || sinal) {
             if (st.parar && visivel(st.parar)) clicar(st.parar);
             else if (!paineisCac().some(visivel)) {
-                const btn=document.querySelector('.rtp-it[data-k="cacada"]');
+                const btn=document.querySelector('.rtp-it[data-k="cacada"], .rtp-it.rtp-cacada');
                 clicar(visivel(btn) ? btn : document.querySelector('.rtp-menu'));
             }
             return false;

@@ -2,6 +2,11 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.61
+
+- **Caçada retomada em Chefes + Upar:** quando o jogo mostra "Você caiu!" (botão **Caçar de novo**) no modo Chefes + Upar, o bot agora clica e retoma a Caçada; antes só Upar, Chefes globais e Chefes de mapa faziam isso e o painel ficava em "Caçada encerrada". A mesma retomada vale para Chefes + Mineração, Chefes + Pescaria e Chefes + Dungeon. Se a Caçada estiver parada (ex.: depois de F5), Chefes + Upar também inicia a Caçada sozinho quando a opção Caçada está ligada, abrindo o Menu de Funções quando o botão Caçada está recolhido.
+- **Para atualizar:** recarregue `arc-hardening/vtbox.js` (versão 3.43.61) no Tampermonkey ou em `chrome://extensions` e dê F5 no jogo. Sem mudanças em builds, tiers, pontos ou ouro.
+
 ## vtbox.js 3.43.60
 
 - **Cliques e teclas só na tela do jogo:** com o bot ligado em outra aba ou janela, o AHK continuava mandando cliques e atalhos de skills (4, 5, 6, 7, Q, E, Z, X) para a tela errada, digitando lixo no terminal/navegador e mudando opções sem querer. Agora a ponte confere se a aba do jogo está visível e focada; sem foco, usa o fallback sintético (ou não envia) e o AHK também se recusa a clicar/digitar se a janela do jogo não estiver ativa.

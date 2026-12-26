@@ -633,6 +633,33 @@ test('Chefes + Mineração busca favoritos e mantém combate e poções sem reli
     assert.equal(h.s.clicks.filter(n => n.startsWith('skill')).length, 1);
 });
 
+test('3.43.61: Chefes + Upar retoma a Caçada na tela "Você caiu!" clicando em Caçar de novo', async () => {
+    const runtime = criarRuntime({ storage: { getItem: () => JSON.stringify({ modo: 'chefesXP' }), setItem() {} } });
+    runtime.prepararModo = () => true; runtime.esperar = async () => {};
+    const h = bot({ runtime, cacada: true, config: { cacada: true, entrarChefes: true } });
+    h.s.huntActive = false; // tela "Você caiu!" aberta: a Caçada não está ativa
+    const get = h.document.getElementById;
+    const novamente = h.el('novamente', 'Caçar de novo');
+    novamente.click = () => { h.s.clicks.push('retomou'); h.s.huntActive = true; };
+    h.document.getElementById = id => id === 'btnHuntAgain' && !h.s.huntActive ? novamente : get(id);
+    h.api.tick();
+    for (let i = 0; i < 10; i++) await new Promise(r => setImmediate(r));
+    assert.ok(h.s.clicks.includes('retomou'), 'o modal "Você caiu!" precisa ser clicado');
+    assert.equal(h.s.huntActive, true, 'Caçada deve voltar ativa');
+});
+
+test('3.43.61: Chefes + Upar inicia a Caçada quando ela está parada', async () => {
+    const runtime = criarRuntime({ storage: { getItem: () => JSON.stringify({ modo: 'chefesXP' }), setItem() {} } });
+    runtime.prepararModo = () => true; runtime.esperar = async () => {};
+    const h = bot({ runtime, cacada: true, config: { cacada: true, entrarChefes: true } });
+    h.s.huntActive = false;
+    h.s.now = 100000; // passa do primeiro intervalo de 60 s do controle de Caçada
+    h.api.tick();
+    for (let i = 0; i < 20; i++) await new Promise(r => setImmediate(r));
+    assert.ok(h.s.clicks.includes('cacar'), 'deve acionar Caçar: ' + h.s.clicks.join(','));
+    assert.equal(h.s.huntActive, true, 'Caçada deve ficar ativa');
+});
+
 test('a aproximação do chefe segura o Automático até liberar o movimento', () => {
     const runtime=criarRuntime({storage:{getItem:()=>null,setItem(){}}});
     const h=bot({runtime,config:{perseguirChefes:true}});
