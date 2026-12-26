@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.43.40
+// @version      3.43.41
 // @updateURL    https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @downloadURL  https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
@@ -130,7 +130,7 @@
     };
   }
   if (typeof GM_info === 'undefined') {
-    window.GM_info = { script: { name: 'vtbox', version: '3.43.40' }, scriptHandler: 'extension' };
+    window.GM_info = { script: { name: 'vtbox', version: '3.43.41' }, scriptHandler: 'extension' };
   }
   if (typeof unsafeWindow === 'undefined') {
     window.unsafeWindow = window;
@@ -1636,12 +1636,18 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             },
             prepararModo() {
                 if (atividade() === 'sobrevivencia' || !core?.garantirBuild) return true;
-                if (core.buildAtiva?.() === api.buildNecessaria()) return true;
+                const necessaria = api.buildNecessaria();
+                const atual = core.buildAtiva?.();
+                if (atual === necessaria) return true;
+                // 3.43.41: recarregar a página (F5) apaga a build lida (null). Se já estiver na
+                // arena/luta, não dá para abrir Habilidades para confirmar: segue com a build atual
+                // em vez de pausar o bot com "Troque para Build N" e deixá-lo desligado.
+                if (atual == null && api.emEncontro()) return true;
                 if (api.emEncontro()) {
-                    api.pausar(`Troque para Build ${api.buildNecessaria()} antes de continuar.`);
+                    api.pausar(`Troque para Build ${necessaria} antes de continuar.`);
                     return false;
                 }
-                return core.garantirBuild(api.buildNecessaria());
+                return core.garantirBuild(necessaria);
             },
             prepararColeta() { return core?.prepararPesca ? core.prepararPesca() : true; },
             resumoAgenda(data = new Date()) {
@@ -14766,7 +14772,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.43.40';
+    const VERSAO = '3.43.41';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',

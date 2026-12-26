@@ -185,3 +185,23 @@ test('3.43.36: Chefes + Upar pula o chefe fora do horário dele e escolhe o pró
     assert.equal(s.api.chefeForaDoHorario(botao('Lichmor')), true);
     assert.equal(s.api.chefeForaDoHorario(botao('Vulkaris')), false);
 });
+
+test('3.43.41: recarregar a página na arena não pausa o bot por build ainda não lida', () => {
+    const banco = new Map([[CHAVE, JSON.stringify({ modo: 'chefesXP', builds: { chefesXP: 1 } })]]);
+    const storage = { getItem: k => banco.get(k) ?? null, setItem: (k, v) => banco.set(k, String(v)), removeItem: k => banco.delete(k) };
+    const r = criarRuntime({ storage });
+    const acoes = [];
+    const core = (arena) => ({ cfg: { ligado: true }, bloqueado: () => false, pausar: () => acoes.push('pausar'), log: m => acoes.push('log:' + m), status() {},
+        emEncontro: () => arena, buildAtiva: () => null, garantirBuild: () => { acoes.push('garantir'); return false; } });
+    r.registrarCore(core(true));
+    assert.equal(r.prepararModo(), true, 'na arena, build desconhecida após F5: segue');
+    assert.deepEqual(acoes, []);
+    r.registrarCore(core(false));
+    assert.equal(r.prepararModo(), false, 'no campo, confirma a build normalmente');
+    assert.deepEqual(acoes, ['garantir']);
+    // build lida e diferente na arena: continua pedindo a troca
+    acoes.length = 0;
+    r.registrarCore({ ...core(true), buildAtiva: () => 2 });
+    assert.equal(r.prepararModo(), false);
+    assert.deepEqual(acoes, ['pausar', 'log:Troque para Build 1 antes de continuar.']);
+});

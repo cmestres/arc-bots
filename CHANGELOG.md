@@ -2,6 +2,11 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.41
+
+- **Recarregar a página na arena não desliga mais o bot:** ao apertar F5 dentro da luta/arena, o bot ainda não tinha lido a build ativa e pausava com **“Troque para Build N antes de continuar.”**, ficando desligado. Agora, quando a build ainda é desconhecida e o personagem já está em encontro/arena, o bot segue jogando com a build atual; fora da arena ele continua confirmando a build normalmente. Se a build lida for diferente da configurada na arena, mantém o aviso de troca.
+- **Para atualizar:** atualize `arc-hardening/vtbox.js` (versão 3.43.41) no Tampermonkey, ou rode `python renomear.py` e recarregue a vtbox em `chrome://extensions`. Sem mudanças em builds, tiers, pontos, ouro ou no AHK/Linux.
+
 ## vtbox.js 3.43.40
 
 - **Mercador de Skins (roleta) fecha sozinho:** a janela **“Mercador de Skins · Roleta”** (`#rskBox`) aparece de vez em quando por cima do jogo e o bot ficava travado porque não a fechava. Agora, em qualquer modo, o bot clica no **✕** dela assim que aparece (e tenta de novo se a roleta ainda estiver girando, quando o jogo ignora o fechar). Registra “Fechei o Mercador de Skins” no log ao fechar.

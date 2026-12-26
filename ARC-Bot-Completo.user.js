@@ -1512,12 +1512,18 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             },
             prepararModo() {
                 if (atividade() === 'sobrevivencia' || !core?.garantirBuild) return true;
-                if (core.buildAtiva?.() === api.buildNecessaria()) return true;
+                const necessaria = api.buildNecessaria();
+                const atual = core.buildAtiva?.();
+                if (atual === necessaria) return true;
+                // 3.43.41: recarregar a página (F5) apaga a build lida (null). Se já estiver na
+                // arena/luta, não dá para abrir Habilidades para confirmar: segue com a build atual
+                // em vez de pausar o bot com "Troque para Build N" e deixá-lo desligado.
+                if (atual == null && api.emEncontro()) return true;
                 if (api.emEncontro()) {
-                    api.pausar(`Troque para Build ${api.buildNecessaria()} antes de continuar.`);
+                    api.pausar(`Troque para Build ${necessaria} antes de continuar.`);
                     return false;
                 }
-                return core.garantirBuild(api.buildNecessaria());
+                return core.garantirBuild(necessaria);
             },
             prepararColeta() { return core?.prepararPesca ? core.prepararPesca() : true; },
             resumoAgenda(data = new Date()) {
