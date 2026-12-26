@@ -2141,6 +2141,22 @@
 #arcbot.min .side{width:auto;flex:0 0 auto}
 #arcbot.min .cab{padding:8px;border:0}
 #arcbot.min .logo{width:34px;height:34px;border-radius:11px;cursor:pointer}
+/* 3.43.50: no Bot Completo (classe arc-ui do painel unificado) valer a largura/leitura novas */
+#arcbot.arc-ui:not(.min){width:min(920px,calc(100vw - 16px));max-height:calc(100vh - 16px)}
+#arcbot.arc-ui .side{width:236px;flex:0 0 236px}
+#arcbot.arc-ui .corpo{gap:12px;padding:18px 20px}
+#arcbot.arc-ui .corpo>.pag{max-height:min(64vh,600px)}
+#arcbot.arc-ui .tg{padding:11px 10px;font-size:12.5px;line-height:1.45}
+#arcbot.arc-ui .tg small{font-size:11px;line-height:1.45}
+#arcbot.arc-ui .lin,#arcbot.arc-ui .fld{font-size:12.5px;padding:9px 10px;line-height:1.5}
+#arcbot.arc-ui input,#arcbot.arc-ui select{width:150px;font-size:12px;padding:7px 9px}
+#arcbot.arc-ui .bt{font-size:12px;padding:9px 14px}
+#arcbot.arc-ui .abas .aba{font-size:12px;padding:10px 12px}
+#arcbot.arc-ui .corpo p{font-size:12px;line-height:1.55}
+#arcbot.arc-ui .sec{font-size:10.5px}
+#arcbot.arc-ui:not(.min) .corpo #arc-modos select{width:67%;min-width:0;font-size:12px;padding:7px 9px}
+#arcbot.arc-ui.min .side{width:auto;flex:0 0 auto}
+#arcbot.arc-ui.min .cab{padding:0;border:0}
 `;
     document.head.appendChild(estilo);
 

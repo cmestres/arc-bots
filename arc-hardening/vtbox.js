@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.43.50
+// @version      3.43.51
 // @updateURL    https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @downloadURL  https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
@@ -130,7 +130,7 @@
     };
   }
   if (typeof GM_info === 'undefined') {
-    window.GM_info = { script: { name: 'vtbox', version: '3.43.50' }, scriptHandler: 'extension' };
+    window.GM_info = { script: { name: 'vtbox', version: '3.43.51' }, scriptHandler: 'extension' };
   }
   if (typeof unsafeWindow === 'undefined') {
     window.unsafeWindow = window;
@@ -4004,6 +4004,22 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
 #vtbox.min .side{width:auto;flex:0 0 auto}
 #vtbox.min .cab{padding:8px;border:0}
 #vtbox.min .logo{width:34px;height:34px;border-radius:11px;cursor:pointer}
+/* 3.43.50: no Bot Completo (classe arc-ui do painel unificado) valer a largura/leitura novas */
+#vtbox.arc-ui:not(.min){width:min(920px,calc(100vw - 16px));max-height:calc(100vh - 16px)}
+#vtbox.arc-ui .side{width:236px;flex:0 0 236px}
+#vtbox.arc-ui .corpo{gap:12px;padding:18px 20px}
+#vtbox.arc-ui .corpo>.pag{max-height:min(64vh,600px)}
+#vtbox.arc-ui .tg{padding:11px 10px;font-size:12.5px;line-height:1.45}
+#vtbox.arc-ui .tg small{font-size:11px;line-height:1.45}
+#vtbox.arc-ui .lin,#vtbox.arc-ui .fld{font-size:12.5px;padding:9px 10px;line-height:1.5}
+#vtbox.arc-ui input,#vtbox.arc-ui select{width:150px;font-size:12px;padding:7px 9px}
+#vtbox.arc-ui .bt{font-size:12px;padding:9px 14px}
+#vtbox.arc-ui .abas .aba{font-size:12px;padding:10px 12px}
+#vtbox.arc-ui .corpo p{font-size:12px;line-height:1.55}
+#vtbox.arc-ui .sec{font-size:10.5px}
+#vtbox.arc-ui:not(.min) .corpo #arc-modos select{width:67%;min-width:0;font-size:12px;padding:7px 9px}
+#vtbox.arc-ui.min .side{width:auto;flex:0 0 auto}
+#vtbox.arc-ui.min .cab{padding:0;border:0}
 `;
     document.head.appendChild(estilo);
 
@@ -15079,7 +15095,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.43.50';
+    const VERSAO = '3.43.51';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',

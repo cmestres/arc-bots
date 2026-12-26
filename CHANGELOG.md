@@ -2,6 +2,11 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.51
+
+- **Layout largo também no Bot Completo:** as regras rc-ui do painel unificado prendiam a largura em 406px; agora valem 920px com lateral de 236px e leitura confortável (fontes/espaçamentos maiores). Minimizado mantém o ícone/orb único.
+- **Para atualizar:** atualize `arc-hardening/vtbox.js` (versão 3.43.51) no Tampermonkey, ou rode `python renomear.py` e recarregue a vtbox em `chrome://extensions`. Sem mudanças em builds, tiers, pontos, ouro ou no AHK/Linux.
+
 ## vtbox.js 3.43.50
 
 - **Painel mais legível:** largura maior (até 920px), lateral de 236px, fontes/espaçamentos maiores, inputs/selects/botões mais altos, linhas e textos sem cortes e área de páginas com mais altura (até 66vh). Minimizado agora mostra **só o ícone** (clique no ícone restaura o painel), como antes.
