@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.43.47
+// @version      3.43.48
 // @updateURL    https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @downloadURL  https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
@@ -130,7 +130,7 @@
     };
   }
   if (typeof GM_info === 'undefined') {
-    window.GM_info = { script: { name: 'vtbox', version: '3.43.47' }, scriptHandler: 'extension' };
+    window.GM_info = { script: { name: 'vtbox', version: '3.43.48' }, scriptHandler: 'extension' };
   }
   if (typeof unsafeWindow === 'undefined') {
     window.unsafeWindow = window;
@@ -6284,11 +6284,13 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
         const dg=[['d_chave_mestra',5,10],['d_saqueador',2,10],['d_pele_pedra',5,25],['d_lenda_masmorra',1,40]];
         const forja=[['j_maos_ourives',5,10],['j_olho_clinico',5,10],['j_pechincha',5,25],
             ['j_obra_prima',1,40],['j_mao_aldric',5,40],['j_afinidade',5,25]];
+        // 3.43.48: Pescador focado em ouro: Paciência, Isca Certeira, Pesca Farta, Mestre das Águas
+        // e Linha Forte. Faro de Raridade (Siri/Camarão troféu) fica de fora — não rende ouro.
         const pesca=[['p_paciencia',5,10],['p_isca_certeira',5,10],['p_pesca_farta',5,25],
-            ['p_mestre_aguas',1,40],['p_faro_raridade',5,40],['p_linha_forte',5,25]];
-        // 3.43.45: Build 2 é DG/Pescaria voltada a ouro: sobe Joalheiro E Pescador primeiro
-        // (Pechincha reduz custos; Mestre das Águas dá ouro na pesca) e depois Delver/Arcanista.
-        const profissao=[...pesca,...forja];   // 3.43.47: Pescador primeiro, depois Joalheiro
+            ['p_mestre_aguas',1,40],['p_linha_forte',5,25]];
+        // Build 2 (DG/Pescaria para ouro): T1 = Pescador + Delver + Arcanista (sem Joalheiro,
+        // 99 pontos não pagam a árvore); T2 em diante = Pescador + Joalheiro + Delver + Arcanista.
+        const profissao=t===1?[...pesca]:[...pesca,...forja];
         const arena=[['g_golpe_sujo',5,10],['g_pele_dura',5,10],['g_vigor_campeao',2,25],['g_campeao_coliseu',1,40]];
         const fases=pvp?[[10,arena],[45,arc],[105,[['g_vigor_campeao',5,25],['a_barreira',4,25]]],[205,[['g_passo_arena',4,40],['g_folego_arena',3,25],['a_barreira',5,25]]]]:
             [[10,profissao],[52,dg],[85,t===1?[['a_mente_afiada',4,10],['a_fluxo',2,10],['a_poder_arcano',2,25]]:arc],[160,[['d_pe_leve',4,25]]],[205,[['d_folego_heroi',4,40],['d_pe_leve',5,25],['a_barreira',4,25]]]];
@@ -14247,7 +14249,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             <button id="ab-voltar">Voltar à Build 1 sem gastar</button>
             <button id="ab-parar" disabled>Interromper preparação</button>
           </div>
-          <p id="ab-status" role="status">Build 2 (DG/Pescaria para ouro) sobe Pescador e Joalheiro primeiro, depois Delver e Arcanista. O bot fica pausado ao final.</p>
+          <p id="ab-status" role="status">Build 2 (DG/Pescaria para ouro): T1 sobe Pescador + Delver + Arcanista (sem Joalheiro); do T2 em diante Pescador + Joalheiro + Delver + Arcanista. Pescador focado em ouro (sem Faro de Raridade). O bot fica pausado ao final.</p>
           <div class="sec">Consultar plano · sem gastos</div>
           <label class="lin">Classe<select id="ab-classe"></select></label>
           <label class="lin">Tier de consulta<select id="ab-tier"><option value="1">I</option><option value="2">II</option><option value="3">III</option><option value="4">IV</option></select></label>
@@ -14969,7 +14971,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.43.47';
+    const VERSAO = '3.43.48';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',

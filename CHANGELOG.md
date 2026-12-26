@@ -2,6 +2,11 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.48
+
+- **Build 2 por Tier (Pescador sempre focado em ouro):** no **T1**, Pescador para ouro (~41 pts: Paciência, Isca Certeira, Pesca Farta, Mestre das Águas, Linha Forte) + **Delver + Arcanista**, **sem Joalheiro**. Do **T2 em diante**: Pescador + **Joalheiro 50** + Delver + Arcanista. **Faro de Raridade** saiu da Build 2 (Siri/Camarão são troféu, não dão ouro).
+- **Para atualizar:** atualize `arc-hardening/vtbox.js` (versão 3.43.48) no Tampermonkey, ou rode `python renomear.py` e recarregue a vtbox em `chrome://extensions`. Sem mudanças em builds do T1/T3/T4, tiers, pontos de atributo ou no AHK/Linux.
+
 ## vtbox.js 3.43.47
 
 - **Build 2: Pescador primeiro, depois Joalheiro.** A Build 2 (DG/Pescaria para ouro) sobe **Pescador 50** primeiro (Paciência, Isca Certeira, Linha Forte, Pesca Farta, Faro de Raridade e Mestre das Águas) e só então Joalheiro; no T1 (99 pontos) Pescador fecha em 50 e Joalheiro fica em ~47–49, sem Delver; do T2 em diante ambos fecham em 50 e entram Delver e Arcanista.

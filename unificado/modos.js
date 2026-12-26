@@ -28,7 +28,7 @@
             <button id="ab-voltar">Voltar à Build 1 sem gastar</button>
             <button id="ab-parar" disabled>Interromper preparação</button>
           </div>
-          <p id="ab-status" role="status">Build 2 (DG/Pescaria para ouro) sobe Pescador e Joalheiro primeiro, depois Delver e Arcanista. O bot fica pausado ao final.</p>
+          <p id="ab-status" role="status">Build 2 (DG/Pescaria para ouro): T1 sobe Pescador + Delver + Arcanista (sem Joalheiro); do T2 em diante Pescador + Joalheiro + Delver + Arcanista. Pescador focado em ouro (sem Faro de Raridade). O bot fica pausado ao final.</p>
           <div class="sec">Consultar plano · sem gastos</div>
           <label class="lin">Classe<select id="ab-classe"></select></label>
           <label class="lin">Tier de consulta<select id="ab-tier"><option value="1">I</option><option value="2">II</option><option value="3">III</option><option value="4">IV</option></select></label>
