@@ -2270,7 +2270,10 @@
         try {
             usarPocoes();
             // v0.9: habilidades rodam aqui também, sem depender do loop principal (que fica ocupado com janelas)
-            if (!pausaAuto && !document.querySelector('#rhbOverlay, #lvmOv, #rmpOverlay') && Date.now() - ultimoXpEm < SEM_XP_MS) usarHabilidades();
+            // 3.43.42: antes bastava o elemento existir no DOM (mesmo oculto) para pular as habilidades,
+            // deixando-as só no laço de 300 ms do Upar — a skill saía bem depois do fim da recarga.
+            if (!pausaAuto && !['#rhbOverlay', '#lvmOv', '#rmpOverlay'].some(s => visivel(document.querySelector(s))) &&
+                Date.now() - ultimoXpEm < SEM_XP_MS) usarHabilidades();
             if (!pausaAuto && !RT?.perseguicaoChefes?.aproximando() && !naCidade() && !autoLigado() && pode('auto-vigia', 1500)) {
                 clicar(botaoAuto());
                 if (pode('log-auto', 60000)) log('o Automático tinha desligado; liguei de novo');

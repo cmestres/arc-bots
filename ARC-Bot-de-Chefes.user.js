@@ -344,9 +344,10 @@
     }
     // 3.43.34: cooldown mapeado por atalho. Quando o botão sai de "rcb-recarga" (fim real da recarga,
     // inclusive de skill usada pelo Automático do jogo), o atalho espera um atraso sorteado de
-    // 0,5–1,2 s (10% de chance de +0,4–1,2 s). Entre duas teclas quaisquer há um intervalo mínimo
-    // aleatório de 80–200 ms: duas skills prontas nunca saem no mesmo milissegundo.
-    const ATRASO_SKILL = { min: 500, max: 1200, extraChance: 0.1, extraMin: 400, extraMax: 1200 };
+    // 0,5–1,2 s. Entre duas teclas quaisquer há um intervalo mínimo aleatório de 80–200 ms:
+    // duas skills prontas nunca saem no mesmo milissegundo.
+    // 3.43.42: sem o bônus extra de 10% (+0,4–1,2 s), que fazia parecer atraso fora da faixa pedida.
+    const ATRASO_SKILL = { min: 500, max: 1200, extraChance: 0, extraMin: 0, extraMax: 0 };
     const GAP_TECLAS = { min: 80, max: 200 };
     const skEstado = new Map();
     let proximaTeclaEm = 0;

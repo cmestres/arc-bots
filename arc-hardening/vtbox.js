@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.43.41
+// @version      3.43.42
 // @updateURL    https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @downloadURL  https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
@@ -130,7 +130,7 @@
     };
   }
   if (typeof GM_info === 'undefined') {
-    window.GM_info = { script: { name: 'vtbox', version: '3.43.41' }, scriptHandler: 'extension' };
+    window.GM_info = { script: { name: 'vtbox', version: '3.43.42' }, scriptHandler: 'extension' };
   }
   if (typeof unsafeWindow === 'undefined') {
     window.unsafeWindow = window;
@@ -2207,9 +2207,10 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     }
     // 3.43.34: cooldown mapeado por atalho. Quando o botão sai de "rcb-recarga" (fim real da recarga,
     // inclusive de skill usada pelo Automático do jogo), o atalho espera um atraso sorteado de
-    // 0,5–1,2 s (10% de chance de +0,4–1,2 s). Entre duas teclas quaisquer há um intervalo mínimo
-    // aleatório de 80–200 ms: duas skills prontas nunca saem no mesmo milissegundo.
-    const ATRASO_SKILL = { min: 500, max: 1200, extraChance: 0.1, extraMin: 400, extraMax: 1200 };
+    // 0,5–1,2 s. Entre duas teclas quaisquer há um intervalo mínimo aleatório de 80–200 ms:
+    // duas skills prontas nunca saem no mesmo milissegundo.
+    // 3.43.42: sem o bônus extra de 10% (+0,4–1,2 s), que fazia parecer atraso fora da faixa pedida.
+    const ATRASO_SKILL = { min: 500, max: 1200, extraChance: 0, extraMin: 0, extraMax: 0 };
     const GAP_TECLAS = { min: 80, max: 200 };
     const skEstado = new Map();
     let proximaTeclaEm = 0;
@@ -8975,7 +8976,10 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         try {
             usarPocoes();
             // v0.9: habilidades rodam aqui também, sem depender do loop principal (que fica ocupado com janelas)
-            if (!pausaAuto && !document.querySelector('#rhbOverlay, #lvmOv, #rmpOverlay') && Date.now() - ultimoXpEm < SEM_XP_MS) usarHabilidades();
+            // 3.43.42: antes bastava o elemento existir no DOM (mesmo oculto) para pular as habilidades,
+            // deixando-as só no laço de 300 ms do Upar — a skill saía bem depois do fim da recarga.
+            if (!pausaAuto && !['#rhbOverlay', '#lvmOv', '#rmpOverlay'].some(s => visivel(document.querySelector(s))) &&
+                Date.now() - ultimoXpEm < SEM_XP_MS) usarHabilidades();
             if (!pausaAuto && !RT?.perseguicaoChefes?.aproximando() && !naCidade() && !autoLigado() && pode('auto-vigia', 1500)) {
                 clicar(botaoAuto());
                 if (pode('log-auto', 60000)) log('o Automático tinha desligado; liguei de novo');
@@ -14772,7 +14776,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.43.41';
+    const VERSAO = '3.43.42';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',

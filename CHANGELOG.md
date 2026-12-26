@@ -2,6 +2,11 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.42
+
+- **Skills no campo voltam a respeitar o tempo da recarga:** o vigia rápido de 100 ms do Upar pulava as habilidades sempre que `#rhbOverlay`, `#lvmOv` ou `#rmpOverlay` existiam no DOM (mesmo ocultos); com isso as skills no campo só saíam no laço de 300 ms do Upar, somando atraso de até ~0,3 s por tecla e parecendo muito depois do fim da recarga. Agora ele só pula quando a janela está de fato visível. As skills também voltam a sair estritamente com o atraso adaptativo de **0,5–1,2 s** depois do fim da recarga (removido o bônus extra de 10% que esticava para até 2,4 s), mantendo o intervalo de 80–200 ms entre teclas.
+- **Para atualizar:** atualize `arc-hardening/vtbox.js` (versão 3.43.42) no Tampermonkey, ou rode `python renomear.py` e recarregue a vtbox em `chrome://extensions`. Sem mudanças em builds, tiers, pontos, ouro ou no AHK/Linux.
+
 ## vtbox.js 3.43.41
 
 - **Recarregar a página na arena não desliga mais o bot:** ao apertar F5 dentro da luta/arena, o bot ainda não tinha lido a build ativa e pausava com **“Troque para Build N antes de continuar.”**, ficando desligado. Agora, quando a build ainda é desconhecida e o personagem já está em encontro/arena, o bot segue jogando com a build atual; fora da arena ele continua confirmando a build normalmente. Se a build lida for diferente da configurada na arena, mantém o aviso de troca.
