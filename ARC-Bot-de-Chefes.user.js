@@ -2191,6 +2191,10 @@
 #arcbot .cards .card{padding:10px 9px!important}
 #arcbot .abas .aba{padding:10px 12px!important}
 #arcbot:not(.min) .corpo{padding:18px 22px!important}
+/* 3.43.58: minimizado no Bot Completo = só o orb do painel unificado (sem ícone duplicado) */
+#arcbot.arc-ui.min .side{display:none!important}
+#arcbot.arc-ui.min>.corpo{display:none!important}
+#arcbot.arc-ui.min #arc-orb{display:grid!important}
 `;
     document.head.appendChild(estilo);
 

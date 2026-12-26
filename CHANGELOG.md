@@ -2,6 +2,11 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.58
+
+- **Minimizado com um único ícone:** no Bot Completo, o modo minimizado escondia só parte do painel e deixava o logo antigo aparecer junto do orb; agora aparece só o ícone/orb unificado, e clicar nele restaura o painel sem acionar funções.
+- **Para atualizar:** atualize `arc-hardening/vtbox.js` (versão 3.43.58) no Tampermonkey, ou rode `python renomear.py` e recarregue a vtbox em `chrome://extensions`.
+
 ## vtbox.js 3.43.57
 
 - **Correção efetiva do minimizar:** o listener de restaurar do cabeçalho ignorava o clique no botão minimizar (antes o mesmo clique ligava e desligava o modo minimizado na hora).

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.43.57
+// @version      3.43.58
 // @updateURL    https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @downloadURL  https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
@@ -130,7 +130,7 @@
     };
   }
   if (typeof GM_info === 'undefined') {
-    window.GM_info = { script: { name: 'vtbox', version: '3.43.57' }, scriptHandler: 'extension' };
+    window.GM_info = { script: { name: 'vtbox', version: '3.43.58' }, scriptHandler: 'extension' };
   }
   if (typeof unsafeWindow === 'undefined') {
     window.unsafeWindow = window;
@@ -4054,6 +4054,10 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
 #vtbox .cards .card{padding:10px 9px!important}
 #vtbox .abas .aba{padding:10px 12px!important}
 #vtbox:not(.min) .corpo{padding:18px 22px!important}
+/* 3.43.58: minimizado no Bot Completo = só o orb do painel unificado (sem ícone duplicado) */
+#vtbox.arc-ui.min .side{display:none!important}
+#vtbox.arc-ui.min>.corpo{display:none!important}
+#vtbox.arc-ui.min #arc-orb{display:grid!important}
 `;
     document.head.appendChild(estilo);
 
@@ -15131,7 +15135,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.43.57';
+    const VERSAO = '3.43.58';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',
