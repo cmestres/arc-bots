@@ -2,6 +2,11 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.50
+
+- **Painel mais legível:** largura maior (até 920px), lateral de 236px, fontes/espaçamentos maiores, inputs/selects/botões mais altos, linhas e textos sem cortes e área de páginas com mais altura (até 66vh). Minimizado agora mostra **só o ícone** (clique no ícone restaura o painel), como antes.
+- **Para atualizar:** atualize `arc-hardening/vtbox.js` (versão 3.43.50) no Tampermonkey, ou rode `python renomear.py` e recarregue a vtbox em `chrome://extensions`. Sem mudanças em builds, tiers, pontos, ouro ou no AHK/Linux.
+
 ## vtbox.js 3.43.49
 
 - **Layout profissional do painel:** novo shell com barra lateral fixa (marca, estado agora, cartões da sessão e navegação vertical), área de trabalho com topo (seção atual + status), cartões de sessão 2×2, abas com indicador dourado, log em cartão escuro, botões/inputs/selects e scrollbar redesenhados. Em telas estreitas vira topo empilhado; minimizado mostra só a barra de marca. Todos os ids/funções preservados.

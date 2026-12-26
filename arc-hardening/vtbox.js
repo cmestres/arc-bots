@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.43.49
+// @version      3.43.50
 // @updateURL    https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @downloadURL  https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
@@ -130,7 +130,7 @@
     };
   }
   if (typeof GM_info === 'undefined') {
-    window.GM_info = { script: { name: 'vtbox', version: '3.43.49' }, scriptHandler: 'extension' };
+    window.GM_info = { script: { name: 'vtbox', version: '3.43.50' }, scriptHandler: 'extension' };
   }
   if (typeof unsafeWindow === 'undefined') {
     window.unsafeWindow = window;
@@ -3882,8 +3882,8 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
 @media(max-width:380px){#vtbox .corpo .abas{grid-template-columns:repeat(3,1fr)}#vtbox .corpo{padding:7px}}
 /* 3.43.49: shell profissional — lateral fixa + área de trabalho */
 #vtbox{background:#0f1722;border:1px solid #27384b;border-radius:18px;box-shadow:0 24px 64px rgba(0,0,0,.62),0 0 0 1px rgba(255,255,255,.03) inset;font:12px/1.45 "Inter","Segoe UI",sans-serif;color:#e7eef6}
-#vtbox:not(.min){width:min(760px,calc(100vw - 16px));max-height:calc(100vh - 16px);display:flex;flex-direction:row}
-#vtbox .side{width:196px;flex:0 0 196px;background:linear-gradient(180deg,#0a1018,#0d1520);border-right:1px solid #223247;display:flex;flex-direction:column;min-width:0}
+#vtbox:not(.min){width:min(920px,calc(100vw - 16px));max-height:calc(100vh - 16px);display:flex;flex-direction:row}
+#vtbox .side{width:236px;flex:0 0 236px;background:linear-gradient(180deg,#0a1018,#0d1520);border-right:1px solid #223247;display:flex;flex-direction:column;min-width:0}
 #vtbox .cab{display:flex;align-items:center;gap:9px;padding:14px 12px 12px;background:transparent;border-bottom:1px solid #1d2b3c;cursor:move}
 #vtbox .cab .logo{width:30px;height:30px;border-radius:10px;background:linear-gradient(135deg,#c47a16,#f0c470);color:#1b1407;border:0;font-weight:800;font-size:15px;box-shadow:0 4px 12px rgba(196,122,22,.35)}
 #vtbox .cab-t{display:flex;flex-direction:column;line-height:1.15;min-width:0}
@@ -3970,6 +3970,40 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
  #vtbox .abas .aba{flex:1 1 auto!important;padding:7px 9px}
  #vtbox:not(.min) .corpo>.pag{max-height:min(46vh,420px)}
 }
+/* 3.43.50: leitura confortável (mais espaço, texto maior, sem cortar linhas) */
+#vtbox .tit{white-space:nowrap;font-size:14px}
+#vtbox .cab{padding:14px 12px 12px;gap:7px}
+#vtbox .side-scroll{padding:12px 11px 14px;gap:8px}
+#vtbox .side-label{font-size:9.5px;padding:6px 4px 0}
+#vtbox .st{padding:12px 11px}
+#vtbox .st b{font:600 12.5px/1.5 "Inter","Segoe UI",sans-serif}
+#vtbox .arc-context{font-size:11.5px;line-height:1.5}
+#vtbox .cards .card{padding:10px 8px}
+#vtbox .cards .card b{font-size:17px}
+#vtbox .cards .card i{font-size:9.5px}
+#vtbox .abas .aba{padding:10px 12px;font:600 12px/1.25 "Inter","Segoe UI",sans-serif}
+#vtbox:not(.min) .corpo{gap:12px;padding:18px 20px 18px}
+#vtbox .tb-left b{font-size:19px}
+#vtbox .tb-eyebrow{font-size:9.5px}
+#vtbox .tb-chip{font-size:10.5px;padding:6px 10px;max-width:280px}
+#vtbox .corpo>.pag{max-height:min(66vh,620px);padding:4px 8px 4px 2px}
+#vtbox .lin{padding:10px 10px;font-size:12.5px;line-height:1.5}
+#vtbox .tg{padding:11px 10px;font-size:12.5px;line-height:1.45;align-items:flex-start}
+#vtbox .tg small{font-size:11px;line-height:1.45;margin-top:3px}
+#vtbox .sec{font-size:10.5px;margin:18px 0 8px}
+#vtbox .fld{padding:8px 10px;font-size:12.5px;gap:14px}
+#vtbox input,#vtbox select{width:150px;padding:7px 9px;font-size:12px;line-height:1.4}
+#vtbox .bt{padding:9px 14px;font-size:12px}
+#vtbox .corpo p{font-size:12px;line-height:1.55;margin:7px 0;color:#a9bdd0}
+#vtbox .corpo label.lin{line-height:1.5;gap:12px}
+#vtbox #vtbox-log div{font-size:11.5px;line-height:1.55;padding:9px 2px;grid-template-columns:56px 60px 1fr}
+#vtbox #vtbox-log{max-height:300px;padding:6px 10px}
+#vtbox .add select{font-size:11.5px;padding:6px}
+/* Minimizado: só o ícone */
+#vtbox.min .cab-t,#vtbox.min .mestre,#vtbox.min .ib,#vtbox.min .sp{display:none!important}
+#vtbox.min .side{width:auto;flex:0 0 auto}
+#vtbox.min .cab{padding:8px;border:0}
+#vtbox.min .logo{width:34px;height:34px;border-radius:11px;cursor:pointer}
 `;
     document.head.appendChild(estilo);
 
@@ -4243,10 +4277,20 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         const titulo = $('arc-top-page'); if (titulo) titulo.textContent = (a.textContent || 'Início').trim();
         if (a.dataset.p === 'rel') desenharRelatorio();
     });
+    // 3.43.50: minimizado (só o ícone) — clicar no ícone restaura, inclusive no Bot Completo.
+    painel.querySelector('.cab')?.addEventListener('click', () => {
+        if (!painel.classList.contains('min')) return;
+        painel.classList.remove('min'); try { localStorage.setItem('vtMin', ''); } catch (_) {}
+    });
     if (RT && globalThis.ARCCompletoPainel) globalThis.ARCCompletoPainel.montar(painel);
     else {
         $('vtbox-min').addEventListener('click', () => { painel.classList.toggle('min'); localStorage.setItem('vtMin', painel.classList.contains('min') ? '1' : ''); });
         if (localStorage.getItem('vtMin')) painel.classList.add('min');
+        // 3.43.50: minimizado mostra só o ícone; clicar no ícone restaura o painel.
+        painel.querySelector('.cab')?.addEventListener('click', () => {
+            if (!painel.classList.contains('min')) return;
+            painel.classList.remove('min'); localStorage.setItem('vtMin', '');
+        });
         (() => {
             const cab = painel.querySelector('.cab'); let dx = 0, dy = 0, arr = false;
             try { const pos = JSON.parse(localStorage.getItem('vtPos') || 'null'); if (pos) Object.assign(painel.style, { left: pos.l + 'px', top: pos.t + 'px', bottom: 'auto' }); } catch (e) {}
@@ -15035,7 +15079,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.43.49';
+    const VERSAO = '3.43.50';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',
