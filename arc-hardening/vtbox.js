@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.43.52
+// @version      3.43.53
 // @updateURL    https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @downloadURL  https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
@@ -130,7 +130,7 @@
     };
   }
   if (typeof GM_info === 'undefined') {
-    window.GM_info = { script: { name: 'vtbox', version: '3.43.52' }, scriptHandler: 'extension' };
+    window.GM_info = { script: { name: 'vtbox', version: '3.43.53' }, scriptHandler: 'extension' };
   }
   if (typeof unsafeWindow === 'undefined') {
     window.unsafeWindow = window;
@@ -4020,6 +4020,13 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
 #vtbox.arc-ui:not(.min) .corpo #arc-modos select{width:67%;min-width:0;font-size:12px;padding:7px 9px}
 #vtbox.arc-ui.min .side{width:auto;flex:0 0 auto}
 #vtbox.arc-ui.min .cab{padding:0;border:0}
+/* 3.43.53: botão ligado/desligado só como switch (sem texto) */
+#vtbox .mestre{box-sizing:border-box;position:relative;width:40px;height:22px;min-width:40px;padding:0!important;border-radius:999px;font-size:0!important;line-height:0;color:transparent!important;background:#2c3d52!important;box-shadow:inset 0 0 0 1px #465a70!important;cursor:pointer;transition:.15s;overflow:hidden}
+#vtbox .mestre::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#9db0c4;transition:.15s;box-shadow:0 1px 3px rgba(0,0,0,.4)}
+#vtbox .mestre.on{background:#1e8f63!important;box-shadow:inset 0 0 0 1px #2fbd84!important}
+#vtbox .mestre.on::after{left:21px;background:#fff}
+#vtbox .mestre:focus-visible{outline:2px solid #e0a84a;outline-offset:2px}
+#vtbox.arc-ui #vtbox-liga:before{display:none!important}
 `;
     document.head.appendChild(estilo);
 
@@ -15095,7 +15102,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.43.52';
+    const VERSAO = '3.43.53';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',

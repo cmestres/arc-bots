@@ -2157,6 +2157,13 @@
 #arcbot.arc-ui:not(.min) .corpo #arc-modos select{width:67%;min-width:0;font-size:12px;padding:7px 9px}
 #arcbot.arc-ui.min .side{width:auto;flex:0 0 auto}
 #arcbot.arc-ui.min .cab{padding:0;border:0}
+/* 3.43.53: botão ligado/desligado só como switch (sem texto) */
+#arcbot .mestre{box-sizing:border-box;position:relative;width:40px;height:22px;min-width:40px;padding:0!important;border-radius:999px;font-size:0!important;line-height:0;color:transparent!important;background:#2c3d52!important;box-shadow:inset 0 0 0 1px #465a70!important;cursor:pointer;transition:.15s;overflow:hidden}
+#arcbot .mestre::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#9db0c4;transition:.15s;box-shadow:0 1px 3px rgba(0,0,0,.4)}
+#arcbot .mestre.on{background:#1e8f63!important;box-shadow:inset 0 0 0 1px #2fbd84!important}
+#arcbot .mestre.on::after{left:21px;background:#fff}
+#arcbot .mestre:focus-visible{outline:2px solid #e0a84a;outline-offset:2px}
+#arcbot.arc-ui #arcbot-liga:before{display:none!important}
 `;
     document.head.appendChild(estilo);
 

@@ -2,6 +2,11 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.53
+
+- **Switch ligado/desligado sem texto:** o botão de ligar do painel agora é só um interruptor verde/cinza (knob deslizante), sem a palavra LIGADO/DESLIGADO.
+- **Para atualizar:** atualize `arc-hardening/vtbox.js` (versão 3.43.53) no Tampermonkey, ou rode `python renomear.py` e recarregue a vtbox em `chrome://extensions`. Sem mudanças em builds, tiers, pontos, ouro ou no AHK/Linux.
+
 ## vtbox.js 3.43.52
 
 - **Correção de largura no Bot Completo:** o estilo do painel unificado era inserido depois e prendia a largura em 406px; os ajustes de largura/lateral/área de leitura agora vencem com prioridade.
