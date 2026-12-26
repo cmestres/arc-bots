@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.43.45
+// @version      3.43.46
 // @updateURL    https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @downloadURL  https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
@@ -130,7 +130,7 @@
     };
   }
   if (typeof GM_info === 'undefined') {
-    window.GM_info = { script: { name: 'vtbox', version: '3.43.45' }, scriptHandler: 'extension' };
+    window.GM_info = { script: { name: 'vtbox', version: '3.43.46' }, scriptHandler: 'extension' };
   }
   if (typeof unsafeWindow === 'undefined') {
     window.unsafeWindow = window;
@@ -3880,6 +3880,41 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
 #vtbox #vtbox-log [data-cat="Loot"]{color:#ffd58c;background:#422f1b}
 #vtbox ::-webkit-scrollbar-thumb{background:#39516b}
 @media(max-width:380px){#vtbox .corpo .abas{grid-template-columns:repeat(3,1fr)}#vtbox .corpo{padding:7px}}
+/* 3.43.46: layout moderno (lateral de navegação + conteúdo) */
+#vtbox{background:linear-gradient(180deg,#0d1218,#111821);border:1px solid #263444;border-radius:16px;box-shadow:0 18px 48px rgba(0,0,0,.55);font:12px/1.45 "Inter","Segoe UI",sans-serif}
+#vtbox:not(.min){width:min(690px,calc(100vw - 16px));max-height:calc(100vh - 16px)}
+#vtbox .cab{padding:11px 14px;background:linear-gradient(110deg,#141f2c,#0c121a);border-bottom:1px solid #263444}
+#vtbox .cab .logo{background:linear-gradient(135deg,#c47a16,#edbe6d);color:#1b1407;border:0;font-weight:800}
+#vtbox .tit{font-size:14px;letter-spacing:.1px;color:#eef4fa}
+#vtbox .mestre.on{background:#1e8f63;color:#04150f;box-shadow:none}
+#vtbox:not(.min) .corpo{display:grid;grid-template-columns:150px minmax(0,1fr);grid-template-areas:"cap cap" "st st" "ctx ctx" "cards cards" "tabs pag";column-gap:12px;row-gap:8px;padding:12px;overflow:auto;overscroll-behavior:contain}
+#vtbox .corpo>*{min-width:0}
+#vtbox .cap{grid-area:cap}
+#vtbox .st{grid-area:st;background:#141e2a;border:1px solid #263444;border-radius:11px;margin:0;padding:9px 11px}
+#vtbox .arc-context{grid-area:ctx;background:#111a25;border:1px solid #223140;border-radius:11px;padding:8px 11px;margin:0}
+#vtbox .cards{grid-area:cards}
+#vtbox .corpo .abas{grid-area:tabs;display:flex;flex-direction:column;gap:3px;align-self:start;background:#0b121a;border:1px solid #223140;border-radius:12px;padding:6px;margin:0;flex-wrap:nowrap!important}
+#vtbox .corpo .abas .aba{flex:0 0 auto!important;text-align:left;padding:9px 10px;border-radius:8px;font:600 11.5px "Inter","Segoe UI",sans-serif;color:#9fb2c6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#vtbox .corpo .abas .aba:hover{background:#182535;color:#e8f1f9}
+#vtbox .corpo .abas .aba.on{background:#2b2413;color:#f3d08a;box-shadow:inset 2px 0 0 #e0a84a}
+#vtbox .corpo>.pag{grid-area:pag;max-height:min(58vh,520px);overflow:auto;padding-right:3px}
+#vtbox .sec{color:#e0a84a;font-weight:600;letter-spacing:.09em}
+#vtbox .bt{background:#1c2a39;color:#e4eef8;border:1px solid #2c4054;border-radius:9px;padding:7px 11px;font-weight:600}
+#vtbox .bt:hover{background:#253a4e;color:#fff}
+#vtbox .bt#arc-modo-aplicar{background:#c47a16;border-color:#c47a16;color:#1b1407}
+#vtbox .lin{border-bottom:1px solid #223140;padding:7px 2px}
+#vtbox .tg{border-bottom:1px solid #223140;padding:8px 2px}
+#vtbox .sw.on{background:#1e8f63}
+#vtbox input,#vtbox select{background:#0b121a;border:1px solid #2c4054;border-radius:8px;padding:5px 7px;color:#e4eef8}
+#vtbox .cards .card{background:#131d29;border-color:#263444;border-radius:10px}
+#vtbox .cards .card b{color:#edf3f9}
+#vtbox #vtbox-log div{border-bottom:1px solid #1e2c3a}
+@media(max-width:560px){
+ #vtbox:not(.min) .corpo{grid-template-columns:minmax(0,1fr);grid-template-areas:"cap" "st" "ctx" "cards" "tabs" "pag"}
+ #vtbox .corpo .abas{flex-direction:row;flex-wrap:wrap!important}
+ #vtbox .corpo .abas .aba{flex:1 1 28%!important;text-align:center;padding:8px 4px}
+ #vtbox .corpo>.pag{max-height:min(50vh,430px)}
+}
 `;
     document.head.appendChild(estilo);
 
@@ -14934,7 +14969,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.43.45';
+    const VERSAO = '3.43.46';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',

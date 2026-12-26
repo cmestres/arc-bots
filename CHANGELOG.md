@@ -2,6 +2,11 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.46
+
+- **Novo layout do painel:** o painel deixou de ser um cartão estreito e passou a usar navegação lateral (abas em coluna), conteúdo em duas colunas, cartões e barra de estado redesenhados, paleta neutra escura com dourado para ações e verde para "ligado". Em telas estreitas (<560px) as abas viram barra horizontal no topo e o conteúdo ocupa uma coluna. Nenhum identificador ou função do painel mudou; Modo, Builds, CAPTCHA e demais abas continuam nos mesmos controles.
+- **Para atualizar:** atualize `arc-hardening/vtbox.js` (versão 3.43.46) no Tampermonkey, ou rode `python renomear.py` e recarregue a vtbox em `chrome://extensions`. Sem mudanças em builds, tiers, pontos, ouro ou no AHK/Linux.
+
 ## vtbox.js 3.43.45
 
 - **Build 2 (DG/Pescaria para ouro): Joalheiro + Pescador primeiro:** a Build 2 passa a subir **as duas profissões** antes de Delver/Arcanista — Joalheiro (Pechincha reduz custos) e Pescador (Mestre das Águas rende ouro na pesca). No T1 (99 pontos) Joalheiro fecha em 50 e Pescador fica em ~47–49, sem Delver; do T2 em diante ambos fecham em 50 e entram Delver e Arcanista. O antigo bloqueio “Pescador já iniciado suspende Joalheiro” foi removido.
