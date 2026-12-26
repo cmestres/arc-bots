@@ -2,6 +2,11 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.56
+
+- **Minimizar com o bot ligado:** o clique no botão de minimizar não é mais desfeito pelo clique de restaurar do cabeçalho; o painel minimiza para o ícone normalmente.
+- **Para atualizar:** atualize `arc-hardening/vtbox.js` (versão 3.43.56) no Tampermonkey, ou rode `python renomear.py` e recarregue a vtbox em `chrome://extensions`. Sem mudanças em builds, tiers, pontos, ouro ou no AHK/Linux.
+
 ## vtbox.js 3.43.55
 
 - **Switch menor e layout simétrico:** o interruptor vertical ficou 20×36 (bolinha 14px) e os espaçamentos/raios/paddings da lateral, cartões, abas e área de trabalho foram equalizados.
