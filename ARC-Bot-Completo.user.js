@@ -195,6 +195,20 @@
     if (!W) { falha(); return; }
     const p = coordenadaElemento(el);
     if (!p) { falha(); return; }
+    // 3.43.59: se o painel do bot cobre o elemento do jogo (ex.: botão Mundo no mapa com o layout largo),
+    // deixa o clique físico atravessar o painel por um instante em vez de acertar o próprio painel.
+    try {
+      const painel = document.getElementById('vtbox') || document.getElementById('arcbot');
+      const r = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+      if (painel && r && r.width > 0 && !painel.contains(el)) {
+        const pt = pontoNoTopo(el.ownerDocument && el.ownerDocument.defaultView, r.left + r.width / 2, r.top + r.height / 2);
+        const pr = painel.getBoundingClientRect();
+        if (pt.x >= pr.left && pt.x <= pr.right && pt.y >= pr.top && pt.y <= pr.bottom) {
+          painel.style.pointerEvents = 'none';
+          setTimeout(() => { if (painel.style.pointerEvents === 'none') painel.style.pointerEvents = ''; }, 280);
+        }
+      }
+    } catch (e) {}
     enviar('C|' + p.x + '|' + p.y + '|' + tituloJogo(), falha);
   }
 

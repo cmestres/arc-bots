@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.43.58
+// @version      3.43.59
 // @updateURL    https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @downloadURL  https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
@@ -130,7 +130,7 @@
     };
   }
   if (typeof GM_info === 'undefined') {
-    window.GM_info = { script: { name: 'vtbox', version: '3.43.58' }, scriptHandler: 'extension' };
+    window.GM_info = { script: { name: 'vtbox', version: '3.43.59' }, scriptHandler: 'extension' };
   }
   if (typeof unsafeWindow === 'undefined') {
     window.unsafeWindow = window;
@@ -319,6 +319,20 @@
     if (!W) { falha(); return; }
     const p = coordenadaElemento(el);
     if (!p) { falha(); return; }
+    // 3.43.59: se o painel do bot cobre o elemento do jogo (ex.: botão Mundo no mapa com o layout largo),
+    // deixa o clique físico atravessar o painel por um instante em vez de acertar o próprio painel.
+    try {
+      const painel = document.getElementById('vtbox') || document.getElementById('vtbox');
+      const r = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+      if (painel && r && r.width > 0 && !painel.contains(el)) {
+        const pt = pontoNoTopo(el.ownerDocument && el.ownerDocument.defaultView, r.left + r.width / 2, r.top + r.height / 2);
+        const pr = painel.getBoundingClientRect();
+        if (pt.x >= pr.left && pt.x <= pr.right && pt.y >= pr.top && pt.y <= pr.bottom) {
+          painel.style.pointerEvents = 'none';
+          setTimeout(() => { if (painel.style.pointerEvents === 'none') painel.style.pointerEvents = ''; }, 280);
+        }
+      }
+    } catch (e) {}
     enviar('C|' + p.x + '|' + p.y + '|' + tituloJogo(), falha);
   }
 
@@ -15135,7 +15149,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.43.58';
+    const VERSAO = '3.43.59';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',

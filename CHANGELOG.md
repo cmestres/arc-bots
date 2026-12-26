@@ -2,6 +2,11 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.59
+
+- **Clique físico através do painel:** quando o painel cobre um botão do jogo (ex.: **Mundo** no mapa com o layout largo), o clique do bot atravessa o painel por um instante em vez de acertar o próprio painel; corrige o erro recorrente `Teleporte · a lista de mapas não abriu`.
+- **Para atualizar:** atualize `arc-hardening/vtbox.js` (versão 3.43.59) no Tampermonkey, ou rode `python renomear.py` e recarregue a vtbox em `chrome://extensions`.
+
 ## vtbox.js 3.43.58
 
 - **Minimizado com um único ícone:** no Bot Completo, o modo minimizado escondia só parte do painel e deixava o logo antigo aparecer junto do orb; agora aparece só o ícone/orb unificado, e clicar nele restaura o painel sem acionar funções.
