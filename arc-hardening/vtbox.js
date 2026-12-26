@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.43.42
+// @version      3.43.43
 // @updateURL    https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @downloadURL  https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
@@ -130,7 +130,7 @@
     };
   }
   if (typeof GM_info === 'undefined') {
-    window.GM_info = { script: { name: 'vtbox', version: '3.43.42' }, scriptHandler: 'extension' };
+    window.GM_info = { script: { name: 'vtbox', version: '3.43.43' }, scriptHandler: 'extension' };
   }
   if (typeof unsafeWindow === 'undefined') {
     window.unsafeWindow = window;
@@ -2210,7 +2210,9 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     // 0,5–1,2 s. Entre duas teclas quaisquer há um intervalo mínimo aleatório de 80–200 ms:
     // duas skills prontas nunca saem no mesmo milissegundo.
     // 3.43.42: sem o bônus extra de 10% (+0,4–1,2 s), que fazia parecer atraso fora da faixa pedida.
-    const ATRASO_SKILL = { min: 500, max: 1200, extraChance: 0, extraMin: 0, extraMax: 0 };
+    // 3.43.43: teto interno de 1,0 s para compensar a checagem a cada 100 ms; do fim da recarga até a
+    // tecla o tempo observado fica dentro de 0,5–1,2 s.
+    const ATRASO_SKILL = { min: 500, max: 1000, extraChance: 0, extraMin: 0, extraMax: 0 };
     const GAP_TECLAS = { min: 80, max: 200 };
     const skEstado = new Map();
     let proximaTeclaEm = 0;
@@ -14776,7 +14778,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.43.42';
+    const VERSAO = '3.43.43';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',

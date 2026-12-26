@@ -347,7 +347,9 @@
     // 0,5–1,2 s. Entre duas teclas quaisquer há um intervalo mínimo aleatório de 80–200 ms:
     // duas skills prontas nunca saem no mesmo milissegundo.
     // 3.43.42: sem o bônus extra de 10% (+0,4–1,2 s), que fazia parecer atraso fora da faixa pedida.
-    const ATRASO_SKILL = { min: 500, max: 1200, extraChance: 0, extraMin: 0, extraMax: 0 };
+    // 3.43.43: teto interno de 1,0 s para compensar a checagem a cada 100 ms; do fim da recarga até a
+    // tecla o tempo observado fica dentro de 0,5–1,2 s.
+    const ATRASO_SKILL = { min: 500, max: 1000, extraChance: 0, extraMin: 0, extraMax: 0 };
     const GAP_TECLAS = { min: 80, max: 200 };
     const skEstado = new Map();
     let proximaTeclaEm = 0;
