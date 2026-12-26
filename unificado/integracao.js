@@ -214,6 +214,16 @@
         const campo = cfg.campos?.[selecionado] || {modo:'automatico',mapa:''};
         const usaCampo = ['upar','chefesXP'].includes(selecionado);
         const campoFixo = doc.querySelector('#arc-campo-modo')?.value === 'fixo';
+        // 3.43.36: faixas múltiplas e horário por nome de chefe. Os campos ocultos JSON são a fonte
+        // da verdade; se não existirem (versão antiga do painel/teste), cai no par simples antigo.
+        const faixasCfg = Array.isArray(cfg.chefesFaixas) && cfg.chefesFaixas.length
+            ? cfg.chefesFaixas.map(f => ({ inicio: f.inicio, fim: f.fim }))
+            : ((cfg.chefesInicio && cfg.chefesFim) ? [{ inicio: cfg.chefesInicio, fim: cfg.chefesFim }] : []);
+        const bossCfg = [];
+        for (const b of (Array.isArray(cfg.chefesPorBoss) ? cfg.chefesPorBoss : []))
+            for (const f of (b.faixas || [])) bossCfg.push({ nome: b.nome, inicio: f.inicio, fim: f.fim });
+        const elFaixas = doc.querySelector('#arc-chefesxp-faixas-json');
+        const elBoss = doc.querySelector('#arc-chefesxp-boss-json');
         const pendente = selecionado !== cfg.modo || (selecionado === 'mapa' && mapa !== (cfg.mapa || ''))
             || (usaCampo && (mudou('arc-campo-modo',campo.modo) || (campoFixo && mudou('arc-campo-fixo',campo.mapa))))
             || (usaCampo && !doc.querySelector('#arc-farm-plano')?.disabled && mudou('arc-farm-plano', cfg.presetFarm))
@@ -225,7 +235,10 @@
             || (['mineracao','pepita','chefesMineracao'].includes(selecionado) && (mudou('arc-min-srv', cfg.alternarMina!==false, marcado)
                 || mudou('arc-reparo', !!cfg.consertarPicareta, marcado)))
             || (selecionado === 'chefesXP' && mudou('arc-chefesxp-baixa-vida', !!runtime.core?.cfg?.entrarBaixaVida, marcado))
-            || (selecionado === 'chefesXP' && (mudou('arc-chefesxp-inicio', cfg.chefesInicio || '') || mudou('arc-chefesxp-fim', cfg.chefesFim || '')))
+            || (selecionado === 'chefesXP' && (
+                (elFaixas ? ((elFaixas.value || '') !== JSON.stringify(faixasCfg))
+                          : (mudou('arc-chefesxp-inicio', cfg.chefesInicio || '') || mudou('arc-chefesxp-fim', cfg.chefesFim || '')))
+                || (elBoss ? ((elBoss.value || '') !== JSON.stringify(bossCfg)) : false)))
             || mudou('arc-min-ferro', !!cfg.comprarFerro, marcado)
             || mudou('arc-modo-dg', cfg.dungeon)
             || mudou('arc-modo-offset', cfg.anteriores, numero)
@@ -239,7 +252,10 @@
             || mudou('arc-agenda-fora', cfg.agendaFora);
         if (!pendente) return false;
         runtime.pausar();
-        VTAHK.clique(aplicar);
+        // 3.43.36: clique DOM no próprio botão (síncrono e sem depender da coordenada do painel/AHK).
+        // Antes o clique físico podia cair fora do botão quando o painel estava rolado, e o modo
+        // pendente ficava preso: cada LIGADO pausava e recarregava de novo, voltando ao modo salvo.
+        aplicar.click();
         return true;
     }
 

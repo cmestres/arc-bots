@@ -21,21 +21,90 @@
         return hora * 60 + minuto;
     }
     function minuto(hora) { const [h, m] = hora.split(':').map(Number); return h * 60 + m; }
+    const HORA_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+    function normalizarFaixasChefes(lista) {
+        if (!Array.isArray(lista)) return [];
+        const saida = [];
+        for (const f of lista) {
+            const inicio = String(f?.inicio || '').trim(), fim = String(f?.fim || '').trim();
+            if (!HORA_RE.test(inicio) || !HORA_RE.test(fim)) continue;
+            saida.push({ inicio, fim });
+            if (saida.length >= 12) break;
+        }
+        return saida;
+    }
+    function nomeChefeNormal(s) {
+        return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+            .replace(/★/g, '').replace(/\s+/g, ' ').trim();
+    }
+    function normalizarChefesPorBoss(valor) {
+        if (!Array.isArray(valor)) return [];
+        const saida = [], pos = new Map();
+        for (const item of valor) {
+            const nome = String(item?.nome || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+            if (!nome) continue;
+            const faixas = normalizarFaixasChefes(item.faixas || (item.inicio && item.fim ? [{ inicio: item.inicio, fim: item.fim }] : []));
+            if (!faixas.length) continue;
+            const chave = nomeChefeNormal(nome);
+            if (pos.has(chave)) {
+                const alvo = saida[pos.get(chave)];
+                for (const f of faixas) if (alvo.faixas.length < 12 && !alvo.faixas.some(x => x.inicio === f.inicio && x.fim === f.fim)) alvo.faixas.push(f);
+            } else {
+                pos.set(chave, saida.length);
+                saida.push({ nome, faixas: faixas.slice(0, 12) });
+            }
+            if (saida.length >= 40) break;
+        }
+        return saida;
+    }
+    function dentroFaixasChefes(faixas, data = new Date()) {
+        if (!Array.isArray(faixas) || !faixas.length) return true;
+        const agora = minutosBrasilia(data);
+        return faixas.some(({ inicio, fim }) => {
+            const i = minuto(inicio), f = minuto(fim);
+            return i === f || (i < f ? agora >= i && agora < f : agora >= i || agora < f);
+        });
+    }
     function modoAgenda(config, data = new Date()) {
         if (!config.agendaAtiva) return config.modo === 'rotina' ? config.rotinaAtividade : config.modo;
         const agora = minutosBrasilia(data), inicio = minuto(config.agendaInicio), fim = minuto(config.agendaFim);
         const dentro = inicio === fim || (inicio < fim ? agora >= inicio && agora < fim : agora >= inicio || agora < fim);
         return dentro ? config.agendaModo : config.agendaFora;
     }
-    // Chefes + Upar: horário diário em que os chefes são procurados. Sem os dois campos, vale o dia todo.
+    // Chefes + Upar: horário diário em que os chefes são procurados. Sem faixas, vale o dia todo.
+    // Fórmula antiga (chefesInicio/chefesFim) continua valendo quando não há chefesFaixas.
     function dentroJanelaChefes(config, data = new Date()) {
-        if (!config.chefesInicio || !config.chefesFim) return true;
-        const agora = minutosBrasilia(data), inicio = minuto(config.chefesInicio), fim = minuto(config.chefesFim);
-        return inicio === fim || (inicio < fim ? agora >= inicio && agora < fim : agora >= inicio || agora < fim);
+        const faixas = Array.isArray(config.chefesFaixas) && config.chefesFaixas.length
+            ? config.chefesFaixas
+            : (config.chefesInicio && config.chefesFim ? [{ inicio: config.chefesInicio, fim: config.chefesFim }] : []);
+        return dentroFaixasChefes(faixas, data);
+    }
+    // 3.43.36: horário por nome do chefe. A faixa própria manda para aquele chefe;
+    // sem faixa própria, ele segue a janela geral.
+    function chefeNaJanelaChefes(config, nome, data = new Date()) {
+        const chave = nomeChefeNormal(nome);
+        const proprio = chave && (config.chefesPorBoss || []).find(b => nomeChefeNormal(b.nome) === chave);
+        if (proprio) return dentroFaixasChefes(proprio.faixas, data);
+        return dentroJanelaChefes(config, data);
+    }
+    // Abre a lista se a janela geral está aberta ou se algum chefe tem faixa própria aberta agora.
+    function procurarChefesAgoraEm(config, data = new Date()) {
+        if (dentroJanelaChefes(config, data)) return true;
+        return (config.chefesPorBoss || []).some(b => dentroFaixasChefes(b.faixas, data));
     }
     function normalizarConfig(valor = {}) {
         const bruto = valor.nivelMaxMinerio;
         const maxMinerio = (typeof bruto === 'number' || (typeof bruto === 'string' && /^\d+$/.test(bruto))) ? Number(bruto) : 0;
+        let chefesFaixas, chefesInicio, chefesFim;
+        if (Array.isArray(valor.chefesFaixas)) {
+            chefesFaixas = normalizarFaixasChefes(valor.chefesFaixas);
+            chefesInicio = chefesFaixas[0]?.inicio || '';
+            chefesFim = chefesFaixas[0]?.fim || '';
+        } else {
+            chefesInicio = HORA_RE.test(valor.chefesInicio || '') ? valor.chefesInicio : '';
+            chefesFim = HORA_RE.test(valor.chefesFim || '') ? valor.chefesFim : '';
+            chefesFaixas = (chefesInicio && chefesFim) ? [{ inicio: chefesInicio, fim: chefesFim }] : [];
+        }
         return {
             modo: valor.modo !== 'pocoes' && Object.hasOwn(MODOS, valor.modo) ? valor.modo : 'globais',
             rotinaAtividade: Object.hasOwn(MODOS, valor.rotinaAtividade) && !['rotina', 'pocoes', 'sobrevivencia'].includes(valor.rotinaAtividade) ? valor.rotinaAtividade : 'globais',
@@ -61,8 +130,8 @@
             agendaAtiva: valor.agendaAtiva === true,
             agendaInicio: /^([01]\d|2[0-3]):[0-5]\d$/.test(valor.agendaInicio || '') ? valor.agendaInicio : '12:00',
             agendaFim: /^([01]\d|2[0-3]):[0-5]\d$/.test(valor.agendaFim || '') ? valor.agendaFim : '20:00',
-            chefesInicio: /^([01]\d|2[0-3]):[0-5]\d$/.test(valor.chefesInicio || '') ? valor.chefesInicio : '',
-            chefesFim: /^([01]\d|2[0-3]):[0-5]\d$/.test(valor.chefesFim || '') ? valor.chefesFim : '',
+            chefesInicio, chefesFim, chefesFaixas,
+            chefesPorBoss: normalizarChefesPorBoss(valor.chefesPorBoss),
             agendaModo: Object.hasOwn(MODOS, valor.agendaModo) && !['rotina', 'pocoes', 'sobrevivencia'].includes(valor.agendaModo) ? valor.agendaModo : 'globais',
             agendaFora: Object.hasOwn(MODOS, valor.agendaFora) && !['rotina', 'pocoes', 'sobrevivencia'].includes(valor.agendaFora) ? valor.agendaFora : 'upar',
             builds: Object.fromEntries(Object.keys(MODOS).map(modo => {
@@ -116,7 +185,9 @@
         const api = {
             config, MODOS, motores, atividadeAtual: atividade, modoBase, diaBrasilia,
             // Só limita Chefes + Upar; nos outros modos os chefes seguem sem horário.
-            procurarChefesAgora: (data = new Date()) => atividade() !== 'chefesXP' || dentroJanelaChefes(config, data),
+            procurarChefesAgora: (data = new Date()) => atividade() !== 'chefesXP' || procurarChefesAgoraEm(config, data),
+            // Horário por nome do chefe (3.43.36): a faixa própria manda; sem ela, vale a janela geral.
+            chefeNaJanela: (nome, data = new Date()) => chefeNaJanelaChefes(config, nome, data),
             // ---------- Chefes + Dungeon ----------
             dgFase: () => dg.fase,
             decidirChefesDungeon: (agenda, t) => decidirChefesDungeon(agenda, t),
@@ -221,7 +292,10 @@
                 storage.setItem(CHAVE, JSON.stringify(config));
             },
             salvar(valor) {
-                const proxima = normalizarConfig({ ...config, ...valor });
+                const bruto = { ...config, ...valor };
+                // Compatibilidade: quem salva só chefesInicio/chefesFim (sem a lista nova) reescreve a faixa única.
+                if (!('chefesFaixas' in valor) && ('chefesInicio' in valor || 'chefesFim' in valor)) delete bruto.chefesFaixas;
+                const proxima = normalizarConfig(bruto);
                 if (proxima.modo === 'dungeon' && !motores.dungeon?.dungeons?.some(d => d.id === proxima.dungeon)) {
                     throw new Error('Escolha uma dungeon já mapeada. Aguarde o jogo carregar.');
                 }
@@ -284,5 +358,5 @@
         if (p && p.proximoEm - t <= JANELA_CHEFE_MS) return { acao: 'chefe', chefe: p, motivo: p.nome + ' nasce em ' + Math.max(0, Math.ceil((p.proximoEm - t) / 60000)) + ' min' };
         return { acao: 'dungeon', chefe: p || null, motivo: p ? 'próximo favorito ' + p.nome + ' em ' + Math.ceil((p.proximoEm - t) / 60000) + ' min' : 'nenhum favorito com horário' };
     }
-    return { criarRuntime, normalizarConfig, selecionarMapa, diaBrasilia, minutosBrasilia, modoAgenda, dentroJanelaChefes, decidirChefesDungeon, JANELA_CHEFE_MS, CHAVE, DIA_KEY, FARM_KEY, DG_KEY, MODOS };
+    return { criarRuntime, normalizarConfig, selecionarMapa, diaBrasilia, minutosBrasilia, modoAgenda, dentroJanelaChefes, chefeNaJanelaChefes, procurarChefesAgoraEm, dentroFaixasChefes, normalizarFaixasChefes, normalizarChefesPorBoss, nomeChefeNormal, decidirChefesDungeon, JANELA_CHEFE_MS, CHAVE, DIA_KEY, FARM_KEY, DG_KEY, MODOS };
 });

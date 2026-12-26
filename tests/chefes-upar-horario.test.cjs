@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const { criarRuntime, normalizarConfig, dentroJanelaChefes, CHAVE } = require('../unificado/runtime.js');
+const { criarRuntime, normalizarConfig, dentroJanelaChefes, chefeNaJanelaChefes, procurarChefesAgoraEm, CHAVE } = require('../unificado/runtime.js');
 const { aplicarModoPendente } = require('../unificado/integracao.js');
 
 // Brasília = UTC-3, sem horário de verão.
@@ -77,14 +77,100 @@ test('fora do horário o farm respeita luta, sorteio, CAPTCHA e uma entrada rec�
     assert.equal(h.acoes.length, antes, 'espera a entrada já clicada terminar');
 });
 
-test('Play aplica o horário pendente só em Chefes + Upar', () => {
+test('Play aplica o horário pendente só em Chefes + Upar (faixas novas, cachê do painel)', () => {
+    const faixas = JSON.stringify([{ inicio: '07:00', fim: '13:00' }]);
     for (const [modo, esperado] of [['chefesXP', true], ['upar', false]]) {
-        const acoes = [], ids = { '#arc-modo-escolha': { value: modo }, '#arc-chefesxp-inicio': { value: '07:00' }, '#arc-chefesxp-fim': { value: '13:00' },
+        const acoes = [], ids = { '#arc-modo-escolha': { value: modo },
+            '#arc-chefesxp-faixas-json': { value: faixas }, '#arc-chefesxp-boss-json': { value: '[]' },
             '#arc-modo-aplicar': { click: () => acoes.push('aplicar') } };
-        const cfg = { modo }, doc = { querySelector: sel => ids[sel] || null };
+        const cfg = { modo, chefesFaixas: [], chefesPorBoss: [] };
+        const doc = { querySelector: sel => ids[sel] || null };
         const r = { config: cfg, core: { cfg: {} }, pausar: () => acoes.push('pausar') };
         assert.equal(aplicarModoPendente(doc, r), esperado, modo);
-        Object.assign(cfg, janela('07:00', '13:00'));
+        if (esperado) {
+            assert.deepEqual(acoes, ['pausar', 'aplicar'], 'aplica sem clique físico (DOM click)');
+            cfg.chefesFaixas = [{ inicio: '07:00', fim: '13:00' }];
+        }
         assert.equal(aplicarModoPendente(doc, r), false, modo + ' já salvo');
     }
+    // Mudou o horário de um chefe pelo painel → pendente.
+    const ids = { '#arc-modo-escolha': { value: 'chefesXP' }, '#arc-chefesxp-faixas-json': { value: faixas },
+        '#arc-chefesxp-boss-json': { value: JSON.stringify([{ nome: 'Lichmor', inicio: '20:00', fim: '21:00' }]) },
+        '#arc-modo-aplicar': { click() {} } };
+    const cfg = { modo: 'chefesXP', chefesFaixas: [{ inicio: '07:00', fim: '13:00' }], chefesPorBoss: [] };
+    const r = { config: cfg, core: { cfg: {} }, pausar() {} };
+    const doc = { querySelector: sel => ids[sel] || null };
+    assert.equal(aplicarModoPendente(doc, r), true);
+    cfg.chefesPorBoss = [{ nome: 'Lichmor', faixas: [{ inicio: '20:00', fim: '21:00' }] }];
+    assert.equal(aplicarModoPendente(doc, r), false);
+});
+
+test('3.43.36: várias faixas por dia (com virada da meia-noite) e faixa igual ao fim', () => {
+    const cfg = normalizarConfig({ chefesFaixas: [{ inicio: '07:00', fim: '09:00' }, { inicio: '22:00', fim: '02:00' }] });
+    assert.deepEqual(cfg.chefesFaixas, [{ inicio: '07:00', fim: '09:00' }, { inicio: '22:00', fim: '02:00' }]);
+    assert.equal(cfg.chefesInicio, '07:00'); assert.equal(cfg.chefesFim, '09:00');
+    for (const [h, m, ok] of [[6, 59, false], [7, 0, true], [8, 30, true], [9, 0, false], [12, 0, false], [21, 59, false],
+        [22, 0, true], [23, 30, true], [0, 15, true], [1, 59, true], [2, 0, false]])
+        assert.equal(dentroJanelaChefes(cfg, hora(h, m)), ok, h + ':' + m);
+    // faixas inválidas são descartadas, mas as válidas continuam valendo
+    assert.deepEqual(normalizarConfig({ chefesFaixas: [{ inicio: '07:00', fim: '25:99' }, { inicio: '10:00', fim: '11:00' }] }).chefesFaixas,
+        [{ inicio: '10:00', fim: '11:00' }]);
+    assert.deepEqual(normalizarConfig({ chefesFaixas: [] }).chefesFaixas, []);
+    assert.equal(dentroJanelaChefes(normalizarConfig({ chefesFaixas: [] }), hora(3)), true);
+});
+
+test('3.43.36: horário por nome do chefe manda no chefe dele e não interfere nos demais', () => {
+    const cfg = normalizarConfig({ chefesFaixas: [{ inicio: '10:00', fim: '12:00' }], chefesPorBoss: [
+        { nome: 'Lichmor', faixas: [{ inicio: '20:00', fim: '21:00' }, { inicio: '23:00', fim: '23:30' }] },
+        { nome: 'Vulkaris', faixas: [{ inicio: '11:00', fim: '13:00' }] },
+        { nome: 'lichmór★', faixas: [{ inicio: '08:00', fim: '08:30' }] },
+    ] });
+    // nomes normalizados (acento/caixa/★) caem no mesmo chefe e juntam as faixas
+    assert.equal(cfg.chefesPorBoss.length, 2);
+    assert.deepEqual(cfg.chefesPorBoss[0].faixas, [{ inicio: '20:00', fim: '21:00' }, { inicio: '23:00', fim: '23:30' }, { inicio: '08:00', fim: '08:30' }]);
+    assert.equal(chefeNaJanelaChefes(cfg, 'Lichmor', hora(10, 30)), false, 'fora da faixa dele, mesmo na janela geral');
+    assert.equal(chefeNaJanelaChefes(cfg, 'LICHMOR', hora(20, 15)), true);
+    assert.equal(chefeNaJanelaChefes(cfg, 'Lichmór', hora(8, 10)), true);
+    assert.equal(chefeNaJanelaChefes(cfg, 'Vulkaris', hora(11, 30)), true);
+    assert.equal(chefeNaJanelaChefes(cfg, 'Vulkaris', hora(12, 30)), true, 'a faixa própria pode passar da janela geral');
+    assert.equal(chefeNaJanelaChefes(cfg, 'Vulkaris', hora(10, 30)), false, 'a faixa própria substitui a geral para ele');
+    assert.equal(chefeNaJanelaChefes(cfg, 'Outro Chefe', hora(10, 30)), true, 'sem faixa própria segue a janela geral');
+    assert.equal(chefeNaJanelaChefes(cfg, 'Outro Chefe', hora(20, 15)), false);
+    // a lista abre se a janela geral OU alguma faixa própria está aberta
+    assert.equal(procurarChefesAgoraEm(cfg, hora(15)), false);
+    assert.equal(procurarChefesAgoraEm(cfg, hora(20, 15)), true);
+    assert.equal(procurarChefesAgoraEm(cfg, hora(8, 10)), true);
+    // sem janela geral, um chefe com faixa própria continua funcionando fora dela
+    const soBoss = normalizarConfig({ chefesPorBoss: [{ nome: 'Lichmor', faixas: [{ inicio: '20:00', fim: '21:00' }] }] });
+    assert.equal(chefeNaJanelaChefes(soBoss, 'Outro', hora(15)), true);
+    assert.equal(chefeNaJanelaChefes(soBoss, 'Lichmor', hora(15)), false);
+    assert.equal(chefeNaJanelaChefes(soBoss, 'Lichmor', hora(20, 30)), true);
+});
+
+test('3.43.36: runtime expõe chefeNaJanela e mantém o comportamento antigo de chefesInicio/Fim', () => {
+    const { r } = rt('chefesXP', { chefesFaixas: [{ inicio: '07:00', fim: '09:00' }, { inicio: '22:00', fim: '02:00' }],
+        chefesPorBoss: [{ nome: 'Lichmor', faixas: [{ inicio: '20:00', fim: '21:00' }] }] });
+    assert.equal(r.config.modo, 'chefesXP');
+    assert.equal(r.chefeNaJanela('Lichmor', hora(10)), false);
+    assert.equal(r.chefeNaJanela('Lichmor', hora(20, 30)), true);
+    assert.equal(r.chefeNaJanela('Outro', hora(10)), false);
+    assert.equal(r.procurarChefesAgora(hora(20, 30)), true);
+    assert.equal(r.procurarChefesAgora(hora(10)), false);
+    // salvar só o par antigo reescreve a faixa única
+    r.registrarCore({ cfg: { ligado: true }, bloqueado: () => false, pausar() {}, log() {}, status() {}, emEncontro: () => false });
+    r.salvar({ chefesInicio: '08:30', chefesFim: '13:00' });
+    const recarregado = criarRuntime({ storage: rt('chefesXP', { chefesInicio: '08:30', chefesFim: '13:00' }).storage });
+    assert.deepEqual(recarregado.config.chefesFaixas, [{ inicio: '08:30', fim: '13:00' }]);
+    assert.equal(recarregado.config.chefesInicio, '08:30'); assert.equal(recarregado.config.chefesFim, '13:00');
+});
+
+test('3.43.36: Chefes + Upar pula o chefe fora do horário dele e escolhe o próximo liberado', () => {
+    const src = fs.readFileSync(path.join(__dirname, '..', 'ARC-Bot-de-Chefes.user.js'), 'utf8');
+    const ini = src.indexOf('    function identificarChefe('), fim = src.indexOf('    function mapearHabilidades()', ini);
+    const s = { RT: { chefeNaJanela: (nome) => nome !== 'Lichmor' }, localStorage: { getItem: () => null }, Date };
+    vm.runInNewContext(src.slice(ini, fim) + ';globalThis.api={chefeForaDoHorario};', s);
+    const linha = (nome) => ({ getAttribute: () => null, querySelector: sel => /wb-name|wb-nome|strong|data-boss-name/.test(sel) ? { innerText: nome + '★' } : null });
+    const botao = (nome) => ({ closest: () => linha(nome) });
+    assert.equal(s.api.chefeForaDoHorario(botao('Lichmor')), true);
+    assert.equal(s.api.chefeForaDoHorario(botao('Vulkaris')), false);
 });

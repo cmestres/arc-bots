@@ -200,10 +200,19 @@
             return !!bloqueio && (bloqueio.ate === null || Number(bloqueio.ate) > Date.now());
         } catch (e) { return false; }
     }
+    // 3.43.36: horário próprio por nome de chefe (Chefes + Upar). A faixa do chefe manda; sem
+    // faixa própria, vale a janela geral do modo. Fora do horário, o chefe não é escolhido.
+    function chefeForaDoHorario(botao) {
+        if (!RT?.chefeNaJanela) return false;
+        const chefe = identificarChefe(botao);
+        if (!chefe) return false;
+        try { return RT.chefeNaJanela(chefe.nome) === false; } catch (_) { return false; }
+    }
     function botaoEntrar() {
         const jan = janelaChefes();
         if (!jan) return null;
-        return todos('button', jan).find((b) => visivel(b) && !b.disabled && /^\W*(?:Entrar|Enter)\W*$/i.test((b.innerText || '').trim()) && !chefeIgnorado(b)) || null;
+        return todos('button', jan).find((b) => visivel(b) && !b.disabled && /^\W*(?:Entrar|Enter)\W*$/i.test((b.innerText || '').trim()) &&
+            !chefeIgnorado(b) && !chefeForaDoHorario(b)) || null;
     }
 
     function mapearHabilidades() {
@@ -731,7 +740,7 @@
     function botaoBaixaVida(limite = 80) {
         for (const linha of todos('#wbRows .wb-row.alive')) {
             const hp = parseInt(txt(linha.querySelector('.wb-pct')), 10), botao = linha.querySelector('.wb-join');
-            if (Number.isFinite(hp) && hp < limite && visivel(botao) && !botao.disabled && !chefeIgnorado(botao)) return botao;
+            if (Number.isFinite(hp) && hp < limite && visivel(botao) && !botao.disabled && !chefeIgnorado(botao) && !chefeForaDoHorario(botao)) return botao;
         }
         return null;
     }

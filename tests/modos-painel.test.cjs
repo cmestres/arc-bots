@@ -174,21 +174,51 @@ test('T3/Evento no Chefes + Upar fica oculto nos outros modos e salva desligado 
     } finally { global.location = anterior; }
 });
 
-test('horário dos chefes aparece só em Chefes + Upar, exige os dois campos e é salvo', () => {
+test('3.43.36: horário dos chefes em várias faixas e horário por nome de chefe são validados e salvos', () => {
     let h = painel(), recargas = 0;
     const anterior = global.location; global.location = { reload() { recargas++; } };
     const trocar = modo => { h.$('arc-modo-escolha').value = modo; h.$('arc-modos').listeners.change({ target: h.$('arc-modo-escolha') }); };
+    const faixa = i => h.$('arc-chefesxp-faixas').querySelectorAll('.arc-chefesxp-faixa')[i];
+    const bossLinha = i => h.$('arc-chefesxp-boss-lista').querySelectorAll('.arc-chefesxp-boss')[i];
     try {
         trocar('upar'); assert.equal(h.$('arc-chefesxp-janela-op').hidden, true);
         trocar('chefesXP'); assert.equal(h.$('arc-chefesxp-janela-op').hidden, false);
-        assert.equal(h.$('arc-chefesxp-inicio').value, ''); assert.equal(h.$('arc-chefesxp-fim').value, '');
-        h.$('arc-chefesxp-inicio').value = '22:00'; h.$('arc-modo-aplicar').click();
+        assert.equal(faixa(0).querySelector('.arc-chefesxp-ini').value, ''); assert.equal(faixa(0).querySelector('.arc-chefesxp-fim').value, '');
+        faixa(0).querySelector('.arc-chefesxp-ini').value = '22:00'; h.$('arc-modo-aplicar').click();
         assert.match(h.$('arc-modo-mensagem').textContent, /início e fim/); assert.equal(recargas, 0); assert.equal(h.cfg.ligado, true);
-        h.$('arc-chefesxp-fim').value = '02:00'; h.$('arc-modo-aplicar').click(); assert.equal(recargas, 1);
+        faixa(0).querySelector('.arc-chefesxp-fim').value = '02:00';
+        h.$('arc-chefesxp-add-faixa').click();
+        assert.equal(h.$('arc-chefesxp-faixas').querySelectorAll('.arc-chefesxp-faixa').length, 2);
+        faixa(1).querySelector('.arc-chefesxp-ini').value = '10:00'; faixa(1).querySelector('.arc-chefesxp-fim').value = '11:30';
+        // horário por chefe: duas linhas do mesmo chefe viram duas faixas; nome vazio/parcial é recusado
+        h.$('arc-chefesxp-add-boss').click(); h.$('arc-chefesxp-add-boss').click(); h.$('arc-chefesxp-add-boss').click();
+        bossLinha(0).querySelector('.arc-chefesxp-boss-nome').value = 'Lichmor'; bossLinha(0).querySelector('.arc-chefesxp-boss-ini').value = '20:00'; bossLinha(0).querySelector('.arc-chefesxp-boss-fim').value = '21:00';
+        bossLinha(1).querySelector('.arc-chefesxp-boss-nome').value = 'Lichmor'; bossLinha(1).querySelector('.arc-chefesxp-boss-ini').value = '23:00'; bossLinha(1).querySelector('.arc-chefesxp-boss-fim').value = '23:30';
+        bossLinha(2).querySelector('.arc-chefesxp-boss-ini').value = '09:00'; bossLinha(2).querySelector('.arc-chefesxp-boss-fim').value = '10:00';
+        h.$('arc-modo-aplicar').click(); assert.match(h.$('arc-modo-mensagem').textContent, /nome do chefe/); assert.equal(recargas, 0);
+        bossLinha(2).querySelector('.arc-chefesxp-boss-nome').value = 'Vulkaris';
+        h.$('arc-modo-aplicar').click(); assert.equal(recargas, 1);
+        let salvo = JSON.parse(h.valores.get(CHAVE));
+        assert.equal(salvo.modo, 'chefesXP');
+        assert.deepEqual(salvo.chefesFaixas, [{ inicio: '22:00', fim: '02:00' }, { inicio: '10:00', fim: '11:30' }]);
+        assert.equal(salvo.chefesInicio, '22:00'); assert.equal(salvo.chefesFim, '02:00');
+        assert.deepEqual(salvo.chefesPorBoss, [
+            { nome: 'Lichmor', faixas: [{ inicio: '20:00', fim: '21:00' }, { inicio: '23:00', fim: '23:30' }] },
+            { nome: 'Vulkaris', faixas: [{ inicio: '09:00', fim: '10:00' }] },
+        ]);
         h = painel(h.valores);
-        assert.equal(h.$('arc-chefesxp-inicio').value, '22:00'); assert.equal(h.$('arc-chefesxp-fim').value, '02:00');
-        trocar('chefesXP'); h.$('arc-chefesxp-inicio').value = ''; h.$('arc-chefesxp-fim').value = ''; h.$('arc-modo-aplicar').click();
-        assert.equal(JSON.parse(h.valores.get(CHAVE)).chefesInicio, '');
+        trocar('chefesXP');
+        assert.equal(h.$('arc-chefesxp-faixas').querySelectorAll('.arc-chefesxp-faixa').length, 2);
+        assert.equal(faixa(0).querySelector('.arc-chefesxp-ini').value, '22:00'); assert.equal(faixa(1).querySelector('.arc-chefesxp-fim').value, '11:30');
+        assert.equal(h.$('arc-chefesxp-boss-lista').querySelectorAll('.arc-chefesxp-boss').length, 3);
+        assert.equal(bossLinha(1).querySelector('.arc-chefesxp-boss-nome').value, 'Lichmor');
+        // removendo as faixas fica o dia todo (lista vazia)
+        h.$('arc-chefesxp-faixas').querySelectorAll('.arc-chefesxp-remover')[0].click();
+        h.$('arc-chefesxp-faixas').querySelectorAll('.arc-chefesxp-remover')[0].click();
+        h.$('arc-modo-aplicar').click();
+        salvo = JSON.parse(h.valores.get(CHAVE));
+        assert.deepEqual(salvo.chefesFaixas, []); assert.equal(salvo.chefesInicio, '');
+        assert.equal(salvo.chefesPorBoss.length, 2);
     } finally { global.location = anterior; }
 });
 

@@ -2,6 +2,13 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.36
+
+- **Chefes + Upar: várias faixas de horário:** em **Modo → Função → Chefes + Upar**, o horário dos chefes agora aceita **várias faixas por dia** (adicionar/remover linhas), cada uma aceitando virar a meia-noite; sem faixas, vale o dia todo. Configurações antigas (início/fim simples) continuam valendo e são lidas como uma faixa.
+- **Chefes + Upar: horário por nome de chefe:** nova lista **Horário por nome do chefe** com o nome do chefe + faixa. O chefe com horário próprio só é procurado dentro das faixas dele (mesmo fora da janela geral); os demais seguem a janela geral. Várias linhas com o mesmo chefe viram várias faixas (nome comparado sem acento, caixa ou ★). A lista de chefes só abre se existir alguma janela aberta (geral ou de chefe específico). Vale também na Rotina executando Chefes + Upar.
+- **Correção do modo que voltava para Upar/recarregava em loop:** ao escolher um modo ou horário pendente e clicar em **LIGADO/Play**, o bot pausava e clicava em **Aplicar modo e recarregar** por clique físico (AHK); se o botão estivesse fora da área visível do painel ou o AHK falhasse, a configuração não era salva e cada F5/LIGADO repetia o ciclo, voltando ao modo salvo. Agora o Aplicar pendente usa o clique direto no botão (sem depender do AHK/posição) e confere também as novas faixas/horários por chefe antes de considerar pendente.
+- **Para atualizar:** atualize `arc-hardening/vtbox.js` (versão 3.43.36) no Tampermonkey, ou rode `python renomear.py` e recarregue a vtbox em `chrome://extensions`. Sem mudanças em builds, tiers, pontos, ouro ou no AHK/Linux.
+
 ## vtbox.js 3.43.35
 
 - **Evolução de Tier sozinha (T2, T3 e T4):** o jogo para de dar XP quando o herói chega ao nível máximo do Tier (T1 Nv 100, T2 Nv 200, T3 Nv 400, T4 Nv 600) e a evolução só acontece no **Menu → Evolução → Evoluir → confirmar** — o bot não fazia isso e ficava caçando com 0 XP. Agora, ao atingir o nível máximo, o bot abre o menu, entra em **Evolução**, confere se o botão **Evoluir** está liberado (requisitos concluídos) e confirma a evolução sozinho; a página recarrega, o herói volta ao Nv 1 no Tier seguinte e o bot retoma o farm (refazendo a build configurada). Se faltar algum requisito (ex.: **Mapas da Caçada 6/10**, **Relíquias 0/2** para o T3), registra os pendentes no log e tenta de novo a cada minuto. Funciona nos modos de campo (Upar, Chefes + Upar, Chefes, Chefe de mapa e Farm de poções) e fica de fora de Evento, Dungeon, Pescaria, Mineração, Pepita, Sobrevivência e chefes de coleta/mistura.

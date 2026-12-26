@@ -115,8 +115,17 @@
               <p id="arc-chefesxp-baixa-vida-resultado"></p>
             </div>
             <div id="arc-chefesxp-janela-op">
-              <label class="lin">Chefes das <input id="arc-chefesxp-inicio" type="time"> às <input id="arc-chefesxp-fim" type="time"></label>
-              <p>Todo dia, no horário de Brasília. Fora dele, só farm, sem procurar chefes. Campos vazios: chefes o dia todo. Aceita virar a meia-noite (22:00 às 02:00).</p>
+              <div class="sec">Horário dos chefes (Brasília)</div>
+              <p>Faixas em que o bot procura chefes. Fora delas, só farm, sem abrir a lista. Pode haver várias faixas por dia; todas vazias = chefes o dia todo. Aceita virar a meia-noite (22:00 às 02:00).</p>
+              <div id="arc-chefesxp-faixas"></div>
+              <button class="bt sec" id="arc-chefesxp-add-faixa" type="button">Adicionar faixa</button>
+              <div class="sec">Horário por nome do chefe</div>
+              <p>Opcional. O chefe com horário próprio é procurado só nas faixas dele, mesmo fora da janela geral; os outros seguem a janela geral. Para mais de uma faixa do mesmo chefe, adicione uma linha para cada uma.</p>
+              <div id="arc-chefesxp-boss-lista"></div>
+              <button class="bt sec" id="arc-chefesxp-add-boss" type="button">Adicionar horário por chefe</button>
+              <datalist id="arc-chefesxp-boss-nomes"></datalist>
+              <input type="hidden" id="arc-chefesxp-faixas-json" value="[]">
+              <input type="hidden" id="arc-chefesxp-boss-json" value="[]">
             </div>
           </div>
           <div id="arc-campo-op">
@@ -347,8 +356,127 @@
         $('arc-up-trocarServidor').checked = !!cfg.trocarServidor;
         $('arc-up-combateCampo').checked = !!cfg.combateCampo;
         $('arc-chefesxp-baixa-vida').checked = !!runtime.core?.cfg?.entrarBaixaVida;
-        $('arc-chefesxp-inicio').value = cfg.chefesInicio;
-        $('arc-chefesxp-fim').value = cfg.chefesFim;
+        // 3.43.36: várias faixas de horário para os chefes e horário próprio por nome de chefe.
+        const horaOk = v => /^([01]\d|2[0-3]):[0-5]\d$/.test(v || '');
+        const normalNome = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/★/g, '').replace(/\s+/g, ' ').trim();
+        let faixasChefe = [];
+        if (Array.isArray(cfg.chefesFaixas) && cfg.chefesFaixas.length) faixasChefe = cfg.chefesFaixas.map(f => ({ inicio: f.inicio, fim: f.fim }));
+        else if (cfg.chefesInicio && cfg.chefesFim) faixasChefe = [{ inicio: cfg.chefesInicio, fim: cfg.chefesFim }];
+        let bossChefe = [];
+        for (const b of (Array.isArray(cfg.chefesPorBoss) ? cfg.chefesPorBoss : []))
+            for (const f of (b.faixas || [])) bossChefe.push({ nome: b.nome, inicio: f.inicio, fim: f.fim });
+        function atualizarHiddenChefe() {
+            const faixas = faixasChefe.map(f => ({ inicio: (f.inicio || '').trim(), fim: (f.fim || '').trim() }))
+                .filter(f => f.inicio || f.fim);
+            const bosses = bossChefe.map(b => ({ nome: (b.nome || '').trim(), inicio: (b.inicio || '').trim(), fim: (b.fim || '').trim() }))
+                .filter(b => b.nome || b.inicio || b.fim);
+            const ef = $('arc-chefesxp-faixas-json'), eb = $('arc-chefesxp-boss-json');
+            if (ef) ef.value = JSON.stringify(faixas);
+            if (eb) eb.value = JSON.stringify(bosses);
+        }
+        function sincronizarFaixasDoDom() {
+            const box = $('arc-chefesxp-faixas'); if (!box) return;
+            const linhas = [...box.querySelectorAll('.arc-chefesxp-faixa')];
+            if (!linhas.length) return;
+            faixasChefe = linhas.map(l => ({
+                inicio: l.querySelector('.arc-chefesxp-ini')?.value || '',
+                fim: l.querySelector('.arc-chefesxp-fim')?.value || '',
+            }));
+        }
+        function sincronizarBossDoDom() {
+            const box = $('arc-chefesxp-boss-lista'); if (!box) return;
+            const linhas = [...box.querySelectorAll('.arc-chefesxp-boss')];
+            if (!linhas.length) return;
+            bossChefe = linhas.map(l => ({
+                nome: l.querySelector('.arc-chefesxp-boss-nome')?.value || '',
+                inicio: l.querySelector('.arc-chefesxp-boss-ini')?.value || '',
+                fim: l.querySelector('.arc-chefesxp-boss-fim')?.value || '',
+            }));
+        }
+        function desenharFaixasChefe() {
+            const box = $('arc-chefesxp-faixas'); if (!box) return;
+            box.innerHTML = '';
+            const linhas = faixasChefe.length ? faixasChefe : [{ inicio: '', fim: '' }];
+            linhas.forEach((f, i) => {
+                const row = doc.createElement('div'); row.className = 'lin arc-chefesxp-faixa';
+                const ini = doc.createElement('input'); ini.type = 'time'; ini.className = 'arc-chefesxp-ini'; ini.value = f.inicio || '';
+                const mudar = () => { sincronizarFaixasDoDom(); atualizarHiddenChefe(); };
+                ini.addEventListener('change', mudar); ini.addEventListener('input', mudar);
+                const ate = doc.createElement('span'); ate.textContent = 'às';
+                const fim = doc.createElement('input'); fim.type = 'time'; fim.className = 'arc-chefesxp-fim'; fim.value = f.fim || '';
+                fim.addEventListener('change', mudar); fim.addEventListener('input', mudar);
+                const rem = doc.createElement('button'); rem.type = 'button'; rem.className = 'bt sec arc-chefesxp-remover'; rem.textContent = '✕';
+                rem.addEventListener('click', () => { sincronizarFaixasDoDom(); faixasChefe.splice(i, 1); desenharFaixasChefe(); });
+                row.appendChild(ini); row.appendChild(ate); row.appendChild(fim); row.appendChild(rem); box.appendChild(row);
+            });
+            atualizarHiddenChefe();
+        }
+        function desenharBossChefe() {
+            const box = $('arc-chefesxp-boss-lista'); if (!box) return;
+            box.innerHTML = '';
+            bossChefe.forEach((b, i) => {
+                const row = doc.createElement('div'); row.className = 'lin arc-chefesxp-boss';
+                const nome = doc.createElement('input'); nome.type = 'text'; nome.className = 'arc-chefesxp-boss-nome';
+                nome.placeholder = 'Nome do chefe'; nome.setAttribute?.('list', 'arc-chefesxp-boss-nomes'); nome.value = b.nome || '';
+                const mudar = () => { sincronizarBossDoDom(); atualizarHiddenChefe(); };
+                nome.addEventListener('change', mudar); nome.addEventListener('input', mudar);
+                const ini = doc.createElement('input'); ini.type = 'time'; ini.className = 'arc-chefesxp-boss-ini'; ini.value = b.inicio || '';
+                ini.addEventListener('change', mudar); ini.addEventListener('input', mudar);
+                const ate = doc.createElement('span'); ate.textContent = 'às';
+                const fim = doc.createElement('input'); fim.type = 'time'; fim.className = 'arc-chefesxp-boss-fim'; fim.value = b.fim || '';
+                fim.addEventListener('change', mudar); fim.addEventListener('input', mudar);
+                const rem = doc.createElement('button'); rem.type = 'button'; rem.className = 'bt sec arc-chefesxp-boss-remover'; rem.textContent = '✕';
+                rem.addEventListener('click', () => { sincronizarBossDoDom(); bossChefe.splice(i, 1); desenharBossChefe(); });
+                row.appendChild(nome); row.appendChild(ini); row.appendChild(ate); row.appendChild(fim); row.appendChild(rem); box.appendChild(row);
+            });
+            atualizarHiddenChefe();
+        }
+        function coletarFaixasChefe() {
+            sincronizarFaixasDoDom();
+            const out = [];
+            for (const f of faixasChefe) {
+                const inicio = (f.inicio || '').trim(), fim = (f.fim || '').trim();
+                if (!inicio && !fim) continue;
+                if (!horaOk(inicio) || !horaOk(fim)) throw new Error('Preencha início e fim de cada faixa de horário dos chefes, ou apague a linha vazia.');
+                out.push({ inicio, fim });
+            }
+            return out;
+        }
+        function coletarBossChefe() {
+            sincronizarBossDoDom();
+            const out = [], pos = new Map();
+            for (const r of bossChefe) {
+                const nome = (r.nome || '').trim(), inicio = (r.inicio || '').trim(), fim = (r.fim || '').trim();
+                if (!nome && !inicio && !fim) continue;
+                if (!nome) throw new Error('Diga o nome do chefe no horário por chefe (ou apague a linha vazia).');
+                if (!horaOk(inicio) || !horaOk(fim)) throw new Error('Preencha início e fim do horário de ' + nome + '.');
+                const chave = normalNome(nome);
+                if (pos.has(chave)) {
+                    const alvo = out[pos.get(chave)];
+                    if (!alvo.faixas.some(x => x.inicio === inicio && x.fim === fim)) alvo.faixas.push({ inicio, fim });
+                } else { pos.set(chave, out.length); out.push({ nome, faixas: [{ inicio, fim }] }); }
+            }
+            return out;
+        }
+        function atualizarNomesChefes() {
+            const dl = $('arc-chefesxp-boss-nomes'); if (!dl || typeof doc.querySelectorAll !== 'function') return;
+            const nomes = new Set();
+            for (const el of doc.querySelectorAll('#wbRows .wb-name, #wbRows .wb-nome, #wbRows [data-boss-name]')) {
+                const t = (el.innerText || el.textContent || '').replace(/★/g, '').trim();
+                if (t) nomes.add(t);
+            }
+            if (!nomes.size || (dl.children && dl.children.length === nomes.size)) return;
+            dl.innerHTML = '';
+            for (const n of nomes) { const o = doc.createElement('option'); o.value = n; dl.appendChild(o); }
+        }
+        $('arc-chefesxp-add-faixa')?.addEventListener('click', () => {
+            sincronizarFaixasDoDom(); faixasChefe.push({ inicio: '', fim: '' }); desenharFaixasChefe();
+        });
+        $('arc-chefesxp-add-boss')?.addEventListener('click', () => {
+            sincronizarBossDoDom(); bossChefe.push({ nome: '', inicio: '', fim: '' }); desenharBossChefe();
+        });
+        desenharFaixasChefe();
+        desenharBossChefe();
 
         const descricoes = {
             mineracao: 'Menu → Profissões → Minas Profundas. Varre as regiões compatíveis do 1º andar. Confere nível, XP e durabilidade. Conserto opcional com Osric e troca de servidor após examinar a região.',
@@ -356,7 +484,7 @@
             chefesMineracao: 'Memoriza o horário de cada favorito e interrompe a mineração 10 s antes do próximo. Varre a mina até 185,116. Só troca de servidor se faltar mais de 1 minuto para o próximo favorito. Eventos aleatórios e horários desconhecidos recebem nova consulta. Uma falha suspende somente a mineração e continua buscando chefes; a mineração tenta de novo após 10 min. Usa a mesma build nas duas atividades e não distribui pontos.',
             chefesDungeon: 'Confere os chefes favoritos. Se algum estiver vivo ou nascer em até 3 min, espera e entra. Se não, faz uma Dungeon inteira da lista abaixo e, ao sair, confere os favoritos de novo. Sem chaves, fica só nos chefes globais até o dia seguinte. A build vale para chefes e Dungeon.',
             chefesPesca: 'Prioriza os favoritos. Pesca nas folgas com a build deste modo e para 10 s antes do próximo chefe. Ao acabar a isca, segue só nos chefes. Início e fim pelo ntfy se os avisos estiverem ligados.',
-            chefesXP: 'Prioriza os chefes globais favoritos. Na espera, usa o mesmo motor de Upar: mapa automático ou fixo, progressão, grupo e spots. No farm, skills e poções ficam só com o Automático do jogo (F); na luta com chefe, o bot usa skills, buffs e poções. Distribui pontos pelo plano do Upar na mesma build, fora da luta com o chefe.',
+            chefesXP: 'Prioriza os chefes globais favoritos dentro das faixas de horário escolhidas (e do horário por nome de chefe, se houver). Na espera, usa o mesmo motor de Upar: mapa automático ou fixo, progressão, grupo e spots. No farm, skills e poções ficam só com o Automático do jogo (F); na luta com chefe, o bot usa skills, buffs e poções. Distribui pontos pelo plano do Upar na mesma build, fora da luta com o chefe.',
             globais: 'Entra nos favoritos dos chefes globais, com o fluxo já existente.',
             sobrevivencia: 'Usa poções e, se ativados, compra no Magnus e choca ovos na Fox. Ative Tomar poções em Funções e defina os limites em Ajustes → Poções. Zero desativa o recurso. O automático do jogo continua sob seu controle.',
             upar: 'Caça e troca de mapa pelo nível. No farm, skills e poções ficam só com o Automático do jogo (F): ajuste as poções no Robô do jogo. Em chefe de mapa, o bot usa os atalhos de Ajustes. Mantém a build salva e tenta minerar jazidas visíveis de nível compatível com vida ≥ 85%.',
@@ -373,6 +501,7 @@
             $('arc-farm-op').hidden = !['upar','chefesXP'].includes(modo);
             $('arc-chefesxp-baixa-vida-op').hidden = modo !== 'chefesXP';
             $('arc-chefesxp-janela-op').hidden = modo !== 'chefesXP';
+            if (modo === 'chefesXP') atualizarNomesChefes();
             $('arc-campo-op').hidden = !['upar','chefesXP'].includes(modo);
             mostrarCampo(modo);
             $('arc-reparo-op').hidden = $('arc-min-srv-op').hidden = !['mineracao', 'pepita', 'chefesMineracao'].includes(modo);
@@ -429,7 +558,8 @@
                 const nivel = runtime.motores.mapa?.nivel() || 0;
                 if ($('arc-modo-escolha').value === 'mapa' && mapa && !mapas.some(m => m[0] === mapa && m[2] <= nivel)) throw new Error('Esse mapa exige um nível maior.');
                 if (campos[modo]?.modo === 'fixo' && !mapas.some(m => m[0] === campos[modo].mapa && m[2] <= nivel)) throw new Error('Escolha um mapa fixo válido e liberado para o nível do personagem.');
-                if (modo === 'chefesXP' && !$('arc-chefesxp-inicio').value !== !$('arc-chefesxp-fim').value) throw new Error('Preencha início e fim do horário dos chefes, ou deixe os dois vazios.');
+                let faixasNovas = null, bossNovos = null;
+                if (modo === 'chefesXP') { faixasNovas = coletarFaixasChefe(); bossNovos = coletarBossChefe(); }
                 runtime.core.cfg.entrarBaixaVida = $('arc-chefesxp-baixa-vida').checked;
                 runtime.core.salvarConfig?.();
                 runtime.salvar({
@@ -444,7 +574,10 @@
                     presetFarm: ['upar','chefesXP'].includes(modo)&&!$('arc-farm-plano').disabled?$('arc-farm-plano').value:cfg.presetFarm, comprarFerro: $('arc-min-ferro').checked, modo: $('arc-modo-escolha').value, dungeon: $('arc-modo-dg').value,
                     mapa, anteriores: $('arc-modo-offset').value, pararReliquia: $('arc-modo-reliquia').checked,
                     limiteMapa: $('arc-modo-limite').value,
-                    chefesInicio: $('arc-chefesxp-inicio').value, chefesFim: $('arc-chefesxp-fim').value,
+                    ...(modo === 'chefesXP' ? {
+                        chefesFaixas: faixasNovas, chefesPorBoss: bossNovos,
+                        chefesInicio: faixasNovas[0]?.inicio || '', chefesFim: faixasNovas[0]?.fim || '',
+                    } : {}),
                     agendaAtiva: $('arc-agenda-ativa').checked,
                     agendaInicio: $('arc-agenda-inicio').value, agendaFim: $('arc-agenda-fim').value,
                     agendaModo: $('arc-agenda-modo').value, agendaFora: $('arc-agenda-fora').value,
