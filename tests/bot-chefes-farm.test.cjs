@@ -6,7 +6,7 @@ const vm = require('node:vm');
 const { criarRuntime } = require('../unificado/runtime.js');
 
 function bot({ config = {}, sorteio = false, busy = false, hp = 30, mp = 100, res = 100, ovos = false, cacada = false,
-    prontos = 2, vagas = 2, estoque = 20, fecharOvos = false, demoraOvos = 0, individuais = true, todosUm = false, runtime, relatorio = null, armazenamento = null } = {}) {
+    prontos = 2, vagas = 2, estoque = 20, fecharOvos = false, demoraOvos = 0, individuais = true, todosUm = false, runtime, relatorio = null, armazenamento = null, evo = null } = {}) {
     const s = { now: 20000, hp, mp, res, clicks: [], requests: [], mensagens: [], prontos, vagas, estoque, huntActive: false,
         ovosAberto: false, abaOvos: false, ovosAte: 0, agenda: [], chefeChamando: false, consultasChat: 0, intervalos: [], presas: 0 };
     const storage = new Map([['arcBotCfg', JSON.stringify({ ligado: true, farmVer: 283,
@@ -62,6 +62,21 @@ function bot({ config = {}, sorteio = false, busy = false, hp = 30, mp = 100, re
         if (sel === '.nv-node') return [dificuldade];
         return [];
     };
+    // 3.43.35: elementos do menu → Evolução (usados só nos testes de evolução de Tier)
+    const evoState = { menuOn: false, itemVis: false, revVis: false, confVis: false, pendente: !!evo?.pendente, rotulo: evo?.rotulo ?? 'Evoluir', reqs: evo?.reqs || 'Nível 100 Concluído' };
+    const evoMenu = el('evo-menu'), evoItem = el('evo-item'), evoBtn = el('evo-btn', evoState.rotulo), evoSim = el('evo-sim', 'Evoluir'), evoX = el('evo-x', '✕');
+    const evoVis = (get) => () => ({ width: get() ? 100 : 0, height: get() ? 30 : 0 });
+    evoItem.getBoundingClientRect = evoVis(() => evoState.itemVis);
+    evoBtn.getBoundingClientRect = evoVis(() => evoState.revVis);
+    evoSim.getBoundingClientRect = evoVis(() => evoState.confVis);
+    evoX.getBoundingClientRect = evoVis(() => evoState.revVis);
+    evoBtn.disabled = evoState.pendente;
+    evoMenu.click = () => { s.clicks.push('evo-menu'); evoState.menuOn = !evoState.menuOn; evoMenu.classList[evoState.menuOn ? 'add' : 'remove']('is-on'); evoState.itemVis = evoState.menuOn; };
+    evoItem.click = () => { s.clicks.push('evo-item'); evoState.itemVis = false; evoState.menuOn = false; evoMenu.classList.remove('is-on'); evoState.revVis = true; };
+    evoBtn.click = () => { s.clicks.push('evo-btn'); if (!evoState.pendente) evoState.confVis = true; };
+    evoSim.click = () => { s.clicks.push('evo-sim'); evoState.confVis = false; evoState.revVis = false;
+        if (evo?.char) { evo.char.level = 1; evo.char.evoTier = (+evo.char.evoTier || 1) + 1; s.evoluiu = (s.evoluiu || 0) + 1; } };
+    evoX.click = () => { s.clicks.push('evo-x'); evoState.revVis = false; evoState.confVis = false; };
     const document = {
         title: 'ARC', head: el('head'), body: el('body'),
         createElement: (tag) => tag === 'style' ? el('style') : painel, addEventListener() {},
@@ -72,6 +87,11 @@ function bot({ config = {}, sorteio = false, busy = false, hp = 30, mp = 100, re
             if (sel === '.fc-msg.sys, .rch-msg') return s.mensagens;
             if (sel === 'button.rcb-sk') return skills;
             if (sel === 'button' && s.chefeChamando) return [el('chefe', 'Lutar agora')];
+            if (sel === 'button.rtp-menu') return [evoMenu];
+            if (sel === 'button.rtp-evolucao') return [evoItem];
+            if (sel === 'button.rev-btn') return [evoBtn];
+            if (sel === '#revConf .rcf-sim, .rcf-sim') return [evoSim];
+            if (sel === 'button.rev-x, .rev-x') return [evoX];
             return [];
         },
         querySelector(sel) {
@@ -86,10 +106,21 @@ function bot({ config = {}, sorteio = false, busy = false, hp = 30, mp = 100, re
             if (sel === '.rst-corpo.rst-ovos' && ovos && s.ovosAberto && s.abaOvos) return ovosPainel;
             if (sel === '#rstHatchAll' && ovos && s.ovosAberto && s.abaOvos) return hatch;
             if (sel === '.up-city-close') return fechar;
+            if (sel === '.rev-reqs') return evoState.revVis ? el('reqs', evoState.reqs) : null;
+            if (sel === '.srv-win') return null;
             return null;
         },
     };
     const window = { ArcChar: { presaHuntToday: () => s.presas } }; window.top = window.self = window;
+    if (evo) {
+        evo.char = evo.char || { level: evo.nivel ?? 100, evoTier: evo.tier ?? 1 };
+        window.ArcChar = {
+            presaHuntToday: () => s.presas,
+            get: () => evo.char,
+            heroTier: () => Math.max(1, Math.min(4, +evo.char.evoTier || 1)),
+            nivelMax: () => evo.max ?? ({ 1: 100, 2: 200, 3: 400, 4: 600 }[+evo.char.evoTier || 1] || 100),
+        };
+    }
     class Clock extends Date { static now() { return s.now; } }
     const context = {
         MutationObserver: class {
@@ -117,6 +148,7 @@ function bot({ config = {}, sorteio = false, busy = false, hp = 30, mp = 100, re
         registrarEntradaBaixaVida, confirmarEntradaBaixaVida, entradaBaixaVida: () => entradaBaixaVida,
         acompanharLuta, fecharLuta, atualizarPainel, desenharRelatorio, garantirAutomatico, rel: () => rel,
         infoItem, destinoVenda, perfilVendaAtual, definirPerfilVendas,
+        checarEvolucaoTier, evoluirTier, evoluirTierSeNecessario, deveEvoluirTier, ultimoEvento: () => ultimoEvento,
         isBusy: () => comprando, setBusy: (v) => { comprando = v; }, setSearch: (fn) => { procurarChefe = fn; }, TICK_MS, SKILL_GAP_MS };
     })();`), context);
     context.api.setBusy(busy);
@@ -1077,4 +1109,77 @@ test('indicador T3/Evento diferencia clique, arena correta, arena errada e timeo
     t.h.s.now += 1;
     assert.equal(t.h.api.confirmarEntradaBaixaVida().estado, 'nao_confirmada');
     assert.equal(JSON.parse(t.h.storage.get('arcBotEntradaBaixaVida')).estado, 'nao_confirmada');
+});
+
+// ===================== 3.43.35: evolução de Tier autônoma =====================
+test('evolui sozinho ao atingir o nível máximo do Tier (Menu → Evolução → Evoluir → confirmar)', async () => {
+    const evo = { nivel: 100, tier: 1 };
+    const h = bot({ evo, config: { evoluirTier: true } });
+    h.s.now += 100000;   // relógio depois do primeiro minuto (pode('evoluir-tier', 60000))
+    assert.equal(h.api.deveEvoluirTier(), true);
+    await h.api.evoluirTierSeNecessario();
+    assert.deepEqual(h.s.clicks.filter((n) => n.startsWith('evo-')), ['evo-menu', 'evo-item', 'evo-btn', 'evo-sim']);
+    assert.equal(evo.char.level, 1);
+    assert.equal(evo.char.evoTier, 2);
+    assert.equal(h.s.evoluiu, 1);
+    assert.equal(h.api.deveEvoluirTier(), false, 'depois de evoluir, Nv 1 não evolui de novo');
+});
+
+test('evolução de Tier cobre T2→T3 e T3→T4 usando o nível máximo do jogo', async () => {
+    let evo = { nivel: 200, tier: 2, max: 200 };
+    let h = bot({ evo });
+    h.s.now += 100000;
+    await h.api.evoluirTierSeNecessario();
+    assert.equal(evo.char.evoTier, 3); assert.equal(evo.char.level, 1);
+    assert.ok(h.s.clicks.includes('evo-sim'));
+    evo = { nivel: 400, tier: 3, max: 400 };
+    h = bot({ evo });
+    h.s.now += 100000;
+    await h.api.evoluirTierSeNecessario();
+    assert.equal(evo.char.evoTier, 4); assert.equal(evo.char.level, 1);
+    assert.ok(h.s.clicks.includes('evo-sim'));
+    evo = { nivel: 600, tier: 4, max: 600 };
+    h = bot({ evo });
+    h.s.now += 100000;
+    assert.equal(h.api.deveEvoluirTier(), false, 'T4 é o último Tier');
+    await h.api.evoluirTierSeNecessario();
+    assert.equal(h.s.clicks.filter((n) => n.startsWith('evo-')).length, 0);
+});
+
+test('não evolui antes do nível máximo nem com a função desligada', async () => {
+    let evo = { nivel: 99, tier: 1, max: 100 };
+    let h = bot({ evo });
+    assert.equal(h.api.deveEvoluirTier(), false);
+    await h.api.evoluirTierSeNecessario();
+    assert.equal(h.s.clicks.length, 0);
+    evo = { nivel: 100, tier: 1, max: 100 };
+    h = bot({ evo, config: { evoluirTier: false } });
+    assert.equal(h.api.deveEvoluirTier(), false);
+    await h.api.evoluirTierSeNecessario();
+    assert.equal(h.s.clicks.length, 0);
+    assert.equal(evo.char.evoTier, 1);
+});
+
+test('requisitos pendentes: fecha a janela, registra no log e não confirma', async () => {
+    const evo = { nivel: 200, tier: 2, max: 200, pendente: true, rotulo: 'Requisitos pendentes', reqs: 'Nível 200 Concluído Mapas da Caçada 6 / 10 mapas Poder 746 / 3.000' };
+    const h = bot({ evo });
+    h.s.now += 100000;
+    assert.equal(h.api.deveEvoluirTier(), true);
+    await h.api.evoluirTierSeNecessario();
+    assert.deepEqual(h.s.clicks.filter((n) => n.startsWith('evo-')), ['evo-menu', 'evo-item', 'evo-x']);
+    assert.equal(evo.char.evoTier, 2);
+    assert.equal(evo.char.level, 200, 'não passa de nível para 1 sem requisitos');
+});
+
+test('evolução fica de fora no Evento, Dungeon, Pesca e Mineração', () => {
+    for (const modo of ['evento', 'dungeon', 'pesca', 'mineracao', 'pepita', 'sobrevivencia', 'chefesMineracao', 'chefesPesca']) {
+        const runtime = criarRuntime({ storage: { getItem: () => JSON.stringify({ modo }), setItem() {} } });
+        const h = bot({ runtime, evo: { nivel: 200, tier: 2, max: 200 } });
+        assert.equal(h.api.deveEvoluirTier(), false, modo);
+    }
+    for (const modo of ['upar', 'globais', 'mapa', 'pocoes', 'chefesXP']) {
+        const runtime = criarRuntime({ storage: { getItem: () => JSON.stringify({ modo }), setItem() {} } });
+        const h = bot({ runtime, evo: { nivel: 200, tier: 2, max: 200 } });
+        assert.equal(h.api.deveEvoluirTier(), true, modo);
+    }
 });

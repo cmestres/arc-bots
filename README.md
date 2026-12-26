@@ -40,6 +40,10 @@ Em **Funções**, ative **Comprar poções no Magnus** para repor vida, mana e r
 
 **Atenção ao ouro**. Se o conserto automático já estava ligado, continua ligado e o teto salvo deixa de valer. Desmarque a opção se preferir aprovar o gasto manualmente.
 
+## Evolução de Tier · 3.43.35
+
+No nível máximo do Tier (T1 **100**, T2 **200**, T3 **400**, T4 **600**), o jogo para de dar XP; a evolução é manual em **Menu → Evolução → Evoluir → confirmar**. Com **Funções → Evoluir de Tier sozinho** ligado (padrão), o bot abre o menu ao chegar ao teto, confere se o botão **Evoluir** está liberado e confirma; depois do recarregamento do jogo o herói está no **Nv 1** do Tier seguinte e o bot continua o farm, refazendo a build configurada em Modo. Vale para **T2, T3 e T4**; se faltar requisito (por exemplo **Mapas da Caçada 6/10** ou **Relíquias 0/2** para o T3), o bot registra os pendentes no log e confere de novo a cada minuto. Funciona em Upar, Chefes + Upar, Chefes, Chefe de mapa e Farm de poções; não age em Evento, Dungeon, Pescaria, Mineração, Pepita, Sobrevivência nem nos chefes de coleta/mistura. O jogo zera nível, atributos, habilidades, maestrias e builds ao evoluir (itens e os atributos deles ficam).
+
 ## Chefes + Dungeon · 3.32.0
 
 Em **Modo → Chefes + Dungeon**, escolha a Dungeon e aplique. O bot confere os favoritos: com algum vivo ou nascendo em até 3 minutos, espera e entra no chefe. Sem isso, faz uma Dungeon inteira e, ao sair, confere de novo. Quando as chaves acabam, segue só nos chefes globais até o dia seguinte.

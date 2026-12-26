@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.43.34
+// @version      3.43.35
 // @updateURL    https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @downloadURL  https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
@@ -130,7 +130,7 @@
     };
   }
   if (typeof GM_info === 'undefined') {
-    window.GM_info = { script: { name: 'vtbox', version: '3.43.34' }, scriptHandler: 'extension' };
+    window.GM_info = { script: { name: 'vtbox', version: '3.43.35' }, scriptHandler: 'extension' };
   }
   if (typeof unsafeWindow === 'undefined') {
     window.unsafeWindow = window;
@@ -1838,6 +1838,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         cacada: true,
         cacadaDif: 0,            // v2.2: 0 = sempre a mais alta liberada; 1..6 = Normal..Apocalipse
         ovos: true,              // v1.7: a cada 5 min (fora do chefe) choca os ovos prontos e coloca novos (V → Fox → Chocar)
+        evoluirTier: true,       // 3.43.35: ao chegar ao nível máximo do Tier (100/200/400/600), evolui para o próximo
     };
     let buildAtual = null, buildUiAte = 0;
     const TICK_MS = 200;          // combate e navegação; vida tem vigia independente
@@ -2292,6 +2293,109 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             comprando = false;
         }
         if (semOuro && cfg.comprarPocoes && faltando().length) iniciarFarmSemOuro();
+    }
+
+    // ===================== 3.43.35: EVOLUÇÃO DE TIER AUTÔNOMA =====================
+    // Ao chegar ao nível máximo do Tier (T1 100, T2 200, T3 400, T4 600) o jogo para de dar XP
+    // ("a XP para aqui. Evolua para..."). O bot abre Menu → Evolução; se o botão "Evoluir" estiver
+    // liberado (todos os requisitos concluídos), confirma. Vale para T2, T3 e T4; requisitos
+    // pendentes vão para o log e são conferidos de novo a cada minuto.
+    let evoluindoTier = false;
+    const TIER_NIVEL_MAX = { 1: 100, 2: 200, 3: 400, 4: 600 };
+    function tierDoJogo() {
+        try {
+            const c = JOGO.ArcChar?.get?.() || {};
+            const h = +JOGO.ArcChar?.heroTier?.();
+            return Math.max(1, Math.min(4, h || (+c.evoTier) || (+c.tier) || 1));
+        } catch (_) { return 1; }
+    }
+    function nivelMaxDoTier(tier) {
+        try { const n = +JOGO.ArcChar?.nivelMax?.(); if (Number.isFinite(n) && n > 0) return n; } catch (_) {}
+        return TIER_NIVEL_MAX[tier] || 100;
+    }
+    function deveEvoluirTier() {
+        if (!cfg.ligado || cfg.evoluirTier === false || evoluindoTier || comprando) return false;
+        if (captchaDesde || naArena() || sorteioAberto() || listaAberta() || RT?.emEncontro?.()) return false;
+        if (visivel(document.getElementById('cfmBox')) || visivel(document.querySelector('.srv-win'))) return false;
+        const modo = RT?.atividadeAtual?.();
+        if (modo && ['sobrevivencia', 'evento', 'dungeon', 'pesca', 'mineracao', 'pepita', 'chefesMineracao', 'chefesPesca'].includes(modo)) return false;
+        let c = null;
+        try { c = JOGO.ArcChar?.get?.(); } catch (_) {}
+        if (!c) return false;
+        const tier = tierDoJogo();
+        if (tier >= 4) return false;
+        return (+c.level || 0) >= nivelMaxDoTier(tier);
+    }
+    async function fecharJanelaEvolucao() {
+        const x = todos('button.rev-x, .rev-x').find(visivel);
+        if (x) { clicar(x); await espera(300); }
+        const menu = todos('button.rtp-menu').find(visivel);
+        if (menu && menu.classList.contains('is-on')) { clicar(menu); await espera(250); }
+    }
+    async function evoluirTier() {
+        if (evoluindoTier) return false;
+        evoluindoTier = true;
+        const eraComprando = comprando;
+        comprando = true;                 // trava o laço de chefes enquanto mexe nos menus
+        try {
+            const tierAntes = tierDoJogo();
+            status(`nível máximo do Tier ${tierAntes}: abrindo a Evolução`);
+            let menu = todos('button.rtp-menu').find(visivel);
+            if (!menu) throw new Error('não achei o menu do jogo');
+            if (!menu.classList.contains('is-on')) {
+                clicar(menu);
+                for (let i = 0; i < 12 && !todos('button.rtp-evolucao').some(visivel); i++) await espera(150);
+            }
+            const item = todos('button.rtp-evolucao').find(visivel);
+            if (!item) throw new Error('não achei Evolução no menu');
+            clicar(item);
+            let btn = null;
+            for (let i = 0; i < 15; i++) {
+                btn = todos('button.rev-btn').find(visivel);
+                if (btn) break;
+                await espera(200);
+            }
+            if (!btn) throw new Error('a janela de Evolução não abriu');
+            const rotulo = (btn.innerText || btn.textContent || '').replace(/\s+/g, ' ').trim();
+            if (btn.disabled || !/^Evoluir/i.test(rotulo)) {
+                const reqs = (document.querySelector('.rev-reqs')?.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 160);
+                evento(`Tier ${tierAntes} no nível máximo; evolução ainda pendente: ${reqs || rotulo || 'requisitos'}`);
+                status('evolução de Tier pendente: requisitos');
+                try { await fecharJanelaEvolucao(); } catch (_) {}
+                return false;
+            }
+            clicar(btn);
+            let sim = null;
+            for (let i = 0; i < 15; i++) {
+                sim = todos('#revConf .rcf-sim, .rcf-sim').find(visivel);
+                if (sim) break;
+                await espera(150);
+            }
+            if (!sim) throw new Error('não apareceu a confirmação de Evoluir');
+            const tierDepois = tierAntes + 1;
+            clicar(sim);
+            evento(`Evolução de Tier: T${tierAntes} → T${tierDepois} (o herói recomeça no Nv 1)`);
+            try { if (cfg.avisos) avisar('ARC: Evolução de Tier', `O herói evoluiu de T${tierAntes} para T${tierDepois} e voltou ao Nv 1.`); } catch (_) {}
+            await espera(600);
+            return true;
+        } catch (e) {
+            if (e.name !== 'ArcPausa') { evento('Evolução de Tier · ' + e.message); status('evolução de Tier: ' + e.message); }
+            try { await fecharJanelaEvolucao(); } catch (_) {}
+            return false;
+        } finally {
+            evoluindoTier = false;
+            comprando = eraComprando;
+        }
+    }
+    function checarEvolucaoTier() {
+        if (!deveEvoluirTier() || !pode('evoluir-tier', 60000)) return false;
+        if (!evoluindoTier) evoluirTier();
+        return true;
+    }
+    async function evoluirTierSeNecessario() {
+        if (!deveEvoluirTier() || evoluindoTier || !pode('evoluir-tier', 60000)) return false;
+        await evoluirTier();
+        return true;
     }
 
     // liga o Automático UMA vez por entrada na arena (clicar de novo desligaria)
@@ -3500,6 +3604,8 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             // (a Caçada volta sozinha depois da luta). Antes o bot ficava parado nessa pergunta.
             { const box = document.getElementById('cfmBox');
               if (visivel(box) && /Pausar caçada e enfrentar|caçada será pausada/i.test(txtV(box))) { clicar(document.getElementById('cfmYes')); status('entrando (pausei a Caçada)'); return; } }
+            // 3.43.35: no Chefes + Upar quem cuida da evolução é o laço do Upar (com ocupado=true).
+            if ((!RT || RT.atividadeAtual?.() === 'globais') && checarEvolucaoTier()) return;
             if (pode('vigia', 5000)) { conferirConexao(); conferirTravamento(); }
             if (pode('mochila', 30000)) conferirMochila();
             if (sorteioAberto()) { campoXP()?.interromper(); status('sorteio em andamento: aguardando'); return; }
@@ -3811,6 +3917,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         ['farmarPocoes', 'Farmar poções até 500', 'função de fundo; usa mapa/spot de Ajustes e retoma a atividade'],
         ['cacada', 'Manter a Caçada ligada', 'religa se cair e sobe a dificuldade'],
         ['ovos', 'Chocar ovos (Fox)', 'até 6 prontos + 6 novos por visita, a cada 5 min'],
+        ['evoluirTier', 'Evoluir de Tier sozinho', 'ao atingir o nível máximo do Tier, evolui para o próximo (até o T4)'],
         ['vendaLeilao', 'Anunciar no Valtor', 'conforme o perfil escolhido em Vendas'],
         ['bancaAuto', 'Liberar banca sozinho', 'reanuncia os muito abaixo da média, renova perto de expirar e libera encalhados'],
         ['vendaFerreiro', 'Vender no Ferreiro', 'Tradicional: comuns · Tiers: restante'],
@@ -4146,6 +4253,8 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             return pararOndasParaAtividade('Pescaria');
         },
         checarServicos,
+        checarEvolucaoTier,
+        evoluirTierSeNecessario,
         manutencao() {
             if (RT.atividadeAtual() === 'evento') return false;
             if (!cfg.ligado || comprando || captchaDesde || RT.emEncontro() || sorteioAberto()) return false;
@@ -8610,6 +8719,9 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         if (pode('chefe-mapa', 15000)) await enfrentarChefe(alvo);
     }
     async function tarefasIntegradas() {
+        // 3.43.35: no nível máximo do Tier o jogo para de dar XP; evolui sozinho (Menu → Evolução).
+        // Fica aqui (com ocupado=true) para o laço do Upar não fechar o menu no meio do caminho.
+        if (!naLutaPainel() && RT.core?.evoluirTierSeNecessario && await RT.core.evoluirTierSeNecessario()) return;
         if (RT?.atividadeAtual() === 'pocoes') {
             if (RT.modoBase?.() === 'upar' && globalThis.ARCCompletoFarm?.podeDistribuir(RT) && !naArenaChefe() && pode('hab', 30000) && await distribuirHabilidades()) return;
             // 3.43.15: Upar e Chefes + Upar também entregam missões e conquistas durante o farm de poções.
@@ -14371,7 +14483,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.43.34';
+    const VERSAO = '3.43.35';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',

@@ -2,6 +2,11 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.35
+
+- **Evolução de Tier sozinha (T2, T3 e T4):** o jogo para de dar XP quando o herói chega ao nível máximo do Tier (T1 Nv 100, T2 Nv 200, T3 Nv 400, T4 Nv 600) e a evolução só acontece no **Menu → Evolução → Evoluir → confirmar** — o bot não fazia isso e ficava caçando com 0 XP. Agora, ao atingir o nível máximo, o bot abre o menu, entra em **Evolução**, confere se o botão **Evoluir** está liberado (requisitos concluídos) e confirma a evolução sozinho; a página recarrega, o herói volta ao Nv 1 no Tier seguinte e o bot retoma o farm (refazendo a build configurada). Se faltar algum requisito (ex.: **Mapas da Caçada 6/10**, **Relíquias 0/2** para o T3), registra os pendentes no log e tenta de novo a cada minuto. Funciona nos modos de campo (Upar, Chefes + Upar, Chefes, Chefe de mapa e Farm de poções) e fica de fora de Evento, Dungeon, Pescaria, Mineração, Pepita, Sobrevivência e chefes de coleta/mistura.
+- **Para atualizar:** atualize `arc-hardening/vtbox.js` (versão 3.43.35) no Tampermonkey, ou rode `python renomear.py` e recarregue a vtbox em `chrome://extensions`. Em **Funções** há a chave nova **Evoluir de Tier sozinho** (ligada por padrão). A evolução em si é do jogo e zera nível (volta ao 1), atributos, habilidades, maestrias e builds ao subir de Tier — itens e atributos dos itens ficam; o bot refaz a Build configurada em Modo depois do recarregamento. Sem custo em ouro pelos testes feitos nesta versão; o AHK/Linux não mudam.
+
 ## vtbox.js 3.43.34
 
 - **Cooldown mapeado por atalho + atraso adaptativo:** antes havia um intervalo global fixo de 0,7–1,2 s entre qualquer skill, e uma skill podia sair exatamente no instante em que a recarga acabava (quando a janela já estava livre). Agora o bot acompanha o estado `rcb-recarga` de cada botão da barra — inclusive skills usadas pelo Automático do jogo (F) — e, quando a recarga daquele atalho termina, espera um atraso sorteado de **0,5–1,2 s** (com **10%** de chance de somar mais 0,4–1,2 s) antes de teclá-lo de novo. Entre duas teclas quaisquer há um intervalo mínimo aleatório de **80–200 ms**, então duas skills prontas ao mesmo tempo saem em sequência (como um combo humano), nunca no mesmo milissegundo. Skill que não mostra recarga (ou tecla recusada) também espera o atraso a partir da tecla.

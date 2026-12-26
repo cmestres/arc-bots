@@ -2125,6 +2125,9 @@
         if (pode('chefe-mapa', 15000)) await enfrentarChefe(alvo);
     }
     async function tarefasIntegradas() {
+        // 3.43.35: no nível máximo do Tier o jogo para de dar XP; evolui sozinho (Menu → Evolução).
+        // Fica aqui (com ocupado=true) para o laço do Upar não fechar o menu no meio do caminho.
+        if (!naLutaPainel() && RT.core?.evoluirTierSeNecessario && await RT.core.evoluirTierSeNecessario()) return;
         if (RT?.atividadeAtual() === 'pocoes') {
             if (RT.modoBase?.() === 'upar' && globalThis.ARCCompletoFarm?.podeDistribuir(RT) && !naArenaChefe() && pode('hab', 30000) && await distribuirHabilidades()) return;
             // 3.43.15: Upar e Chefes + Upar também entregam missões e conquistas durante o farm de poções.
