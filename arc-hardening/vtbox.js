@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.43.51
+// @version      3.43.52
 // @updateURL    https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @downloadURL  https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
@@ -130,7 +130,7 @@
     };
   }
   if (typeof GM_info === 'undefined') {
-    window.GM_info = { script: { name: 'vtbox', version: '3.43.51' }, scriptHandler: 'extension' };
+    window.GM_info = { script: { name: 'vtbox', version: '3.43.52' }, scriptHandler: 'extension' };
   }
   if (typeof unsafeWindow === 'undefined') {
     window.unsafeWindow = window;
@@ -4005,10 +4005,10 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
 #vtbox.min .cab{padding:8px;border:0}
 #vtbox.min .logo{width:34px;height:34px;border-radius:11px;cursor:pointer}
 /* 3.43.50: no Bot Completo (classe arc-ui do painel unificado) valer a largura/leitura novas */
-#vtbox.arc-ui:not(.min){width:min(920px,calc(100vw - 16px));max-height:calc(100vh - 16px)}
-#vtbox.arc-ui .side{width:236px;flex:0 0 236px}
-#vtbox.arc-ui .corpo{gap:12px;padding:18px 20px}
-#vtbox.arc-ui .corpo>.pag{max-height:min(64vh,600px)}
+#vtbox.arc-ui:not(.min){width:min(920px,calc(100vw - 16px))!important;max-height:calc(100vh - 16px)!important}
+#vtbox.arc-ui .side{width:236px!important;flex:0 0 236px!important}
+#vtbox.arc-ui .corpo{gap:12px!important;padding:18px 20px!important}
+#vtbox.arc-ui .corpo>.pag{max-height:min(64vh,600px)!important}
 #vtbox.arc-ui .tg{padding:11px 10px;font-size:12.5px;line-height:1.45}
 #vtbox.arc-ui .tg small{font-size:11px;line-height:1.45}
 #vtbox.arc-ui .lin,#vtbox.arc-ui .fld{font-size:12.5px;padding:9px 10px;line-height:1.5}
@@ -15095,7 +15095,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.43.51';
+    const VERSAO = '3.43.52';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',

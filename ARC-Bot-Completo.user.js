@@ -3881,10 +3881,10 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
 #arcbot.min .cab{padding:8px;border:0}
 #arcbot.min .logo{width:34px;height:34px;border-radius:11px;cursor:pointer}
 /* 3.43.50: no Bot Completo (classe arc-ui do painel unificado) valer a largura/leitura novas */
-#arcbot.arc-ui:not(.min){width:min(920px,calc(100vw - 16px));max-height:calc(100vh - 16px)}
-#arcbot.arc-ui .side{width:236px;flex:0 0 236px}
-#arcbot.arc-ui .corpo{gap:12px;padding:18px 20px}
-#arcbot.arc-ui .corpo>.pag{max-height:min(64vh,600px)}
+#arcbot.arc-ui:not(.min){width:min(920px,calc(100vw - 16px))!important;max-height:calc(100vh - 16px)!important}
+#arcbot.arc-ui .side{width:236px!important;flex:0 0 236px!important}
+#arcbot.arc-ui .corpo{gap:12px!important;padding:18px 20px!important}
+#arcbot.arc-ui .corpo>.pag{max-height:min(64vh,600px)!important}
 #arcbot.arc-ui .tg{padding:11px 10px;font-size:12.5px;line-height:1.45}
 #arcbot.arc-ui .tg small{font-size:11px;line-height:1.45}
 #arcbot.arc-ui .lin,#arcbot.arc-ui .fld{font-size:12.5px;padding:9px 10px;line-height:1.5}
