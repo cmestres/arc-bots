@@ -2,6 +2,11 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.49
+
+- **Layout profissional do painel:** novo shell com barra lateral fixa (marca, estado agora, cartões da sessão e navegação vertical), área de trabalho com topo (seção atual + status), cartões de sessão 2×2, abas com indicador dourado, log em cartão escuro, botões/inputs/selects e scrollbar redesenhados. Em telas estreitas vira topo empilhado; minimizado mostra só a barra de marca. Todos os ids/funções preservados.
+- **Para atualizar:** atualize `arc-hardening/vtbox.js` (versão 3.43.49) no Tampermonkey, ou rode `python renomear.py` e recarregue a vtbox em `chrome://extensions`. Sem mudanças em builds, tiers, pontos, ouro ou no AHK/Linux.
+
 ## vtbox.js 3.43.48
 
 - **Build 2 por Tier (Pescador sempre focado em ouro):** no **T1**, Pescador para ouro (~41 pts: Paciência, Isca Certeira, Pesca Farta, Mestre das Águas, Linha Forte) + **Delver + Arcanista**, **sem Joalheiro**. Do **T2 em diante**: Pescador + **Joalheiro 50** + Delver + Arcanista. **Faro de Raridade** saiu da Build 2 (Siri/Camarão são troféu, não dão ouro).

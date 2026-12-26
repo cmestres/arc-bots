@@ -2017,40 +2017,95 @@
 #arcbot #arcbot-log [data-cat="Loot"]{color:#ffd58c;background:#422f1b}
 #arcbot ::-webkit-scrollbar-thumb{background:#39516b}
 @media(max-width:380px){#arcbot .corpo .abas{grid-template-columns:repeat(3,1fr)}#arcbot .corpo{padding:7px}}
-/* 3.43.46: layout moderno (lateral de navegação + conteúdo) */
-#arcbot{background:linear-gradient(180deg,#0d1218,#111821);border:1px solid #263444;border-radius:16px;box-shadow:0 18px 48px rgba(0,0,0,.55);font:12px/1.45 "Inter","Segoe UI",sans-serif}
-#arcbot:not(.min){width:min(690px,calc(100vw - 16px));max-height:calc(100vh - 16px)}
-#arcbot .cab{padding:11px 14px;background:linear-gradient(110deg,#141f2c,#0c121a);border-bottom:1px solid #263444}
-#arcbot .cab .logo{background:linear-gradient(135deg,#c47a16,#edbe6d);color:#1b1407;border:0;font-weight:800}
-#arcbot .tit{font-size:14px;letter-spacing:.1px;color:#eef4fa}
-#arcbot .mestre.on{background:#1e8f63;color:#04150f;box-shadow:none}
-#arcbot:not(.min) .corpo{display:grid;grid-template-columns:150px minmax(0,1fr);grid-template-areas:"cap cap" "st st" "ctx ctx" "cards cards" "tabs pag";column-gap:12px;row-gap:8px;padding:12px;overflow:auto;overscroll-behavior:contain}
-#arcbot .corpo>*{min-width:0}
-#arcbot .cap{grid-area:cap}
-#arcbot .st{grid-area:st;background:#141e2a;border:1px solid #263444;border-radius:11px;margin:0;padding:9px 11px}
-#arcbot .arc-context{grid-area:ctx;background:#111a25;border:1px solid #223140;border-radius:11px;padding:8px 11px;margin:0}
-#arcbot .cards{grid-area:cards}
-#arcbot .corpo .abas{grid-area:tabs;display:flex;flex-direction:column;gap:3px;align-self:start;background:#0b121a;border:1px solid #223140;border-radius:12px;padding:6px;margin:0;flex-wrap:nowrap!important}
-#arcbot .corpo .abas .aba{flex:0 0 auto!important;text-align:left;padding:9px 10px;border-radius:8px;font:600 11.5px "Inter","Segoe UI",sans-serif;color:#9fb2c6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#arcbot .corpo .abas .aba:hover{background:#182535;color:#e8f1f9}
-#arcbot .corpo .abas .aba.on{background:#2b2413;color:#f3d08a;box-shadow:inset 2px 0 0 #e0a84a}
-#arcbot .corpo>.pag{grid-area:pag;max-height:min(58vh,520px);overflow:auto;padding-right:3px}
-#arcbot .sec{color:#e0a84a;font-weight:600;letter-spacing:.09em}
-#arcbot .bt{background:#1c2a39;color:#e4eef8;border:1px solid #2c4054;border-radius:9px;padding:7px 11px;font-weight:600}
-#arcbot .bt:hover{background:#253a4e;color:#fff}
-#arcbot .bt#arc-modo-aplicar{background:#c47a16;border-color:#c47a16;color:#1b1407}
-#arcbot .lin{border-bottom:1px solid #223140;padding:7px 2px}
-#arcbot .tg{border-bottom:1px solid #223140;padding:8px 2px}
-#arcbot .sw.on{background:#1e8f63}
-#arcbot input,#arcbot select{background:#0b121a;border:1px solid #2c4054;border-radius:8px;padding:5px 7px;color:#e4eef8}
-#arcbot .cards .card{background:#131d29;border-color:#263444;border-radius:10px}
-#arcbot .cards .card b{color:#edf3f9}
-#arcbot #arcbot-log div{border-bottom:1px solid #1e2c3a}
-@media(max-width:560px){
- #arcbot:not(.min) .corpo{grid-template-columns:minmax(0,1fr);grid-template-areas:"cap" "st" "ctx" "cards" "tabs" "pag"}
- #arcbot .corpo .abas{flex-direction:row;flex-wrap:wrap!important}
- #arcbot .corpo .abas .aba{flex:1 1 28%!important;text-align:center;padding:8px 4px}
- #arcbot .corpo>.pag{max-height:min(50vh,430px)}
+/* 3.43.49: shell profissional — lateral fixa + área de trabalho */
+#arcbot{background:#0f1722;border:1px solid #27384b;border-radius:18px;box-shadow:0 24px 64px rgba(0,0,0,.62),0 0 0 1px rgba(255,255,255,.03) inset;font:12px/1.45 "Inter","Segoe UI",sans-serif;color:#e7eef6}
+#arcbot:not(.min){width:min(760px,calc(100vw - 16px));max-height:calc(100vh - 16px);display:flex;flex-direction:row}
+#arcbot .side{width:196px;flex:0 0 196px;background:linear-gradient(180deg,#0a1018,#0d1520);border-right:1px solid #223247;display:flex;flex-direction:column;min-width:0}
+#arcbot .cab{display:flex;align-items:center;gap:9px;padding:14px 12px 12px;background:transparent;border-bottom:1px solid #1d2b3c;cursor:move}
+#arcbot .cab .logo{width:30px;height:30px;border-radius:10px;background:linear-gradient(135deg,#c47a16,#f0c470);color:#1b1407;border:0;font-weight:800;font-size:15px;box-shadow:0 4px 12px rgba(196,122,22,.35)}
+#arcbot .cab-t{display:flex;flex-direction:column;line-height:1.15;min-width:0}
+#arcbot .tit{font:700 13px/1.15 "Inter","Segoe UI",sans-serif;color:#f1f6fc;letter-spacing:.2px}
+#arcbot .ver{font:500 9.5px/1.2 "Inter","Segoe UI",sans-serif;color:#7f93aa;opacity:1;margin:0}
+#arcbot .mestre{font:700 10px/1 "Inter","Segoe UI",sans-serif;padding:5px 9px;border-radius:999px;letter-spacing:.5px}
+#arcbot .mestre.on{background:#1e8f63;color:#03130d;box-shadow:0 0 0 1px #2fbd84 inset}
+#arcbot .mestre.off{background:#3a2620;color:#ffb98f;box-shadow:0 0 0 1px #6a3d2c inset}
+#arcbot .ib{width:22px;height:22px;color:#7f93aa;font-size:13px}
+#arcbot .side-scroll{display:flex;flex-direction:column;gap:6px;padding:10px 9px 12px;overflow:auto;flex:1;min-height:0;scrollbar-width:thin}
+#arcbot .side-label{font:600 9px/1 "Inter","Segoe UI",sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#5e7288;padding:4px 4px 0}
+#arcbot .st{display:flex;align-items:flex-start;gap:9px;padding:10px;border-radius:12px;background:#111d2b;border:1px solid #22354a;margin:0;box-shadow:0 6px 16px rgba(0,0,0,.18)}
+#arcbot .st-txt{min-width:0;flex:1}
+#arcbot .st b{display:block;font:600 11.5px/1.35 "Inter","Segoe UI",sans-serif;color:#e8f1fb;overflow-wrap:anywhere}
+#arcbot .arc-context{background:transparent;border:0;padding:4px 0 0;margin:0;font-size:10.5px;line-height:1.4;color:#8ea4ba}
+#arcbot .arc-context strong{color:#e0a84a;font-weight:600;display:block;margin-bottom:2px}
+#arcbot .st .dot{width:8px;height:8px;margin-top:4px}
+#arcbot .cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+#arcbot .cards .card{background:#111d2b;border:1px solid #22354a;border-radius:10px;padding:8px 6px;text-align:left}
+#arcbot .cards .card b{display:block;font:700 15px/1.1 "Inter","Segoe UI",sans-serif;color:#f0f6fc;font-variant-numeric:tabular-nums}
+#arcbot .cards .card i{font-style:normal;font-size:9.5px;letter-spacing:.04em;text-transform:uppercase;color:#71879e}
+#arcbot .corpo .abas,#arcbot .abas{display:flex;flex-direction:column;gap:3px;margin:0;padding:0;background:transparent;flex-wrap:nowrap!important}
+#arcbot .abas .aba{all:unset;box-sizing:border-box;flex:0 0 auto!important;display:flex;align-items:center;gap:7px;cursor:pointer;padding:9px 10px;border-radius:9px;font:600 11.5px/1.2 "Inter","Segoe UI",sans-serif;color:#9db0c4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border:1px solid transparent}
+#arcbot .abas .aba::before{content:"";width:5px;height:5px;border-radius:50%;background:#3d536b;flex:none}
+#arcbot .abas .aba:hover{background:#142235;color:#e8f1f9}
+#arcbot .abas .aba.on{background:linear-gradient(90deg,#2a2314,#1c2331);color:#f4d391;border-color:#4a3a1d;box-shadow:inset 2px 0 0 #e0a84a}
+#arcbot .abas .aba.on::before{background:#e0a84a;box-shadow:0 0 8px #e0a84a}
+#arcbot:not(.min) .corpo{display:flex;flex-direction:column;gap:10px;flex:1;min-width:0;padding:14px 16px 14px;overflow:auto;overscroll-behavior:contain;background:radial-gradient(circle at 85% -10%,rgba(196,122,22,.08),transparent 45%),#0f1722}
+#arcbot .topbar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-bottom:10px;border-bottom:1px solid #1e2d3f;flex-wrap:wrap}
+#arcbot .tb-left{display:flex;flex-direction:column;gap:2px;min-width:0}
+#arcbot .tb-eyebrow{font:600 9px/1 "Inter","Segoe UI",sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#6d8299}
+#arcbot .tb-left b{font:700 17px/1.2 "Inter","Segoe UI",sans-serif;color:#f2f7fd;letter-spacing:-.01em}
+#arcbot .tb-right{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+#arcbot .tb-chip{font:600 10px/1 "Inter","Segoe UI",sans-serif;color:#9db0c4;background:#111d2b;border:1px solid #22354a;border-radius:999px;padding:5px 9px;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#arcbot .cap{border-radius:10px;margin:0}
+#arcbot .corpo>.pag{display:none;max-height:min(54vh,500px);overflow:auto;padding:2px 4px 2px 2px;overscroll-behavior:contain;min-width:0}
+#arcbot .corpo>.pag.on{display:block}
+#arcbot .sec{color:#e0a84a;font:600 10px/1.2 "Inter","Segoe UI",sans-serif;letter-spacing:.11em;text-transform:uppercase;margin:14px 0 6px}
+#arcbot .sec:first-child{margin-top:2px}
+#arcbot .lin{display:flex;justify-content:space-between;gap:10px;padding:8px 9px;border:0;border-bottom:1px solid #1c2a3b;border-radius:0;font-size:11.5px}
+#arcbot .lin:nth-of-type(even){background:#0d1520}
+#arcbot .tg{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 9px;border:0;border-bottom:1px solid #1c2a3b;cursor:pointer}
+#arcbot .tg:hover{background:#0d1520}
+#arcbot .tg small{display:block;color:#7d92a8;font-size:10px;margin-top:1px}
+#arcbot .sw{width:34px;height:19px;border-radius:999px;background:#2c3d52;flex:none;position:relative;transition:.15s}
+#arcbot .sw:after{content:"";position:absolute;top:3px;left:3px;width:13px;height:13px;border-radius:50%;background:#8ba0b6;transition:.15s}
+#arcbot .sw.on{background:#1e8f63}#arcbot .sw.on:after{left:18px;background:#fff}
+#arcbot .bt{all:unset;box-sizing:border-box;cursor:pointer;padding:8px 12px;border-radius:9px;background:#182738;color:#e4eef8;border:1px solid #2a3e53;font:600 11.5px/1.1 "Inter","Segoe UI",sans-serif;text-align:center;transition:.12s}
+#arcbot .bt:hover{background:#21364b;color:#fff;border-color:#3a536d}
+#arcbot .bt.sec{background:#111d2b;color:#b8c8da}
+#arcbot .bt#arc-modo-aplicar{background:linear-gradient(180deg,#e0a84a,#c47a16);border-color:#c47a16;color:#1b1407}
+#arcbot .bt#arc-modo-aplicar:hover{filter:brightness(1.08)}
+#arcbot .fld{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 9px;font-size:11.5px}
+#arcbot .fld span{color:#a6b8c9}
+#arcbot input,#arcbot select{background:#0b131e;border:1px solid #293c51;border-radius:8px;padding:5px 7px;color:#e4eef8;font:inherit;width:120px}
+#arcbot input[type=checkbox],#arcbot input[type=radio]{width:auto}
+#arcbot :is(input,select,button):focus-visible{outline:2px solid #e0a84a;outline-offset:1px}
+#arcbot .arc-tools{display:flex;gap:6px;margin:8px 0;align-items:center}
+#arcbot .arc-tools input{flex:1;min-width:60px;width:auto;user-select:text}
+#arcbot .arc-tools select{width:104px}
+#arcbot #arc-count{color:#8ea4ba;font-size:10.5px}
+#arcbot #arcbot-log{max-height:250px;overflow:auto;overscroll-behavior:contain;background:#0a1119;border:1px solid #1c2a3b;border-radius:11px;padding:4px 8px}
+#arcbot #arcbot-log div{display:grid;grid-template-columns:52px 56px 1fr;align-items:start;gap:6px;padding:7px 1px;border-bottom:1px solid #162230;font-size:11px;overflow-wrap:anywhere}
+#arcbot #arcbot-log time{font:10px/1.6 Consolas,monospace;color:#7d93a9}
+#arcbot #arcbot-log b{font-size:9px;text-align:center;padding:2px 0;border-radius:5px;background:#1b2b3d;color:#a9c7e6}
+#arcbot #arcbot-log [data-cat="Alerta"]{color:#ffba9d;background:#402626}
+#arcbot #arcbot-log [data-cat="Spot"]{color:#76ebce;background:#143532}
+#arcbot #arcbot-log [data-cat="Caçada"]{color:#c9b7ff;background:#2a2442}
+#arcbot #arcbot-log [data-cat="Loot"]{color:#ffd58c;background:#3a2a18}
+#arcbot .exc{display:flex;align-items:center;justify-content:space-between;padding:5px 8px;margin:4px 0;border-radius:8px;background:#111d2b;border:1px solid #22354a}
+#arcbot .add{display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:5px;margin-top:6px}
+#arcbot .add select{width:100%}
+#arcbot.min .corpo,#arcbot.min .side-scroll{display:none}
+#arcbot.min{width:auto;display:flex!important}
+#arcbot.min .side{width:auto;flex:0 0 auto;border-right:0;background:transparent;flex-direction:row;align-items:center}
+#arcbot.min .cab{border-bottom:0;padding:8px 10px}
+#arcbot ::-webkit-scrollbar{width:6px;height:6px}#arcbot ::-webkit-scrollbar-thumb{background:#31465e;border-radius:4px}
+@media(max-width:680px){
+ #arcbot:not(.min){flex-direction:column}
+ #arcbot .side{width:100%;flex:0 0 auto;border-right:0;border-bottom:1px solid #223247}
+ #arcbot .side-scroll{max-height:190px}
+ #arcbot .cards{grid-template-columns:repeat(4,minmax(0,1fr))}
+ #arcbot .corpo .abas,#arcbot .abas{flex-direction:row;flex-wrap:wrap!important}
+ #arcbot .abas .aba{flex:1 1 auto!important;padding:7px 9px}
+ #arcbot:not(.min) .corpo>.pag{max-height:min(46vh,420px)}
 }
 `;
     document.head.appendChild(estilo);
@@ -2058,15 +2113,22 @@
     const painel = document.createElement('div');
     painel.id = 'arcbot';
     painel.innerHTML = `
-<div class="cab"><div class="logo">⚔</div><div><span class="tit">Bot de Chefes</span><span class="ver">v${VERSAO}</span></div><div class="sp"></div>
+<div class="side">
+ <div class="cab"><div class="logo">⚔</div><div class="cab-t"><span class="tit">ARC Bot</span><span class="ver">v${VERSAO}</span></div><div class="sp"></div>
  <button class="mestre" id="arcbot-liga"></button><button class="ib" id="arcbot-min" title="Minimizar">–</button></div>
+ <div class="side-scroll">
+  <div class="side-label">Agora</div>
+  <div class="st"><span class="dot" id="arcbot-dot"></span><div class="st-txt"><b id="arcbot-st">–</b><div class="arc-context"><strong id="arc-atividade"></strong><div id="arc-spot"></div><div id="arc-ondas"></div></div></div></div>
+  <div class="side-label">Sessão</div>
+  <div class="cards"><div class="card"><b id="c-ent">0</b><i>chefes</i></div><div class="card"><b id="c-pre">0</b><i>prêmios</i></div>
+   <div class="card"><b id="c-anu">0</b><i>anunciados</i></div><div class="card"><b id="c-fer">0</b><i>no ferreiro</i></div></div>
+  <div class="side-label">Navegação</div>
+  <div class="abas"><button class="aba on" data-p="inicio">Início</button><button class="aba" data-p="func">Funções</button><button class="aba" data-p="venda">Vendas</button><button class="aba" data-p="ajus">Ajustes</button><button class="aba" data-p="rel">Relatório</button></div>
+ </div>
+</div>
 <div class="corpo">
+ <div class="topbar"><div class="tb-left"><span class="tb-eyebrow">Central de controle</span><b id="arc-top-page">Início</b></div><div class="tb-right"><span class="tb-chip" id="arc-top-at">–</span><span class="tb-chip" id="arc-top-ver">v${VERSAO}</span></div></div>
  <div class="cap" id="arcbot-cap">CAPTCHA na tela — resolva no jogo. O bot volta sozinho.</div>
- <div class="st"><span class="dot" id="arcbot-dot"></span><b id="arcbot-st">–</b></div>
- <div class="arc-context"><strong id="arc-atividade"></strong><div id="arc-spot"></div><div id="arc-ondas"></div></div>
-        <div class="cards"><div class="card"><b id="c-ent">0</b><i>chefes</i></div><div class="card"><b id="c-pre">0</b><i>prêmios</i></div>
-  <div class="card"><b id="c-anu">0</b><i>anunciados</i></div><div class="card"><b id="c-fer">0</b><i>no ferreiro</i></div></div>
- <div class="abas"><button class="aba on" data-p="inicio">Início</button><button class="aba" data-p="func">Funções</button><button class="aba" data-p="venda">Vendas</button><button class="aba" data-p="ajus">Ajustes</button><button class="aba" data-p="rel">Relatório</button></div>
  <div class="pag on" data-p="inicio">
   <div class="lin"><span>Caçada</span><span id="l-cac">–</span></div>
   <div class="lin"><span>Poções (vida/mana/resist.)</span><span id="l-pot">–</span></div>
@@ -2129,6 +2191,7 @@
     function status(msg) {
         if (cfg.ligado && cfg.cacada && !captchaDesde && resultadoCac() && (!RT || ['upar','mapa','globais'].includes(RT.atividadeAtual()))) msg = 'Caçada encerrada · aguardando reinício';
         if (elSt.textContent !== msg) { statusDesde = Date.now(); elSt.textContent = msg; }
+        const topo = $('arc-top-at'); if (topo && topo.textContent !== msg) topo.textContent = msg;
         const d = $('arcbot-dot');
         const classe = 'dot ' + (/lutando|na arena|entrando/.test(msg) ? 'luta' : /vendendo|caçada|ovos|comprando|poções|captcha/.test(msg) ? 'job' : cfg.ligado ? 'ok' : '');
         if (d.className !== classe) d.className = classe;
@@ -2314,6 +2377,7 @@
         const a = e.target.closest('.aba'); if (!a) return;
         painel.querySelectorAll('.aba').forEach((x) => x.classList.toggle('on', x === a));
         painel.querySelectorAll('.pag').forEach((x) => x.classList.toggle('on', x.dataset.p === a.dataset.p));
+        const titulo = $('arc-top-page'); if (titulo) titulo.textContent = (a.textContent || 'Início').trim();
         if (a.dataset.p === 'rel') desenharRelatorio();
     });
     if (RT && globalThis.ARCCompletoPainel) globalThis.ARCCompletoPainel.montar(painel);
