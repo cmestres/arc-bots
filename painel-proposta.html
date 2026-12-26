@@ -1,0 +1,182 @@
+<title>Painel ARC Bot 2.0</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="claude:search" content="Proposta visual de novo layout para o painel do ARC Bot: navegação lateral, barra de estado do herói, cartões de atividade, build, barra de skills, horário de chefes e log. À esquerda, o modelo atual reduzido a uma fichinha; à direita, o painel moderno em tema claro e escuro.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+:root{
+  --bg:#eef1f4; --surface:#ffffff; --surface-2:#f5f7fa; --line:#d5dce4; --fg:#17212b; --muted:#5d6b7a;
+  --accent:#c47a16; --accent-soft:#f8ecd8; --ok:#1e8f63; --ok-soft:#e3f5ec; --warn:#b45309; --warn-soft:#fdf0dd;
+  --sidebar:#16212d; --sidebar-fg:#e8eef5; --sidebar-muted:#93a4b8; --shadow:0 14px 36px rgba(23,33,43,.12);
+  --display:"Space Grotesk",system-ui,sans-serif; --body:"Inter",system-ui,sans-serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0d1218; --surface:#151d26; --surface-2:#1b2530; --line:#2a3745; --fg:#e8eef5; --muted:#94a3b4;
+  --accent:#e0a84a; --accent-soft:#33280f; --ok:#4cd694; --ok-soft:#123328; --warn:#f0a85a; --warn-soft:#382511;
+  --sidebar:#0a0f15; --sidebar-fg:#e8eef5; --sidebar-muted:#7d8ea0; --shadow:0 14px 36px rgba(0,0,0,.45); color-scheme:dark;
+}}
+:root[data-theme="dark"]{
+  --bg:#0d1218; --surface:#151d26; --surface-2:#1b2530; --line:#2a3745; --fg:#e8eef5; --muted:#94a3b4;
+  --accent:#e0a84a; --accent-soft:#33280f; --ok:#4cd694; --ok-soft:#123328; --warn:#f0a85a; --warn-soft:#382511;
+  --sidebar:#0a0f15; --sidebar-fg:#e8eef5; --sidebar-muted:#7d8ea0; --shadow:0 14px 36px rgba(0,0,0,.45); color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 var(--body);
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:20px 32px}
+.wrap{max-width:1120px;margin:0 auto;display:grid;gap:18px}
+.head{display:flex;flex-wrap:wrap;align-items:end;gap:8px 20px;justify-content:space-between}
+.head h1{font:700 26px/1.15 var(--display);margin:0;text-wrap:balance}
+.head p{margin:0;color:var(--muted);max-width:60ch}
+.layout{display:grid;grid-template-columns:280px minmax(0,1fr);gap:18px;align-items:start}
+.old{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px;box-shadow:var(--shadow)}
+.old .tag{display:inline-block;font:600 10px/1 var(--body);letter-spacing:.12em;text-transform:uppercase;color:var(--warn);background:var(--warn-soft);padding:5px 8px;border-radius:999px;margin-bottom:10px}
+.old .ficha{border:1px dashed var(--line);border-radius:8px;padding:10px;background:var(--surface-2);font-size:12px}
+.old .row{display:flex;justify-content:space-between;gap:8px;border-bottom:1px solid var(--line);padding:5px 0}
+.old .row:last-child{border:0}
+.old small{display:block;color:var(--muted);margin-top:10px;line-height:1.45}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);overflow:hidden;display:grid;grid-template-columns:190px minmax(0,1fr)}
+.side{background:var(--sidebar);color:var(--sidebar-fg);padding:16px 12px;display:flex;flex-direction:column;gap:4px}
+.brand{display:flex;align-items:center;gap:9px;padding:4px 8px 14px;border-bottom:1px solid rgba(255,255,255,.09);margin-bottom:8px}
+.brand i{width:28px;height:28px;border-radius:8px;background:linear-gradient(135deg,var(--accent),#f0c470);display:grid;place-items:center;color:#1b1407;font-style:normal;font-weight:800;font-family:var(--display)}
+.brand b{font:600 14px/1.2 var(--display)}
+.brand span{font-size:10px;color:var(--sidebar-muted);display:block}
+.nav{display:flex;flex-direction:column;gap:2px}
+.nav a{color:var(--sidebar-fg);text-decoration:none;font-size:12.5px;padding:8px 9px;border-radius:7px;display:flex;justify-content:space-between;gap:6px}
+.nav a.on{background:rgba(224,168,74,.18);color:#f4d391;font-weight:600}
+.nav a:hover{background:rgba(255,255,255,.06)}
+.nav em{font-style:normal;color:var(--sidebar-muted);font-size:10px}
+.main{padding:18px;display:grid;gap:14px;min-width:0}
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:10px;justify-content:space-between}
+.hero{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.hero .lv{font:700 15px/1 var(--display)}
+.hero .cls{font-size:11.5px;color:var(--muted)}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:600;padding:5px 9px;border-radius:999px;background:var(--ok-soft);color:var(--ok)}
+.pill::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.sw{display:inline-flex;align-items:center;gap:7px;font-size:11.5px;color:var(--muted)}
+.sw i{width:34px;height:20px;border-radius:999px;background:var(--line);position:relative;display:inline-block}
+.sw i::after{content:"";position:absolute;left:3px;top:3px;width:14px;height:14px;border-radius:50%;background:#fff;transition:.2s}
+.sw.on i{background:var(--ok)}.sw.on i::after{left:17px}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.card{background:var(--surface-2);border:1px solid var(--line);border-radius:12px;padding:12px;min-width:0}
+.card h2{font:600 11px/1.3 var(--body);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 8px}
+.big{font:700 22px/1.1 var(--display);font-variant-numeric:tabular-nums}
+.sub{font-size:11.5px;color:var(--muted);margin-top:3px}
+.bar{height:7px;border-radius:99px;background:var(--line);overflow:hidden;margin-top:8px}
+.bar i{display:block;height:100%;width:62%;border-radius:99px;background:linear-gradient(90deg,var(--accent),#edbe6d)}
+.card.wide{grid-column:span 2}
+.skills{display:flex;flex-wrap:wrap;gap:5px;margin-top:4px}
+.sk{display:inline-flex;align-items:center;gap:5px;font-size:11px;padding:4px 7px;border:1px solid var(--line);border-radius:7px;background:var(--surface)}
+.sk b{font:700 10px/1 var(--body);color:#1b1407;background:var(--accent);padding:3px 4px;border-radius:4px}
+.sk.dim{opacity:.55}
+.list{margin:0;padding:0;list-style:none;display:grid;gap:6px}
+.list li{display:flex;justify-content:space-between;gap:10px;font-size:12px;padding-bottom:5px;border-bottom:1px solid var(--line)}
+.list li:last-child{border:0;padding-bottom:0}
+.list span{color:var(--muted)}
+.ok{color:var(--ok);font-weight:600}.warn{color:var(--warn);font-weight:600}
+.log{background:#0f161e;color:#c8d4e0;border-radius:12px;padding:12px;font:11.5px/1.6 ui-monospace,Consolas,monospace;overflow-x:auto}
+.log b{color:#f0c470;font-weight:600}
+.log .t{color:#6f8194}
+.actions{display:flex;flex-wrap:wrap;gap:8px}
+button{font:600 12px/1 var(--body);border:1px solid var(--line);background:var(--surface);color:var(--fg);padding:9px 12px;border-radius:9px;cursor:pointer}
+button.pri{background:var(--accent);border-color:var(--accent);color:#1b1407}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.note{font-size:12px;color:var(--muted);margin:0}
+@media (max-width:900px){.layout{grid-template-columns:1fr}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.card.wide{grid-column:span 2}}
+@media (max-width:640px){.panel{grid-template-columns:1fr}.side{flex-direction:row;flex-wrap:wrap;align-items:center}.brand{border:0;padding:0 8px 0 0;margin:0}.nav{flex-direction:row;flex-wrap:wrap}.grid{grid-template-columns:1fr}.card.wide{grid-column:span 1}}
+</style>
+<div class="wrap">
+  <div class="head">
+    <h1>Do fichinha ao painel de comando</h1>
+    <p>À esquerda, o modelo atual (cartão compacto). À direita, a proposta: estado do herói sempre no topo, navegação lateral fixa, cartões por tarefa e ações em um clique.</p>
+  </div>
+  <div class="layout">
+    <section class="old" aria-label="Modelo atual">
+      <span class="tag">Modelo atual · fichinha</span>
+      <div class="ficha">
+        <div class="row"><b>ARC Bot</b><span>ligado</span></div>
+        <div class="row"><span>Modo</span><b>Chefes + Upar</b></div>
+        <div class="row"><span>Status</span><span>caçando…</span></div>
+        <div class="row"><span>Nível</span><b>76 · T2</b></div>
+        <div class="row"><span>Log</span><span>10 linhas roláveis</span></div>
+        <div class="row"><span>Ajustes</span><span>tudo junto</span></div>
+      </div>
+      <small>Tudo depende de rolar a mesma coluna: modo, horários, build, barra e log ficam misturados. Achar um controle exige lembrar em qual aba ele mora.</small>
+    </section>
+    <section class="panel" aria-label="Novo painel proposto">
+      <aside class="side">
+        <div class="brand"><i>⚔</i><div><b>ARC Bot</b><span>v3.43.44</span></div></div>
+        <nav class="nav" aria-label="Seções">
+          <a class="on" href="#visao">Visão geral <em>agora</em></a>
+          <a href="#modo">Modo <em>Chefes + Upar</em></a>
+          <a href="#builds">Builds <em>T2</em></a>
+          <a href="#skills">Barra de skills <em>8/8</em></a>
+          <a href="#chefes">Horários <em>3 faixas</em></a>
+          <a href="#captcha">CAPTCHA <em>auto</em></a>
+          <a href="#ajustes">Ajustes</a>
+          <a href="#log">Log</a>
+        </nav>
+      </aside>
+      <main class="main">
+        <div class="top">
+          <div class="hero">
+            <span class="lv">Nv 76 · T2</span>
+            <span class="cls">Mágico · Vendetta</span>
+            <span class="pill">Caçando em Fossa Cinérea</span>
+          </div>
+          <span class="sw on" role="switch" aria-checked="true" aria-label="Bot ligado"><i></i>Ligado</span>
+        </div>
+        <div class="grid">
+          <div class="card">
+            <h2>Experiência</h2>
+            <div class="big">5,8M / 18M</div>
+            <div class="sub">32% até o Nv 77 · 1,4M XP/h</div>
+            <div class="bar"><i></i></div>
+          </div>
+          <div class="card">
+            <h2>Poções</h2>
+            <div class="big">500 / 500 / 465</div>
+            <div class="sub">Vida · Mana · Resistência</div>
+            <div class="bar"><i style="width:93%"></i></div>
+          </div>
+          <div class="card">
+            <h2>Horário dos chefes</h2>
+            <div class="big">Aberto</div>
+            <div class="sub">11:50–16:00 · 20:00–23:00 · 02:00–05:00</div>
+            <div class="sub ok">Dentro da faixa agora</div>
+          </div>
+          <div class="card wide">
+            <h2>Barra de skills · ordem recomendada (World Boss)</h2>
+            <div class="skills">
+              <span class="sk"><b>4</b> Coroa Estelar</span>
+              <span class="sk"><b>5</b> Corrente Arcana</span>
+              <span class="sk"><b>6</b> Apocalipse Ígneo</span>
+              <span class="sk"><b>7</b> Portas do Infinito</span>
+              <span class="sk"><b>Q</b> Fenda do Vazio</span>
+              <span class="sk"><b>E</b> Cometa Arcano</span>
+              <span class="sk"><b>Z</b> Nevasca Eterna</span>
+              <span class="sk"><b>X</b> Meteoros</span>
+            </div>
+            <div class="sub ok">✓ Igual ao preset · conferida ao ligar</div>
+            <div class="actions" style="margin-top:10px">
+              <button class="pri" type="button">Conferir agora</button>
+              <button type="button">Ajustar automaticamente</button>
+            </div>
+          </div>
+          <div class="card">
+            <h2>Próximos eventos</h2>
+            <ul class="list">
+              <li><span>Chefe favorito</span><b>Dastr3vas · Delta 3/6</b></li>
+              <li><span>Troca de build</span><b>Sophie · 15:00</b></li>
+              <li><span>Proteção de queda</span><span>ativa</span></li>
+            </ul>
+          </div>
+        </div>
+        <div class="log" aria-label="Log recente">
+          <div><span class="t">14:32:10</span> <b>Sistema</b> Barra de skills OK (boss): 4:Coroa Estelar · 5:Corrente Arcana…</div>
+          <div><span class="t">14:31:58</span> <b>Spot</b> indo pro spot 133,71 (8 monstros por perto)</div>
+          <div><span class="t">14:30:44</span> <b>Combate</b> chefe Krumdar vencido!</div>
+        </div>
+        <p class="note">Direção: fundo neutro frio, dourado como única cor de ação, verde/âmbar só para estado. Em telas estreitas a lateral vira barra superior.</p>
+      </main>
+    </section>
+  </div>
+</div>

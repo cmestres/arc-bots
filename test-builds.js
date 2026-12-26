@@ -20,7 +20,7 @@ for(const cl of Object.keys(f.nomes))for(let t=1;t<=4;t++)for(let b=1;b<=3;b++){
     busca(0,0,0);assert(Math.abs(max-total)<1e-6);
     const gasto={},ranks={};let custo=0,ouro=0;
     const skills=new Map(f.catalogo[cl].map(x=>[x[0],x]));
-    const permitidas=[[],['Arcanista','Mestre do Up'],['Delver','Joalheiro','Arcanista'],['Gladiador','Arcanista']];
+    const permitidas=[[],['Arcanista','Mestre do Up'],['Delver','Joalheiro','Pescador','Arcanista'],['Gladiador','Arcanista']];
     for(let nv=1;nv<=LIMITES[t];nv++){
         niveis++;
         for(const evento of rota.filter(a=>a[0]===nv)){
@@ -33,7 +33,7 @@ for(const cl of Object.keys(f.nomes))for(let t=1;t<=4;t++)for(let b=1;b<=3;b++){
                 assert(x&&x[2]<=t&&x[3]<=nv&&r<=4&&g===0&&c===2**(r-1),cl+' '+id+' '+nv);
             }else{
                 assert(permitidas[b].includes(aba));
-                const fim=['a_tempestade','u_lenda_cacada','d_lenda_masmorra','g_campeao_coliseu','j_obra_prima'].includes(id);
+                const fim=['a_tempestade','u_lenda_cacada','d_lenda_masmorra','g_campeao_coliseu','j_obra_prima','p_mestre_aguas'].includes(id);
                 const tres=['j_mao_aldric','d_folego_heroi','g_passo_arena','u_ima_butim','a_elemental'].includes(id);
                 const dois=['a_poder_arcano','a_barreira','u_toque_brasgor','u_faro_raro','g_vigor_campeao','g_folego_arena','d_pe_leve','d_pele_pedra','j_pechincha','j_afinidade'].includes(id);
                 assert(nv>=(fim||tres?40:dois?25:10));
@@ -53,7 +53,9 @@ for(const cl of Object.keys(f.nomes))for(let t=1;t<=4;t++)for(let b=1;b<=3;b++){
         }
     }
     if(b===1)assert.equal(ranks.u_ritmo_caca,5);
-    if(b===2){assert(ranks.d_lenda_masmorra);assert.equal(gasto.Joalheiro,50);}
+    if(b===2){assert.equal(gasto.Joalheiro,50);
+        if(t===1)assert.ok(gasto.Pescador>=45,'T1: 99 pontos, Pescador fica quase fechado e sem Delver');
+        else{assert.equal(gasto.Pescador,50);assert(ranks.d_lenda_masmorra);}}
     if(b===3)assert(ranks.g_campeao_coliseu&&ranks.a_tempestade);
     const obtido=ativos.reduce((s,x)=>{let k=ranks[x[0]]-1;return s+x[5]*(b===3||!(x[6]&1)?1:b===2?2:1.5)*(1+k/10)/(1-k/20)},0);
     assert(Math.abs(obtido-max)<1e-6);

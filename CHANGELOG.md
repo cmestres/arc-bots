@@ -2,6 +2,11 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.45
+
+- **Build 2 (DG/Pescaria para ouro): Joalheiro + Pescador primeiro:** a Build 2 passa a subir **as duas profissões** antes de Delver/Arcanista — Joalheiro (Pechincha reduz custos) e Pescador (Mestre das Águas rende ouro na pesca). No T1 (99 pontos) Joalheiro fecha em 50 e Pescador fica em ~47–49, sem Delver; do T2 em diante ambos fecham em 50 e entram Delver e Arcanista. O antigo bloqueio “Pescador já iniciado suspende Joalheiro” foi removido.
+- **Para atualizar:** atualize `arc-hardening/vtbox.js` (versão 3.43.45) no Tampermonkey, ou rode `python renomear.py` e recarregue a vtbox em `chrome://extensions`. Sem mudanças em builds do T1/T3/T4, tiers, pontos de atributo ou no AHK/Linux.
+
 ## vtbox.js 3.43.44
 
 - **Builds T1–T4 (Farm, World Boss, DG e PvP) e barra de skills:** o planejador agora cobre os quatro Tiers (níveis 100/200/400/600), inclui as técnicas e passivas T4 das seis classes e valida 72 planos (6 classes × 4 Tiers × 3 builds). No T3 a rota de Build 1 foi estendida até 400 e o T4 foi gerado (Build 1: Mestre do Up/Arcanista; Build 2: profissão/Delver/Arcanista; Build 3: Gladiador/Arcanista); o otimizador de ranks de ataque acompanha o teto de cada Tier.

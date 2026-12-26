@@ -1866,7 +1866,9 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
             ['j_obra_prima',1,40],['j_mao_aldric',5,40],['j_afinidade',5,25]];
         const pesca=[['p_paciencia',5,10],['p_isca_certeira',5,10],['p_pesca_farta',5,25],
             ['p_mestre_aguas',1,40],['p_faro_raridade',5,40],['p_linha_forte',5,25]];
-        const profissao=tipo==='pesca'?pesca:forja;
+        // 3.43.45: Build 2 é DG/Pescaria voltada a ouro: sobe Joalheiro E Pescador primeiro
+        // (Pechincha reduz custos; Mestre das Águas dá ouro na pesca) e depois Delver/Arcanista.
+        const profissao=[...forja,...pesca];
         const arena=[['g_golpe_sujo',5,10],['g_pele_dura',5,10],['g_vigor_campeao',2,25],['g_campeao_coliseu',1,40]];
         const fases=pvp?[[10,arena],[45,arc],[105,[['g_vigor_campeao',5,25],['a_barreira',4,25]]],[205,[['g_passo_arena',4,40],['g_folego_arena',3,25],['a_barreira',5,25]]]]:
             [[10,profissao],[52,dg],[85,t===1?[['a_mente_afiada',4,10],['a_fluxo',2,10],['a_poder_arcano',2,25]]:arc],[160,[['d_pe_leve',4,25]]],[205,[['d_folego_heroi',4,40],['d_pe_leve',5,25],['a_barreira',4,25]]]];
@@ -2161,13 +2163,12 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
                     const l=typeof itens[id][1]==='number'?api?.skillLevelOf?.(id):api?.masteryLevelOf?.(id);
                     if(Number.isInteger(l)&&l>=0&&l<=5)ranks[id]=l;
                 }
-                if(b===2&&ids.some(id=>itens[id][1]==='Pescador'&&ranks[id]>0)){aviso('Pescador já iniciado. Joalheiro suspenso.');return alterou;}
+                // 3.43.45: Build 2 sobe Joalheiro E Pescador (antes Pescador suspendia Joalheiro).
                 const faltam=ids.filter(id=>ranks[id]===undefined);
                 for(const a of new Set(faltam.map(id=>itens[id][1]))){
                     if(!ok()||!await aba(a)||!ok())return alterou;
                     for(const id of faltam.filter(x=>itens[x][1]===a)){
                         ranks[id]=rank(id);
-                        if(itens[id][1]==='Pescador'&&ranks[id]>0){aviso('Pescador já iniciado. Joalheiro suspenso.');return alterou;}
                         if(ranks[id]===null){aviso('rank não identificado · '+itens[id][0]);return alterou;}
                     }
                 }
