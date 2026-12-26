@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.43.33
+// @version      3.43.34
 // @updateURL    https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @downloadURL  https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
@@ -130,7 +130,7 @@
     };
   }
   if (typeof GM_info === 'undefined') {
-    window.GM_info = { script: { name: 'vtbox', version: '3.43.33' }, scriptHandler: 'extension' };
+    window.GM_info = { script: { name: 'vtbox', version: '3.43.34' }, scriptHandler: 'extension' };
   }
   if (typeof unsafeWindow === 'undefined') {
     window.unsafeWindow = window;
@@ -2108,25 +2108,63 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         }
         return false;
     }
-    // Espera um intervalo sorteado entre 0,7s e 1,2s depois de cada habilidade usada.
-    let proximaSkill = 0;
+    // 3.43.34: cooldown mapeado por atalho. Quando o botão sai de "rcb-recarga" (fim real da recarga,
+    // inclusive de skill usada pelo Automático do jogo), o atalho espera um atraso sorteado de
+    // 0,5–1,2 s (10% de chance de +0,4–1,2 s). Entre duas teclas quaisquer há um intervalo mínimo
+    // aleatório de 80–200 ms: duas skills prontas nunca saem no mesmo milissegundo.
+    const ATRASO_SKILL = { min: 500, max: 1200, extraChance: 0.1, extraMin: 400, extraMax: 1200 };
+    const GAP_TECLAS = { min: 80, max: 200 };
+    const skEstado = new Map();
+    let proximaTeclaEm = 0;
+    const sorteia = (min, max) => min + Math.random() * (max - min);
+    function sorteiaAtrasoSkill() {
+        let ms = sorteia(ATRASO_SKILL.min, ATRASO_SKILL.max);
+        if (Math.random() < ATRASO_SKILL.extraChance) ms += sorteia(ATRASO_SKILL.extraMin, ATRASO_SKILL.extraMax);
+        return Math.round(ms);
+    }
+    function estadoSkill(tecla) {
+        let s = skEstado.get(tecla);
+        if (!s) { s = { rec: false, recDesde: 0, castAt: 0, delay: 0, prontoEm: 0, cd: 0 }; skEstado.set(tecla, s); }
+        return s;
+    }
     function usarHabilidades() {
-        if (!pode('qualquer-skill', SKILL_GAP_MS)) return;          // uma por vez, pra o jogo não engolir a tecla
+        if (!pode('qualquer-skill', SKILL_GAP_MS)) return;          // uma verificação a cada 100 ms
         try {
             if (usarCartaPronta()) return;
         } catch (e) {
             if (pode('erro-invocacao', 60000)) evento('Cartas · ' + e.message);
         }
-        if (Date.now() < proximaSkill) return;
-        const barra = mapearHabilidades();
-        for (const tecla of barra.keys()) {
-            const b = barra.get(tecla);
-            if (!b || !pode('sk-' + tecla, SKILL_GAP_MS)) continue;
+        const agora = Date.now();
+        const botoes = [];
+        for (const b of todos('button.rcb-sk')) {
+            if (b.disabled || b.classList.contains('vazio')) continue;
+            const tecla = (b.innerText || '').trim().split(/\s+/).pop().toUpperCase();
+            if (tecla) botoes.push({ tecla, b, rec: b.classList.contains('rcb-recarga') });
+        }
+        // Observa começo/fim de cada recarga e agenda o atraso adaptativo por atalho.
+        for (const { tecla, rec } of botoes) {
+            const s = estadoSkill(tecla);
+            if (rec && !s.rec) { s.rec = true; s.recDesde = agora; s.delay = sorteiaAtrasoSkill(); }
+            else if (!rec && s.rec) {
+                s.rec = false; s.cd = Math.max(0, agora - s.recDesde);
+                s.prontoEm = Math.max(s.prontoEm || 0, agora + s.delay);
+            }
+        }
+        if (agora < proximaTeclaEm) return;
+        for (const { tecla, b, rec } of botoes) {
+            if (rec) continue;
+            const s = estadoSkill(tecla);
+            // 350 ms para o jogo marcar a recarga; se a skill não mostrar recarga, aplica o atraso a partir da tecla.
+            if (s.castAt && agora - s.castAt < 350) continue;
+            if (s.castAt && !s.rec && s.prontoEm < s.castAt + 350) s.prontoEm = agora + (s.delay || sorteiaAtrasoSkill());
+            if (agora < s.prontoEm) continue;
+            if (!pode('sk-' + tecla, SKILL_GAP_MS)) continue;
             const t = teclaDaBarra(tecla);
             if (t && typeof VTAHK?.tecla === 'function') VTAHK.tecla(t.key, t.code, () => clicar(b));
             else clicar(b);
-            proximaSkill = Date.now() + 700 + Math.random() * 500;
-            return;                                                    // próxima no próximo ciclo
+            s.castAt = agora; s.delay = sorteiaAtrasoSkill();
+            proximaTeclaEm = agora + Math.round(sorteia(GAP_TECLAS.min, GAP_TECLAS.max));
+            return;
         }
     }
 
@@ -14333,7 +14371,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.43.33';
+    const VERSAO = '3.43.34';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',

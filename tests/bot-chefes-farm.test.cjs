@@ -310,34 +310,60 @@ test('Caçada não religa durante Dungeon/Pescaria, mas volta ao trocar para um 
     assert.equal(h.api.cfg.cacada, true);
 });
 
-test('em todos os modos, skills esperam de 0,7s a 1,2s entre si e pulam as que estão em recarga', () => {
-    for (const modo of ['upar', 'globais', 'chefesXP', 'dungeon', 'mapa', 'sobrevivencia', 'mineracao', 'pesca']) {
+test('em todos os modos, skills saem (inclui Upar/Chefes + Upar no campo e Evento) e pulam as em recarga', () => {
+    for (const modo of ['upar', 'globais', 'chefesXP', 'dungeon', 'mapa', 'sobrevivencia', 'mineracao', 'pesca', 'evento']) {
         const runtime = criarRuntime({ storage: { getItem: () => JSON.stringify({ modo }), setItem() {} } });
         const h = bot({ runtime }), usadas = () => h.s.clicks.filter((n) => n.startsWith('skill'));
-        h.api.cfg.buffs = 'Z'; h.api.cfg.skills = '4';
-        const esperas = new Set();
-        for (let i = 0; i < 40; i++) {
-            const antes = usadas().length;
-            h.api.usarHabilidades();
-            assert.equal(usadas().length, antes + 1, modo);
-            const inicio = h.s.now;
-            do { h.s.now += 100; if (h.s.now - inicio < 700) { h.api.usarHabilidades(); assert.equal(usadas().length, antes + 1, modo); } }
-            while (h.s.now - inicio < 700);
-            // Acha o fim da espera sorteada em passos de 100 ms, o ritmo do vigia.
-            while (usadas().length === antes + 1) { h.api.usarHabilidades(); if (usadas().length === antes + 1) h.s.now += 100; }
-            assert.ok(h.s.now - inicio <= 1200, `${modo}: ${h.s.now - inicio}`);
-            esperas.add(h.s.now - inicio);
-            h.s.now += 1200;
-        }
-        assert.ok(esperas.size > 1, 'o intervalo varia');
-        h.skills[0].classList.add('rcb-recarga'); h.s.clicks = [];
-        h.api.usarHabilidades(); assert.deepEqual(usadas(), ['skill-4'], 'pula a skill em recarga');
-        h.skills[1].classList.add('rcb-recarga'); h.s.now += 1200;
-        h.api.usarHabilidades(); assert.deepEqual(usadas(), ['skill-4'], 'tudo em recarga: não clica');
-        // Sem clique não há espera nova: a skill sai na primeira verificação após a recarga.
-        h.skills[0].classList.remove('rcb-recarga'); h.s.now += 100;
-        h.api.usarHabilidades(); assert.deepEqual(usadas(), ['skill-4', 'skill-Z']);
+        h.api.usarHabilidades();
+        assert.deepEqual(usadas(), ['skill-Z'], modo + ': usa a skill no primeiro ciclo');
+        h.s.now += 1300;
+        h.skills[0].classList.add('rcb-recarga');
+        h.api.usarHabilidades();
+        assert.deepEqual(usadas(), ['skill-Z', 'skill-4'], modo + ': pula a skill em recarga');
+        h.s.now += 1300;
+        h.skills[1].classList.add('rcb-recarga');
+        h.api.usarHabilidades();
+        assert.deepEqual(usadas(), ['skill-Z', 'skill-4'], modo + ': tudo em recarga não tecla');
     }
+});
+
+test('3.43.34: skill espera o fim da recarga + atraso adaptativo de 0,5–1,2 s; duas skills usam gap de 80–200 ms', () => {
+    const h = bot();
+    const cds = { Z: 2000, 4: 3000 }, agenda = [], eventos = [];
+    const skills = ['Z', '4'].map((k) => {
+        const b = h.el('skill-' + k, k);
+        b.click = () => {
+            const t = h.s.now; eventos.push({ k, t });
+            b.classList.add('rcb-recarga');
+            agenda.push({ em: t + cds[k], fn: () => b.classList.remove('rcb-recarga') });
+        };
+        return b;
+    });
+    h.skills.length = 0; h.skills.push(...skills);
+    const andar = (ms) => {
+        const fim = h.s.now + ms;
+        while (h.s.now < fim) {
+            h.s.now = Math.min(fim, h.s.now + 50);
+            for (const a of agenda.filter((x) => x.em <= h.s.now)) { agenda.splice(agenda.indexOf(a), 1); a.fn(); }
+            h.api.usarHabilidades();
+        }
+    };
+    andar(13000);
+    const zs = eventos.filter((e) => e.k === 'Z'), qs = eventos.filter((e) => e.k === '4');
+    assert.ok(zs.length >= 3 && qs.length >= 2, JSON.stringify(eventos));
+    // Primeira rajada: as duas skills prontas saem em sequência com gap curto aleatório.
+    const primeira4 = qs[0].t - zs[0].t;
+    assert.ok(primeira4 >= 80 && primeira4 <= 250, 'gap entre teclas: ' + primeira4);
+    // Depois da recarga: nunca antes de 0,5 s e nunca depois de 1,2 s (+ extra de 10%, + polling).
+    for (const [lista, cd] of [[zs, cds.Z], [qs, cds['4']]]) {
+        for (let i = 1; i < lista.length; i++) {
+            const dt = lista[i].t - lista[i - 1].t;
+            assert.ok(dt >= cd + 500, `cedo demais (${dt} ms, cd ${cd})`);
+            assert.ok(dt <= cd + 3000, `tarde demais (${dt} ms, cd ${cd})`);
+        }
+    }
+    // Nenhuma tecla no mesmo instante de outra.
+    for (let i = 1; i < eventos.length; i++) assert.ok(eventos[i].t - eventos[i - 1].t >= 80, JSON.stringify(eventos));
 });
 
 test('3.43.33: skills usam a tecla física de todos os atalhos alocados; clique só como reserva', () => {
@@ -353,10 +379,11 @@ test('3.43.33: skills usam a tecla física de todos os atalhos alocados; clique 
     h.api.usarHabilidades();
     assert.equal(teclas.length, 2, 'F1 não é tecla mapeada');
     assert.ok(h.s.clicks.includes('skill-F1'), 'sem tecla conhecida, clica no botão');
-    // AHK falhou/offline: a tecla física cai no clique do botão.
-    h.skills[0].classList.remove('rcb-recarga'); h.skills[1].classList.remove('rcb-recarga');
+    // AHK falhou/offline: a tecla física cai no clique do botão (após o fim da recarga + atraso).
+    h.skills[0].classList.remove('rcb-recarga'); h.skills[1].classList.add('rcb-recarga'); h.skills[2].classList.add('rcb-recarga');
     h.context.VTAHK.tecla = (key, code, falha) => { falha?.(); };
-    h.s.now += 1300; h.api.usarHabilidades();
+    h.s.now += 1300;
+    for (let i = 0; i < 30 && !h.s.clicks.includes('skill-Z'); i++) { h.api.usarHabilidades(); h.s.now += 100; }
     assert.ok(h.s.clicks.includes('skill-Z'), 'falha da tecla física usa o clique');
 });
 

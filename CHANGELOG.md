@@ -2,6 +2,11 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.34
+
+- **Cooldown mapeado por atalho + atraso adaptativo:** antes havia um intervalo global fixo de 0,7–1,2 s entre qualquer skill, e uma skill podia sair exatamente no instante em que a recarga acabava (quando a janela já estava livre). Agora o bot acompanha o estado `rcb-recarga` de cada botão da barra — inclusive skills usadas pelo Automático do jogo (F) — e, quando a recarga daquele atalho termina, espera um atraso sorteado de **0,5–1,2 s** (com **10%** de chance de somar mais 0,4–1,2 s) antes de teclá-lo de novo. Entre duas teclas quaisquer há um intervalo mínimo aleatório de **80–200 ms**, então duas skills prontas ao mesmo tempo saem em sequência (como um combo humano), nunca no mesmo milissegundo. Skill que não mostra recarga (ou tecla recusada) também espera o atraso a partir da tecla.
+- **Para atualizar:** atualize `arc-hardening/vtbox.js` (versão 3.43.34) no Tampermonkey, ou rode `python renomear.py` e recarregue a vtbox em `chrome://extensions`. Sem mudanças em builds, tiers, pontos ou ouro; o AHK/Linux não mudam.
+
 ## vtbox.js 3.43.33
 
 - **Skills e buffs em todos os modos, por tecla física:** o Bot Completo agora usa **todos os atalhos da barra que tenham skill alocada** (ordem da barra), e não só a lista de buffs/skills de Ajustes, disparando a **tecla física** do atalho (`VTAHK.tecla` → AHK `K|vk`, `isTrusted: true` como teclado real); o clique no botão da barra fica só como reserva quando o rótulo não é uma tecla conhecida ou o AHK falha. Antes as skills eram acionadas por clique no botão.
