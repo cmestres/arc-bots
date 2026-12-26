@@ -53,9 +53,9 @@ for(const cl of Object.keys(f.nomes))for(let t=1;t<=4;t++)for(let b=1;b<=3;b++){
         }
     }
     if(b===1)assert.equal(ranks.u_ritmo_caca,5);
-    if(b===2){assert.equal(gasto.Joalheiro,50);
-        if(t===1)assert.ok(gasto.Pescador>=45,'T1: 99 pontos, Pescador fica quase fechado e sem Delver');
-        else{assert.equal(gasto.Pescador,50);assert(ranks.d_lenda_masmorra);}}
+    if(b===2){assert.equal(gasto.Pescador,50,'Pescador primeiro');
+        if(t===1)assert.ok(gasto.Joalheiro>=45,'T1: 99 pontos, Joalheiro fica quase fechado e sem Delver');
+        else{assert.equal(gasto.Joalheiro,50);assert(ranks.d_lenda_masmorra);}}
     if(b===3)assert(ranks.g_campeao_coliseu&&ranks.a_tempestade);
     const obtido=ativos.reduce((s,x)=>{let k=ranks[x[0]]-1;return s+x[5]*(b===3||!(x[6]&1)?1:b===2?2:1.5)*(1+k/10)/(1-k/20)},0);
     assert(Math.abs(obtido-max)<1e-6);

@@ -5,7 +5,7 @@ Os planos começam no nível 1 de cada tier. Cada nível seguinte acrescenta um 
 | Objetivo | T1 • 100 Nv | T2 • 200 Nv | T3 • 400 Nv | T4 • 600 Nv |
 |---|---|---|---|---|
 | 1 • Farm e World Boss | Mestre do Up 25 e Arcanista 27–29 | Mestre do Up 25 e Arcanista 29 | Mestre do Up 29 e Arcanista 29 | Mestre do Up 29 e Arcanista 29 (até 593 pts em técnicas/passivas) |
-| 2 • DG/Pescaria (ouro) | Joalheiro 50 + Pescador ~47–49 (sinergia; sem Delver no T1) | Joalheiro 50 + Pescador 50 + Delver 31 + Arcanista 25 | Joalheiro 50 + Pescador 50 + Delver 40 + Arcanista 31 | Joalheiro 50 + Pescador 50 + Delver 40 + Arcanista 31 (até 302 pts em Luta) |
+| 2 • DG/Pescaria (ouro) | Pescador 50 + Joalheiro ~47–49 (sinergia; sem Delver no T1) | Pescador 50 + Joalheiro 50 + Delver 31 + Arcanista 25 | Pescador 50 + Joalheiro 50 + Delver 40 + Arcanista 31 | Pescador 50 + Joalheiro 50 + Delver 40 + Arcanista 31 (até 302 pts em Luta) |
 | 3 • PvP VIP | Gladiador 25 e Arcanista 25 | Gladiador 32 e Arcanista 31 | Gladiador 42 e Arcanista 34 | Gladiador 42 e Arcanista 34 (até 308 pts em Luta) |
 
 Desde a 3.43.44, o otimizador vale para os quatro Tiers (níveis máximos 100, 200, 400 e 600) e inclui as técnicas e passivas T4 das seis classes. O T3 estende a rota de Build 1 até o Nv 400 e o T4 é gerado pelo mesmo planejador.

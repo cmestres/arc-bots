@@ -6164,7 +6164,7 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
             ['p_mestre_aguas',1,40],['p_faro_raridade',5,40],['p_linha_forte',5,25]];
         // 3.43.45: Build 2 é DG/Pescaria voltada a ouro: sobe Joalheiro E Pescador primeiro
         // (Pechincha reduz custos; Mestre das Águas dá ouro na pesca) e depois Delver/Arcanista.
-        const profissao=[...forja,...pesca];
+        const profissao=[...pesca,...forja];   // 3.43.47: Pescador primeiro, depois Joalheiro
         const arena=[['g_golpe_sujo',5,10],['g_pele_dura',5,10],['g_vigor_campeao',2,25],['g_campeao_coliseu',1,40]];
         const fases=pvp?[[10,arena],[45,arc],[105,[['g_vigor_campeao',5,25],['a_barreira',4,25]]],[205,[['g_passo_arena',4,40],['g_folego_arena',3,25],['a_barreira',5,25]]]]:
             [[10,profissao],[52,dg],[85,t===1?[['a_mente_afiada',4,10],['a_fluxo',2,10],['a_poder_arcano',2,25]]:arc],[160,[['d_pe_leve',4,25]]],[205,[['d_folego_heroi',4,40],['d_pe_leve',5,25],['a_barreira',4,25]]]];
@@ -14123,7 +14123,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             <button id="ab-voltar">Voltar à Build 1 sem gastar</button>
             <button id="ab-parar" disabled>Interromper preparação</button>
           </div>
-          <p id="ab-status" role="status">Build 2 (DG/Pescaria para ouro) sobe Joalheiro e Pescador primeiro, depois Delver e Arcanista. O bot fica pausado ao final.</p>
+          <p id="ab-status" role="status">Build 2 (DG/Pescaria para ouro) sobe Pescador e Joalheiro primeiro, depois Delver e Arcanista. O bot fica pausado ao final.</p>
           <div class="sec">Consultar plano · sem gastos</div>
           <label class="lin">Classe<select id="ab-classe"></select></label>
           <label class="lin">Tier de consulta<select id="ab-tier"><option value="1">I</option><option value="2">II</option><option value="3">III</option><option value="4">IV</option></select></label>
@@ -14182,8 +14182,8 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             el('impacto').textContent={
                 farm:'Mestre do Up e Arcanista. Garanta Ritmo 5 antes dos outros ranks. Barra: buff primeiro, depois área e alvo único por DPS.',
                 boss:'Mesmas compras do farm. Barra por dano teórico por segundo em um alvo único, supondo todos os acertos.',
-                dg:'Build 2 para DG/Pescaria focada em ouro: sobe Joalheiro E Pescador primeiro, depois Delver e Arcanista. Barra com no máximo 2 habilidades de área e o restante alvo único para o chefe.',
-                pesca:'Build 2 para DG/Pescaria focada em ouro: sobe Joalheiro E Pescador primeiro, depois Delver e Arcanista.',
+                dg:'Build 2 para DG/Pescaria focada em ouro: sobe Pescador E Joalheiro primeiro, depois Delver e Arcanista. Barra com no máximo 2 habilidades de área e o restante alvo único para o chefe.',
+                pesca:'Build 2 para DG/Pescaria focada em ouro: sobe Pescador E Joalheiro primeiro, depois Delver e Arcanista.',
                 pvp:'Gladiador e Arcanista. Priorize controle, defesa e dano concentrado. Barra PvP primeiro, depois dano. Requer Build 3 VIP liberada.'
             }[tipo];
             el('resumo').textContent='Build '+b+' · '+(nv-1-saldo)+' / '+(nv-1)+' pontos · '+saldo+' em reserva\n'+

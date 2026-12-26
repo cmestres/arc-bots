@@ -28,7 +28,7 @@
             <button id="ab-voltar">Voltar à Build 1 sem gastar</button>
             <button id="ab-parar" disabled>Interromper preparação</button>
           </div>
-          <p id="ab-status" role="status">Build 2 (DG/Pescaria para ouro) sobe Joalheiro e Pescador primeiro, depois Delver e Arcanista. O bot fica pausado ao final.</p>
+          <p id="ab-status" role="status">Build 2 (DG/Pescaria para ouro) sobe Pescador e Joalheiro primeiro, depois Delver e Arcanista. O bot fica pausado ao final.</p>
           <div class="sec">Consultar plano · sem gastos</div>
           <label class="lin">Classe<select id="ab-classe"></select></label>
           <label class="lin">Tier de consulta<select id="ab-tier"><option value="1">I</option><option value="2">II</option><option value="3">III</option><option value="4">IV</option></select></label>
@@ -87,8 +87,8 @@
             el('impacto').textContent={
                 farm:'Mestre do Up e Arcanista. Garanta Ritmo 5 antes dos outros ranks. Barra: buff primeiro, depois área e alvo único por DPS.',
                 boss:'Mesmas compras do farm. Barra por dano teórico por segundo em um alvo único, supondo todos os acertos.',
-                dg:'Build 2 para DG/Pescaria focada em ouro: sobe Joalheiro E Pescador primeiro, depois Delver e Arcanista. Barra com no máximo 2 habilidades de área e o restante alvo único para o chefe.',
-                pesca:'Build 2 para DG/Pescaria focada em ouro: sobe Joalheiro E Pescador primeiro, depois Delver e Arcanista.',
+                dg:'Build 2 para DG/Pescaria focada em ouro: sobe Pescador E Joalheiro primeiro, depois Delver e Arcanista. Barra com no máximo 2 habilidades de área e o restante alvo único para o chefe.',
+                pesca:'Build 2 para DG/Pescaria focada em ouro: sobe Pescador E Joalheiro primeiro, depois Delver e Arcanista.',
                 pvp:'Gladiador e Arcanista. Priorize controle, defesa e dano concentrado. Barra PvP primeiro, depois dano. Requer Build 3 VIP liberada.'
             }[tipo];
             el('resumo').textContent='Build '+b+' · '+(nv-1-saldo)+' / '+(nv-1)+' pontos · '+saldo+' em reserva\n'+
