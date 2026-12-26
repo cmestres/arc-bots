@@ -2,6 +2,11 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.54
+
+- **Título ARCBOT SUPREME + switch vertical:** o painel passou a se chamar **ARCBOT SUPREME**; o interruptor de ligar/desligar ficou vertical, ao lado do título sem sobrepor, com o símbolo de power (⏻) desenhado na bolinha, que desce e fica verde quando ligado.
+- **Para atualizar:** atualize `arc-hardening/vtbox.js` (versão 3.43.54) no Tampermonkey, ou rode `python renomear.py` e recarregue a vtbox em `chrome://extensions`. Sem mudanças em builds, tiers, pontos, ouro ou no AHK/Linux.
+
 ## vtbox.js 3.43.53
 
 - **Switch ligado/desligado sem texto:** o botão de ligar do painel agora é só um interruptor verde/cinza (knob deslizante), sem a palavra LIGADO/DESLIGADO.

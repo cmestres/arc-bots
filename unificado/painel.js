@@ -122,7 +122,7 @@
         function estado(){
             const ligado=liga.classList.contains('on'),nome=ligado?'ligado':'pausado';
             orb.dataset.on=ligado?'1':'0';
-            orb.title='ARC '+nome+' · Clique para abrir ou arraste para mover';
+            orb.title='ARCBOT SUPREME · Clique para abrir ou arraste para mover';
             orb.setAttribute('aria-label','Abrir painel ARC · '+nome);
         }
         estado();

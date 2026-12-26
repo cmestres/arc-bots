@@ -116,7 +116,7 @@
     function marcarVersao(doc = document) {
         const bot = doc.querySelector('#arcbot');
         const titulo = bot?.querySelector('.tit'), versao = bot?.querySelector('.ver');
-        if (titulo) titulo.textContent = 'ARC Bot Completo';
+        if (titulo) titulo.textContent = 'ARCBOT SUPREME';
         if (versao) versao.textContent = 'v' + VERSAO;
     }
 

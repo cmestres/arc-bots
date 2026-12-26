@@ -1681,7 +1681,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         function estado(){
             const ligado=liga.classList.contains('on'),nome=ligado?'ligado':'pausado';
             orb.dataset.on=ligado?'1':'0';
-            orb.title='ARC '+nome+' · Clique para abrir ou arraste para mover';
+            orb.title='ARCBOT SUPREME · Clique para abrir ou arraste para mover';
             orb.setAttribute('aria-label','Abrir painel ARC · '+nome);
         }
         estado();
@@ -3903,6 +3903,17 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
 #arcbot .mestre.on::after{left:21px;background:#fff}
 #arcbot .mestre:focus-visible{outline:2px solid #e0a84a;outline-offset:2px}
 #arcbot.arc-ui #arcbot-liga:before{display:none!important}
+/* 3.43.54: título ARCBOT SUPREME + switch vertical com símbolo de power na bolinha */
+#arcbot:not(.min){width:min(950px,calc(100vw - 16px))!important}
+#arcbot .side,#arcbot.arc-ui .side{width:258px!important;flex:0 0 258px!important}
+#arcbot .cab{gap:8px!important;align-items:center!important}
+#arcbot .cab-t{flex:1;min-width:0}
+#arcbot .tit{display:block;white-space:nowrap;font:700 14px/1.15 "Inter","Segoe UI",sans-serif!important;letter-spacing:.1px;color:#f1f6fc}
+#arcbot .mestre{width:24px!important;height:42px!important;min-width:24px!important;border-radius:12px!important;position:relative!important;background:#2c3d52!important;box-shadow:inset 0 0 0 1px #465a70!important;padding:0!important;overflow:visible!important;flex:none}
+#arcbot .mestre::after{content:"⏻";display:grid;place-items:center;position:absolute!important;top:3px!important;left:3px!important;width:18px!important;height:18px!important;border-radius:50%!important;background:#9db0c4!important;color:#17232f!important;font:700 11px/1 "Segoe UI Symbol","Segoe UI",sans-serif!important;box-shadow:0 1px 3px rgba(0,0,0,.45)}
+#arcbot .mestre.on{background:#1e8f63!important;box-shadow:inset 0 0 0 1px #2fbd84!important}
+#arcbot .mestre.on::after{top:21px!important;left:3px!important;background:#fff!important;color:#17804f!important}
+#arcbot .mestre:focus-visible{outline:2px solid #e0a84a;outline-offset:2px}
 `;
     document.head.appendChild(estilo);
 
@@ -3910,7 +3921,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     painel.id = 'arcbot';
     painel.innerHTML = `
 <div class="side">
- <div class="cab"><div class="logo">⚔</div><div class="cab-t"><span class="tit">ARC Bot</span><span class="ver">v${VERSAO}</span></div><div class="sp"></div>
+ <div class="cab"><div class="logo">⚔</div><div class="cab-t"><span class="tit">ARCBOT SUPREME</span><span class="ver">v${VERSAO}</span></div><div class="sp"></div>
  <button class="mestre" id="arcbot-liga"></button><button class="ib" id="arcbot-min" title="Minimizar">–</button></div>
  <div class="side-scroll">
   <div class="side-label">Agora</div>
@@ -15031,7 +15042,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     function marcarVersao(doc = document) {
         const bot = doc.querySelector('#arcbot');
         const titulo = bot?.querySelector('.tit'), versao = bot?.querySelector('.ver');
-        if (titulo) titulo.textContent = 'ARC Bot Completo';
+        if (titulo) titulo.textContent = 'ARCBOT SUPREME';
         if (versao) versao.textContent = 'v' + VERSAO;
     }
 
