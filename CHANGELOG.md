@@ -2,6 +2,12 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.87
+
+- **Pescador do preset de ouro (Build 2) mais enxuto:** o ouro da pescaria vem só do **Mestre das Águas** (6% por pescaria de 100 + 15×nível; peixe, Siri e Camarão são troféus sem valor de ouro). O plano agora compra **Paciência 5** (9 pts, −25% de espera → mais lançamentos/hora), **Linha Forte 5** (9 pts, faixa verde maior) e **Pesca Farta 2** (2 pts) = os **20 pts** exigidos pela árvore, e **Mestre das Águas** (5 pts) no Nv 40 = **25 pts** no Pescador (antes eram 41). **Isca Certeira** sai (o bot fisga em milissegundos) e **Faro de Raridade** continua fora (só troféu). Os 16 pontos liberados vão para Delver/Arcanista e para o T2.
+- **Atenção:** o bot não remove pontos já gastos. Se a Build 2 já tiver Pescador cheio (41 pts), resete a árvore do Pescador manualmente no jogo e use **Builds → Usar esta build agora** para comprar os 25 pts otimizados.
+- **Para atualizar:** recarregue `arc-hardening/vtbox.js` (versão 3.43.87) no Tampermonkey ou em `chrome://extensions` e dê F5 no jogo. Gasta pontos/ouro só ao clicar em “Usar esta build agora”.
+
 ## vtbox.js 3.43.86
 
 - **Salvar a build de Pescaria/Dungeon não mexe mais no preset do Upar:** o preset global de pontos (Farm, DG, PvP) só é gravado quando o modo atual é Upar ou Chefes + Upar; nos demais modos a aba Builds salva apenas a build do modo. Antes, aplicar a Build 2 estando na Pescaria trocava o preset do Upar de Farm para DG.

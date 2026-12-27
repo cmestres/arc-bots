@@ -1864,10 +1864,16 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
         const dg=[['d_chave_mestra',5,10],['d_saqueador',2,10],['d_pele_pedra',5,25],['d_lenda_masmorra',1,40]];
         const forja=[['j_maos_ourives',5,10],['j_olho_clinico',5,10],['j_pechincha',5,25],
             ['j_obra_prima',1,40],['j_mao_aldric',5,40],['j_afinidade',5,25]];
-        // 3.43.48: Pescador focado em ouro: Paciência, Isca Certeira, Pesca Farta, Mestre das Águas
-        // e Linha Forte. Faro de Raridade (Siri/Camarão troféu) fica de fora — não rende ouro.
-        const pesca=[['p_paciencia',5,10],['p_isca_certeira',5,10],['p_pesca_farta',5,25],
-            ['p_mestre_aguas',1,40],['p_linha_forte',5,25]];
+        // 3.43.87: Pescador mínimo focado em OURO (o ouro da pesca vem só do Mestre das Águas:
+        // 6% por pescaria de 100 + 15×nível; peixes/Siri/Camarão são só troféus, não viram ouro).
+        // O capstone exige Nv 40 + 20 pontos gastos na árvore e custa 5 pontos (total 25).
+        // Paciência 5 (9 pts) = -25% espera → mais lançamentos/hora → mais tesouros.
+        // Pesca Farta 2 (2 pts) + Linha Forte 5 (9 pts) = 11 pts: completam os 20 exigidos.
+        // Linha Forte 5 alarga a faixa verde e evita perder peixe por atraso; Isca Certeira fica
+        // de fora porque o bot fisga em milissegundos e não precisa de +40% de tempo de reação.
+        // Faro de Raridade só dá troféus raros — não rende ouro.
+        const pesca=[['p_paciencia',5,10],['p_pesca_farta',2,25],['p_linha_forte',5,25],
+            ['p_mestre_aguas',1,40]];
         // Build 2 (DG/Pescaria para ouro): T1 = Pescador + Delver + Arcanista (sem Joalheiro,
         // 99 pontos não pagam a árvore); T2 em diante = Pescador + Joalheiro + Delver + Arcanista.
         const profissao=t===1?[...pesca]:[...pesca,...forja];

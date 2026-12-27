@@ -22,7 +22,7 @@
           <p>1. <b>Compra os próximos ranks do preset</b> com os pontos livres (e o ouro das maestrias), sem mexer nos pontos que já existem.<br>
              2. <b>Organiza a barra de skills</b> na ordem calculada de maior DPS: buff primeiro; Farm prioriza área; World Boss e DG priorizam alvo único; PvP prioriza controle.</p>
           <p><b>Build 1 · Farm / Upar / Chefes:</b> Mestre do Up + Arcanista. É a build de upar. No jogo, o preset Farm também distribui atributos (INT até 3,00× de conjuração ou 95, depois VIT).<br>
-             <b>Build 2 · DG + Pescaria (foco em ouro):</b> Pescador primeiro, depois Delver e Arcanista; a partir do T2 também Joalheiro. No T1 não compra Joalheiro.<br>
+             <b>Build 2 · DG + Pescaria (foco em ouro):</b> no Pescador o ouro vem do Mestre das Águas (tesouro). O preset compra só o necessário: Paciência 5 + Pesca Farta 2 + Linha Forte 5 (20 pts) e Mestre das Águas (5 pts) = 25 pts no Pescador; depois Delver e Arcanista. A partir do T2 também Joalheiro; no T1 não compra Joalheiro.<br>
              <b>Build 3 · PvP (requer VIP):</b> Gladiador + Arcanista.</p>
           <div class="sec">1 · Escolher build e preset</div>
           <label class="lin">Build do jogo <select id="ab-alvo-build" style="max-width:65%"><option value="1">Build 1 · Farm / Upar / Chefes</option><option value="2">Build 2 · DG + Pescaria (ouro)</option><option value="3">Build 3 · PvP (VIP)</option></select></label>
@@ -64,7 +64,7 @@
                 skills:{tipo:'farm',objetivo:'farm',rotulo:'Só habilidades e maestrias (não mexe em atributos)',desc:'Compra habilidades e maestrias do plano Farm sem alterar atributos. A barra segue a ordem de farm.'},
             },
             2:{
-                pesca:{tipo:'pesca',objetivo:'dg',rotulo:'DG + Pescaria (foco em ouro) · Pescador primeiro',desc:'Plano da Build 2: Pescador focado em ouro primeiro, depois Delver e Arcanista; do T2 em diante também Joalheiro. No T1 não compra Joalheiro. Barra com no máximo 2 skills de área e o resto alvo único para o chefe da DG.'},
+                pesca:{tipo:'pesca',objetivo:'dg',rotulo:'DG + Pescaria (foco em ouro) · Pescador mínimo para o Mestre das Águas',desc:'Plano da Build 2: o ouro da pesca vem só do Mestre das Águas (6% por pescaria de 100 + 15×nível; peixe/Siri/Camarão são troféus). Pescador: Paciência 5 (mais lançamentos/hora) + Linha Forte 5 + Pesca Farta 2 (20 pts exigidos pelo jogo) + Mestre das Águas (5 pts) = 25 pts; depois Delver e Arcanista; do T2 em diante também Joalheiro. No T1 não compra Joalheiro. Barra com no máximo 2 skills de área e o resto alvo único para o chefe da DG.'},
             },
             3:{
                 pvp:{tipo:'pvp',objetivo:'pvp',rotulo:'PvP (VIP) · Gladiador + Arcanista',desc:'Plano da Build 3: Gladiador e Arcanista; barra com controle/PvP primeiro, depois dano. Requer VIP ativo.'},

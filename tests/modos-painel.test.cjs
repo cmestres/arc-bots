@@ -335,6 +335,24 @@ test('3.43.83: aba Builds escolhe build e preset, salva no modo e chama distribu
     }
 });
 
+test('3.43.87: Pescador focado em ouro gasta só 25 pts (20 exigidos + Mestre das Águas) e pega o capstone no Nv 40', () => {
+    const farm = require('../unificado/farm');
+    const { rota, resumo } = farm.resumoBuild('magico', 1, 69, 'pesca');
+    const ranks = Object.fromEntries(rota.filter(x => x[0] <= 69).map(x => [x[1], x[2]]));
+    assert.equal(ranks.p_paciencia, 5);
+    assert.equal(ranks.p_linha_forte, 5);
+    assert.equal(ranks.p_pesca_farta, 2);
+    assert.equal(ranks.p_mestre_aguas, 1);
+    assert.equal(ranks.p_isca_certeira || 0, 0);
+    assert.equal(ranks.p_faro_raridade || 0, 0);
+    assert.equal(resumo.Pescador, 25);
+    const cap = rota.find(x => x[1] === 'p_mestre_aguas');
+    assert.equal(cap[0], 40, 'Mestre das Águas comprado no Nv 40');
+    const antes = rota.filter(x => x[1] !== 'p_mestre_aguas' && x[0] <= 40 && farm.itens[x[1]][1] === 'Pescador')
+        .reduce((s, x) => s + x[3], 0);
+    assert.ok(antes >= 20, '20 pontos gastos na árvore antes do capstone');
+});
+
 test('Manual revoga o plano em execução e persiste sem pausar nem aplicar outros campos', () => {
     const h = painel();
     h.runtime.config.modo = 'upar';
