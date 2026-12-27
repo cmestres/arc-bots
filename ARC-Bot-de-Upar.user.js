@@ -1986,6 +1986,7 @@
         catch(e){if(pode('pk-erro',60000))log('Combate · '+e.message);}
         if(!emUp()||jogoUp().ARC_PK?.emLuta?.()||visivel(document.getElementById('vtMorte')))return true;
         if(!alvo||!MAPAS.length){
+            if(MAPAS.length&&naCidade()) await mapaFallbackFarm(nv,MAPAS[0]);
             return false;
         }
         if(!temporario&&!fixo&&segueGrupo()&&await acompanharLider(m,nv))return false;
@@ -2041,7 +2042,11 @@
             }
             return false;
         }
-        if(e?.ok===false&&!exigeChefe(e))return false;
+        if(e?.ok===false&&!exigeChefe(e)){
+            // 3.43.76: alvo bloqueado por outro motivo que não chefe: não fica parado na Praça.
+            if(naCidade()) await mapaFallbackFarm(nv,alvo);
+            return false;
+        }
         if(!pode('teleporte:'+alvo[0],20000))return false;
         try{
             const r=exigeChefe(e)?'chefe':await irParaMapa(alvo,temporario?valido:undefined);

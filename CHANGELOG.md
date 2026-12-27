@@ -2,6 +2,11 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.76
+
+- **Fallback também quando o alvo está bloqueado por outro motivo:** se o mapa do nível está inacessível e o motivo não é “chefe” (ou `mapaAlvo` retorna vazio), o bot agora procura o mapa acessível mais alto e teleporta, em vez de retornar cedo e continuar na Praça.
+- **Para atualizar:** recarregue `arc-hardening/vtbox.js` (versão 3.43.76) no Tampermonkey ou em `chrome://extensions` e dê F5 no jogo. Sem mudanças em builds, tiers, pontos ou ouro.
+
 ## vtbox.js 3.43.75
 
 - **Manutenção ocupada segura o laço do Upar:** com `comprando=true` (vendas, ovos ou Caçada em andamento), `manutencao()` agora retorna `true` em vez de `false`; antes o Upar começava tarefas e teleportes no meio da venda e abortava com “Teleporte · Modo pausado”.
