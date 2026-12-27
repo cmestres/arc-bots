@@ -2,6 +2,11 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## arc-cliques.ahk (sem mudança no vtbox.js)
+
+- **Campo de coordenada do mapa não concatena mais:** o comando `T` (digitar) agora limpa o campo focado com `End` + 12 `Backspace` físicos antes de `SendText`, em vez de `Ctrl+A` por `SendInput` (que não selecionava o texto nos inputs do jogo e fazia `114` + `50` virar `11504`, deixando o bot parado na entrada do mapa soltando buffs). Afeta também preço do Valtor, CAPTCHA e chat, que passam a substituir o conteúdo do campo.
+- **Para atualizar:** reinicie o `arc-cliques.ahk` (ou o `Iniciar-Bot.bat`); não precisa recarregar a extensão.
+
 ## vtbox.js 3.43.91
 
 - **Ajuste físico da barra com retentativa e espera do seletor:** cada remoção/atribuição confere o slot, tenta de novo uma vez se o seletor ou o menu de contexto não responder, e espera o seletor `.rcbp-ico` fechar antes de ir ao próximo slot; evita perder uma skill (ex.: Portas do Infinito) quando o clique seguinte caía no seletor ainda aberto.

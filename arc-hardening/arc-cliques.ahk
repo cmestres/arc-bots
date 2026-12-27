@@ -218,8 +218,10 @@ ExecutarComando(corpo) {
             return false
         if (!AtivarJanela(titulo))
             return false
-        ; 3.44.0: Ctrl+A fisico + texto via SendInput (substitui o conteudo do campo focado).
-        TabSelecionarTudo()
+        ; 3.44.1: limpa o campo focado com End + Backspaces fisicos e digita o texto via SendInput.
+        ; Ctrl+A por SendInput nao selecionava tudo nos inputs do jogo (o texto novo entrava no meio,
+        ; ex.: 114 + 50 virava 11504 no campo de coordenada do mapa).
+        LimparCampoFisico()
         Sleep(25)
         try SendText(texto)
         catch
@@ -229,14 +231,15 @@ ExecutarComando(corpo) {
     return false
 }
 
-TabSelecionarTudo() {
-    TeclaFisica(0x11, true)
+LimparCampoFisico() {
+    TeclaFisica(0x23, true)
+    TeclaFisica(0x23, false)
     Sleep(20)
-    TeclaFisica(0x41, true)
-    Sleep(20)
-    TeclaFisica(0x41, false)
-    Sleep(20)
-    TeclaFisica(0x11, false)
+    loop 12 {
+        TeclaFisica(0x08, true)
+        TeclaFisica(0x08, false)
+        Sleep(12)
+    }
 }
 
 DestinoValido(x, y) {
