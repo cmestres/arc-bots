@@ -2759,7 +2759,10 @@
         evoluirTierSeNecessario,
         manutencao() {
             if (RT.atividadeAtual() === 'evento') return false;
-            if (!cfg.ligado || comprando || captchaDesde || RT.emEncontro() || sorteioAberto()) return false;
+            if (!cfg.ligado || captchaDesde || RT.emEncontro() || sorteioAberto()) return false;
+            // 3.43.75: comprando=true (vendas/ovos/Caçada em andamento) é ocupado, não "livre":
+            // antes retornava false e o laço do Upar iniciava tarefas no meio da venda, dando "Modo pausado".
+            if (comprando) return true;
             if (checarCompraPocoes()) return true;
             if (!cfg.comprarPocoes && cfg.farmarPocoes && pode('farm-pocoes', 5000) && faltando().length && RT.iniciarFarmPocoes?.()) return true;
             if (pode('farm-sem-ouro', 60000)) { const lista = faltando(); if (lista.length && semOuroParaPocoes(lista) && iniciarFarmSemOuro()) return true; }

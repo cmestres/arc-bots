@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.43.74
+// @version      3.43.75
 // @updateURL    https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @downloadURL  https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
@@ -130,7 +130,7 @@
     };
   }
   if (typeof GM_info === 'undefined') {
-    window.GM_info = { script: { name: 'vtbox', version: '3.43.74' }, scriptHandler: 'extension' };
+    window.GM_info = { script: { name: 'vtbox', version: '3.43.75' }, scriptHandler: 'extension' };
   }
   if (typeof unsafeWindow === 'undefined') {
     window.unsafeWindow = window;
@@ -4654,7 +4654,10 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         evoluirTierSeNecessario,
         manutencao() {
             if (RT.atividadeAtual() === 'evento') return false;
-            if (!cfg.ligado || comprando || captchaDesde || RT.emEncontro() || sorteioAberto()) return false;
+            if (!cfg.ligado || captchaDesde || RT.emEncontro() || sorteioAberto()) return false;
+            // 3.43.75: comprando=true (vendas/ovos/Caçada em andamento) é ocupado, não "livre":
+            // antes retornava false e o laço do Upar iniciava tarefas no meio da venda, dando "Modo pausado".
+            if (comprando) return true;
             if (checarCompraPocoes()) return true;
             if (!cfg.comprarPocoes && cfg.farmarPocoes && pode('farm-pocoes', 5000) && faltando().length && RT.iniciarFarmPocoes?.()) return true;
             if (pode('farm-sem-ouro', 60000)) { const lista = faltando(); if (lista.length && semOuroParaPocoes(lista) && iniciarFarmSemOuro()) return true; }
@@ -15298,7 +15301,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.43.74';
+    const VERSAO = '3.43.75';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',

@@ -2,6 +2,11 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.75
+
+- **Manutenção ocupada segura o laço do Upar:** com `comprando=true` (vendas, ovos ou Caçada em andamento), `manutencao()` agora retorna `true` em vez de `false`; antes o Upar começava tarefas e teleportes no meio da venda e abortava com “Teleporte · Modo pausado”.
+- **Para atualizar:** recarregue `arc-hardening/vtbox.js` (versão 3.43.75) no Tampermonkey ou em `chrome://extensions` e dê F5 no jogo. Sem mudanças em builds, tiers, pontos ou ouro.
+
 ## vtbox.js 3.43.74
 
 - **Fallback de farm mais seguro:** quando o chefe do mapa seguinte não libera (ou já consta feito), o bot procura o mapa acessível mais alto abaixo do alvo e teleporta para lá; também dispara o fallback se o mapa anterior também estiver trancado, em vez de condicionar só a `acesso(ant)?.ok !== false`.
