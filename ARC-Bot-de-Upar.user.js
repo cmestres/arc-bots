@@ -478,6 +478,12 @@
     const navegacao = { clicar, espera };
     async function abrirMundo({ clicar, espera } = navegacao) {
         if (RT?.atividadeAtual() === 'chefesXP' && tarefaCampo) tarefaCampo.mapaAberto = true;
+        // 3.43.80: Menu de Funções aberto (ex.: depois de religar a Caçada) cobre o botão Mundo e
+        // impedia a lista de mapas de abrir. Fecha antes de navegar.
+        const menuAberto = document.querySelector('.rtp-menu.is-on');
+        if (menuAberto && visivel(menuAberto) && !menuAberto.contains(document.querySelector('.rmp-ob'))) {
+            clicar(menuAberto); await espera(450);
+        }
         clicar(document.querySelector('.rmp-ob[title="Mapa (M)"]'));
         await espera(800);
         const mundo = Array.from(document.querySelectorAll('.rmp-at')).find((b) => /Mundo/.test(txt(b) + ' ' + (b.title || '')));
@@ -644,6 +650,11 @@
         // v0.5.1: só mexe nas caixas de "Ir para ...?". As outras (ex.: "Evoluir custa ouro") são tratadas onde o bot pediu.
         // 3.43.67: no Upar avulso também fecha "Próximo mapa liberado" (Agora não); no unificado o Chefes cuida.
         if (!sim && !/Ir para/i.test(texto) && !(!RT && /(?:pr[óo]ximo\s+)?mapa\s+liberado/i.test(texto))) return false;
+        // 3.43.80: confirmação "Caçada automática está ligada → Pausar caçada e enfrentar" usa o #cfmYes fixo.
+        if (sim && /Pausar caçada e enfrentar|caçada será pausada/i.test(texto)) {
+            const simC = box.querySelector('#cfmYes');
+            if (simC && visivel(simC)) { clicar(simC); return true; }
+        }
         const alvo = Array.from(box.querySelectorAll('button')).find((b) => (sim ? /^Ir$|Sim|Confirmar|Entendi|enfrentar|Ir até o líder/i : /Cancelar|Não/i).test(txt(b)))
             || (!sim ? box.querySelector('#cfmNo') : null);
         if (alvo) clicar(alvo);

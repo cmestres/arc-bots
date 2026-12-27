@@ -2,6 +2,24 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.81
+
+- **Janela “Caçada encerrada” fechando sozinha:** o painel de resultado da Caçada passou a usar `#panelHunt.hunt-solto .hs-x`; o fechamento antigo (`#cupBox .cup-x` / `.up-city-close`) não achava mais o botão e a janela ficava aberta cobrindo a tela, inclusive durante a Pescaria. Corrigido no motor de Pescaria e no fecharCac.
+- **Teste real do modo Pescaria:** na Enseada dos Pescadores o bot lança, fisga e puxa na faixa verde, troca de isca (1x/5x/10x) e recolhe os peixes para a mochila.
+- **Para atualizar:** recarregue `arc-hardening/vtbox.js` (versão 3.43.81) no Tampermonkey ou em `chrome://extensions` e dê F5 no jogo. Sem mudanças em builds, tiers, pontos ou ouro.
+
+## vtbox.js 3.43.80
+
+- **Menu de Funções não fica mais preso:** ao religar a Caçada pelo Menu de Funções, o bot agora fecha o menu depois de clicar em Caçada; antes ele ficava aberto cobrindo o mapa e o bot registrava “a lista de mapas não abriu”, ficando preso no mesmo mapa. `abrirMundo` também fecha o Menu de Funções antes de abrir o mapa.
+- **Confirmação de chefe com Caçada ligada:** o diálogo “Caçada automática está ligada → Pausar caçada e enfrentar” agora clica direto no `#cfmYes` quando o texto corresponde, sem depender da lista genérica de botões.
+- **Para atualizar:** recarregue `arc-hardening/vtbox.js` (versão 3.43.80) no Tampermonkey ou em `chrome://extensions` e dê F5 no jogo. Sem mudanças em builds, tiers, pontos ou ouro.
+
+## vtbox.js 3.43.79
+
+- **Clique no Mapa do Mundo e no chefe de mapa:** o HUD lateral da Caçada (`#vtLatBox`, iframe fixo à esquerda) cobria os itens da lista de mapas (como Vilarejo Soterrado) e engolia o clique físico; o bot achava que o mapa/chefe “não liberou” e ficava preso no mesmo mapa com XP reduzido. A ponte AHK agora detecta quando o alvo está coberto por esse HUD (ou pelo painel do bot) e libera o `pointer-events` por um instante para o clique atravessar.
+- **Troca de mapa após passar do nível:** com o clique funcionando, o bot abre o Chefe, encontra o botão “Enfrentar” habilitado (Nekropos em Vilarejo Soterrado) e segue a progressão para Enseada de Kazan → Ermo Rachado.
+- **Para atualizar:** recarregue `arc-hardening/vtbox.js` (versão 3.43.79) no Tampermonkey ou em `chrome://extensions` e dê F5 no jogo. Sem mudanças em builds, tiers, pontos ou ouro.
+
 ## vtbox.js 3.43.78
 
 - **Saída garantida da Praça:** o fallback de farm agora usa primeiro `ARC_PORTAL.irMapa()` do próprio jogo (sem depender da janela do mapa/cliques) e, se falhar, o fluxo normal; além disso o laço do Upar tenta sair da cidade a cada 15 s antes de rodar as tarefas. Corrige o caso em que a rotina retornava cedo e o bot ficava em “caçando em Praça” sem farmar.

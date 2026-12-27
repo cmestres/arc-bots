@@ -1268,7 +1268,8 @@
         return { ativa: !!m || !!parar || chefe || !!emJogo, chefe, parar, desistir, dif: m ? m[1] : '', onda: m ? +m[2] : 0 };
     }
     function fecharCac() {
-        const x = document.querySelector('.up-city-close');
+        // 3.43.81: o painel "Caçada encerrada" atual usa #panelHunt.hunt-solto .hs-x.
+        const x = document.querySelector('#panelHunt.hunt-solto .hs-x') || document.querySelector('.up-city-close');
         if (visivel(x) && paineisCac().some(visivel) && !lerCac().chefe) VTAHK.clique(x);
     }
     // v2.6: a janela da Caçada abre direto no ÚLTIMO continente usado (ex.: Vales Primaveris, Tier 1). Pra escolher
@@ -1297,6 +1298,10 @@
             }
             if (btnCac && visivel(btnCac)) clicar(btnCac);
             await espera(1000);
+            // 3.43.80: o Menu de Funções servia só para achar o item Caçada; se continuar aberto, cobre
+            // o mapa e o bot achava que "a lista de mapas não abriu", ficando preso sem trocar de mapa.
+            const menuAberto = document.querySelector('.rtp-menu.is-on');
+            if (menuAberto && visivel(menuAberto)) { clicar(menuAberto); await espera(450); }
         }
         const novamente = resultadoCac();
         if (novamente && cacadaHabilitada() && manutencaoPermitida()) {

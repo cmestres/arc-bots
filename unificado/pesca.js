@@ -250,7 +250,10 @@
             }
             zeroDesde = null;
             if (modo === 'pesca' && !emCurso && runtime.core?.checarServicos?.()) return;
-            VTAHK.clique(doc.querySelector('#cupBox .cup-x'));
+            // 3.43.81: o resultado "Caçada encerrada" agora vive em #panelHunt.hunt-solto com botão .hs-x
+            // (o antigo #cupBox .cup-x não existe mais e a janela ficava aberta cobrindo a tela).
+            const xResultado = doc.querySelector('#panelHunt.hunt-solto .hs-x') || doc.querySelector('#cupBox .cup-x');
+            if (xResultado && xResultado.offsetParent) VTAHK.clique(xResultado);
             if (!preparado) {
                 if (!runtime.prepararColeta()) { runtime.status('Confirmando que a Caçada parou'); return; }
                 if (!runtime.prepararModo()) { runtime.status(`Trocando para Build ${runtime.buildNecessaria()}`); return; }

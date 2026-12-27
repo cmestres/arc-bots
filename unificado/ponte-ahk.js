@@ -199,15 +199,30 @@
     }
     // 3.43.59: se o painel do bot cobre o elemento do jogo (ex.: botão Mundo no mapa com o layout largo),
     // deixa o clique físico atravessar o painel por um instante em vez de acertar o próprio painel.
+    // 3.43.79: o HUD lateral da Caçada (#vtLatBox, iframe fixo no canto esquerdo) também cobre itens da
+    // lista do Mapa do Mundo (ex.: Vilarejo Soterrado) e engolia o clique do teleporte/chefe. Quando o
+    // elemento real no ponto do clique é uma dessas coberturas, desliga o pointer-events dela por um instante.
     try {
-      const painel = document.getElementById('vtbox') || document.getElementById('arcbot');
       const r = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
-      if (painel && r && r.width > 0 && !painel.contains(el)) {
-        const pt = pontoNoTopo(el.ownerDocument && el.ownerDocument.defaultView, r.left + r.width / 2, r.top + r.height / 2);
-        const pr = painel.getBoundingClientRect();
-        if (pt.x >= pr.left && pt.x <= pr.right && pt.y >= pr.top && pt.y <= pr.bottom) {
-          painel.style.pointerEvents = 'none';
-          setTimeout(() => { if (painel.style.pointerEvents === 'none') painel.style.pointerEvents = ''; }, 280);
+      if (r && r.width > 0 && r.height > 0) {
+        const doc = el.ownerDocument || document;
+        const pt = pontoNoTopo(doc.defaultView || window, r.left + r.width / 2, r.top + r.height / 2);
+        const hit = doc.elementFromPoint ? doc.elementFromPoint(pt.x, pt.y) : null;
+        const coberto = hit && hit !== el && !(el.contains && el.contains(hit)) && !(hit.contains && hit.contains(el));
+        if (coberto) {
+          const alvos = [];
+          for (const sel of ['vtbox', 'arcbot', 'vtLatBox']) {
+            const o = doc.getElementById(sel);
+            if (!o || o === el || (o.contains && o.contains(el)) || alvos.includes(o)) continue;
+            const or = o.getBoundingClientRect();
+            if (pt.x >= or.left && pt.x <= or.right && pt.y >= or.top && pt.y <= or.bottom) alvos.push(o);
+          }
+          const lat = hit.closest && hit.closest('#vtLatBox');
+          if (lat && !alvos.includes(lat)) alvos.push(lat);
+          for (const o of alvos) {
+            o.style.pointerEvents = 'none';
+            setTimeout(() => { if (o.style.pointerEvents === 'none') o.style.pointerEvents = ''; }, 320);
+          }
         }
       }
     } catch (e) {}

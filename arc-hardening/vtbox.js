@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.43.78
+// @version      3.43.81
 // @updateURL    https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @downloadURL  https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
@@ -130,7 +130,7 @@
     };
   }
   if (typeof GM_info === 'undefined') {
-    window.GM_info = { script: { name: 'vtbox', version: '3.43.78' }, scriptHandler: 'extension' };
+    window.GM_info = { script: { name: 'vtbox', version: '3.43.81' }, scriptHandler: 'extension' };
   }
   if (typeof unsafeWindow === 'undefined') {
     window.unsafeWindow = window;
@@ -340,15 +340,30 @@
     }
     // 3.43.59: se o painel do bot cobre o elemento do jogo (ex.: botão Mundo no mapa com o layout largo),
     // deixa o clique físico atravessar o painel por um instante em vez de acertar o próprio painel.
+    // 3.43.79: o HUD lateral da Caçada (#vtLatBox, iframe fixo no canto esquerdo) também cobre itens da
+    // lista do Mapa do Mundo (ex.: Vilarejo Soterrado) e engolia o clique do teleporte/chefe. Quando o
+    // elemento real no ponto do clique é uma dessas coberturas, desliga o pointer-events dela por um instante.
     try {
-      const painel = document.getElementById('vtbox') || document.getElementById('vtbox');
       const r = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
-      if (painel && r && r.width > 0 && !painel.contains(el)) {
-        const pt = pontoNoTopo(el.ownerDocument && el.ownerDocument.defaultView, r.left + r.width / 2, r.top + r.height / 2);
-        const pr = painel.getBoundingClientRect();
-        if (pt.x >= pr.left && pt.x <= pr.right && pt.y >= pr.top && pt.y <= pr.bottom) {
-          painel.style.pointerEvents = 'none';
-          setTimeout(() => { if (painel.style.pointerEvents === 'none') painel.style.pointerEvents = ''; }, 280);
+      if (r && r.width > 0 && r.height > 0) {
+        const doc = el.ownerDocument || document;
+        const pt = pontoNoTopo(doc.defaultView || window, r.left + r.width / 2, r.top + r.height / 2);
+        const hit = doc.elementFromPoint ? doc.elementFromPoint(pt.x, pt.y) : null;
+        const coberto = hit && hit !== el && !(el.contains && el.contains(hit)) && !(hit.contains && hit.contains(el));
+        if (coberto) {
+          const alvos = [];
+          for (const sel of ['vtbox', 'vtbox', 'vtLatBox']) {
+            const o = doc.getElementById(sel);
+            if (!o || o === el || (o.contains && o.contains(el)) || alvos.includes(o)) continue;
+            const or = o.getBoundingClientRect();
+            if (pt.x >= or.left && pt.x <= or.right && pt.y >= or.top && pt.y <= or.bottom) alvos.push(o);
+          }
+          const lat = hit.closest && hit.closest('#vtLatBox');
+          if (lat && !alvos.includes(lat)) alvos.push(lat);
+          for (const o of alvos) {
+            o.style.pointerEvents = 'none';
+            setTimeout(() => { if (o.style.pointerEvents === 'none') o.style.pointerEvents = ''; }, 320);
+          }
         }
       }
     } catch (e) {}
@@ -3163,7 +3178,8 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         return { ativa: !!m || !!parar || chefe || !!emJogo, chefe, parar, desistir, dif: m ? m[1] : '', onda: m ? +m[2] : 0 };
     }
     function fecharCac() {
-        const x = document.querySelector('.up-city-close');
+        // 3.43.81: o painel "Caçada encerrada" atual usa #panelHunt.hunt-solto .hs-x.
+        const x = document.querySelector('#panelHunt.hunt-solto .hs-x') || document.querySelector('.up-city-close');
         if (visivel(x) && paineisCac().some(visivel) && !lerCac().chefe) VTAHK.clique(x);
     }
     // v2.6: a janela da Caçada abre direto no ÚLTIMO continente usado (ex.: Vales Primaveris, Tier 1). Pra escolher
@@ -3192,6 +3208,10 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             }
             if (btnCac && visivel(btnCac)) clicar(btnCac);
             await espera(1000);
+            // 3.43.80: o Menu de Funções servia só para achar o item Caçada; se continuar aberto, cobre
+            // o mapa e o bot achava que "a lista de mapas não abriu", ficando preso sem trocar de mapa.
+            const menuAberto = document.querySelector('.rtp-menu.is-on');
+            if (menuAberto && visivel(menuAberto)) { clicar(menuAberto); await espera(450); }
         }
         const novamente = resultadoCac();
         if (novamente && cacadaHabilitada() && manutencaoPermitida()) {
@@ -7606,6 +7626,12 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
     const navegacao = { clicar, espera };
     async function abrirMundo({ clicar, espera } = navegacao) {
         if (RT?.atividadeAtual() === 'chefesXP' && tarefaCampo) tarefaCampo.mapaAberto = true;
+        // 3.43.80: Menu de Funções aberto (ex.: depois de religar a Caçada) cobre o botão Mundo e
+        // impedia a lista de mapas de abrir. Fecha antes de navegar.
+        const menuAberto = document.querySelector('.rtp-menu.is-on');
+        if (menuAberto && visivel(menuAberto) && !menuAberto.contains(document.querySelector('.rmp-ob'))) {
+            clicar(menuAberto); await espera(450);
+        }
         clicar(document.querySelector('.rmp-ob[title="Mapa (M)"]'));
         await espera(800);
         const mundo = Array.from(document.querySelectorAll('.rmp-at')).find((b) => /Mundo/.test(txt(b) + ' ' + (b.title || '')));
@@ -7772,6 +7798,11 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
         // v0.5.1: só mexe nas caixas de "Ir para ...?". As outras (ex.: "Evoluir custa ouro") são tratadas onde o bot pediu.
         // 3.43.67: no Upar avulso também fecha "Próximo mapa liberado" (Agora não); no unificado o Chefes cuida.
         if (!sim && !/Ir para/i.test(texto) && !(!RT && /(?:pr[óo]ximo\s+)?mapa\s+liberado/i.test(texto))) return false;
+        // 3.43.80: confirmação "Caçada automática está ligada → Pausar caçada e enfrentar" usa o #cfmYes fixo.
+        if (sim && /Pausar caçada e enfrentar|caçada será pausada/i.test(texto)) {
+            const simC = box.querySelector('#cfmYes');
+            if (simC && visivel(simC)) { clicar(simC); return true; }
+        }
         const alvo = Array.from(box.querySelectorAll('button')).find((b) => (sim ? /^Ir$|Sim|Confirmar|Entendi|enfrentar|Ir até o líder/i : /Cancelar|Não/i).test(txt(b)))
             || (!sim ? box.querySelector('#cfmNo') : null);
         if (alvo) clicar(alvo);
@@ -12712,7 +12743,10 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             }
             zeroDesde = null;
             if (modo === 'pesca' && !emCurso && runtime.core?.checarServicos?.()) return;
-            VTAHK.clique(doc.querySelector('#cupBox .cup-x'));
+            // 3.43.81: o resultado "Caçada encerrada" agora vive em #panelHunt.hunt-solto com botão .hs-x
+            // (o antigo #cupBox .cup-x não existe mais e a janela ficava aberta cobrindo a tela).
+            const xResultado = doc.querySelector('#panelHunt.hunt-solto .hs-x') || doc.querySelector('#cupBox .cup-x');
+            if (xResultado && xResultado.offsetParent) VTAHK.clique(xResultado);
             if (!preparado) {
                 if (!runtime.prepararColeta()) { runtime.status('Confirmando que a Caçada parou'); return; }
                 if (!runtime.prepararModo()) { runtime.status(`Trocando para Build ${runtime.buildNecessaria()}`); return; }
@@ -15331,7 +15365,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.43.78';
+    const VERSAO = '3.43.81';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',

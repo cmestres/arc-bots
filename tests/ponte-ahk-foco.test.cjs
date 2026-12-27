@@ -92,3 +92,20 @@ test('3.43.64: se o AHK recusar/falhar, não existe mais fallback sintético (ne
     assert.equal(fallbacks, 0);
     assert.equal(el.clicado, 0);
 });
+
+test('3.43.79: HUD lateral da Caçada (#vtLatBox) cobrindo o alvo não engole o clique físico', () => {
+    const { api, enviados, el, doc } = carregar(true);
+    const hud = {
+        style: {},
+        contains: () => false,
+        closest: (sel) => (sel === '#vtLatBox' ? hud : null),
+        getBoundingClientRect: () => ({ left: 0, top: 0, right: 600, bottom: 500 }),
+    };
+    doc.getElementById = (id) => (id === 'vtLatBox' ? hud : null);
+    doc.elementFromPoint = () => hud;
+    api.ping();
+    api.clique(el);
+    assert.equal(hud.style.pointerEvents, 'none', 'HUD precisa liberar o pointer-events para o clique atravessar');
+    assert.equal(enviados.length, 1, 'clique físico continua sendo enviado');
+    assert.equal(el.clicado, 0, 'sem fallback sintético');
+});
