@@ -2,6 +2,11 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.69
+
+- **Sem rajada de skills na entrada do mapa:** ao chegar num mapa de farm, o bot espera até 8 s (tempo do spot) antes de soltar habilidades. Antes ele disparava todas as skills na entrada, sem alvo, deixando-as em recarga antes de chegar ao spot.
+- **Para atualizar:** recarregue `arc-hardening/vtbox.js` (versão 3.43.69) no Tampermonkey ou em `chrome://extensions` e dê F5 no jogo. Sem mudanças em builds, tiers, pontos ou ouro.
+
 ## vtbox.js 3.43.68
 
 - **“Próximo mapa liberado” mais robusto:** além do texto, o bot reconhece o botão fixo `#cfmNo` do modal do jogo (Agora não) e variações de texto (`mapa liberado`, com ou sem acento). Funciona em qualquer mapa/tier e em qualquer modo, enquanto o bot estiver ligado e a aba do jogo em foco.

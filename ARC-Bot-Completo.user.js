@@ -2135,6 +2135,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         if (!s) { s = { rec: false, recDesde: 0, castAt: 0, delay: 0, prontoEm: 0, cd: 0 }; skEstado.set(tecla, s); }
         return s;
     }
+    let ultimoMapaSkill = '', mapaChegadaSkill = 0;
     function usarHabilidades() {
         if (!pode('qualquer-skill', SKILL_GAP_MS)) return;          // uma verificação a cada 100 ms
         try {
@@ -2148,6 +2149,11 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         const motores = RT?.motores || {};
         if (motores.chefesXP?.emBau?.() || motores.upar?.emBau?.() || motores.mapa?.emBau?.()) return;
         const agora = Date.now();
+        // 3.43.69: ao chegar num mapa de farm, espera o spot (até 8 s) antes de soltar skills;
+        // antes disparava a rajada inteira na entrada, deixando tudo em recarga sem alvo.
+        const nomeMini = mini.replace(/^[\d,\s]+/, '').replace(/\s+/g, ' ').trim();
+        if (nomeMini && nomeMini !== ultimoMapaSkill) { ultimoMapaSkill = nomeMini; mapaChegadaSkill = agora; }
+        if (mapaChegadaSkill && agora - mapaChegadaSkill < 8000 && !/Arena|Chefe|Boss/i.test(nomeMini)) return;
         const botoes = [];
         for (const b of todos('button.rcb-sk')) {
             if (b.disabled || b.classList.contains('vazio')) continue;
