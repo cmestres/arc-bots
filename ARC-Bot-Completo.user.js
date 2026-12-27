@@ -9216,7 +9216,14 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
             if (ultimoNivel && nv > ultimoNivel) { rel.niveis.push({ nv, hora: Date.now() }); if (rel.niveis.length > 400) rel.niveis.shift(); salvarRel(); }
             ultimoNivel = nv;
         }
-        if(await rotinaCampo(nv))return;
+        if(await rotinaCampo(nv)){
+            // 3.43.77: rede de segurança: se a rotina retornou mas continuamos na Praça, força a saída
+            // para o mapa acessível mais alto em vez de ficar parado na cidade.
+            if(naCidade()&&emUp()&&!pausaAuto&&pode('sair-praca',20000)){
+                await mapaFallbackFarm(nv,mapaAlvoPtFixa(nv)||mapaAlvo(nv));
+            }
+            return;
+        }
         const m = mapaAtual();
         if (m && !/^Arena|Praça/.test(m) && rel.mapas[rel.mapas.length - 1] !== m) { rel.mapas.push(m); if (rel.mapas.length > 400) rel.mapas.shift(); salvarRel(); }
         if (globalThis.ARCCompletoFarm?.podeDistribuir(RT) && !naArenaChefe() && pode('hab', 30000) && await distribuirHabilidades()) return;

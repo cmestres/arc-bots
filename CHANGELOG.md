@@ -2,6 +2,11 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.77
+
+- **Rede de segurança contra ficar na Praça:** se `rotinaCampo` retornar mas o personagem continuar na cidade, o bot força a saída para o mapa acessível mais alto a cada 20 s. Evita qualquer retorno antecipado deixar o farm parado na Praça.
+- **Para atualizar:** recarregue `arc-hardening/vtbox.js` (versão 3.43.77) no Tampermonkey ou em `chrome://extensions` e dê F5 no jogo. Sem mudanças em builds, tiers, pontos ou ouro.
+
 ## vtbox.js 3.43.76
 
 - **Fallback também quando o alvo está bloqueado por outro motivo:** se o mapa do nível está inacessível e o motivo não é “chefe” (ou `mapaAlvo` retorna vazio), o bot agora procura o mapa acessível mais alto e teleporta, em vez de retornar cedo e continuar na Praça.
