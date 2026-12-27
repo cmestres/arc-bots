@@ -128,7 +128,7 @@
                     const nv=+(AC?.get?.()?.level||runtime.motores.mapa?.nivel?.()||+el('nv').value||1);
                     const t=+(AC?.heroTier?.()||Math.min(4,Math.ceil(nv/100)));
                     api.salvarPrefsBarra?.({objetivo:P.objetivo});
-                    const r=api.conferirBarra?.({cl,t,nv,tipo:P.objetivo,auto:true,rt:runtime,log:m=>runtime.log?.('Barra · '+m)});
+                    const r=await api.conferirBarra?.({cl,t,nv,tipo:P.objetivo,auto:true,rt:runtime,log:m=>runtime.log?.('Barra · '+m)});
                     if(r?.texto)barra=' · '+r.texto;
                 }catch(e){barra=' · barra: '+e.message;}
                 notificar(el('status').textContent+barra);
@@ -193,12 +193,13 @@
         if(el('barra-auto'))el('barra-auto').checked=prefsBarra.auto!==false;
         if(el('barra-ligar'))el('barra-ligar').checked=prefsBarra.ligar!==false;
         for(const id of ['barra-tipo','barra-auto','barra-ligar']){const e=el(id);if(e)e.addEventListener('change',()=>{salvarBarraPrefs();mostrar();});}
-        if(el('barra-conferir'))el('barra-conferir').onclick=()=>{
+        if(el('barra-conferir'))el('barra-conferir').onclick=async()=>{
             try{
                 const cl=el('classe').value,t=+el('tier').value,nv=Math.min(LIMITES[t]||600,Math.max(1,Math.floor(+el('nv').value)||1));
                 const objetivo=el('barra-tipo')?.value||'auto';
                 salvarBarraPrefs();
-                const r=api.conferirBarra?.({cl,t,nv,tipo:objetivo==='auto'?undefined:objetivo,auto:!!el('barra-auto')?.checked,rt:runtime,log:m=>runtime.log?.('Barra · '+m)});
+                el('barra-res').textContent='Conferindo a barra de skills...';
+                const r=await api.conferirBarra?.({cl,t,nv,tipo:objetivo==='auto'?undefined:objetivo,auto:!!el('barra-auto')?.checked,rt:runtime,log:m=>runtime.log?.('Barra · '+m)});
                 el('barra-res').textContent=r?.texto||'Não foi possível conferir a barra (abrar o jogo com o herói ativo).';
                 mostrar();
             }catch(e){el('barra-res').textContent='Erro: '+e.message;}

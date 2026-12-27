@@ -627,16 +627,23 @@
         if (!V || !heroi) return true;
         bauChefeAberto = true;
         pausaAuto = true;
+        // 3.44.0: Automatico liga/desliga pela tecla fisica (F via AHK), nao por VT_MP.auto() direto.
+        const autoFisico = (ligar) => {
+            if (typeof VTAHK !== 'undefined' && typeof VTAHK.auto === 'function') { VTAHK.auto(V, !!ligar); return; }
+            try { V.auto(!!ligar); } catch (_) {}
+        };
         if (distancia > 18) {
-            if (V._dbg?.().auto) V.auto(false);
+            if (V._dbg?.().auto) autoFisico(false);
             if (pode('bau-chefe-mapa', 1000)) {
                 const k = +dadosDoMapa()?.ks || 1.3;
-                V.vaiPara(ultimoChefeMapa.x * k, ultimoChefeMapa.y * k);
+                // 3.44.0: vai ate o bau por clique fisico no chao (ponte AHK), nao por VT_MP.vaiPara() direto.
+                if (typeof VTAHK !== 'undefined' && typeof VTAHK.cliqueMundo === 'function') VTAHK.cliqueMundo(W, ultimoChefeMapa.x * k, ultimoChefeMapa.y * k);
+                else V.vaiPara(ultimoChefeMapa.x * k, ultimoChefeMapa.y * k);
             }
             status('indo ao baú do chefe de mapa');
         } else {
             bauChefeChego = true;
-            if (!V._dbg?.().auto) V.auto(true);
+            if (!V._dbg?.().auto) autoFisico(true);
             status('pegando o baú do chefe de mapa');
         }
         return true;
@@ -786,12 +793,18 @@
         if (!ov || getComputedStyle(ov).display === 'none') { clicar(document.querySelector('.rmp-ob[title="Mapa (M)"]')); await espera(700); }
         const ins = Array.from(document.querySelectorAll('#rmpOverlay input.rmp-cin'));
         if (ins.length < 2) throw new Error('não achei o campo de coordenada do mapa');
-        const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
-        for (const [inp, v] of [[ins[0], x], [ins[1], y]]) {
+        // 3.44.0: preenche os campos com clique + digitacao fisica (AHK); valor direto so sem VTAHK.
+        const preencher = async (inp, v) => {
+            if (typeof VTAHK !== 'undefined' && typeof VTAHK.digitar === 'function') {
+                VTAHK.clique(inp); await espera(120); await VTAHK.digitar(String(v)); await espera(80);
+                return;
+            }
+            const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
             inp.focus(); set.call(inp, String(v));
             inp.dispatchEvent(new InputEvent('input', { bubbles: true, data: String(v), inputType: 'insertText' }));
             inp.dispatchEvent(new Event('change', { bubbles: true }));
-        }
+        };
+        for (const [inp, v] of [[ins[0], x], [ins[1], y]]) await preencher(inp, v);
         await espera(200);
         clicar(document.querySelector('#rmpOverlay .rmp-ir'));
         await espera(400);
@@ -1255,10 +1268,18 @@
         if (!conq || typeof conq.abrir !== 'function') return false;
         if (typeof conq.prontas === 'function') { let n = NaN; try { n = Number(conq.prontas()); } catch (e) {} if (Number.isFinite(n) && n <= 0) return false; }
         const ouro0 = ouro();
-        try { conq.abrir(); } catch (e) { return false; }
+        // 3.44.0: abre Conquistas por cliques fisicos (Menu -> Conquistas), sem conq.abrir() direto.
+        const btnConq = () => document.querySelector('.rtp-conquistas');
+        if (!visivel(btnConq())) {
+            const menu = todos('button.rtp-menu').find(visivel) || document.querySelector('button.rtp-menu');
+            if (menu) { clicar(menu); await espera(500); }
+        }
+        const bc = btnConq();
+        if (!bc || !visivel(bc)) { try { conq.abrir(); } catch (e) { return false; } }
+        else { clicar(bc); }
         await espera(700);
         const win = document.getElementById('rcqWin');
-        if (!win || win.hidden) { try { conq.fechar?.(); } catch (e) {} return false; }
+        if (!win || win.hidden) { const xm = document.querySelector('#rtpMenu .rml-x'); if (visivel(xm)) clicar(xm); return false; }
         // O baú de nível e as conquistas que dão pontos abrem um aviso em tela cheia que precisa de um clique.
         const fecharFx = async () => {
             for (let k = 0; k < 3; k++) {
@@ -1290,8 +1311,11 @@
         } finally {
             await fecharFx();
             const x = win.querySelector('.rcq-x');
-            if (x) VTAHK.clique(x); else try { conq.fechar?.(); } catch (e) {}
+            if (x) VTAHK.clique(x);
             await espera(300);
+            // Se o Menu de Funcoes ficou aberto atras, fecha pelo X do painel.
+            const xm = document.querySelector('#rtpMenu .rml-x');
+            if (visivel(xm)) VTAHK.clique(xm);
         }
         const ganho = ouro() - ouro0;
         if (abas || baus) log(`conquistas: ${abas} categoria(s) coletada(s) e ${baus} baú(s) de nível` + (ganho > 0 ? ` · +${fmt(ganho)} de ouro` : ''));
@@ -1359,6 +1383,28 @@
     const emCampo=m=>!!m&&campoUp()===m&&emUp()&&!naArenaChefe()&&!naLutaPainel()&&!G()?.hunt?.()&&!visivel(document.getElementById('vtMorte'));
     const podeGrupo=m=>(!segueGrupo()||ptFixaAtiva())&&opcaoUp('grupo')&&emCampo(m)&&!visivel(document.getElementById('cfmBox'))&&!jogoUp().ARC_PK?.emLuta?.();
     const quadro=()=>document.getElementById('rgpAchar');
+    // 3.44.0: Achar grupo abre/fecha por clique fisico nos botoes do jogo (fallback API so sem botao).
+    const abrirAchar=()=>{
+        const b=Array.from(document.querySelectorAll('.rgp-bt-achar')).find(visivel);
+        if(b){clicar(b);return true;}
+        try{jogoUp().ARC_RGP_ACHAR?.abrir?.();return true;}catch(_){return false;}
+    };
+    const fecharAchar=()=>{
+        const x=quadro()?.querySelector('.rgp-win-x');
+        if(visivel(x)){clicar(x);return true;}
+        try{jogoUp().ARC_RGP_ACHAR?.fechar?.();}catch(_){}
+        return false;
+    };
+    // 3.44.0: sair do grupo por clique fisico no botao do jogo + confirmacao; null = sem botao (cai na API).
+    async function sairDoGrupoFisico(){
+        const b=Array.from(document.querySelectorAll('.rgp-bt-sair,#hudGrupoLeave')).find(visivel);
+        if(!b)return null;
+        clicar(b);await espera(450);
+        const box=document.getElementById('cfmBox');
+        const sim=box?.querySelector('#cfmYes');
+        if(visivel(sim)&&/sair/i.test(txt(box))){clicar(sim);await espera(800);return true;}
+        return false;
+    }
     const membros=()=>G()?.members?.()||[];
     const perto=()=>jogoUp().ARC_PLAZA?.outros?.()||[];
     const chaveUp=()=>G()?.you?.()||document.querySelector('#vtCampo')?.getAttribute('src')?.match(/[?&]heroi=([^&]+)/)?.[1];
@@ -1393,14 +1439,14 @@
     let anuncioFixoEmCurso=false,proximoAnuncioFixo=0;
     async function anunciarPtFixa(nv){
         if(anuncioFixoEmCurso)return true;
-        if(!emUp()||!ptFixaAtiva()||!souLider()||!protegerGrupoFixo()||!jogoUp().ARC_RGP_ACHAR?.abrir)return false;
+        if(!emUp()||!ptFixaAtiva()||!souLider()||!protegerGrupoFixo()||!(document.querySelector('.rgp-bt-achar')||jogoUp().ARC_RGP_ACHAR?.abrir))return false;
         const p=G()?.party?.(),max=+p?.max||6;
         if(!p||membros().length>=max||Date.now()<proximoAnuncioFixo||visivel(quadro()))return false;
         const id=p.id;
         const atual=()=>emUp()&&ptFixaAtiva()&&souLider()&&protegerGrupoFixo()&&G()?.party?.()?.id===id&&membros().length<max;
         anuncioFixoEmCurso=true;proximoAnuncioFixo=Date.now()+60000;
         try{
-            jogoUp().ARC_RGP_ACHAR.abrir();
+            abrirAchar();
             let post=null;
             for(let i=0;i<20;i++){
                 await espera(200);post=quadro()?.querySelector('.rgp-post');
@@ -1419,7 +1465,7 @@
             clicar(botao);proximoAnuncioFixo=Date.now()+600000;
             log('PT fixa · anúncio solicitado para '+alvo[1]+' · '+membros().length+'/'+max);return true;
         }catch(e){log('PT fixa · anúncio não concluído · '+e.message);return false;}
-        finally{if(jogoUp().ARC_RGP_ACHAR?.fechar)jogoUp().ARC_RGP_ACHAR.fechar();anuncioFixoEmCurso=false;}
+        finally{fecharAchar();anuncioFixoEmCurso=false;}
     }
     let convocarFixoChave='',convocarFixoDesde=0;
     function convocarPtFixa(m,nv){
@@ -1643,7 +1689,7 @@
         return false;
     }
     async function revisarGrupo(m,nv,ms){
-        if(!podeGrupo(m)||!G()?.you?.()||!jogoUp().ARC_RGP_ACHAR?.abrir||!document.querySelector('.rgp-box'))return false;
+        if(!podeGrupo(m)||!G()?.you?.()||!(document.querySelector('.rgp-bt-achar')||jogoUp().ARC_RGP_ACHAR?.abrir)||!document.querySelector('.rgp-box'))return false;
         if(protegerGrupoFixo())return false;
         const agora=Date.now(),solo=semGrupo(),atuais=ms.filter(x=>x.aqui),n=1+atuais.length;
         if(!solo && !buscarPartyMelhor()){
@@ -1669,7 +1715,7 @@
         let melhor=null;
         try{
             const antiga=quadro()?.querySelector('.rgp-win-lista')?.firstChild;
-            jogoUp().ARC_RGP_ACHAR.abrir();
+            abrirAchar();
             for(let i=0;i<15;i++){
                 await espera(160);
                 const lista=quadro()?.querySelector('.rgp-win-lista');
@@ -1697,7 +1743,7 @@
                 if(!valido()||!visivel(local.botao)||local.botao.disabled||!pode('pedido:'+local.lider,90000))return false;
                 clicar(local.botao);rel.grupos++;salvarRel();log('Grupo · pedido para '+local.lider+' · '+local.n+'/6 em '+m[1]);return true;
             }
-        }finally{jogoUp().ARC_RGP_ACHAR.fechar();}
+        }finally{fecharAchar();}
         if(!valido()||!podeBuscar())return false;
         if(solo&&melhor?.outroServ)return trocarServidor(melhor,valido);
         if(solo){
@@ -1718,11 +1764,14 @@
         if(!melhor?.prioritario&&(atual.some(x=>x.online&&x.local===seguinteDe(m))||atual.filter(x=>x.aqui).length!==n-1))return false;
         if(!melhor&&(!vazio||atual.some(x=>x.online&&!x.local)||agora-revisao.sem<300000))return false;
         if(melhor?.outroServ)return trocarServidor(melhor,()=>valido()&&podeBuscar()&&(melhor.prioritario||lerMembros(m).filter(x=>x.aqui).length===n-1));
-        if(!G().leave||!valido()||!podeBuscar()||protegerGrupoFixo())return false;
+        if(!(Array.from(document.querySelectorAll('.rgp-bt-sair,#hudGrupoLeave')).some(visivel)||G().leave)||!valido()||!podeBuscar()||protegerGrupoFixo())return false;
         revisao.saida=agora;
         try{
-            const resultado=await G().leave();
-            if(resultado?.ok===false)throw new Error('o jogo recusou a saída');
+            const fisico=await sairDoGrupoFisico();
+            if(fisico===null){
+                const resultado=await G().leave();
+                if(resultado?.ok===false)throw new Error('o jogo recusou a saída');
+            }else if(!fisico||!semGrupo())throw new Error('o jogo recusou a saída');
         }catch(e){revisao.saida=0;log('Grupo · saída não confirmada · '+e.message);return false;}
         log('Grupo · saída confirmada · '+(melhor?.prioritario?'vou procurar a PT fixa':melhor?'alternativa em '+m[1]:'5 min sem parceiros no campo'));
         return true;
@@ -1963,19 +2012,9 @@
             if(fb) break;
         }
         if(!fb) return false;
-        // 3.43.78: tenta primeiro a API de teleporte do próprio jogo (ARC_PORTAL.irMapa), que não depende
-        // de abrir/fechar a janela do mapa; se não existir ou recusar, cai no fluxo normal.
-        try{
-            const api=jogoUp().ARC_PORTAL;
-            if(api&&typeof api.irMapa==='function'){
-                const r=api.irMapa(fb[0]);
-                if(r!==false){
-                    log('Fallback · indo para '+fb[1]);
-                    await espera(5000);
-                    if(!naCidade()||mapaAtual().includes(fb[1])) return true;
-                }
-            }
-        }catch(e){ log('Fallback · '+e.message); }
+        // 3.44.0: teleporte so pelo fluxo fisico da janela do mapa (cliques via AHK).
+        // ARC_PORTAL.irMapa() direto saiu; a janela do mapa ja fecha o Menu/HUD sozinha (3.43.79+).
+        log('Fallback · indo para '+fb[1]);
         try{ const rf=await irParaMapa(fb); if(rf!=='ok') fecharMundo(); return rf==='ok'; }
         catch(e){ fecharMundo(); log('Teleporte · '+e.message); return false; }
     }
@@ -2096,7 +2135,14 @@
         if(!api?.abrir||!valido()||visivel(document.querySelector('.srv-win')))return false;
         const ok=()=>valido()&&(g.convocacao||opcaoUp('trocarServidor'))&&!visivel(document.getElementById('cfmBox'));
         if(!ok())return false;
-        api.abrir();
+        // 3.44.0: abre a lista de servidores por clique fisico (Menu -> Servidor); API so se o botao faltar.
+        const srvBtn=()=>Array.from(document.querySelectorAll('.rtp-servidor')).find(visivel);
+        if(!srvBtn()){
+            const menu=Array.from(document.querySelectorAll('button.rtp-menu')).find(visivel);
+            if(menu){clicar(menu);await espera(450);}
+        }
+        const sb=srvBtn();
+        if(sb&&visivel(sb))clicar(sb); else api.abrir();
         try{
             for(let i=0;i<20&&!document.querySelector('.srv-it[data-srv]');i++)await espera(150);
             const itens=[...document.querySelectorAll('.srv-it[data-srv]')].filter(b=>api.nome(+b.dataset.srv)===g.serv);

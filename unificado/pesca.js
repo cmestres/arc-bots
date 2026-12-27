@@ -209,7 +209,12 @@
         function parar() {
             if (modo === 'chefesPesca' && doc.querySelector('#cfmNo')?.offsetParent &&
                 /Enseada dos Pescadores/i.test(doc.querySelector('.mkt-confirm-txt')?.textContent || '')) VTAHK.clique(doc.querySelector('#cfmNo'));
-            if (mapa()?.ativa()) mapa().para('pausado');
+            // 3.44.0: parar pela HUD da pescaria (clique fisico em "Parar"); API direta so sem HUD/testes.
+            const sair = doc.querySelector('#pescaHud .ph-sair');
+            if (mapa()?.ativa()) {
+                if (sair && sair.offsetParent && globalThis.VTAHK?.clique) VTAHK.clique(sair);
+                else mapa().para('pausado');
+            }
             if (modo === 'pesca') vazios.clear();
             ultimoProgresso = zeroDesde = null; lancou = false; checarIscas = 0; ultimaFase = '';
             preparado = false; faseAnterior = ''; leitura = null;
@@ -292,21 +297,28 @@
             runtime.status('Pescaria · ' + nomePesqueiro + ' · ' + (/FISGAR/.test(acao) ? 'fisgando' : /PUXAR/.test(acao) ? 'puxando'
                 : acao.includes('Lançar') ? 'lançando' : 'aguardando mordida'));
             if (acao.includes('Lançar') && !garantirIsca()) { runtime.status('Pescaria: selecionando iscas'); return; }
+            // 3.44.0: Lançar/FISGAR/PUXAR pelo botao .ph-acao da HUD (clique fisico via AHK),
+            // em vez de chamar ARC_PESCA_MAPA.acao() direto. Sem HUD (testes) usa a API.
+            const acaoFisica = () => {
+                const b = doc.querySelector('#pescaHud .ph-acao');
+                if (b && b.offsetParent && !b.disabled && globalThis.VTAHK?.clique) { VTAHK.clique(b); return true; }
+                return mapa().acao() !== false;
+            };
             if (acao.includes('FISGAR')) {
-                if (faseAnterior !== 'mordida') { passagens = 0; naFaixa = false; mapa().acao(); fisgouEm = agora; faseAnterior = 'mordida'; }
+                if (faseAnterior !== 'mordida') { passagens = 0; naFaixa = false; acaoFisica(); fisgouEm = agora; faseAnterior = 'mordida'; }
                 return;
             }
             if (acao.includes('PUXAR')) {
                 faseAnterior = 'puxar';
                 if (agora - fisgouEm >= 360 && passagens >= 1 && dentroDaZona(leitura) && agora - ultimaAcao > 250) {
-                    ultimaAcao = agora; mapa().acao();
+                    ultimaAcao = agora; acaoFisica();
                 }
                 return;
             }
             const esperaRetry = /Calma/i.test(aviso) ? 30000 : 2500;
             if (acao.includes('Lançar') && agora - ultimaAcao > esperaRetry) {
                 ultimaAcao = ultimoLance = agora; faseAnterior = ''; lancou = true;
-                if (mapa().acao() !== false) diario?.inicio('Primeiro lançamento · ' + pesqueiros[indice].nome);
+                if (acaoFisica()) diario?.inicio('Primeiro lançamento · ' + pesqueiros[indice].nome);
                 else lancou = false;
                 return;
             }

@@ -14,6 +14,8 @@ try DllCall("SetThreadDpiAwarenessContext", "Ptr", -4)
 global PORTA := 8766
 global gListen := 0
 global gWsa := 0
+global gPresas := Map()
+global gMaxAtraso := 600
 
 IniciarServidor()
 OnExit(Encerrar)
@@ -52,11 +54,30 @@ IniciarServidor() {
 
 Encerrar(*) {
     global gListen, gWsa
+    ; 3.44.0: solta qualquer tecla que o bot tenha deixado pressionada antes de sair.
+    try SoltarTodas()
     try {
         if (gListen)
             DllCall("ws2_32\closesocket", "Ptr", gListen)
     }
     try DllCall("ws2_32\WSACleanup")
+}
+
+AgoraMs() {
+    b := Buffer(8, 0)
+    DllCall("GetSystemTimeAsFileTime", "Ptr", b.Ptr)
+    return NumGet(b, "Int64") // 10000 - 11644473600000
+}
+
+SoltarTodas() {
+    global gPresas
+    ok := true
+    for vk, ativa in gPresas {
+        if (!TeclaFisica(vk, false))
+            ok := false
+    }
+    gPresas.Clear()
+    return ok
 }
 
 Atender(cliente) {
@@ -125,41 +146,109 @@ EscalaDpi() {
 }
 
 ExecutarComando(corpo) {
+    global gPresas, gMaxAtraso
     partes := StrSplit(corpo, "|")
+    if (partes.Length < 2)
+        return false
+    ; 3.44.0: ultimo campo e o horario (ms epoch) enviado pela ponte. Comando atrasado
+    ; (fila/IPC lento) nao pode ativar a janela nem clicar/digitar em outro lugar.
+    ts := 0
+    if (partes.Length >= 3) {
+        talvez := Trim(partes[partes.Length])
+        if (talvez != "" && IsNumber(talvez) && talvez + 0 > 1000000000000) {
+            ts := talvez + 0
+            partes.Pop()
+        }
+    }
     if (partes.Length < 2)
         return false
     cmd := partes[1]
     if (cmd = "C" || cmd = "R") {
-        if (partes.Length < 3)
+        if (partes.Length < 3 || ts && (AgoraMs() - ts > gMaxAtraso || ts - AgoraMs() > 5000))
             return false
         x := partes[2] + 0
         y := partes[3] + 0
+        if (!DestinoValido(x, y))
+            return false
         titulo := partes.Length >= 4 ? partes[4] : ""
         if (!AtivarJanela(titulo))
             return false
-        CliqueFisico(x, y, cmd)
-        return true
+        return CliqueFisico(x, y, cmd)
     }
     if (cmd = "K" || cmd = "D" || cmd = "U") {
+        if (partes.Length < 3)
+            return false
         vk := partes[2] + 0
         if (vk <= 0 || vk > 255)
             return false
         titulo := partes.Length >= 3 ? partes[3] : ""
+        if (cmd = "U") {
+            ; 3.44.0: keyup nunca depende de foco/ativacao; solta a tecla e evita tecla presa.
+            ok := TeclaFisica(vk, false)
+            try gPresas.Delete(vk)
+            return ok
+        }
+        if (ts && (AgoraMs() - ts > gMaxAtraso || ts - AgoraMs() > 5000))
+            return false
         if (!AtivarJanela(titulo))
             return false
         if (cmd = "K") {
-            TeclaFisica(vk, true)
+            if (!TeclaFisica(vk, true))
+                return false
             ; 3.43.33: tempo de tecla aleatorio entre 35 e 95 ms (um humano nao segura sempre 18 ms)
             Sleep(Random(35, 95))
-            TeclaFisica(vk, false)
-        } else if (cmd = "D") {
-            TeclaFisica(vk, true)
-        } else {
-            TeclaFisica(vk, false)
+            return TeclaFisica(vk, false)
         }
-        return true
+        ; cmd = "D"
+        ok := TeclaFisica(vk, true)
+        if (ok)
+            gPresas[vk] := true
+        return ok
+    }
+    if (cmd = "L") {
+        ; Solta todas as teclas registradas, sem exigir foco nem ativacao.
+        return SoltarTodas()
+    }
+    if (cmd = "T") {
+        if (partes.Length < 3 || ts && (AgoraMs() - ts > gMaxAtraso || ts - AgoraMs() > 5000))
+            return false
+        texto := partes[2]
+        titulo := partes.Length >= 3 ? partes[3] : ""
+        if (texto = "" || StrLen(texto) > 200)
+            return false
+        if (!AtivarJanela(titulo))
+            return false
+        ; 3.44.0: Ctrl+A fisico + texto via SendInput (substitui o conteudo do campo focado).
+        TabSelecionarTudo()
+        Sleep(25)
+        try SendText(texto)
+        catch
+            return false
+        return WinActive(titulo) || titulo = ""
     }
     return false
+}
+
+TabSelecionarTudo() {
+    TeclaFisica(0x11, true)
+    Sleep(20)
+    TeclaFisica(0x41, true)
+    Sleep(20)
+    TeclaFisica(0x41, false)
+    Sleep(20)
+    TeclaFisica(0x11, false)
+}
+
+DestinoValido(x, y) {
+    if (x != x || y != y)
+        return false
+    vx := DllCall("GetSystemMetrics", "Int", 76, "Int")
+    vy := DllCall("GetSystemMetrics", "Int", 77, "Int")
+    vw := DllCall("GetSystemMetrics", "Int", 78, "Int")
+    vh := DllCall("GetSystemMetrics", "Int", 79, "Int")
+    if (vw <= 1 || vh <= 1)
+        return false
+    return x >= vx && y >= vy && x < vx + vw && y < vy + vh
 }
 
 AtivarJanela(titulo) {
@@ -184,17 +273,19 @@ CliqueFisico(x, y, cmd) {
     sw := DllCall("GetSystemMetrics", "Int", 78, "Int")
     sh := DllCall("GetSystemMetrics", "Int", 79, "Int")
     if (sw <= 1 || sh <= 1)
-        return
+        return false
     nx := Round((x - sx) * 65535 / (sw - 1))
     ny := Round((y - sy) * 65535 / (sh - 1))
     mover := 0x0001 | 0x8000 | 0x4000
     down := (cmd = "R") ? 0x0008 : 0x0002
     up := (cmd = "R") ? 0x0010 : 0x0004
-    EnviarMouse(nx, ny, mover)
+    if (!EnviarMouse(nx, ny, mover))
+        return false
     Sleep(4)
-    EnviarMouse(nx, ny, mover | down)
+    if (!EnviarMouse(nx, ny, mover | down))
+        return false
     Sleep(8)
-    EnviarMouse(nx, ny, mover | up)
+    return EnviarMouse(nx, ny, mover | up)
 }
 
 EnviarMouse(dx, dy, flags) {
@@ -211,7 +302,8 @@ EnviarMouse(dx, dy, flags) {
         NumPut("UPtr", 0, b, off + 24)
     else
         NumPut("UInt", 0, b, off + 20)
-    DllCall("SendInput", "UInt", 1, "Ptr", b.Ptr, "Int", tam, "UInt")
+    ; 3.44.0: SendInput devolve quantos eventos inseriu; so e sucesso se inseriu 1.
+    return DllCall("SendInput", "UInt", 1, "Ptr", b.Ptr, "Int", tam, "UInt") = 1
 }
 
 TeclaFisica(vk, pressionar) {
@@ -227,7 +319,7 @@ TeclaFisica(vk, pressionar) {
         NumPut("UPtr", 0, b, off + 16)
     else
         NumPut("UInt", 0, b, off + 12)
-    DllCall("SendInput", "UInt", 1, "Ptr", b.Ptr, "Int", tam, "UInt")
+    return DllCall("SendInput", "UInt", 1, "Ptr", b.Ptr, "Int", tam, "UInt") = 1
 }
 
 EnviarResposta(cliente, status, corpo) {

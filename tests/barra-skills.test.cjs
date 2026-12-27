@@ -41,7 +41,7 @@ test('3.43.44: barra T4 usa T4, começa pelo buff e a DG fica com no máximo 2 d
     }
 });
 
-test('3.43.44: conferirBarra lê a barra do jogo, informa a ordem com atalhos e ajusta via setVtBarra', () => {
+test('3.43.44: conferirBarra lê a barra do jogo, informa a ordem com atalhos e ajusta via setVtBarra', async () => {
     const orig = { document: global.document, localStorage: global.localStorage, ArcChar: global.ArcChar };
     const banco = new Map();
     global.localStorage = { getItem: k => banco.get(k) ?? null, setItem: (k, v) => banco.set(k, String(v)) };
@@ -65,19 +65,21 @@ test('3.43.44: conferirBarra lê a barra do jogo, informa a ordem com atalhos e 
     try {
         const recomendada = f.barraIds('magico', 4, 600, 'dg').filter(id => aprendidas.has(id));
         const logs = [];
-        const r = f.conferirBarra({ cl: 'magico', t: 4, nv: 600, tipo: 'dg', auto: true, log: m => logs.push(m) });
+        const r = await f.conferirBarra({ cl: 'magico', t: 4, nv: 600, tipo: 'dg', auto: true, log: m => logs.push(m) });
         assert.equal(r.aplicada, true);
         assert.equal(r.ok, true);
-        assert.deepEqual(barra.filter(Boolean), recomendada);
-        assert.equal(barra[0], 'vt4_m_relogio');
+        // ordem interna do jogo bO [Q,E,4,5,6,7,Z,X]; ordem visual das teclas [4,5,6,7,Q,E,Z,X]
+        assert.equal(barra[2], 'vt4_m_relogio');
+        const visual = [barra[2], barra[3], barra[4], barra[5], barra[0], barra[1], barra[6], barra[7]].filter(Boolean);
+        assert.deepEqual(visual, recomendada);
         assert.match(logs.at(-1), /Barra ajustada \(dg\): 4:Relógio Cósmico/);
         // agora já está OK e não mexe de novo
-        const r2 = f.conferirBarra({ cl: 'magico', t: 4, nv: 600, tipo: 'dg', auto: true });
+        const r2 = await f.conferirBarra({ cl: 'magico', t: 4, nv: 600, tipo: 'dg', auto: true });
         assert.equal(r2.ok, true); assert.equal(r2.aplicada, false);
         assert.match(r2.texto, /Barra de skills OK/);
         // sem auto: relata a ordem recomendada com atalhos sem alterar a barra
         barra = [null, null, null, null, null, null, null, null];
-        const r3 = f.conferirBarra({ cl: 'magico', t: 4, nv: 600, tipo: 'dg', auto: false });
+        const r3 = await f.conferirBarra({ cl: 'magico', t: 4, nv: 600, tipo: 'dg', auto: false });
         assert.equal(r3.ok, false); assert.equal(r3.aplicada, false);
         assert.deepEqual(barra, [null, null, null, null, null, null, null, null]);
         assert.match(r3.texto, /Ordem recomendada: 4:Relógio Cósmico · 5:/);

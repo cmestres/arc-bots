@@ -47,7 +47,10 @@
             if (api.aplicarModoPendente(document, globalThis.ARCCompletoRuntime)) return;
             // 3.43.44: confere uma vez por ativação do bot se a barra de skills segue o preset
             // (ajusta sozinha se a chave estiver ligada). Não fica verificando a cada ciclo.
-            try { globalThis.ARCCompletoFarm?.conferirBarraAoIniciar?.(runtime, m => runtime?.log?.(m)); } catch (_) {}
+            try {
+                const p = globalThis.ARCCompletoFarm?.conferirBarraAoIniciar?.(runtime, m => runtime?.log?.(m));
+                if (p && typeof p.catch === 'function') p.catch(() => {});
+            } catch (_) {}
             if (runtime?.config.modo === 'sobrevivencia') return;
             api.verificarERetomarOCR(document, runtime);
         };
@@ -638,12 +641,35 @@
             }else rt.core.retomar();
             pendente=null;
         }
+        // 3.44.0: manda a mensagem ao chat de Grupo por cliques/teclado fisicos na janela de chat
+        // (aba Grupo -> campo -> digitar -> Enter). Sem a ponte, usa arcUI.chat.send como antes.
+        function chatGrupoFisico(msg,doc=globalThis.document){
+            const A=globalThis.VTAHK;
+            if(typeof A?.clique!=='function'||typeof A?.digitar!=='function'||!doc)return false;
+            const tab=()=>Array.from(doc.querySelectorAll('.rch-tab')).find(e=>e.offsetParent&&/^Grupo/i.test((e.innerText||'').trim()));
+            const campo=()=>Array.from(doc.querySelectorAll('.rch-campo')).find(e=>e.offsetParent);
+            const espera=ms=>new Promise(r=>setTimeout(r,ms));
+            (async()=>{
+                try{
+                    const t=tab();
+                    if(t&&!t.classList.contains('is-on')){await A.clique(t);await espera(400);}
+                    const c=campo();if(!c)return;
+                    await A.clique(c);await espera(120);
+                    const ok=await A.digitar(msg);if(!ok)return;
+                    await espera(80);
+                    await A.tecla('Enter','Enter');
+                }catch(_){}
+            })();
+            return true;
+        }
         function enviar(ordem){
             const d=dados();
             if(!d)return 'Sem grupo ativo. Nenhuma mensagem enviada.';
             if(!comandos.has(ordem)||reiniciando)return 'Comando indisponível.';
             conferir();
-            if(reiniciando||!pagina.arcUI?.chat?.send?.('grupo',ordem))return 'O jogo não aceitou o envio ao Grupo.';
+            if(reiniciando)return 'O jogo não aceitou o envio ao Grupo.';
+            if(chatGrupoFisico(ordem))return ordem+' encaminhado ao chat de Grupo. A execução depende da entrega pelo jogo.';
+            if(!pagina.arcUI?.chat?.send?.('grupo',ordem))return 'O jogo não aceitou o envio ao Grupo.';
             return ordem+' encaminhado ao chat de Grupo. A execução depende da entrega pelo jogo.';
         }
         return {conferir,enviar};

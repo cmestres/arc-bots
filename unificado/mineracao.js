@@ -567,8 +567,14 @@
             const r=c.getBoundingClientRect();
             const k=Number(w.VT_MAPA?.ks)||1.3;
             const ponto=p===osric?[389,235]:p?.map(v=>(v+0.5)*19.2);
-            if(ponto && !falar && w.VT_MAPA?.nome==='minas_profundas' && typeof w.VT_MP?.vaiPara==='function'){
-                if(w.VT_MP.vaiPara(ponto[0]*k,ponto[1]*k)!==false)return true;
+            if(ponto && !falar && w.VT_MAPA?.nome==='minas_profundas'){
+                // 3.44.0: deslocamento por clique fisico no chao via camera (ponte AHK).
+                const A=globalThis.VTAHK;
+                if(typeof A?.cliqueMundo==='function'){
+                    if(A.cliqueMundo(w,ponto[0]*k,ponto[1]*k)!==false)return true;
+                }else if(typeof w.VT_MP?.vaiPara==='function'){
+                    if(w.VT_MP.vaiPara(ponto[0]*k,ponto[1]*k)!==false)return true;
+                }
             }
             // A busca é deslocamento. Se a API não aceitar, não clique às
             // cegas: o destino pode conter uma jazida de nível acima do atual.

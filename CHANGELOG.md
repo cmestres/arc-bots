@@ -2,6 +2,32 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.91
+
+- **Ajuste físico da barra com retentativa e espera do seletor:** cada remoção/atribuição confere o slot, tenta de novo uma vez se o seletor ou o menu de contexto não responder, e espera o seletor `.rcbp-ico` fechar antes de ir ao próximo slot; evita perder uma skill (ex.: Portas do Infinito) quando o clique seguinte caía no seletor ainda aberto.
+- **Para atualizar:** recarregue `arc-hardening/vtbox.js` (versão 3.43.91) em `chrome://extensions`.
+
+## vtbox.js 3.43.90
+
+- **Barra na ordem real do jogo:** a HUD usa as teclas `[4,5,6,7,Q,E,Z,X]`, mas `ArcChar.vtBarraOf()` devolve os slots na ordem interna `[Q,E,4,5,6,7,Z,X]`. A conferência e o ajuste agora convertem entre as duas ordens; antes o buff podia ir para a tecla errada e o bot dizia “OK” numa barra fora do preset.
+- **Clique direito sob o painel:** `menuContexto` usa a mesma liberação de cobertura do clique esquerdo (painel do bot/HUD da Caçada) por um instante; antes o botão direito na barra podia acertar o painel aberto.
+- **Para atualizar:** recarregue `arc-hardening/vtbox.js` (versão 3.43.90) em `chrome://extensions`.
+
+## vtbox.js 3.43.89
+
+- **Ajuste físico da barra mais seguro:** antes de mexer na barra, fecha a janela de Equipamento/Inventário (`#rivOverlay`) pelo X físico, que podia cobrir os slots Z/X e fazer o clique cair no Cofre; se não houver X, libera o `pointer-events` do overlay por alguns segundos.
+- **Para atualizar:** recarregue `arc-hardening/vtbox.js` (versão 3.43.89) em `chrome://extensions` (e reinicie o `arc-cliques.ahk` se ainda não reiniciou desde a 3.43.88).
+
+## vtbox.js 3.43.88 — auditoria de ações, foco e ponte AHK
+
+- **Teclas presas:** tecla segurada agora é solta ao pausar, perder o foco, trocar de aba, fechar/recarregar a página, no watchdog de foco e no encerramento do AutoHotkey. O `keyup` não é mais descartado sem foco; a ponte tem `liberarTeclas()` (comando `L` no AHK) que solta todas sem ativar janela.
+- **Pausa temporária do humanizador:** não grava mais `ligado=false` em `cfg`; usa portão temporário em `canAct/enabled`. Uma parada manual (F8/botão) não é desfeita nem religada pelo timeout.
+- **Limites de cura preservados:** o humanizador deixou de trocar os limites efetivos de HP/MP pelos aleatórios 58–76 / 40–62; usa exatamente os valores configurados pelo jogador.
+- **Ponte AHK mais rígida:** `SendInput` é verificado (HTTP 200 só quando o Windows aceitou o evento); coordenadas fora da tela e comandos atrasados (timestamp > 600 ms) são recusados; `keyup` e liberação não dependem de foco; novo comando `T` digita texto com Ctrl+A + `SendText`; o AHK registra teclas seguradas e as solta no encerramento. Sem fallback sintético algum.
+- **Ações do jogo centralizadas na ponte:** Automatico do jogo (F físico) em Dungeons, Perseguição, Aprendizado e baú de chefe; movimento no chão/clique no mundo via câmera (Perseguição, baú de chefe e mineração); Pescaria lança/fisga/puxa pelo botão `.ph-acao` e para por `.ph-sair` (iniciar no pesqueiro ainda usa `ARC_PESCA_MAPA.comeca`); barra de skills organizada por cliques físicos na HUD em vez de `setVtBarra` direto; coordenadas do mapa e preço no Valtor digitados por teclado físico; CAPTCHA respondido digitando no campo; chat de Grupo enviado pela janela de chat; Mochila/Equipamentos abertos e fechados por clique, Conquistas pelo Menu, Achar grupo por `.rgp-bt-achar`, servidor por Menu → Servidor, saída do grupo por `.rgp-bt-sair` + confirmação; fallback de teleporte não usa mais `ARC_PORTAL.irMapa()` direto.
+- **Documentação:** Windows descrito como **entrada do Windows via AutoHotkey** (`SendInput`), sem prometer entrada física de hardware nem indetectabilidade.
+- **Para atualizar:** recarregue `arc-hardening/vtbox.js` (versão 3.43.88) em `chrome://extensions` ou no Tampermonkey, reinicie o `arc-cliques.ahk` (novos comandos `T`/`L`) e dê F5 no jogo.
+
 ## vtbox.js 3.43.87
 
 - **Pescador do preset de ouro (Build 2) mais enxuto:** o ouro da pescaria vem só do **Mestre das Águas** (6% por pescaria de 100 + 15×nível; peixe, Siri e Camarão são troféus sem valor de ouro). O plano agora compra **Paciência 5** (9 pts, −25% de espera → mais lançamentos/hora), **Linha Forte 5** (9 pts, faixa verde maior) e **Pesca Farta 2** (2 pts) = os **20 pts** exigidos pela árvore, e **Mestre das Águas** (5 pts) no Nv 40 = **25 pts** no Pescador (antes eram 41). **Isca Certeira** sai (o bot fisga em milissegundos) e **Faro de Raridade** continua fora (só troféu). Os 16 pontos liberados vão para Delver/Arcanista e para o T2.

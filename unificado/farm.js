@@ -2262,25 +2262,108 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
         return ['globais','chefesXP','mapa','chefesMineracao','chefesPesca','evento'].includes(modo)?'boss':'farm';
     }
     function nomesBarra(ids,teclas){return ids.map((id,i)=>(teclas[i]||i+1)+':'+(itens[id]?.[0]||id));}
-    function conferirBarra({cl,t,nv,tipo,auto=false,rt,log=()=>{}}={}){
+    // 3.44.0: a HUD do jogo usa a ordem visual das teclas [4,5,6,7,Q,E,Z,X], mas ArcChar.vtBarraOf()
+    // devolve os 8 slots na ordem interna bO [Q,E,4,5,6,7,Z,X]. Sem converter, o ajuste fisico
+    // colocava o buff na tecla errada e a conferencia dava "OK" numa barra fora de ordem.
+    function barraVisual(AC){
+        const I=(AC?.vtBarraOf?.()||[]).slice(0,8);
+        while(I.length<8)I.push(null);
+        return [I[2],I[3],I[4],I[5],I[0],I[1],I[6],I[7]];
+    }
+    function barraInterna(V){
+        const v=V.slice(0,8);while(v.length<8)v.push(null);
+        return [v[4],v[5],v[0],v[1],v[2],v[3],v[6],v[7]];
+    }
+    // 3.44.0: organiza a barra de skills com cliques fisicos na HUD (mesma UI que o Upar avulso usa),
+    // sem chamar AC.setVtBarra() direto no jogo. Retorna true se terminou sem erro.
+    const esperaBarra = ms => new Promise(r => setTimeout(r, ms));
+    function idDoBotaoBarra(b){
+        try{
+            if(!b||b.classList?.contains('vazio'))return '';
+            const src=b.querySelector?.('img')?.getAttribute?.('src')||'';
+            return src.split('?')[0].split('/').pop().replace(/\.png$/,'');
+        }catch(_){return '';}
+    }
+    async function aplicarBarraFisica(recomendada){
+        const A=globalThis.VTAHK;
+        if(typeof A?.clique!=='function'||typeof document==='undefined')return false;
+        const slots=()=>Array.from(document.querySelectorAll('button.rcb-sk'));
+        if(slots().length<1)return false;
+        // 3.44.0: janela de Equipamento/Inventario aberta cobre os slots da barra; fecha antes pelo X fisico.
+        const riv=document.querySelector('#rivOverlay');
+        if(riv&&riv.offsetParent){
+            const xr=riv.querySelector('.riv-x');
+            if(xr&&xr.offsetParent){await A.clique(xr);await esperaBarra(350);}
+            else {riv.style.pointerEvents='none';setTimeout(()=>{try{riv.style.pointerEvents='';}catch(_){}},20000);}
+        }
+        const esperar=typeof A.aguardar==='function'?A.aguardar:(f,ms)=>new Promise(r=>setTimeout(()=>r(!!f()),ms));
+        // 1) limpa os espacos ocupados pelo menu de contexto -> Retirar (com retentativa)
+        const removerSlot=async(i)=>{
+            for(let t=0;t<2;t++){
+                const b=slots()[i]; if(!b||!idDoBotaoBarra(b))return true;
+                if(typeof A.menuContexto==='function')await A.menuContexto(b);
+                await esperar(()=>{const x=document.querySelector('.rcbp-tira');return x&&x.offsetParent;},700);
+                const tira=document.querySelector('.rcbp-tira');
+                if(!tira){await esperaBarra(150);continue;}
+                await A.clique(tira);
+                await esperar(()=>!idDoBotaoBarra(slots()[i]),800);
+                await esperar(()=>{const ic=document.querySelector('.rcbp-ico');return !ic||!ic.offsetParent;},500);
+                if(!idDoBotaoBarra(slots()[i]))return true;
+                await esperaBarra(120);
+            }
+            return !idDoBotaoBarra(slots()[i]);
+        };
+        for(let i=0;i<8;i++){
+            if(!slots()[i])break;
+            if(!idDoBotaoBarra(slots()[i]))continue;
+            await removerSlot(i);
+        }
+        // 2) preenche na ordem recomendada; aguarda o seletor fechar antes de ir ao proximo slot
+        for(let i=0;i<recomendada.length;i++){
+            const id=recomendada[i],b=slots()[i]; if(!b)return false;
+            let posto=false;
+            for(let tent=0;tent<2&&!posto;tent++){
+                if(idDoBotaoBarra(slots()[i])!==id){
+                    await A.clique(slots()[i]);
+                    await esperar(()=>{const ic=document.querySelector('.rcbp-ico');return ic&&ic.offsetParent;},700);
+                    const ico=Array.from(document.querySelectorAll('.rcbp-ico')).find(x=>idDoBotaoBarra(x)===id);
+                    if(!ico){try{if(typeof A.tecla==='function')await A.tecla('Escape','Escape');}catch(_){}await esperaBarra(150);continue;}
+                    await A.clique(ico);
+                    await esperar(()=>idDoBotaoBarra(slots()[i])===id,800);
+                    await esperar(()=>{const ic=document.querySelector('.rcbp-ico');return !ic||!ic.offsetParent;},700);
+                    await esperaBarra(120);
+                }
+                posto=idDoBotaoBarra(slots()[i])===id;
+            }
+            if(!posto)return false;
+        }
+        return true;
+    }
+    async function conferirBarra({cl,t,nv,tipo,auto=false,rt,log=()=>{}}={}){
         const AC=paginaFarm().ArcChar;
-        if(!AC?.vtBarraOf||!AC?.setVtBarra||!cl||!t||!nv)return {ok:false,erro:'ficha do jogo indisponível',aplicada:false,texto:'Barra de skills: ficha do jogo indisponível.'};
+        if(!AC?.vtBarraOf||!cl||!t||!nv)return {ok:false,erro:'ficha do jogo indisponível',aplicada:false,texto:'Barra de skills: ficha do jogo indisponível.'};
         const alvoTipo=objetivoBarraAtual(rt,cl,t,nv,tipo);
         const teclas=teclasBarra();
         const todas=barraIds(cl,t,nv,alvoTipo);
         const aprendidas=new Set((AC.vtTecnicas?.()||[]).filter(s=>AC.skillLevelOf?.(s.id)>0).map(s=>s.id));
         const recomendada=todas.filter(id=>aprendidas.has(id)).slice(0,8);
-        const atual=(AC.vtBarraOf()||[]).filter(Boolean);
+        const atual=barraVisual(AC).filter(Boolean);
         const igual=atual.length===recomendada.length&&atual.every((id,i)=>id===recomendada[i]);
         let aplicada=false;
         if(!igual&&auto){
-            try{
-                for(let i=0;i<8;i++)AC.setVtBarra(i,null);
-                recomendada.forEach((id,i)=>AC.setVtBarra(i,id));
-                aplicada=true;
-            }catch(e){}
+            if(typeof globalThis.VTAHK?.clique==='function'&&typeof document!=='undefined'&&document.querySelectorAll?.('button.rcb-sk').length){
+                try{aplicada=await aplicarBarraFisica(recomendada);}catch(e){aplicada=false;}
+            }else{
+                // fallback antigo somente sem a ponte/sem HUD (testes e execucao avulsa sem AHK)
+                try{
+                    if(!AC?.setVtBarra)return {ok:false,erro:'ficha do jogo indisponível',aplicada:false,texto:'Barra de skills: ficha do jogo indisponível.'};
+                    for(let i=0;i<8;i++)AC.setVtBarra(i,null);
+                    barraInterna(recomendada).forEach((id,i)=>{if(id)AC.setVtBarra(i,id);});
+                    aplicada=true;
+                }catch(e){}
+            }
         }
-        const agora=(AC.vtBarraOf()||[]).filter(Boolean);
+        const agora=barraVisual(AC).filter(Boolean);
         const okAgora=agora.length===recomendada.length&&agora.every((id,i)=>id===recomendada[i]);
         const lista=nomesBarra(recomendada,teclas).join(' · ');
         const txt=okAgora
@@ -2289,13 +2372,13 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
         try{log(txt);}catch(e){}
         return {ok:okAgora,igual,aplicada,tipo:alvoTipo,atual:agora,recomendada,teclas,texto:txt,cl,t,nv};
     }
-    function conferirBarraAoIniciar(rt,log){
+    async function conferirBarraAoIniciar(rt,log){
         try{
             const prefs=lerPrefsBarra();if(!prefs.ligar)return null;
             const AC=paginaFarm().ArcChar,cl=AC?.activeKey?.(),t=AC?.heroTier?.(),nv=AC?.get?.()?.level;
             if(!cl||!t||!nv)return null;
             const tipo=prefs.objetivo&&prefs.objetivo!=='auto'?prefs.objetivo:undefined;
-            return conferirBarra({cl,t,nv,tipo,auto:prefs.auto!==false,rt,log});
+            return await conferirBarra({cl,t,nv,tipo,auto:prefs.auto!==false,rt,log});
         }catch(e){return null;}
     }
     return {planos,itens,podeDistribuir,atributo,gratuita,proxima,autorizado,executar,nomes,rotaBuild,resumoBuild,catalogo,referencia,otimizar,

@@ -7,6 +7,11 @@
     'use strict';
     const MODOS=['globais','mapa','upar','chefesXP','chefesMineracao','chefesPesca'];
     const ponto=p=>p && Number.isFinite(p.x) && Number.isFinite(p.y);
+    // 3.44.0: Automatico liga/desliga pela tecla fisica (F via AHK), nao por VT_MP.auto() direto.
+    const autoJogo=(V,ligar)=>{
+        if(typeof globalThis.VTAHK?.auto==='function'){globalThis.VTAHK.auto(V,!!ligar);return;}
+        try{V.auto(!!ligar);}catch(_){}
+    };
     function lerContexto(doc,jogo){
         const mini=doc.querySelector('.rmp-mini');
         if(!/(?:\bArena\b|(?:Chefe|Boss)\s*[·—])/i.test(mini?.innerText || mini?.textContent || ''))return null;
@@ -39,7 +44,7 @@
             const anterior=dono;dono=null;
             // Um iframe anterior pode continuar em memória depois de sair da arena.
             if(anterior && atual?.win===anterior.win && atual.V===anterior.V){
-                anterior.V.auto(!!retomar);
+                autoJogo(anterior.V, !!retomar);
                 if(!retomar && pendente)autoPendente={win:anterior.win,V:anterior.V};
             }
         }
@@ -60,7 +65,7 @@
                 const alvo=ponto(c?.chefe) && !c.chefe.stats?.dead && hp>0;
                 const ativo=ligado && cfg.perseguirChefes;
                 if(autoPendente && (!ligado || autoPendente.win!==c?.win || autoPendente.V!==c?.V))autoPendente=null;
-                if(autoPendente && !suspenso && vivo){autoPendente.V.auto(true);autoPendente=null;}
+                if(autoPendente && !suspenso && vivo){autoJogo(autoPendente.V, true);autoPendente=null;}
                 if(!ativo || suspenso || !vivo || !alvo){
                     liberar(c,ligado && !suspenso && vivo,ativo);retentarEm=0;return;
                 }
@@ -81,7 +86,11 @@
                 }
                 if(t-dono.enviado<500)return;
                 const x=(c.chefe.x+dx/dist*55)*c.k,y=(c.chefe.y+dy/dist*55)*c.k;
-                if(c.V.vaiPara(x,y)===false){
+                // 3.44.0: deslocamento por clique fisico no chao (ponte AHK), nao por VT_MP.vaiPara() direto.
+                let ok=false;
+                if(typeof globalThis.VTAHK?.cliqueMundo==='function')ok=globalThis.VTAHK.cliqueMundo(c.win,x,y)!==false;
+                else { try{ok=c.V.vaiPara(x,y)!==false;}catch(_){ok=false;} }
+                if(!ok){
                     liberar(c,true);retentarEm=t+5000;return;
                 }
                 dono.enviado=t;

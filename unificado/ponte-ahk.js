@@ -63,32 +63,45 @@
     } catch (e) { pingando = false; online = false; }
   }
 
+  // 3.44.0: teclas seguradas pelo bot (teclaDown) para conseguir soltar todas em pausa/perda de foco.
+  const presas = new Set();
+  let ultimoL = 0;
+
   // 3.43.64: NUNCA chama fallback sintetico (isTrusted=false vira real:0 no log de acoes do jogo).
   // Se o AHK estiver fora do ar ou a acao falhar, simplesmente espera/perde aquela acao.
+  // 3.44.0: devolve Promise<boolean> que so resolve true quando o AHK confirma a execucao (HTTP 2xx).
+  // O horario vai no fim do comando para o AHK recusar comandos atrasados (nao atingir outra janela).
   function enviar(comando) {
-    if (!W || online === false) return;
-    let terminado = false;
-    try {
-      requisitar({
-        metodo: 'POST', url: BASE + '/acao', timeout: TEMPO_ACAO,
-        headers: { 'Content-Type': 'text/plain;charset=UTF-8' }, data: comando,
-        onload: (status) => {
-          if (terminado) return;
-          terminado = true;
-          if (status >= 200 && status < 300) { online = true; return; }
-          // 400 = AHK recusou (janela do jogo nao estava ativa); nao vira clique sintetico.
-        },
-        onerror: () => {
-          if (terminado) return;
-          terminado = true;
-          online = false;
-        },
-        ontimeout: () => {
-          if (terminado) return;
-          terminado = true;
-        },
-      });
-    } catch (e) { online = false; }
+    if (!W || online === false) return Promise.resolve(false);
+    const corpo = String(comando) + '|' + Date.now();
+    return new Promise((resolve) => {
+      let terminado = false;
+      const fim = (ok) => { if (!terminado) { terminado = true; resolve(ok); } };
+      try {
+        requisitar({
+          metodo: 'POST', url: BASE + '/acao', timeout: TEMPO_ACAO,
+          headers: { 'Content-Type': 'text/plain;charset=UTF-8' }, data: corpo,
+          onload: (status) => {
+            if (status >= 200 && status < 300) { online = true; fim(true); return; }
+            // 400 = AHK recusou (janela errada, coordenada invalida, SendInput falhou ou comando atrasado).
+            fim(false);
+          },
+          onerror: () => { online = false; fim(false); },
+          ontimeout: () => { fim(false); },
+        });
+      } catch (e) { online = false; fim(false); }
+    });
+  }
+
+  // Solta todas as teclas seguradas via AHK (sem exigir foco/ativacao). Usado em pausa, blur,
+  // troca de aba, descarregar pagina e watchdog.
+  function liberarTeclas() {
+    if (!presas.size) return Promise.resolve(true);
+    presas.clear();
+    const t = Date.now();
+    if (t - ultimoL < 200) return Promise.resolve(true);
+    ultimoL = t;
+    return enviar('L|');
   }
 
   // Converte um ponto em CSS px de qualquer janela/iframe para CSS px do viewport principal.
@@ -188,22 +201,27 @@
   }
 
   function clique(el) {
-    if (!W) return;
-    if (!jogoEmFoco()) return;
+    if (!W) return Promise.resolve(false);
+    if (!jogoEmFoco()) return Promise.resolve(false);
     const p = coordenadaElemento(el);
     if (!p) {
       // 3.43.64: link de download (sem tamanho na tela) e o unico caso que ainda usa click() direto;
       // o anchor nao tem rotulo, entao o acoes_log do jogo nao registra real:0.
       try { if (el && String(el.tagName || '').toUpperCase() === 'A' && el.download && typeof el.click === 'function') el.click(); } catch (e) {}
-      return;
+      return Promise.resolve(true);
     }
-    // 3.43.59: se o painel do bot cobre o elemento do jogo (ex.: botão Mundo no mapa com o layout largo),
-    // deixa o clique físico atravessar o painel por um instante em vez de acertar o próprio painel.
-    // 3.43.79: o HUD lateral da Caçada (#vtLatBox, iframe fixo no canto esquerdo) também cobre itens da
-    // lista do Mapa do Mundo (ex.: Vilarejo Soterrado) e engolia o clique do teleporte/chefe. Quando o
-    // elemento real no ponto do clique é uma dessas coberturas, desliga o pointer-events dela por um instante.
+    // 3.44.0: coordenada invalida/fora de faixa nao vai para o AHK.
+    if (!Number.isFinite(p.x) || !Number.isFinite(p.y) || Math.abs(p.x) > 32000 || Math.abs(p.y) > 32000)
+      return Promise.resolve(false);
+    liberarCobertura(el);
+    return enviar('C|' + p.x + '|' + p.y + '|' + tituloJogo());
+  }
+
+  // 3.44.0: extraido para clique esquerdo e direito (menu de contexto da barra de skills tambem fica
+  // sob o painel do bot quando ele esta aberto). Desliga pointer-events de painel/HUD que cobrem o alvo.
+  function liberarCobertura(el) {
     try {
-      const r = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+      const r = el && el.getBoundingClientRect ? el.getBoundingClientRect() : null;
       if (r && r.width > 0 && r.height > 0) {
         const doc = el.ownerDocument || document;
         const pt = pontoNoTopo(doc.defaultView || window, r.left + r.width / 2, r.top + r.height / 2);
@@ -226,47 +244,109 @@
         }
       }
     } catch (e) {}
-    enviar('C|' + p.x + '|' + p.y + '|' + tituloJogo());
   }
 
   function menuContexto(el) {
-    if (!W) return;
-    if (!jogoEmFoco()) return;
+    if (!W) return Promise.resolve(false);
+    if (!jogoEmFoco()) return Promise.resolve(false);
     const p = coordenadaElemento(el);
-    if (!p) return;
-    enviar('R|' + p.x + '|' + p.y + '|' + tituloJogo());
+    if (!p) return Promise.resolve(false);
+    liberarCobertura(el);
+    return enviar('R|' + p.x + '|' + p.y + '|' + tituloJogo());
   }
 
   function cliquePonto(win, x, y, aoFalhar, botao) {
-    if (!W || !Number.isFinite(x) || !Number.isFinite(y)) return;
-    if (!jogoEmFoco()) return;
+    if (!W || !Number.isFinite(x) || !Number.isFinite(y)) return Promise.resolve(false);
+    if (!jogoEmFoco()) return Promise.resolve(false);
     const p = paraTela(pontoNoTopo(win, x, y));
-    if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) return;
-    enviar((botao === 'right' ? 'R' : 'C') + '|' + p.x + '|' + p.y + '|' + tituloJogo());
+    if (!Number.isFinite(p.x) || !Number.isFinite(p.y) || Math.abs(p.x) > 32000 || Math.abs(p.y) > 32000)
+      return Promise.resolve(false);
+    return enviar((botao === 'right' ? 'R' : 'C') + '|' + p.x + '|' + p.y + '|' + tituloJogo());
   }
 
   function tecla(key, code) {
     const vk = virtualKey(key, code);
-    if (!W || !vk) return;
-    if (!jogoEmFoco()) return;
+    if (!W || !vk) return Promise.resolve(false);
+    if (!jogoEmFoco()) return Promise.resolve(false);
     if (online !== false) focarFrameJogo();
-    enviar('K|' + vk + '|' + tituloJogo());
+    return enviar('K|' + vk + '|' + tituloJogo());
   }
 
   function teclaDown(key, code) {
     const vk = virtualKey(key, code);
-    if (!W || !vk) return;
-    if (!jogoEmFoco()) return;
+    if (!W || !vk) return Promise.resolve(false);
+    if (!jogoEmFoco()) return Promise.resolve(false);
     if (online !== false) focarFrameJogo();
-    enviar('D|' + vk + '|' + tituloJogo());
+    presas.add(vk);
+    return enviar('D|' + vk + '|' + tituloJogo());
   }
 
   function teclaUp(key, code) {
     const vk = virtualKey(key, code);
-    if (!W || !vk) return;
-    if (!jogoEmFoco()) return;
-    if (online !== false) focarFrameJogo();
-    enviar('U|' + vk + '|' + tituloJogo());
+    if (!W || !vk) return Promise.resolve(false);
+    // 3.44.0: keyup SEMPRE sai (mesmo sem foco), para nao deixar tecla presa; o AHK solta sem ativar janela.
+    presas.delete(vk);
+    if (!jogoEmFoco() && online === false) return Promise.resolve(false);
+    if (jogoEmFoco() && online !== false) focarFrameJogo();
+    return enviar('U|' + vk + '|' + tituloJogo());
+  }
+
+  // 3.44.0: digita texto como teclado real (SendInput via AHK). Usado em CAPTCHA, chat, preco e coordenadas.
+  function digitar(texto) {
+    const t = String(texto == null ? '' : texto).replace(/[|\r\n]+/g, ' ').trim();
+    if (!W || !t || t.length > 200) return Promise.resolve(false);
+    if (!jogoEmFoco()) return Promise.resolve(false);
+    return enviar('T|' + t + '|' + tituloJogo());
+  }
+
+  // 3.44.0: clique fisico no chao do campo a partir de coordenadas do mundo (mesma unidade de VT_MP.vaiPara).
+  // Usa a camera exposta pelo jogo e projeta no canvas do iframe; substitui chamadas diretas a vaiPara().
+  function cliqueMundo(win, x, y, botao) {
+    // Devolve false na hora se nao conseguiu projetar; se enviou, devolve Promise<boolean>.
+    if (!W || !Number.isFinite(x) || !Number.isFinite(y)) return false;
+    if (!jogoEmFoco()) return false;
+    try {
+      const V = win && win.VT_MP ? win.VT_MP : win;
+      const cam = V && typeof V._cam === 'function' ? V._cam() : null;
+      if (!cam || !Number.isFinite(cam.x) || !Number.isFinite(cam.y) || !(cam.zoom > 0)) return false;
+      const doc = win.document;
+      const cv = Array.from(doc.querySelectorAll ? doc.querySelectorAll('canvas') : [])
+        .filter((c) => c.getClientRects && c.getClientRects().length)
+        .sort((a, b) => b.clientWidth * b.clientHeight - a.clientWidth * a.clientHeight)[0];
+      if (!cv) return false;
+      const r = cv.getBoundingClientRect();
+      const sx = r.left + r.width / 2 + (x - cam.x) * cam.zoom;
+      const sy = r.top + r.height / 2 + (y - cam.y) * cam.zoom;
+      if (!Number.isFinite(sx) || !Number.isFinite(sy) || sx < 1 || sy < 1 || sx > (win.innerWidth || r.right) - 1 || sy > (win.innerHeight || r.bottom) - 1)
+        return false;
+      const p = paraTela(pontoNoTopo(win, sx, sy));
+      if (!Number.isFinite(p.x) || !Number.isFinite(p.y) || Math.abs(p.x) > 32000 || Math.abs(p.y) > 32000)
+        return false;
+      return enviar((botao === 'right' ? 'R' : 'C') + '|' + p.x + '|' + p.y + '|' + tituloJogo());
+    } catch (e) { return false; }
+  }
+
+  // 3.44.0: liga/desliga o Automatico do jogo pelo teclado (tecla F ou a configurada em ARC_TECLAS),
+  // conferindo o estado real antes e depois. Substitui chamadas diretas a VT_MP.auto().
+  async function auto(win, deseja) {
+    const alvo = !!deseja;
+    // Aceita a janela do jogo ou o proprio objeto VT_MP (os motores as vezes guardam so o VT_MP).
+    const vm = win && win.VT_MP ? win.VT_MP : win;
+    const atual = () => {
+      try { return !!(vm && ((vm._dbg && vm._dbg().auto) ?? vm.autoLigado?.())); }
+      catch (e) { return false; }
+    };
+    if (atual() === alvo) return true;
+    let k = 'f';
+    try {
+      const T = win?.ARC_TECLAS || vm?.ARC_TECLAS || W?.ARC_TECLAS;
+      if (typeof T?.auto === 'function') k = T.auto() || 'f';
+    } catch (e) {}
+    const code = /^[a-z]$/i.test(k) ? 'Key' + k.toUpperCase() : undefined;
+    const ok = await tecla(k, code);
+    if (!ok) return atual() === alvo;
+    await aguardar(() => atual() === alvo, 450);
+    return atual() === alvo;
   }
 
   // Aguarda uma condicao virar verdadeira, em polling curto, sem passar do timeout.
@@ -335,16 +415,35 @@
   api.tecla = tecla;
   api.teclaDown = teclaDown;
   api.teclaUp = teclaUp;
+  api.digitar = digitar;
+  api.auto = auto;
+  api.cliqueMundo = cliqueMundo;
+  api.liberarTeclas = liberarTeclas;
   api.aguardar = aguardar;
   api.focarFrameJogo = focarFrameJogo;
   api.ping = ping;
   api.virtualKey = virtualKey;
   api.emFoco = jogoEmFoco;
-  api._estado = () => ({ online, dpiScale });
+  api._estado = () => ({ online, dpiScale, presas: [...presas] });
   globalThis.VTAHK = api;
   if (W) {
     W.VTAHK = api;
     ping();
     setInterval(ping, 3000);
+    // 3.44.0: solta teclas seguradas ao perder foco, trocar de aba, fechar/recarregar a pagina ou
+    // se o jogo ficar sem foco por mais de um instante (watchdog).
+    try {
+      if (typeof W.addEventListener === 'function') {
+        W.addEventListener('blur', () => { liberarTeclas(); });
+        W.addEventListener('pagehide', () => { liberarTeclas(); });
+        W.addEventListener('beforeunload', () => { liberarTeclas(); });
+      }
+      if (W.document && typeof W.document.addEventListener === 'function') {
+        W.document.addEventListener('visibilitychange', () => {
+          if (W.document.visibilityState !== 'visible') liberarTeclas();
+        });
+      }
+      setInterval(() => { if (presas.size && !jogoEmFoco()) liberarTeclas(); }, 400);
+    } catch (e) {}
   }
 })();

@@ -211,13 +211,36 @@
     RT.__vtHum = true;
     clearInterval(iv);
 
+    // 3.44.0: pausa temporaria sem mexer em cfg.ligado (antes gravava false e o timeout religava
+    // o bot mesmo depois de uma parada manual). Fica num portao proprio em canAct/enabled.
+    let pausaAte = 0;
     try {
       const esperarOrig = RT.esperar.bind(RT);
       RT.esperar = (ms, modos, ocupado) => {
         const f = ms < 120 ? rnd(0.6, 2.4) : ms < 800 ? rnd(0.75, 1.6) : rnd(0.85, 1.45);
         return esperarOrig(Math.round(ms * f), modos, ocupado);
       };
+      const canActOrig = RT.canAct.bind(RT);
+      RT.canAct = (modos) => Date.now() >= pausaAte && canActOrig(modos);
+      if (typeof RT.enabled === 'function') {
+        const enabledOrig = RT.enabled.bind(RT);
+        RT.enabled = (modos) => Date.now() >= pausaAte && enabledOrig(modos);
+      }
+      // Para o motor/telemetria saberem que e pausa temporaria (sem alterar o que o usuario salvou).
+      Object.defineProperty(RT, 'pausaTemporaria', { get: () => Date.now() < pausaAte, configurable: true });
     } catch (e) {}
+    // 3.44.0: se o bot for pausado/desligado ou entrar em pausa temporaria com uma tecla segurada
+    // (setas/teclas de movimento), solta pelo AHK. O blur/watchdog da ponte tambem cobre perda de foco.
+    setInterval(() => {
+      try {
+        const cfg = RT.core && RT.core.cfg;
+        const A = typeof window !== 'undefined' ? window.VTAHK : null;
+        const estado = A && typeof A._estado === 'function' ? A._estado() : null;
+        if (estado && estado.presas && estado.presas.length && ((cfg && !cfg.ligado) || Date.now() < pausaAte)) {
+          if (typeof A.liberarTeclas === 'function') A.liberarTeclas();
+        }
+      } catch (e) {}
+    }, 300);
 
     try {
       const atacarOrig = RT.atacar.bind(RT);
@@ -246,13 +269,16 @@
       setTimeout(() => {
         try {
           const core = RT.core, cfg = core && core.cfg;
-          if (pausaSegura() && typeof core.pausar === 'function' && typeof core.retomar === 'function') {
+          if (pausaSegura()) {
             const ms = Math.round(rnd(1500, 9000));
             if (typeof RT.log === 'function') RT.log('Humanizador: pausa de ' + (ms / 1000).toFixed(1) + 's');
-            // Pausa temporária sem alternar()/salvar(): não grava ligado=false em vtCfg nem para os motores.
-            cfg.ligado = false;
+            pausaAte = Date.now() + ms;
+            try {
+              const A = typeof window !== 'undefined' ? window.VTAHK : null;
+              if (A && typeof A.liberarTeclas === 'function') A.liberarTeclas();
+            } catch (e) {}
             setTimeout(() => {
-              try { if (cfg.ligado === false) cfg.ligado = true; } catch (e) {}
+              if (Date.now() >= pausaAte) pausaAte = 0;
               pausa();
             }, ms);
           } else pausa();
@@ -265,11 +291,9 @@
       try {
         const cfg = RT.core && RT.core.cfg;
         if (!cfg) return;
-        const hpBase = Number(cfg.hp), mpBase = Number(cfg.mp);
-        RT.limitesHumanos = {
-          hp: hpBase > 0 ? Math.round(rnd(58, 76)) : hpBase,
-          mp: mpBase > 0 ? Math.round(rnd(40, 62)) : mpBase,
-        };
+        // 3.44.0: respeita exatamente os limites configurados pelo usuario (antes viravam 58-76 / 40-62).
+        const numero = (v) => (Number.isFinite(Number(v)) ? Number(v) : v);
+        RT.limitesHumanos = { hp: numero(cfg.hp), mp: numero(cfg.mp) };
       } catch (e) {}
     };
     atualizarLimites();

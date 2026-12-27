@@ -19,6 +19,11 @@
   let iniciando = true;
   const sleep = ms => RT && !iniciando ? RT.esperar(ms, 'dungeon') : new Promise(r => setTimeout(r, ms));
   const agora = () => Date.now();
+  // 3.44.0: Automatico liga/desliga pelo teclado fisico (F via AHK), nao por VT_MP.auto() direto.
+  const autoJogo = (V, ligar) => {
+    if (globalThis.VTAHK && typeof globalThis.VTAHK.auto === 'function') { globalThis.VTAHK.auto(V, !!ligar); return; }
+    try { V.auto(!!ligar); } catch (_) {}
+  };
 
   // ====================== CONFIG ======================
   const CFG_KEY = 'arc_dgbot_cfg_v1', EST_KEY = 'arc_dgbot_estado_v1';
@@ -301,7 +306,7 @@
     const b = [...doc.querySelectorAll('.vt-chefe-hud button')].find(b =>
       b.offsetParent !== null && !b.disabled && (b.textContent || '').replace(/\s+/g, ' ').trim().endsWith(perfil.entrada));
     if (!b) return false;
-    segura([]); if (C.d.auto) C.V.auto(false);
+    segura([]); if (C.d.auto) autoJogo(C.V, false);
     D.alvo = null; D.rota = null; D.ultPos = null; D.semAlvoT = 0;
     if (agora() - (D.entradaT ?? -Infinity) >= 3000) {
       D.entradaT = agora(); VTAHK.clique(b); log('Galeria: entrando pela Entrada B liberada pelo jogo');
@@ -460,14 +465,14 @@
   function controlarQuebra(C, alvo) {
     const q = observarQuebras(C).find(q => q.id === alvo.id);
     alvo.t ||= 'quebra'; alvo.k ||= 'quebra:' + alvo.id;
-    if (q?.confirmado) { segura([]); if (C.d.auto) C.V.auto(false); D.alvo = null; D.quebra = null; D.rota = null; return true; }
+    if (q?.confirmado) { segura([]); if (C.d.auto) autoJogo(C.V, false); D.alvo = null; D.quebra = null; D.rota = null; return true; }
     if (!q) return desistirObjetivo(alvo, 'Quebrável '+alvo.id+' sumiu sem confirmação do jogo');
     if (!D.quebra || D.quebra.id !== q.id) D.quebra = {id:q.id,hp:q.hp,progresso:agora(),tentativa:0,usados:[],hx:C.px,hy:C.py};
     const P = D.quebra;
     if (q.hp < P.hp) { P.progresso = agora(); P.tentativa = 0; P.danoT = agora(); }
     P.hp = q.hp;
     if (q.morto) {
-      segura([]); if (C.d.auto) C.V.auto(false);
+      segura([]); if (C.d.auto) autoJogo(C.V, false);
       status = 'confirmando a abertura da parede '+q.id;
       if (!P.aguardando) P.aguardando = agora();
       if (agora()-P.aguardando > 10000) return desistirObjetivo(alvo, 'Parede '+q.id+' destruída, mas a passagem não abriu');
@@ -479,7 +484,7 @@
     }
     // 7 s sem dano e sem se aproximar: troca de posição. Checado antes de mirar/atacar para nunca ser pulado.
     if (agora()-P.progresso > 7000 && P.apoio) {
-      segura([]); if (C.d.auto) C.V.auto(false); P.tentativa++; P.melhor = Infinity; P.usados.push(P.apoio); P.apoio = null; D.rota = null; D.ultPos = null; P.progresso = agora();
+      segura([]); if (C.d.auto) autoJogo(C.V, false); P.tentativa++; P.melhor = Infinity; P.usados.push(P.apoio); P.apoio = null; D.rota = null; D.ultPos = null; P.progresso = agora();
       if (P.tentativa >= LIMITE.tentativasQuebra) return desistirObjetivo(alvo, 'Quebrável '+q.id+' continua intacto após '+P.tentativa+' posições; não foi considerado concluído');
       log('quebrável '+q.id+' ainda vivo — reposicionando para tentar novamente');
     }
@@ -489,13 +494,13 @@
       if (P.apoio) P.melhor = Math.hypot(C.px-P.apoio.x,C.py-P.apoio.y);
     }
     if (!P.apoio) {
-      segura([]); if (C.d.auto) C.V.auto(false); status = 'buscando acesso ao quebrável '+q.id;
+      segura([]); if (C.d.auto) autoJogo(C.V, false); status = 'buscando acesso ao quebrável '+q.id;
       if (agora()-P.progresso > 7000) return desistirObjetivo(alvo, 'Sem acesso para destruir '+q.id);
       return true;
     }
     const distancia = Math.hypot(C.px-P.apoio.x,C.py-P.apoio.y);
     if (distancia > 8) {
-      if (C.d.auto) C.V.auto(false);
+      if (C.d.auto) autoJogo(C.V, false);
       P.mirouT = -Infinity;
       if (!andaAte(C,P.apoio,'quebra:'+q.id+':'+P.tentativa, distancia < 40 ? P : undefined)) P.apoio = null;
       status = 'aproximando para destruir '+q.id;
@@ -504,14 +509,14 @@
       // porque o automático do jogo pode virar o personagem para um monstro.
       if (agora()-(P.mirouT ?? -Infinity) >= 2500 && agora()-(P.danoT ?? -Infinity) >= 2500) {
         P.mirouT = agora();
-        if (C.d.auto) C.V.auto(false);
+        if (C.d.auto) autoJogo(C.V, false);
         const token = {}; P.pulso = token; segura([P.apoio.dir || setaPara(C.px,C.py,q.x,q.y)]);
         setTimeout(() => { if (D?.quebra === P && P.pulso === token) segura([]); }, 60);
         status = 'mirando '+q.id;
         return true;
       }
       segura([]);
-      if (!C.d.auto) C.V.auto(true); if (RT) RT.atacar();
+      if (!C.d.auto) autoJogo(C.V, true); if (RT) RT.atacar();
       else if (agora()-(P.skillT || 0) >= 350) { const sk = cfg.skillsChefe.split(',').map(k => k.trim()).filter(Boolean); P.skillI = ((P.skillI || 0)+1)%Math.max(1,sk.length); if (sk.length) tecla(sk[P.skillI]); P.skillT = agora(); }
       status = 'destruindo '+q.id+' — aguardando confirmação';
     }
@@ -551,7 +556,7 @@
     const plano = alvo.peso, placa = C.arm.find(a => a.id === plano.id), objeto = C.arm.find(a => a.id === plano.objeto);
     if (placa?.ativa) { segura([]); D.peso = null; D.alvo = null; D.rota = null; return true; }
     if (!objeto || !placa) { desistirObjetivo(alvo, 'Tumba: placa ou estátua indisponível'); return true; }
-    if (C.d.auto) C.V.auto(false);
+    if (C.d.auto) autoJogo(C.V, false);
     if (!D.peso || D.peso.id !== plano.id) {
       const i = segmentoPeso(objeto, plano.rota);
       if (i == null) { desistirObjetivo(alvo, 'Tumba: estátua ' + plano.objeto + ' fora do trajeto mapeado; confira sua posição'); return true; }
@@ -632,7 +637,7 @@
       segura([]); D.entrandoChefe = true; D.alvo = null; D.peso = null; D.rota = null; D.ultPos = null;
       log('Entrando na câmara antes de enfrentar o chefe');
     }
-    if (C.d.auto) C.V.auto(false);
+    if (C.d.auto) autoJogo(C.V, false);
     D.lutaAte = 0;
     const ok = andaAte(C,sala,'camara-chefe');
     status = ok ? 'entrando na câmara do chefe' : 'aguardando caminho para a câmara do chefe';
@@ -722,7 +727,7 @@
   // Desistir de uma partida. Em Chefes + Dungeon o bot sai da Dungeon e volta aos chefes;
   // no modo Dungeon puro ele pausa dentro da partida, como antes, para você conferir.
   function pausarDg(C, motivo) {
-    segura([]); if (C.d.auto) C.V.auto(false);
+    segura([]); if (C.d.auto) autoJogo(C.V, false);
     status = motivo; log(motivo);
     D.controle = null;
     if (RT?.modoBase?.() === 'chefesDungeon') {
@@ -741,7 +746,7 @@
     VTAHK.clique(sim); return true;
   }
   function sairDesistindo(C) {
-    segura([]); if (C.d.auto) C.V.auto(false);
+    segura([]); if (C.d.auto) autoJogo(C.V, false);
     status = 'saindo da Dungeon: ' + D.desistiu;
     if (confirmarSaida()) { log('confirmei a saída da Dungeon'); return true; }
     if (agora() - D.saindo.clique >= 3000) { D.saindo.clique = agora(); sairDg(); }
@@ -919,7 +924,7 @@
 
     // terminou?
     if (pct() >= 100) {
-      segura([]); if (C.d.auto) C.V.auto(false);
+      segura([]); if (C.d.auto) autoJogo(C.V, false);
       D.venceu = true;
       if (agora() - D.fimClicado > 3000) { if (clicaFim()) { D.fimClicado = agora(); log('dungeon 100% — saindo com o prêmio'); } }
       status = '100% — saindo'; return;
@@ -939,7 +944,7 @@
     for (const m of vs) { const dd = Math.hypot(m.x - C.d.x, m.y - C.d.y); if (dd < pd) { pd = dd; perto = m; } }
     if (perto && pd < 220 && (!DUNGEONS[cfg.dungeon]?.objetos ||
         (caminho(C.M,gruposAbertos(C),C.px,C.py,perto.x*C.k,perto.y*C.k,[])?.custo ?? Infinity)<520)) {
-      segura([]); if (D.peso) D.peso.fase = 'aproximar'; if (!C.d.auto) C.V.auto(true); D.lutaAte = agora() + 1200; status = 'lutando: ' + (perto.name || perto.kind); D.ultPos = null;
+      segura([]); if (D.peso) D.peso.fase = 'aproximar'; if (!C.d.auto) autoJogo(C.V, true); D.lutaAte = agora() + 1200; status = 'lutando: ' + (perto.name || perto.kind); D.ultPos = null;
       if (RT) RT.atacar();
       if (!RT && naLutaChefe) { // reforço no chefe: skills + buffs
         const sk = cfg.skillsChefe.split(',').map(x => x.trim()).filter(Boolean);
@@ -950,7 +955,7 @@
       return;
     }
     if (agora() < D.lutaAte) { status = 'pegando drops'; return; } // deixa o automático pegar o que caiu
-    if (C.d.auto) C.V.auto(false);
+    if (C.d.auto) autoJogo(C.V, false);
     if (D.alvo?.t === 'peso') return controlarPeso(C, D.alvo);
     // 1.9.0: nas Dungeons que o bot conhece (Tumba, Galeria, Fornalha) quem decide é o planejador
     // de objetivos. A gravação vira conhecimento (onde você ficou ao quebrar cada parede), não roteiro.
@@ -1302,7 +1307,7 @@
   function liga(on) {
     if (on && cfg.assist) { cfg.assist = false; salvaCfg(); log('assistência desligada (automático assumiu)'); }
     est.ligado = on; if (on) { est.runs = 0; est.ok = 0; est.falhas = 0; est.inicio = agora(); errosSeguidos = 0; log('LIGADO — ' + ((listaDgs()[cfg.dungeon] || {}).nome || cfg.dungeon)); }
-    else { if (D) D.ultPos = null; segura([]); try { const C = ctx(); if (C && C.d.auto) C.V.auto(false); } catch (e) {} log('desligado'); }
+    else { if (D) D.ultPos = null; segura([]); try { const C = ctx(); if (C && C.d.auto) autoJogo(C.V, false); } catch (e) {} log('desligado'); }
     salvaEst(); ui.atualiza();
   }
 
@@ -1410,7 +1415,7 @@
         if (C && C.M.dungeon) cuidaVida(C, !!chefeVivo(C));
         else RT.core.curar();
       },
-      parar() { if (D) { D.ultPos = null; D.peso = null; D.quebra = null; } segura([]); try { const C = ctx(); if (C?.d.auto) C.V.auto(false); } catch (_) {} },
+      parar() { if (D) { D.ultPos = null; D.peso = null; D.quebra = null; } segura([]); try { const C = ctx(); if (C?.d.auto) autoJogo(C.V, false); } catch (_) {} },
     });
     // Chefes + Dungeon também precisa do motor: a fase Dungeon começa sem recarregar a página.
     if (RT.atividadeAtual() !== 'dungeon' && RT.modoBase?.() !== 'chefesDungeon') return;

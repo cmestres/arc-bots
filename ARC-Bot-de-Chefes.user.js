@@ -1623,7 +1623,12 @@
         if (it.cat === 'A') return lend ? cfg.precoALend : cfg.precoA;
         return lend ? cfg.precoBLend : cfg.precoB;
     }
-    const setValor = (inp, v) => {
+    // 3.44.0: preco digitado com clique + teclado fisico (AHK); valor direto so sem VTAHK (testes).
+    const setValor = async (inp, v, espera = ms => new Promise(r => setTimeout(r, ms))) => {
+        if (typeof VTAHK !== 'undefined' && typeof VTAHK.digitar === 'function') {
+            VTAHK.clique(inp); await espera(120); await VTAHK.digitar(String(v)); await espera(100);
+            return;
+        }
         const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
         inp.focus(); set.call(inp, String(v));
         inp.dispatchEvent(new Event('input', { bubbles: true }));
@@ -1738,7 +1743,7 @@
                 if (preco < precoTabela(it) * 0.3) { preco = precoTabela(it); como = 'tabela (média suspeita ' + Math.round(media) + ')'; }
                 const inp = f.querySelector('input[type=number]');
                 if (!inp) { pulados.add(el.dataset.pbid); return false; }
-                setValor(inp, preco); await espera(300);
+                await setValor(inp, preco, espera); await espera(300);
                 if (chefeChamando()) return 'parar';
                 const antes = n;
                 clicar(f.querySelector('#btnMktSell')); await espera(1300);
@@ -1760,16 +1765,17 @@
         return resultado === 'chefe' ? -1 : anunciados;
     }
     // v2.2: antes de vender, manda o jogo "Equipar os melhores" (Mochila) — o que for melhor vai pro corpo e não é vendido
-    // 3.43.65: usa ARC_RIV.abrir/fechar quando o jogo expõe a API (fecha de verdade a janela de Equipamento/Mochila).
+    // 3.44.0: abre/fecha so por clique fisico (botao Mochila e X da janela), sem ARC_RIV.abrir/fechar direto.
     async function equiparMelhores() {
         const ov = document.getElementById('rivOverlay');
-        const riv = JOGO.ARC_RIV;
         const aberta = () => !!(ov && visivel(ov));
         if (!aberta()) {
-            if (riv && typeof riv.abrir === 'function') { try { riv.abrir(); } catch (_) {} }
-            else clicar(document.querySelector('.rtp-mochila'));
+            const mochila = document.querySelector('.rtp-mochila');
+            if (!mochila) return false;
+            clicar(mochila);
             await espera(900);
         }
+        if (!aberta()) return false;
         const b = todos('#rivOverlay .riv-act, #rivOverlay button').find((x) => visivel(x) && /Equipar os melhores/i.test(txtV(x)));
         if (b) {
             clicar(b); await espera(900);
@@ -1778,10 +1784,14 @@
         }
         // Fecha sempre depois de usar (inclusive se a janela tinha ficado aberta de outra rotina).
         if (aberta()) {
-            if (riv && typeof riv.fechar === 'function') { try { riv.fechar(); } catch (_) {} }
-            else {
-                for (const x of todos('#rivOverlay .riv-x').filter(visivel)) { clicar(x); await espera(350); }
-            }
+            const x = todos('#rivOverlay .riv-x, #rivOverlay .riv-fechar').find(visivel) ||
+                todos('#rivOverlay button').find((e) => visivel(e) && /^(?:✕|×|x|fechar)$/i.test(txtV(e)));
+            if (x) clicar(x);
+            await espera(400);
+        }
+        // Último recurso visual: se ainda estiver aberta, tenta o X do título do painel.
+        if (aberta()) {
+            for (const x of todos('#rivOverlay .riv-x').filter(visivel)) { clicar(x); await espera(350); }
         }
         await espera(300);
         return !!b;

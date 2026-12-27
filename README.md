@@ -292,6 +292,8 @@ A Pescaria usa os estados expostos pelo próprio jogo: `#pescaHud` para ações 
 
 ## Instalar e começar
 
+No Windows, os cliques e as teclas do bot são **entrada do Windows via AutoHotkey** (`SendInput`); não são entrada física de hardware e o projeto não promete indetectabilidade.
+
 1. Instale ou atualize somente [ARC-Bot-Completo.user.js](ARC-Bot-Completo.user.js) no Tampermonkey. No GitHub, abra **Raw**, copie todo o conteúdo para o script completo existente e salve.
 2. Desative as cópias separadas de Chefes, Upar, Dungeons, Observador e qualquer outro bot nessa mesma aba. Recarregue o jogo e confirme que a versão do **ARC Bot Completo** corresponde à versão publicada no [histórico](CHANGELOG.md).
 3. Inicie o OCR local com [Iniciar-OCR.bat](Iniciar-OCR.bat), no Windows, ou [Iniciar-OCR.sh](Iniciar-OCR.sh), no Linux. No Windows, `Iniciar-Bot.bat` sobe o `arc-cliques.ahk` e o OCR juntos; no Linux, [Iniciar-Bot.sh](Iniciar-Bot.sh) sobe os cliques físicos (`arc-cliques-linux.py`) e o OCR juntos (veja [Cliques físicos no Linux](#cliques-físicos-no-linux)). Para iniciar com o Windows, rode `Instalar-Autostart-Bot.bat` uma vez (ele cria um atalho em `shell:startup`). Na primeira instalação, prepare o Python conforme a seção abaixo.
@@ -437,7 +439,7 @@ Toda resposta traz botões: **Status · Relatório · Chat**; se houver problema
 - `ARC-Bot-de-Dungeons.user.js`: rotas e mecânicas das dungeons mapeadas.
 - `audit/ARC-Observador-Captcha.user.js`: CAPTCHA, OCR, tentativas e relatório.
 - `ARC-Alerta-de-Chat.user.js`: alertas por palavras-chave e contexto da conversa via ntfy.
-- `unificado/ponte-ahk.js`: ponte HTTP local com o AutoHotkey para cliques e teclas físicos (`isTrusted`).
+- `unificado/ponte-ahk.js`: ponte HTTP local com o AutoHotkey para cliques e teclas por **entrada do Windows via AutoHotkey** (`SendInput`, `isTrusted`). Não é entrada física de hardware nem há promessa de indetectabilidade.
 - `unificado/runtime.js`: exclusividade dos motores, pausa, cancelamento de tarefas e configuração do modo.
 - `unificado/modos.js`: tela inicial, seleção de alvo e encerramento da sessão.
 - `unificado/integracao.js`: integração das abas Modo, CAPTCHA e Chat e saúde do OCR.

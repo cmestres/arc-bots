@@ -73,10 +73,10 @@ test('3.43.60: com o jogo em foco os comandos físicos continuam saindo normalme
     assert.equal(api.emFoco(), true);
     api.clique(el);
     assert.equal(enviados.length, 1);
-    assert.match(enviados[0], /^C\|\d+\|\d+\|ARC — Jogar$/);
+    assert.match(enviados[0], /^C\|\d+\|\d+\|ARC — Jogar\|\d{10,}$/);
     api.tecla('4', 'Digit4');
     assert.equal(enviados.length, 2);
-    assert.match(enviados[1], /^K\|52\|ARC — Jogar$/);
+    assert.match(enviados[1], /^K\|52\|ARC — Jogar\|\d{10,}$/);
     doc.visibilityState = 'hidden';
     api.tecla('q', 'KeyQ');
     assert.equal(enviados.length, 2);
@@ -91,6 +91,35 @@ test('3.43.64: se o AHK recusar/falhar, não existe mais fallback sintético (ne
     api.cliquePonto(null, 50, 60, () => { fallbacks += 1; });
     assert.equal(fallbacks, 0);
     assert.equal(el.clicado, 0);
+});
+
+test('3.44.0: tecla segurada é solta mesmo sem foco (keyup/L) e digitar usa teclado físico', async () => {
+    const { api, enviados, doc } = carregar(true);
+    api.ping();
+    await api.teclaDown('ArrowRight', 'ArrowRight');
+    assert.equal(enviados.length, 1);
+    assert.match(enviados[0], /^D\|39\|ARC — Jogar\|\d{10,}$/);
+    doc.visibilityState = 'hidden';
+    await api.teclaUp('ArrowRight', 'ArrowRight');
+    assert.equal(enviados.length, 2, 'keyup não pode ser descartado sem foco');
+    assert.match(enviados[1], /^U\|39\|ARC — Jogar\|\d{10,}$/);
+    doc.visibilityState = 'visible';
+    api.focarFrameJogo = () => {};
+    await api.digitar('1234');
+    assert.equal(enviados.length, 3);
+    assert.match(enviados[2], /^T\|1234\|ARC — Jogar\|\d{10,}$/);
+    assert.equal(await api.digitar(''), false, 'texto vazio não vira comando');
+});
+
+test('3.44.0: perder foco com tecla segurada solta tudo via L (sem clique sintético)', async () => {
+    const { api, enviados, doc } = carregar(true);
+    api.ping();
+    await api.teclaDown('4', 'Digit4');
+    doc.visibilityState = 'hidden';
+    await api.liberarTeclas();
+    assert.equal(enviados.length, 2);
+    assert.match(enviados[1], /^L\|\|\d{10,}$/);
+    assert.equal(api._estado().presas.length, 0);
 });
 
 test('3.43.79: HUD lateral da Caçada (#vtLatBox) cobrindo o alvo não engole o clique físico', () => {

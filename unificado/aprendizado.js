@@ -215,9 +215,17 @@
                     }
                     const ordem = [...teclas(cfg.buffs), ...teclas(cfg.skills)].filter(t => barra.has(t));
                     if (ordem.length) { skillI = (skillI + 1) % ordem.length; usar('skill', barra.get(ordem[skillI])); }
-                } else if (a === 'auto:on' && pode('auto', 1500)) { try { f.VT_MP.auto(true); autoNosso = true; } catch (_) {} }
+                } else if (a === 'auto:on' && pode('auto', 1500)) {
+                    if (typeof globalThis.VTAHK?.auto === 'function') globalThis.VTAHK.auto(f?.VT_MP, true);
+                    else try { f.VT_MP.auto(true); } catch (_) {}
+                    autoNosso = true;
+                }
                 // Só desliga o Automático que a própria ajuda ligou.
-                else if (a === 'auto:off' && autoNosso && pode('auto', 1500)) { try { f.VT_MP.auto(false); autoNosso = false; } catch (_) {} }
+                else if (a === 'auto:off' && autoNosso && pode('auto', 1500)) {
+                    if (typeof globalThis.VTAHK?.auto === 'function') globalThis.VTAHK.auto(f?.VT_MP, false);
+                    else try { f.VT_MP.auto(false); } catch (_) {}
+                    autoNosso = false;
+                }
             }
             return acoes.length ? 'ajudando: ' + acoes.map(a => a.split(':')[0]).filter((v, i, l) => l.indexOf(v) === i).join(', ') : '';
         };
