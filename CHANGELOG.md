@@ -2,6 +2,11 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.68
+
+- **“Próximo mapa liberado” mais robusto:** além do texto, o bot reconhece o botão fixo `#cfmNo` do modal do jogo (Agora não) e variações de texto (`mapa liberado`, com ou sem acento). Funciona em qualquer mapa/tier e em qualquer modo, enquanto o bot estiver ligado e a aba do jogo em foco.
+- **Para atualizar:** recarregue `arc-hardening/vtbox.js` (versão 3.43.68) no Tampermonkey ou em `chrome://extensions`. Sem mudanças em builds, tiers, pontos ou ouro.
+
 ## vtbox.js 3.43.67
 
 - **Aviso “Próximo mapa liberado” fecha sozinho:** o modal do jogo (`Ir agora` / `Agora não`) ficava por cima do mapa e impedia o clique/deslocamento até o spot, deixando o personagem parado soltando skills. O bot clica em **Agora não** e segue o próprio mapa.

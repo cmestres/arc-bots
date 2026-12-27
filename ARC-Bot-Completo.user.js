@@ -2877,9 +2877,9 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             if(dispensarCupom(document))return;
             // 3.43.67: "Próximo mapa liberado: ..." (Ir agora / Agora não) ficava por cima do mapa e travava o spot.
             const cfm = document.getElementById('cfmBox');
-            if (visivel(cfm) && /Próximo mapa liberado/i.test((cfm.innerText || cfm.textContent || '').replace(/\s+/g, ' '))) {
-                const nao = Array.from(cfm.querySelectorAll('button')).find((b) => visivel(b) && /Agora não/i.test(b.innerText || b.textContent || ''));
-                if (nao) { clicar(nao); evento('próximo mapa liberado: cliquei em Agora não'); return; }
+            if (visivel(cfm) && /(?:pr[óo]ximo\s+)?mapa\s+liberado/i.test((cfm.innerText || cfm.textContent || '').replace(/\s+/g, ' '))) {
+                const nao = cfm.querySelector('#cfmNo') || Array.from(cfm.querySelectorAll('button')).find((b) => visivel(b) && /Agora n[ãa]o/i.test(b.innerText || b.textContent || ''));
+                if (nao && visivel(nao)) { clicar(nao); evento('próximo mapa liberado: cliquei em Agora não'); return; }
             }
             for(const f of document.querySelectorAll('iframe')){
                 try{if(f.contentDocument&&dispensarCupom(f.contentDocument))return;}catch{}
@@ -7638,8 +7638,9 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
         const texto = txt(box);
         // v0.5.1: só mexe nas caixas de "Ir para ...?". As outras (ex.: "Evoluir custa ouro") são tratadas onde o bot pediu.
         // 3.43.67: no Upar avulso também fecha "Próximo mapa liberado" (Agora não); no unificado o Chefes cuida.
-        if (!sim && !/Ir para/i.test(texto) && !(!RT && /Próximo mapa liberado/i.test(texto))) return false;
-        const alvo = Array.from(box.querySelectorAll('button')).find((b) => (sim ? /^Ir$|Sim|Confirmar|Entendi|enfrentar|Ir até o líder/i : /Cancelar|Não/i).test(txt(b)));
+        if (!sim && !/Ir para/i.test(texto) && !(!RT && /(?:pr[óo]ximo\s+)?mapa\s+liberado/i.test(texto))) return false;
+        const alvo = Array.from(box.querySelectorAll('button')).find((b) => (sim ? /^Ir$|Sim|Confirmar|Entendi|enfrentar|Ir até o líder/i : /Cancelar|Não/i).test(txt(b)))
+            || (!sim ? box.querySelector('#cfmNo') : null);
         if (alvo) clicar(alvo);
         return !!alvo;
     }
