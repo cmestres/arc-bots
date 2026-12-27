@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.43.65
+// @version      3.43.66
 // @updateURL    https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @downloadURL  https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
@@ -130,7 +130,7 @@
     };
   }
   if (typeof GM_info === 'undefined') {
-    window.GM_info = { script: { name: 'vtbox', version: '3.43.65' }, scriptHandler: 'extension' };
+    window.GM_info = { script: { name: 'vtbox', version: '3.43.66' }, scriptHandler: 'extension' };
   }
   if (typeof unsafeWindow === 'undefined') {
     window.unsafeWindow = window;
@@ -2266,6 +2266,11 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         } catch (e) {
             if (pode('erro-invocacao', 60000)) evento('Cartas · ' + e.message);
         }
+        // 3.43.66: não solta skill parado na Praça nem enquanto está indo pegar o baú do chefe de mapa.
+        const mini = document.querySelector('.rmp-mini')?.innerText || '';
+        if (/^[\d,\s]*Praça/i.test(mini)) return;
+        const motores = RT?.motores || {};
+        if (motores.chefesXP?.emBau?.() || motores.upar?.emBau?.() || motores.mapa?.emBau?.()) return;
         const agora = Date.now();
         const botoes = [];
         for (const b of todos('button.rcb-sk')) {
@@ -7702,7 +7707,7 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
         if (chefeProgressaoMisto.entrou || Date.now() > chefeProgressaoMisto.ate) { chefeProgressaoMisto = null; return false; }
         return true;
     }
-    let ultimoChefeMapa = null, bauChefeSaiuEm = 0, bauChefeChego = false;
+    let ultimoChefeMapa = null, bauChefeSaiuEm = 0, bauChefeChego = false, bauChefeAberto = false;
     function cuidarBauChefeMapa() {
         let W;
         try {
@@ -7713,20 +7718,21 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
         const bruto = C?.mpChefe?.() || C?.estado?.();
         const e = bruto ? { x: bruto.x, y: bruto.y, hp: bruto.stats ? bruto.stats.hp : bruto.hp } : null;
         if (e && Number.isFinite(e.x) && Number.isFinite(e.y)) { ultimoChefeMapa = { x: e.x, y: e.y }; bauChefeSaiuEm = 0; bauChefeChego = false; }
-        if (e && e.hp > 0) return false;
+        if (e && e.hp > 0) { bauChefeAberto = false; return false; }
         const heroi = C?.heroi?.();
-        if (heroi?.stats?.dead) { ultimoChefeMapa = null; bauChefeSaiuEm = 0; bauChefeChego = false; pausaAuto = false; return false; }
-        if (!ultimoChefeMapa) { pausaAuto = false; return false; }
+        if (heroi?.stats?.dead) { ultimoChefeMapa = null; bauChefeSaiuEm = 0; bauChefeChego = false; bauChefeAberto = false; pausaAuto = false; return false; }
+        if (!ultimoChefeMapa) { bauChefeAberto = false; pausaAuto = false; return false; }
         const naArena = naLutaPainel() || naArenaChefe();
         const distancia = heroi ? Math.hypot(heroi.x - ultimoChefeMapa.x, heroi.y - ultimoChefeMapa.y) : Infinity;
         if (!naArena) {
             // 3.43.66: se o minimapa já não marca arena mas o herói ainda está longe do baú,
             // continua indo até ele por até 15 s (o baú cai no ponto do chefe e teleporta à cidade).
-            if (bauChefeChego || distancia <= 18) { ultimoChefeMapa = null; bauChefeSaiuEm = 0; bauChefeChego = false; pausaAuto = false; return false; }
+            if (bauChefeChego || distancia <= 18) { ultimoChefeMapa = null; bauChefeSaiuEm = 0; bauChefeChego = false; bauChefeAberto = false; pausaAuto = false; return false; }
             if (!bauChefeSaiuEm) bauChefeSaiuEm = Date.now();
-            if (Date.now() - bauChefeSaiuEm > 15000) { ultimoChefeMapa = null; bauChefeSaiuEm = 0; bauChefeChego = false; pausaAuto = false; return false; }
+            if (Date.now() - bauChefeSaiuEm > 15000) { ultimoChefeMapa = null; bauChefeSaiuEm = 0; bauChefeChego = false; bauChefeAberto = false; pausaAuto = false; return false; }
         }
         if (!V || !heroi) return true;
+        bauChefeAberto = true;
         pausaAuto = true;
         if (distancia > 18) {
             if (V._dbg?.().auto) V.auto(false);
@@ -8009,6 +8015,8 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
     let ultimoCast = null;
     function usarHabilidades() {
         if (RT) return RT.atacar();
+        // 3.43.66: parado na cidade ou indo pegar o baú do chefe de mapa não solta skill à toa.
+        if (naCidade() || bauChefeAberto) return;
         // confere se o último clique pegou (a tecla entrou em recarga); se não pegou, deixa ela de lado 2s
         if (ultimoCast && Date.now() - ultimoCast.em > 500) {
             if (!ultimoCast.b.classList.contains('rcb-recarga')) falhou[ultimoCast.id] = Date.now();
@@ -9451,6 +9459,7 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
             resumo: () => RT?.atividadeAtual() === 'pocoes'
                 ? POCOES.map(([, , sel]) => qtdBarra(sel)).map(q => isNaN(q) ? '?' : q).join(' / ') + ' / 500 poções'
                 : 'Nv ' + nivel() + ' · ' + mapaAtual(),
+            emBau: () => bauChefeAberto,
             parar() { coletandoRara=false; RT.motores.mineracao?.raras?.parar(); pausaAuto = false; if (autoLigado()) VTAHK.clique(botaoAuto()); },
         };
         campoMisto = criarEsperaChefes(motor);
@@ -15240,7 +15249,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.43.65';
+    const VERSAO = '3.43.66';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',

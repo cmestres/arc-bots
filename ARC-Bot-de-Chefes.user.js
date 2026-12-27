@@ -371,6 +371,11 @@
         } catch (e) {
             if (pode('erro-invocacao', 60000)) evento('Cartas · ' + e.message);
         }
+        // 3.43.66: não solta skill parado na Praça nem enquanto está indo pegar o baú do chefe de mapa.
+        const mini = document.querySelector('.rmp-mini')?.innerText || '';
+        if (/^[\d,\s]*Praça/i.test(mini)) return;
+        const motores = RT?.motores || {};
+        if (motores.chefesXP?.emBau?.() || motores.upar?.emBau?.() || motores.mapa?.emBau?.()) return;
         const agora = Date.now();
         const botoes = [];
         for (const b of todos('button.rcb-sk')) {

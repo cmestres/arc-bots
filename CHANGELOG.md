@@ -2,6 +2,11 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.66
+
+- **Skills paradas na Praça ou no baú:** o bot não solta mais habilidades na cidade (Praça, onde o Automático fica desligado de propósito) nem enquanto está indo pegar o baú de um chefe de mapa morto. As skills continuam saindo normalmente no campo e nas lutas.
+- **Para atualizar:** recarregue `arc-hardening/vtbox.js` (versão 3.43.66) no Tampermonkey ou em `chrome://extensions` e dê F5 no jogo. Sem mudanças em builds, tiers, pontos ou ouro.
+
 ## vtbox.js 3.43.65
 
 - **Janela de Equipamento/Mochila fecha ao terminar:** o bot usava cliques nos `✕` das duas janelas sem esperar a animação/redesenho e, se a janela já estivesse aberta de outra rotina, não fechava mais. Agora usa `ARC_RIV.abrir()` para abrir e `ARC_RIV.fechar()` para fechar de verdade (com fechamento pelos `✕` um a um como reserva) depois de “Equipar os melhores”. Sem clique sintético.
