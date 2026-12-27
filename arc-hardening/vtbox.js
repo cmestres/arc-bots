@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.43.72
+// @version      3.43.73
 // @updateURL    https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @downloadURL  https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
@@ -130,7 +130,7 @@
     };
   }
   if (typeof GM_info === 'undefined') {
-    window.GM_info = { script: { name: 'vtbox', version: '3.43.72' }, scriptHandler: 'extension' };
+    window.GM_info = { script: { name: 'vtbox', version: '3.43.73' }, scriptHandler: 'extension' };
   }
   if (typeof unsafeWindow === 'undefined') {
     window.unsafeWindow = window;
@@ -9158,7 +9158,18 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
         try{
             const r=exigeChefe(e)?'chefe':await irParaMapa(alvo,temporario?valido:undefined);
             if(r==='cancelado'||(temporario&&!valido()))return true;
-            if(r==='chefe'&&ant&&nv>=ant[3]&&emUp()&&chefeFeito(ant)!==true&&pode('chefe-faixa:'+ant[0],60000))await enfrentarChefe(ant);
+            if(r==='chefe'&&ant&&nv>=ant[3]&&emUp()&&chefeFeito(ant)!==true&&pode('chefe-faixa:'+ant[0],60000)){
+                try{ await enfrentarChefe(ant); }
+                catch(err){
+                    log('Chefe · '+err.message); fecharMundo();
+                    // 3.43.73: se o chefe de progressão não liberou, vai farmar no mapa anterior acessível
+                    // em vez de ficar parado na Praça tentando de novo a cada minuto.
+                    if(acesso(ant)?.ok!==false&&naCidade()){
+                        try{ const rf=await irParaMapa(ant); if(rf!=='ok') fecharMundo(); }
+                        catch(e2){ fecharMundo(); log('Teleporte · '+e2.message); }
+                    }
+                }
+            }
             ultimoXpEm=Date.now();
         }catch(err){log('Teleporte · '+err.message);fecharMundo();}
         return true;
@@ -15274,7 +15285,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.43.72';
+    const VERSAO = '3.43.73';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',
