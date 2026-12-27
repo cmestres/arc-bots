@@ -744,8 +744,16 @@
     }
     // A lista já está em ordem decrescente de densidade.
     function proximoSpotLivre(de = -1) {
-        if (!listaRecente()) return -1;
+        const n = spot.lista.length;
+        // 3.43.70: sem lista de jogadores, reveza pelos spots em vez de devolver -1 e ficar preso no mesmo.
+        if (!listaRecente()) return n > 1 ? (de < 0 ? 0 : (de + 1) % n) : -1;
         return spot.lista.findIndex((s, i) => i !== de && !jogadoresPerto(s.x, s.y).length);
+    }
+    function alternativaSpot(de = -1) {
+        const livre = proximoSpotLivre(de);
+        if (livre >= 0) return livre;
+        // 3.43.70: se todos estão ocupados (ou não há lista), escolhe o menos disputado em vez de ficar parado.
+        return escolherSpotSemVaga(spot.lista, (s) => jogadoresPerto(s.x, s.y).length, de);
     }
     function escolherSpotSemVaga(lista, ocupacao, de = -1) {
         let melhor = -1, nota = Infinity;
@@ -831,13 +839,12 @@
                 if (Date.now() - estranhoDesde < 5000) return false;
             }
             const livre = proximoSpotLivre(spot.i);
-            const alternativa = livre < 0 && segueGrupo()
-                ? escolherSpotSemVaga(spot.lista, s => jogadoresPerto(s.x, s.y).length, spot.i) : livre;
+            const alternativa = alternativaSpot(spot.i);
             if (alternativa < 0) {
                 if (pode('sem-livre', 30000)) log('Nenhum spot livre. Continuo procurando.');
                 return false;
             }
-            if (livre < 0) log('Follow · nenhum spot livre; usando o menos disputado mesmo assim.');
+            if (livre < 0) log('Nenhum spot livre; usando o menos disputado mesmo assim.');
             if (alvo) {
                 log('Spot disputado por ' + [...new Set(perto)].join(', ') + '. Mudando para o mais cheio livre.');
                 rel.trocasSpot = (rel.trocasSpot || 0) + 1;
@@ -851,9 +858,7 @@
             const porMin = (xpTotal() - spot.xp0) / ((Date.now() - spot.desde) / 60000);
             spot.melhor = Math.max(spot.melhor, porMin);
             if (porMin < spot.melhor * 0.6 || porMin <= 0) {
-                const livre = proximoSpotLivre(spot.i);
-                const alternativa = livre < 0 && segueGrupo()
-                    ? escolherSpotSemVaga(spot.lista, s => jogadoresPerto(s.x, s.y).length, spot.i) : livre;
+                const alternativa = alternativaSpot(spot.i);
                 if (alternativa < 0) { spot.desde = Date.now(); spot.xp0 = xpTotal(); return false; }
                 spot.i = alternativa;
                 log(`spot rendendo pouco (${porMin.toFixed(1)}%/min); indo pro próximo`);
@@ -1530,7 +1535,8 @@
             if(v.ligado&&!v.desligar)v.bloqueio=agora+1800000;
             v.desligar=v.ligado=false;memo.salvar();return false;
         }
-        if(ligar&&(!emCampo(m)||nv<Math.max(50,+d.nivelMin||50)||nv<m[2]||nv>m[3]||agora<v.bloqueio))return false;
+        // 3.43.70: o jogo libera o Modo Combate por nível (50+), mesmo em mapa de nível menor.
+        if(ligar&&(!emCampo(m)||nv<Math.max(50,+d.nivelMin||50)||agora<v.bloqueio))return false;
         if(!ligar&&!v.desligar&&!(v.ligado&&nv>0&&nv<50))return false;
         if(visivel(document.getElementById('cfmBox'))||agora-(v.pedido||0)<15000)return false;
         v.pedido=agora;memo.salvar();p.alternar();
@@ -2269,8 +2275,9 @@
                 // sem XP há um tempo: se tem lista de spots, vai pro próximo; senão anda um pouco
                 status('procurando monstros…');
                 if (spot.lista.length) {
-                    const livre = proximoSpotLivre(spot.i);
-                    if (livre >= 0) { spot.i = livre; spot.desde = 0; }
+                    // 3.43.70: sem XP, troca para o próximo spot (ou menos disputado) em vez de ficar preso.
+                    const alt = alternativaSpot(spot.i);
+                    if (alt >= 0) { spot.i = alt; spot.desde = 0; spot.enviado = ''; if (pode('sem-xp', 60000)) log('sem XP no spot; trocando de spot'); }
                 }
                 else andarAleatorio();
                 ultimoXpEm = Date.now() - SEM_XP_MS + 3500;     // dá 3,5s andando antes de ligar o auto
