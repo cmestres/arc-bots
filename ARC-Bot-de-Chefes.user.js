@@ -1104,6 +1104,12 @@
         try {
             if(dispensarMercadorSkins(document))return;
             if(dispensarCupom(document))return;
+            // 3.43.67: "Próximo mapa liberado: ..." (Ir agora / Agora não) ficava por cima do mapa e travava o spot.
+            const cfm = document.getElementById('cfmBox');
+            if (visivel(cfm) && /Próximo mapa liberado/i.test((cfm.innerText || cfm.textContent || '').replace(/\s+/g, ' '))) {
+                const nao = Array.from(cfm.querySelectorAll('button')).find((b) => visivel(b) && /Agora não/i.test(b.innerText || b.textContent || ''));
+                if (nao) { clicar(nao); evento('próximo mapa liberado: cliquei em Agora não'); return; }
+            }
             for(const f of document.querySelectorAll('iframe')){
                 try{if(f.contentDocument&&dispensarCupom(f.contentDocument))return;}catch{}
             }

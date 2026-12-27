@@ -2,6 +2,12 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.67
+
+- **Aviso “Próximo mapa liberado” fecha sozinho:** o modal do jogo (`Ir agora` / `Agora não`) ficava por cima do mapa e impedia o clique/deslocamento até o spot, deixando o personagem parado soltando skills. O bot clica em **Agora não** e segue o próprio mapa.
+- **Spot sem lista de jogadores:** quando o jogo não envia a lista de outros jogadores (ou o mapa está vazio), o bot agora vai para o melhor spot mesmo assim, em vez de ficar parado na entrada; quando a lista chega, volta a evitar spots disputados.
+- **Para atualizar:** recarregue `arc-hardening/vtbox.js` (versão 3.43.67) no Tampermonkey ou em `chrome://extensions` e dê F5 no jogo. Sem mudanças em builds, tiers, pontos ou ouro.
+
 ## vtbox.js 3.43.66
 
 - **Skills paradas na Praça ou no baú:** o bot não solta mais habilidades na cidade (Praça, onde o Automático fica desligado de propósito) nem enquanto está indo pegar o baú de um chefe de mapa morto. As skills continuam saindo normalmente no campo e nas lutas.

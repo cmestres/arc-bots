@@ -642,7 +642,8 @@
         if (!visivel(box)) return false;
         const texto = txt(box);
         // v0.5.1: só mexe nas caixas de "Ir para ...?". As outras (ex.: "Evoluir custa ouro") são tratadas onde o bot pediu.
-        if (!sim && !/Ir para/i.test(texto)) return false;
+        // 3.43.67: no Upar avulso também fecha "Próximo mapa liberado" (Agora não); no unificado o Chefes cuida.
+        if (!sim && !/Ir para/i.test(texto) && !(!RT && /Próximo mapa liberado/i.test(texto))) return false;
         const alvo = Array.from(box.querySelectorAll('button')).find((b) => (sim ? /^Ir$|Sim|Confirmar|Entendi|enfrentar|Ir até o líder/i : /Cancelar|Não/i).test(txt(b)));
         if (alvo) clicar(alvo);
         return !!alvo;
@@ -811,10 +812,12 @@
             estranhoDesde = 0;
         }
         if (!spot.lista.length) return false;
+        // 3.43.67: sem a lista de outros jogadores (mapa vazio ou jogo sem enviar), vai mesmo assim
+        // para o melhor spot em vez de ficar parado na entrada; quando a lista chegar, volta a desviar de disputados.
         if (!listaRecente()) {
             estranhoDesde = 0;
-            if (pode('sem-lista', 30000)) log('Sem dados recentes de jogadores. Aguardando atualização.');
-            return false;
+            if (spot.i < 0) { spot.i = 0; spot.desde = 0; }
+            if (pode('sem-lista', 30000)) log('Sem dados recentes de jogadores. Usando o melhor spot disponível.');
         }
         const pos = posicao();
         const alvo = spot.lista[spot.i];

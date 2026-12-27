@@ -2875,6 +2875,12 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         try {
             if(dispensarMercadorSkins(document))return;
             if(dispensarCupom(document))return;
+            // 3.43.67: "Próximo mapa liberado: ..." (Ir agora / Agora não) ficava por cima do mapa e travava o spot.
+            const cfm = document.getElementById('cfmBox');
+            if (visivel(cfm) && /Próximo mapa liberado/i.test((cfm.innerText || cfm.textContent || '').replace(/\s+/g, ' '))) {
+                const nao = Array.from(cfm.querySelectorAll('button')).find((b) => visivel(b) && /Agora não/i.test(b.innerText || b.textContent || ''));
+                if (nao) { clicar(nao); evento('próximo mapa liberado: cliquei em Agora não'); return; }
+            }
             for(const f of document.querySelectorAll('iframe')){
                 try{if(f.contentDocument&&dispensarCupom(f.contentDocument))return;}catch{}
             }
@@ -7631,7 +7637,8 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
         if (!visivel(box)) return false;
         const texto = txt(box);
         // v0.5.1: só mexe nas caixas de "Ir para ...?". As outras (ex.: "Evoluir custa ouro") são tratadas onde o bot pediu.
-        if (!sim && !/Ir para/i.test(texto)) return false;
+        // 3.43.67: no Upar avulso também fecha "Próximo mapa liberado" (Agora não); no unificado o Chefes cuida.
+        if (!sim && !/Ir para/i.test(texto) && !(!RT && /Próximo mapa liberado/i.test(texto))) return false;
         const alvo = Array.from(box.querySelectorAll('button')).find((b) => (sim ? /^Ir$|Sim|Confirmar|Entendi|enfrentar|Ir até o líder/i : /Cancelar|Não/i).test(txt(b)));
         if (alvo) clicar(alvo);
         return !!alvo;
@@ -7800,10 +7807,12 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
             estranhoDesde = 0;
         }
         if (!spot.lista.length) return false;
+        // 3.43.67: sem a lista de outros jogadores (mapa vazio ou jogo sem enviar), vai mesmo assim
+        // para o melhor spot em vez de ficar parado na entrada; quando a lista chegar, volta a desviar de disputados.
         if (!listaRecente()) {
             estranhoDesde = 0;
-            if (pode('sem-lista', 30000)) log('Sem dados recentes de jogadores. Aguardando atualização.');
-            return false;
+            if (spot.i < 0) { spot.i = 0; spot.desde = 0; }
+            if (pode('sem-lista', 30000)) log('Sem dados recentes de jogadores. Usando o melhor spot disponível.');
         }
         const pos = posicao();
         const alvo = spot.lista[spot.i];
