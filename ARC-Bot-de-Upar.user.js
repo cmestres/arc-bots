@@ -468,8 +468,10 @@
         if (visivel(hab)) { const x = hab.querySelector('.rhb-x'); if (x) { VTAHK.clique(x); return true; } }
         const miss = document.getElementById('lvmOv');
         if (visivel(miss)) { const x = miss.querySelector('.lvm-x'); if (x) { VTAHK.clique(x); return true; } }
-        const menu = document.querySelector('button.rtp-menu.is-on');
-        if (menu) { VTAHK.clique(menu); return true; }
+        // 3.43.82: com o Menu de Funções aberto, o botão rtp-menu fica coberto pelo próprio painel
+        // e o clique físico não fecha nada. O X do painel é #rtpMenu .rml-x.
+        const menu = document.querySelector('#rtpMenu .rml-x') || document.querySelector('button.rtp-menu.is-on');
+        if (menu && visivel(menu)) { VTAHK.clique(menu); return true; }
         return false;
     }
 
@@ -480,10 +482,8 @@
         if (RT?.atividadeAtual() === 'chefesXP' && tarefaCampo) tarefaCampo.mapaAberto = true;
         // 3.43.80: Menu de Funções aberto (ex.: depois de religar a Caçada) cobre o botão Mundo e
         // impedia a lista de mapas de abrir. Fecha antes de navegar.
-        const menuAberto = document.querySelector('.rtp-menu.is-on');
-        if (menuAberto && visivel(menuAberto) && !menuAberto.contains(document.querySelector('.rmp-ob'))) {
-            clicar(menuAberto); await espera(450);
-        }
+        const menuAberto = document.querySelector('#rtpMenu .rml-x') || document.querySelector('button.rtp-menu.is-on');
+        if (menuAberto && visivel(menuAberto)) { clicar(menuAberto); await espera(450); }
         clicar(document.querySelector('.rmp-ob[title="Mapa (M)"]'));
         await espera(800);
         const mundo = Array.from(document.querySelectorAll('.rmp-at')).find((b) => /Mundo/.test(txt(b) + ' ' + (b.title || '')));

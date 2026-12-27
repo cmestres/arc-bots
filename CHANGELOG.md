@@ -2,6 +2,11 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.82
+
+- **Fechar o Menu de Funções de verdade:** com o painel do menu aberto, o botão `button.rtp-menu` fica coberto pelo próprio painel e o clique físico não fechava nada (o menu ficava preso cobrindo o mapa e as janelas, causando “a lista de mapas não abriu” e “janela, tier ou build não confirmados”). Agora o bot clica no X do painel (`#rtpMenu .rml-x`) em `fecharJanelasPresas`, `abrirMundo`, `ligarCac` e `fecharJanelaEvolucao`.
+- **Para atualizar:** recarregue `arc-hardening/vtbox.js` (versão 3.43.82) no Tampermonkey ou em `chrome://extensions` e dê F5 no jogo. Sem mudanças em builds, tiers, pontos ou ouro.
+
 ## vtbox.js 3.43.81
 
 - **Janela “Caçada encerrada” fechando sozinha:** o painel de resultado da Caçada passou a usar `#panelHunt.hunt-solto .hs-x`; o fechamento antigo (`#cupBox .cup-x` / `.up-city-close`) não achava mais o botão e a janela ficava aberta cobrindo a tela, inclusive durante a Pescaria. Corrigido no motor de Pescaria e no fecharCac.
