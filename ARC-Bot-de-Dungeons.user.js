@@ -21,8 +21,7 @@
   const agora = () => Date.now();
   // 3.44.0: Automatico liga/desliga pelo teclado fisico (F via AHK), nao por VT_MP.auto() direto.
   const autoJogo = (V, ligar) => {
-    if (globalThis.VTAHK && typeof globalThis.VTAHK.auto === 'function') { globalThis.VTAHK.auto(V, !!ligar); return; }
-    try { V.auto(!!ligar); } catch (_) {}
+    if (globalThis.VTAHK && typeof globalThis.VTAHK.auto === 'function') globalThis.VTAHK.auto(V, !!ligar);
   };
 
   // ====================== CONFIG ======================

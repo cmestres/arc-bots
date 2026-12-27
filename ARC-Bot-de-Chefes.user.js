@@ -118,16 +118,8 @@
     function clicar(el) {
         // 3.38.0: botões de fechar continuam valendo com o bot desligado, para não deixar Magnus, Fox ou Valtor abertos.
         if (RT && !cfg.ligado && !el?.matches?.('.up-city-close, .riv-x, .wb-x')) return false;
-        if (!el) return false;
-        const sintetico = () => {
-            const o = { bubbles: true, cancelable: true, pointerId: 1, isPrimary: true, button: 0 };
-            el.dispatchEvent(new PointerEvent('pointerdown', o));
-            el.dispatchEvent(new MouseEvent('mousedown', o));
-            el.dispatchEvent(new PointerEvent('pointerup', o));
-            el.dispatchEvent(new MouseEvent('mouseup', o));
-            el.click();
-        };
-        VTAHK.clique(el, sintetico);
+        if (!el || typeof globalThis.VTAHK?.clique !== 'function') return false;
+        VTAHK.clique(el);
         return true;
     }
 
@@ -408,7 +400,7 @@
             if (agora < s.prontoEm) continue;
             if (!pode('sk-' + tecla, SKILL_GAP_MS)) continue;
             const t = teclaDaBarra(tecla);
-            if (t && typeof VTAHK?.tecla === 'function') VTAHK.tecla(t.key, t.code, () => clicar(b));
+            if (t && typeof globalThis.VTAHK?.tecla === 'function') VTAHK.tecla(t.key, t.code);
             else clicar(b);
             s.castAt = agora; s.delay = sorteiaAtrasoSkill();
             proximaTeclaEm = agora + Math.round(sorteia(GAP_TECLAS.min, GAP_TECLAS.max));
@@ -1133,10 +1125,7 @@
     async function cuidarDosOvos() {
         if (!cfg.ovos || !manutencaoPermitida()) return false;
         const vis = (e) => { if (!e) return false; const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
-        const tecla = (k, c) => {
-            const sintetico = () => { for (const ty of ['keydown', 'keyup']) document.dispatchEvent(new KeyboardEvent(ty, { key: k, code: c, keyCode: k.toUpperCase().charCodeAt(0), bubbles: true })); };
-            VTAHK.tecla(k, c, sintetico);
-        };
+        const tecla = (k, c) => { if (typeof globalThis.VTAHK?.tecla === 'function') VTAHK.tecla(k, c); };
         const permitido = () => cfg.ovos && manutencaoPermitida() &&
             !todos('button').some((b) => visivel(b) && /^Lutar agora$/i.test(txt(b)) && !painel.contains(b));
         const painelOvos = () => document.querySelector('.rst-corpo.rst-ovos');
@@ -1623,16 +1612,13 @@
         if (it.cat === 'A') return lend ? cfg.precoALend : cfg.precoA;
         return lend ? cfg.precoBLend : cfg.precoB;
     }
-    // 3.44.0: preco digitado com clique + teclado fisico (AHK); valor direto so sem VTAHK (testes).
+    // 3.44.0: preco digitado com clique + teclado fisico (AHK). Sem fallback direto de valor.
     const setValor = async (inp, v, espera = ms => new Promise(r => setTimeout(r, ms))) => {
-        if (typeof VTAHK !== 'undefined' && typeof VTAHK.digitar === 'function') {
-            VTAHK.clique(inp); await espera(120); await VTAHK.digitar(String(v)); await espera(100);
-            return;
-        }
-        const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
-        inp.focus(); set.call(inp, String(v));
-        inp.dispatchEvent(new Event('input', { bubbles: true }));
-        inp.dispatchEvent(new Event('change', { bubbles: true }));
+        if (typeof globalThis.VTAHK?.clique !== 'function' || typeof globalThis.VTAHK?.digitar !== 'function') return false;
+        const okClique = await VTAHK.clique(inp); await espera(120);
+        const okTipo = okClique === false ? false : await VTAHK.digitar(String(v));
+        await espera(100);
+        return okTipo !== false;
     };
     async function abrirServico(svc) {
         const fechar = document.querySelector('.up-city-close');
@@ -2641,6 +2627,14 @@
     function pararOndasParaAtividade(atividade) {
         const st = lerCac();
         if (st.chefe) return false;
+        // 3.44.3: resultado "Caçada encerrada" aberto (hunt-solto) nao e Caçada ativa; fecha a janela
+        // e libera a coleta. Antes o bot clicava "Parar" repetidamente e ficava preso na Pescaria.
+        if (st.encerrada) {
+            const x = document.querySelector('#panelHunt.hunt-solto .hs-x') || document.querySelector('.up-city-close');
+            if (x && visivel(x)) clicar(x);
+            else { const voltar = todos('#panelHunt button').find(b => visivel(b) && /Voltar ao mapa/i.test(txtC(b))); if (voltar) clicar(voltar); }
+            return true;
+        }
         const box = document.getElementById('cfmBox');
         if (visivel(box)) {
             if (/(parar|encerrar|interromper)\s+(?:a\s+)?caçada/i.test(txtC(box))) {

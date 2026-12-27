@@ -214,16 +214,8 @@
         return acionar(el);
     }
     function acionar(el) {
-        if (!el) return false;
-        const sintetico = () => {
-            const o = { bubbles: true, cancelable: true, pointerId: 1, isPrimary: true, button: 0 };
-            el.dispatchEvent(new PointerEvent('pointerdown', o));
-            el.dispatchEvent(new MouseEvent('mousedown', o));
-            el.dispatchEvent(new PointerEvent('pointerup', o));
-            el.dispatchEvent(new MouseEvent('mouseup', o));
-            el.click();
-        };
-        VTAHK.clique(el, sintetico);
+        if (!el || typeof globalThis.VTAHK?.clique !== 'function') return false;
+        VTAHK.clique(el);
         return true;
     }
 
@@ -458,6 +450,9 @@
         }
         const mapa = document.getElementById('rmpOverlay');
         if (mapa && getComputedStyle(mapa).display !== 'none') { const x = mapa.querySelector('.rmp-x'); if (x) { VTAHK.clique(x); return true; } }
+        // 3.44.4: Mapa-Múndi da Caçada (#panelMapa) aberto por engano cobre o mapa e trava o teleporte.
+        const mapaCac = document.getElementById('panelMapa');
+        if (visivel(mapaCac)) { const voltar = mapaCac.querySelector('#btnHuntBackCity'); if (visivel(voltar)) { VTAHK.clique(voltar); return true; } }
         const ranking = document.getElementById('rrkOverlay');
         if (ranking && !ranking.hidden) { const x = ranking.querySelector('.rrk-x'); if (x) { VTAHK.clique(x); return true; } }
         const conq = document.getElementById('rcqWin');
@@ -629,8 +624,7 @@
         pausaAuto = true;
         // 3.44.0: Automatico liga/desliga pela tecla fisica (F via AHK), nao por VT_MP.auto() direto.
         const autoFisico = (ligar) => {
-            if (typeof VTAHK !== 'undefined' && typeof VTAHK.auto === 'function') { VTAHK.auto(V, !!ligar); return; }
-            try { V.auto(!!ligar); } catch (_) {}
+            if (typeof VTAHK !== 'undefined' && typeof VTAHK.auto === 'function') VTAHK.auto(V, !!ligar);
         };
         if (distancia > 18) {
             if (V._dbg?.().auto) autoFisico(false);
@@ -638,7 +632,6 @@
                 const k = +dadosDoMapa()?.ks || 1.3;
                 // 3.44.0: vai ate o bau por clique fisico no chao (ponte AHK), nao por VT_MP.vaiPara() direto.
                 if (typeof VTAHK !== 'undefined' && typeof VTAHK.cliqueMundo === 'function') VTAHK.cliqueMundo(W, ultimoChefeMapa.x * k, ultimoChefeMapa.y * k);
-                else V.vaiPara(ultimoChefeMapa.x * k, ultimoChefeMapa.y * k);
             }
             status('indo ao baú do chefe de mapa');
         } else {
@@ -691,16 +684,7 @@
         const x = Math.round(w / 2 + Math.cos(direcao) * raio), y = Math.round(h / 2 + Math.sin(direcao) * raio);
         const alvo = d.elementFromPoint(x, y);
         if (!alvo) return false;
-        const sintetico = () => {
-            const o = { bubbles: true, cancelable: true, clientX: x, clientY: y, pointerId: 1, isPrimary: true, button: 0, buttons: 1, view: W };
-            alvo.dispatchEvent(new W.PointerEvent('pointerdown', o));
-            alvo.dispatchEvent(new W.MouseEvent('mousedown', o));
-            const o2 = Object.assign({}, o, { buttons: 0 });
-            alvo.dispatchEvent(new W.PointerEvent('pointerup', o2));
-            alvo.dispatchEvent(new W.MouseEvent('mouseup', o2));
-            alvo.dispatchEvent(new W.MouseEvent('click', o2));
-        };
-        VTAHK.cliquePonto(W, x, y, sintetico);
+        if (typeof globalThis.VTAHK?.cliquePonto === 'function') VTAHK.cliquePonto(W, x, y);
         return true;
     }
 
@@ -793,16 +777,13 @@
         if (!ov || getComputedStyle(ov).display === 'none') { clicar(document.querySelector('.rmp-ob[title="Mapa (M)"]')); await espera(700); }
         const ins = Array.from(document.querySelectorAll('#rmpOverlay input.rmp-cin'));
         if (ins.length < 2) throw new Error('não achei o campo de coordenada do mapa');
-        // 3.44.0: preenche os campos com clique + digitacao fisica (AHK); valor direto so sem VTAHK.
+        // 3.44.0: preenche os campos com clique + digitacao fisica (AHK), sem fallback direto.
         const preencher = async (inp, v) => {
-            if (typeof VTAHK !== 'undefined' && typeof VTAHK.digitar === 'function') {
-                VTAHK.clique(inp); await espera(120); await VTAHK.digitar(String(v)); await espera(80);
-                return;
-            }
-            const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
-            inp.focus(); set.call(inp, String(v));
-            inp.dispatchEvent(new InputEvent('input', { bubbles: true, data: String(v), inputType: 'insertText' }));
-            inp.dispatchEvent(new Event('change', { bubbles: true }));
+            if (typeof globalThis.VTAHK?.clique !== 'function' || typeof globalThis.VTAHK?.digitar !== 'function') throw new Error('ponte AHK indisponível para digitar coordenadas');
+            const okClique = await VTAHK.clique(inp); await espera(120);
+            const okTipo = okClique === false ? false : await VTAHK.digitar(String(v));
+            await espera(80);
+            if (okTipo === false) throw new Error('não consegui digitar a coordenada');
         };
         for (const [inp, v] of [[ins[0], x], [ins[1], y]]) await preencher(inp, v);
         await espera(200);
@@ -972,7 +953,7 @@
                 alvo = slots.filter((b) => !desejadas.includes(skillDoBotao(b)))
                     .sort((a, b) => PRIORIDADE_BARRA.indexOf(skillDoBotao(b)) - PRIORIDADE_BARRA.indexOf(skillDoBotao(a)))[0];
                 if (!alvo) break;
-                VTAHK.menuContexto(alvo, () => alvo.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 })));
+                VTAHK.menuContexto(alvo);
                 await espera(400);
                 const tira = document.querySelector('.rcbp-tira');
                 if (!tira) break;
@@ -996,8 +977,7 @@
         if (!cfg.ovos) return false;
         const vis = (e) => { if (!e) return false; const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
         const tecla = (k, c) => {
-            const sintetico = () => { for (const ty of ['keydown', 'keyup']) document.dispatchEvent(new KeyboardEvent(ty, { key: k, code: c, keyCode: k.toUpperCase().charCodeAt(0), bubbles: true })); };
-            VTAHK.tecla(k, c, sintetico);
+            if (typeof globalThis.VTAHK?.tecla === 'function') VTAHK.tecla(k, c);
         };
         try {
             if (!vis(document.querySelector('.svc-row[data-svc="fox"]'))) {
@@ -1265,18 +1245,18 @@
     async function resgatarConquistas() {
         const pagina = typeof unsafeWindow !== 'undefined' ? unsafeWindow : (typeof window !== 'undefined' ? window : globalThis);
         const conq = pagina.ARC_CONQ;
-        if (!conq || typeof conq.abrir !== 'function') return false;
+        if (!conq) return false;
         if (typeof conq.prontas === 'function') { let n = NaN; try { n = Number(conq.prontas()); } catch (e) {} if (Number.isFinite(n) && n <= 0) return false; }
         const ouro0 = ouro();
         // 3.44.0: abre Conquistas por cliques fisicos (Menu -> Conquistas), sem conq.abrir() direto.
         const btnConq = () => document.querySelector('.rtp-conquistas');
         if (!visivel(btnConq())) {
-            const menu = todos('button.rtp-menu').find(visivel) || document.querySelector('button.rtp-menu');
+            const menu = Array.from(document.querySelectorAll('button.rtp-menu')).find(visivel) || document.querySelector('button.rtp-menu');
             if (menu) { clicar(menu); await espera(500); }
         }
         const bc = btnConq();
-        if (!bc || !visivel(bc)) { try { conq.abrir(); } catch (e) { return false; } }
-        else { clicar(bc); }
+        if (!bc || !visivel(bc)) { const xm = document.querySelector('#rtpMenu .rml-x'); if (visivel(xm)) clicar(xm); return false; }
+        clicar(bc);
         await espera(700);
         const win = document.getElementById('rcqWin');
         if (!win || win.hidden) { const xm = document.querySelector('#rtpMenu .rml-x'); if (visivel(xm)) clicar(xm); return false; }
@@ -1387,14 +1367,75 @@
     const abrirAchar=()=>{
         const b=Array.from(document.querySelectorAll('.rgp-bt-achar')).find(visivel);
         if(b){clicar(b);return true;}
-        try{jogoUp().ARC_RGP_ACHAR?.abrir?.();return true;}catch(_){return false;}
+        return false;
     };
     const fecharAchar=()=>{
         const x=quadro()?.querySelector('.rgp-win-x');
         if(visivel(x)){clicar(x);return true;}
-        try{jogoUp().ARC_RGP_ACHAR?.fechar?.();}catch(_){}
         return false;
     };
+    // 3.44.2: convidar e expulsar pela interface do jogo (clique + digitacao fisica), sem API direta.
+    const titBtn=b=>String(b?.title||b?.innerText||'').replace(/\s+/g,' ').trim();
+    async function convidarFisico(nick){
+        let w=document.querySelector('#rgpConvite');
+        if(!visivel(w)){
+            const criar=Array.from(document.querySelectorAll('.rgp-a-criar')).find(visivel);
+            if(!criar)return false;
+            clicar(criar);await espera(600);
+            w=document.querySelector('#rgpConvite');
+        }
+        if(!visivel(w))return false;
+        const inp=Array.from(w.querySelectorAll('input')).find(visivel);
+        if(!inp)return false;
+        clicar(inp);await espera(150);
+        if(typeof globalThis.VTAHK?.digitar==='function')await VTAHK.digitar(nick); else return false;
+        await espera(120);
+        const conv=Array.from(w.querySelectorAll('button')).find(b=>visivel(b)&&/^convidar$/i.test(txt(b))&&!b.closest('.rgp-lista'));
+        if(!conv)return false;
+        clicar(conv);await espera(500);
+        const x=w.querySelector('.rgp-win-x');if(visivel(x))clicar(x);
+        return true;
+    }
+    async function selecionarOpcaoFisica(sel,valor){
+        if(!sel||typeof globalThis.VTAHK?.clique!=='function'||typeof globalThis.VTAHK?.tecla!=='function')return false;
+        const opts=Array.from(sel.options||[]);
+        const idx=opts.findIndex(o=>o.value===valor);
+        if(idx<0)return false;
+        if(sel.value===valor)return true;
+        await VTAHK.clique(sel);await espera(150);
+        await VTAHK.tecla('Home','Home');
+        for(let i=0;i<idx;i++)await VTAHK.tecla('ArrowDown','ArrowDown');
+        await VTAHK.tecla('Enter','Enter');
+        await espera(150);
+        return sel.value===valor;
+    }
+    async function digitarEmFisico(inp,texto){
+        if(!inp||typeof globalThis.VTAHK?.clique!=='function'||typeof globalThis.VTAHK?.digitar!=='function')return false;
+        const ok=await VTAHK.clique(inp);await espera(120);
+        if(ok===false)return false;
+        const ok2=await VTAHK.digitar(String(texto));await espera(100);
+        return ok2!==false;
+    }
+    async function expulsarFisico(nick){
+        let w=document.querySelector('#rgpGerir');
+        if(!visivel(w)){
+            const gerir=Array.from(document.querySelectorAll('.rgp-bt-gerir')).find(visivel);
+            if(!gerir)return false;
+            clicar(gerir);await espera(600);
+            w=document.querySelector('#rgpGerir');
+        }
+        if(!visivel(w))return false;
+        const alvoNick=String(nick||'').trim().toLowerCase();
+        const btns=Array.from(w.querySelectorAll('button')).filter(visivel);
+        const b=btns.find(x=>{const t=titBtn(x).toLowerCase();return t==='expulsar '+alvoNick||(t.startsWith('expulsar')&&t.includes(alvoNick));});
+        if(!b){const x=w.querySelector('.rgp-win-x');if(visivel(x))clicar(x);return false;}
+        clicar(b);await espera(500);
+        const box=document.getElementById('cfmBox');
+        const sim=box?.querySelector('#cfmYes');
+        if(visivel(sim)&&/expulsar/i.test(txt(box))){clicar(sim);await espera(800);}
+        const x=w.querySelector('.rgp-win-x');if(visivel(x))clicar(x);
+        return true;
+    }
     // 3.44.0: sair do grupo por clique fisico no botao do jogo + confirmacao; null = sem botao (cai na API).
     async function sairDoGrupoFisico(){
         const b=Array.from(document.querySelectorAll('.rgp-bt-sair,#hudGrupoLeave')).find(visivel);
@@ -1419,8 +1460,7 @@
     function protegerGrupoFixo(){return membrosPtFixa().length>0;}
     const terceirosOfflineDesde=new Map();
     async function limparTerceirosOffline(){
-        const api=G();
-        if(!ptFixaAtiva()||!souLider()||!protegerGrupoFixo()||!api?.kick){terceirosOfflineDesde.clear();return false;}
+        if(!ptFixaAtiva()||!souLider()||!protegerGrupoFixo()||!document.querySelector('.rgp-bt-gerir')){terceirosOfflineDesde.clear();return false;}
         const agora=Date.now(),eu=chaveUp(),terceiros=membros().filter(x=>x.nick&&x.nick!==eu&&!PT_FIXA.includes(x.nick));
         const nomes=new Set(terceiros.map(x=>x.nick));
         for(const nick of terceirosOfflineDesde.keys())if(!nomes.has(nick))terceirosOfflineDesde.delete(nick);
@@ -1429,8 +1469,8 @@
             if(!terceirosOfflineDesde.has(x.nick)){terceirosOfflineDesde.set(x.nick,agora);continue;}
             if(agora-terceirosOfflineDesde.get(x.nick)<30000||!pode('kick-fixa:'+x.nick,60000))continue;
             try{
-                const resultado=await api.kick(x.nick);
-                if(resultado?.ok===false){log('PT fixa · o jogo recusou remover '+x.nick);return false;}
+                const ok=await expulsarFisico(x.nick);
+                if(!ok){log('PT fixa · não consegui remover '+x.nick+' pela interface');return false;}
                 terceirosOfflineDesde.delete(x.nick);log('PT fixa · '+x.nick+' removido após 30 s offline');return true;
             }catch(e){log('PT fixa · erro ao remover '+x.nick+' · '+e.message);return false;}
         }
@@ -1458,9 +1498,9 @@
             if(!select||!botao||botao.disabled||!atual())return false;
             const alvo=mapaAlvoPtFixa(nv);if(!alvo)return false;
             const nativo=(jogoUp().MAP_LEVELS||[]).find(x=>x.name===alvo[1]&&+x.min===alvo[2]);
-            select.value=nativo?'map:'+nativo.id:'campo';
-            if(typeof Event==='function')select.dispatchEvent?.(new Event('change',{bubbles:true}));
-            if(input){input.value='PT fixa';if(typeof Event==='function')input.dispatchEvent?.(new Event('input',{bubbles:true}));}
+            // 3.44.2: anuncio preenchido com selecao/teclado fisicos (sem value/dispatchEvent direto).
+            if(!(await selecionarOpcaoFisica(select,nativo?'map:'+nativo.id:'campo')))return false;
+            if(input && !(await digitarEmFisico(input,'PT fixa')))return false;
             if(!atual())return false;
             clicar(botao);proximoAnuncioFixo=Date.now()+600000;
             log('PT fixa · anúncio solicitado para '+alvo[1]+' · '+membros().length+'/'+max);return true;
@@ -1748,10 +1788,14 @@
         if(solo&&melhor?.outroServ)return trocarServidor(melhor,valido);
         if(solo){
             if(ptFixaAtiva())return false;
-            if(!opcaoUp('criarGrupo')||!pode('convites-perto',180000)||!G().invite)return false;
+            if(!opcaoUp('criarGrupo')||!pode('convites-perto',180000)||!document.querySelector('.rgp-a-criar'))return false;
             const x=perto().map(u=>({nick:u.nick,level:jogoUp().ARC_PLAZA.unit?.(u.nick)?.p?.level||u.level})).filter(u=>u.nick&&u.nick!==G().you()&&u.level>=m[2]&&u.level<=m[3]&&Math.abs(nv-u.level)<=20)
                 .sort((a,b)=>Math.abs(nv-a.level)-Math.abs(nv-b.level)).find(u=>pode('convidado:'+u.nick,1200000));
-            if(x&&valido()){G().invite(x.nick);log('Grupo · convidei '+x.nick+' no campo');return true;}
+            if(x&&valido()){
+                const ok=await convidarFisico(x.nick);
+                if(ok)log('Grupo · convidei '+x.nick+' no campo');
+                return ok;
+            }
             return false;
         }
         const vazio=revisao.sem&&agora-revisao.sem>=120000;
@@ -1764,14 +1808,11 @@
         if(!melhor?.prioritario&&(atual.some(x=>x.online&&x.local===seguinteDe(m))||atual.filter(x=>x.aqui).length!==n-1))return false;
         if(!melhor&&(!vazio||atual.some(x=>x.online&&!x.local)||agora-revisao.sem<300000))return false;
         if(melhor?.outroServ)return trocarServidor(melhor,()=>valido()&&podeBuscar()&&(melhor.prioritario||lerMembros(m).filter(x=>x.aqui).length===n-1));
-        if(!(Array.from(document.querySelectorAll('.rgp-bt-sair,#hudGrupoLeave')).some(visivel)||G().leave)||!valido()||!podeBuscar()||protegerGrupoFixo())return false;
+        if(!Array.from(document.querySelectorAll('.rgp-bt-sair,#hudGrupoLeave')).some(visivel)||!valido()||!podeBuscar()||protegerGrupoFixo())return false;
         revisao.saida=agora;
         try{
             const fisico=await sairDoGrupoFisico();
-            if(fisico===null){
-                const resultado=await G().leave();
-                if(resultado?.ok===false)throw new Error('o jogo recusou a saída');
-            }else if(!fisico||!semGrupo())throw new Error('o jogo recusou a saída');
+            if(fisico===null||!fisico||!semGrupo())throw new Error('o jogo recusou a saída');
         }catch(e){revisao.saida=0;log('Grupo · saída não confirmada · '+e.message);return false;}
         log('Grupo · saída confirmada · '+(melhor?.prioritario?'vou procurar a PT fixa':melhor?'alternativa em '+m[1]:'5 min sem parceiros no campo'));
         return true;
@@ -2132,7 +2173,7 @@
     }
     async function trocarServidor(g,valido){
         const api=jogoUp().ARC_SERVIDORES;
-        if(!api?.abrir||!valido()||visivel(document.querySelector('.srv-win')))return false;
+        if(!api||!valido()||visivel(document.querySelector('.srv-win')))return false;
         const ok=()=>valido()&&(g.convocacao||opcaoUp('trocarServidor'))&&!visivel(document.getElementById('cfmBox'));
         if(!ok())return false;
         // 3.44.0: abre a lista de servidores por clique fisico (Menu -> Servidor); API so se o botao faltar.
@@ -2142,7 +2183,8 @@
             if(menu){clicar(menu);await espera(450);}
         }
         const sb=srvBtn();
-        if(sb&&visivel(sb))clicar(sb); else api.abrir();
+        if(!sb||!visivel(sb)){ log('Grupo · não achei o botão Servidor no Menu'); return false; }
+        clicar(sb);
         try{
             for(let i=0;i<20&&!document.querySelector('.srv-it[data-srv]');i++)await espera(150);
             const itens=[...document.querySelectorAll('.srv-it[data-srv]')].filter(b=>api.nome(+b.dataset.srv)===g.serv);

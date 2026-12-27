@@ -2,6 +2,34 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.96
+
+- **Mapa-Múndi da Caçada preso não bloqueia mais o Upar:** `fecharJanelasPresas` agora fecha `#panelMapa` pelo botão “Voltar à cidade” (`#btnHuntBackCity`) quando ele fica aberto cobrindo o mapa; antes o Upar registrava “Teleporte · a lista de mapas não abriu” e ficava parado na Pescaria/Enseada.
+- **Para atualizar:** recarregue `arc-hardening/vtbox.js` (3.43.96) em `chrome://extensions`; o AHK é o mesmo da 3.43.92.
+
+## vtbox.js 3.43.95
+
+- **Pescaria destravada após “Caçada encerrada”:** quando o resultado da Caçada (`#btnHuntAgain` / `#panelHunt.hunt-solto`) está aberto, `pararOndasParaAtividade` fecha a janela pelo `.hs-x` (ou “Voltar ao mapa”) e considera a Caçada parada, em vez de clicar “Parar” da HUD compacta para sempre e ficar em “Confirmando que a Caçada parou”.
+- **Para atualizar:** recarregue `arc-hardening/vtbox.js` (3.43.95) em `chrome://extensions`; o AHK é o mesmo da 3.43.92.
+
+## vtbox.js 3.43.94
+
+- **Barra não é mais reorganizada para o preset errado ao iniciar:** aplicar um preset na aba Builds não sobrescreve mais a preferência global “Objetivo da barra” (fica **Automático**, seguindo o modo/build ativo). Antes, aplicar Build 2 na Pescaria deixava o objetivo salvo como `dg`, e no próximo F5 o Upar reorganizava a barra para DG durante a inicialização (podendo perder skills). A preferência global existente volta para `auto` ao atualizar esta versão.
+- **Para atualizar:** recarregue `arc-hardening/vtbox.js` (3.43.94) em `chrome://extensions`; o AHK é o mesmo da 3.43.92.
+
+## vtbox.js 3.43.93
+
+- **Conquistas pelo Menu sem erro:** corrigido `todos is not defined` em `resgatarConquistas` (Upar usava helper do Chefes); agora usa `Array.from(document.querySelectorAll('button.rtp-menu'))` e abre pelo botão `.rtp-conquistas`.
+- **Para atualizar:** recarregue `arc-hardening/vtbox.js` (3.43.93); o AHK é o mesmo da 3.43.92.
+
+## vtbox.js 3.43.92
+
+- **Teclas pendentes preservadas até o AHK confirmar a liberação:** `teclaUp` só remove a tecla de `presas` após resposta 2xx; `liberarTeclas` só limpa depois do `L` confirmado, mantém as pendências em falha/timeout e o watchdog tenta de novo. No AHK, `L` só tira da lista a tecla cujo `SendInput` de soltura deu certo e um `K` com keyup falho registra a tecla para soltar depois.
+- **Sem fallbacks diretos nas ações do jogo:** removidos `setVtBarra` (barra só pela HUD física), `VT_MP.auto`, `VT_MP.vaiPara`, `ARC_PESCA_MAPA.comeca/acao/para` (Pescaria inicia clicando no alvo do pesqueiro no canvas, lança/fisga/puxa/puxa por `.ph-acao` e para por `.ph-sair`), `ARC_PARTY.kick/invite/leave` (expulsar pelo Gerenciar grupo, convidar pelo Criar Grupo/Convite, sair por Sair do grupo), `ARC_RGP_ACHAR.abrir/fechar`, `ARC_SERVIDORES.abrir`, `ARC_PROF.abrir`, `ARC_CONQ.abrir`, `conq.fechar` e setter direto de input (preço do Valtor, coordenadas do mapa, anúncio da PT e CAPTCHA usam clique + teclado físico).
+- **Servidor, profissões e anúncio de PT:** abertura pelo Menu → Servidor/Profissões via clique; seleção do mapa e recado do anúncio por seleção/teclado físicos.
+- **`cliqueMundo` corrigido:** converte a coordenada de `vaiPara` (dados = interno × ks) para a câmera interna antes de projetar no canvas; antes o clique físico caía 1,3× longe do alvo.
+- **Para atualizar:** recarregue `arc-hardening/vtbox.js` (3.43.92) em `chrome://extensions` e reinicie o `arc-cliques.ahk` (mudou a soltura de teclas pendentes).
+
 ## arc-cliques.ahk (sem mudança no vtbox.js)
 
 - **Campo de coordenada do mapa não concatena mais:** o comando `T` (digitar) agora limpa o campo focado com `End` + 12 `Backspace` físicos antes de `SendText`, em vez de `Ctrl+A` por `SendInput` (que não selecionava o texto nos inputs do jogo e fazia `114` + `50` virar `11504`, deixando o bot parado na entrada do mapa soltando buffs). Afeta também preço do Valtor, CAPTCHA e chat, que passam a substituir o conteúdo do campo.

@@ -669,8 +669,7 @@
             conferir();
             if(reiniciando)return 'O jogo não aceitou o envio ao Grupo.';
             if(chatGrupoFisico(ordem))return ordem+' encaminhado ao chat de Grupo. A execução depende da entrega pelo jogo.';
-            if(!pagina.arcUI?.chat?.send?.('grupo',ordem))return 'O jogo não aceitou o envio ao Grupo.';
-            return ordem+' encaminhado ao chat de Grupo. A execução depende da entrega pelo jogo.';
+            return 'Ponte AHK indisponível; mensagem não enviada ao Grupo.';
         }
         return {conferir,enviar};
     }

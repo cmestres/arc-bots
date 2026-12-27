@@ -41,50 +41,77 @@ test('3.43.44: barra T4 usa T4, começa pelo buff e a DG fica com no máximo 2 d
     }
 });
 
-test('3.43.44: conferirBarra lê a barra do jogo, informa a ordem com atalhos e ajusta via setVtBarra', async () => {
-    const orig = { document: global.document, localStorage: global.localStorage, ArcChar: global.ArcChar };
+test('3.43.44/3.44.2: conferirBarra converte ordem visual/interna e ajusta fisicamente pela HUD (sem setVtBarra)', async () => {
+    const orig = { document: global.document, localStorage: global.localStorage, ArcChar: global.ArcChar, VTAHK: global.VTAHK };
     const banco = new Map();
     global.localStorage = { getItem: k => banco.get(k) ?? null, setItem: (k, v) => banco.set(k, String(v)) };
-    global.document = { querySelectorAll: () => [] };
     const t4 = f.catalogo.magico.filter(x => x[2] === 4).map(x => x[0]);
     const aprendidas = new Set(['vt4_m_relogio', 'vt4_m_bigbang', 'vt4_m_estrela', 'vt4_m_raios', 'vt4_m_gravidade', 'vt4_m_sinfonia', 'vt3_m_tufao', 'vt3_m_onda', 'vt3_m_maremoto', 'vt3_m_diluvio']);
     let barra = [null, null, null, null, null, null, null, null];
+    let setterChamado = 0;
     global.ArcChar = {
-        activeKey: () => 'magico',
-        heroTier: () => 4,
-        get: () => ({ level: 600 }),
+        activeKey: () => 'magico', heroTier: () => 4, get: () => ({ level: 600 }),
         vtTecnicas: () => [...t4, 'vt3_m_tufao', 'vt3_m_onda', 'vt3_m_maremoto', 'vt3_m_diluvio', 'vt3_m_veu', 'vt2_m_cometa'].map(id => ({ id })),
         skillLevelOf: id => (aprendidas.has(id) ? 1 : 0),
         vtBarraOf: () => barra.slice(),
-        setVtBarra(i, id) {
-            if (id) { const j = barra.indexOf(id); if (j >= 0) barra[j] = barra[i]; }
-            barra[i] = id || null;
-            return barra.slice();
+        setVtBarra() { setterChamado++; throw new Error('não deve chamar setVtBarra direto'); },
+    };
+    // HUD simulada: 8 slots DOM (teclas 4,5,6,7,Q,E,Z,X) ligados aos índices internos bO [Q,E,4,5,6,7,Z,X].
+    const internos = [2, 3, 4, 5, 0, 1, 6, 7];
+    let menuSlot = null, pickerSlot = null;
+    const img = id => ({ getAttribute: () => (id ? `img/skills/vt/${id}.png?v=4` : null) });
+    const slots = internos.map((ii, dom) => {
+        const s = { __tipo: 'slot', dom, offsetParent: {}, classList: { contains: c => c === 'vazio' ? !barra[ii] : false } };
+        s.querySelector = sel => (sel === 'img' ? img(barra[ii]) : null);
+        return s;
+    });
+    const icos = [...aprendidas].map(id => { const o = { __tipo: 'ico', id, offsetParent: {} }; o.querySelector = sel => (sel === 'img' ? img(id) : null); return o; });
+    const tira = { __tipo: 'tira', offsetParent: {} };
+    global.document = {
+        querySelectorAll(sel) {
+            if (sel === 'button.rcb-sk') return slots;
+            if (sel === '.rcbp-ico') return pickerSlot ? icos : [];
+            return [];
+        },
+        querySelector(sel) {
+            if (sel === '.rcbp-tira') return menuSlot ? tira : null;
+            if (sel === '.rcbp-ico') return pickerSlot ? icos[0] : null;
+            return null;
         },
     };
+    global.VTAHK = {
+        clique(el) {
+            if (el === tira) { barra[internos[menuSlot.dom]] = null; menuSlot = null; }
+            else if (el?.__tipo === 'ico') {
+                const i = internos[pickerSlot.dom], j = barra.indexOf(el.id);
+                if (j >= 0 && j !== i) { const velho = barra[i]; barra[i] = el.id; barra[j] = velho; } else barra[i] = el.id;
+                pickerSlot = null;
+            } else if (el?.__tipo === 'slot') pickerSlot = el;
+            return Promise.resolve(true);
+        },
+        menuContexto(slot) { menuSlot = slot; return Promise.resolve(true); },
+        aguardar: fn => Promise.resolve(!!fn()),
+    };
+    const visual = () => [barra[2], barra[3], barra[4], barra[5], barra[0], barra[1], barra[6], barra[7]];
     try {
         const recomendada = f.barraIds('magico', 4, 600, 'dg').filter(id => aprendidas.has(id));
         const logs = [];
         const r = await f.conferirBarra({ cl: 'magico', t: 4, nv: 600, tipo: 'dg', auto: true, log: m => logs.push(m) });
+        assert.equal(setterChamado, 0, 'ajuste só pela HUD/ponte');
         assert.equal(r.aplicada, true);
         assert.equal(r.ok, true);
-        // ordem interna do jogo bO [Q,E,4,5,6,7,Z,X]; ordem visual das teclas [4,5,6,7,Q,E,Z,X]
-        assert.equal(barra[2], 'vt4_m_relogio');
-        const visual = [barra[2], barra[3], barra[4], barra[5], barra[0], barra[1], barra[6], barra[7]].filter(Boolean);
-        assert.deepEqual(visual, recomendada);
+        assert.equal(barra[2], 'vt4_m_relogio', 'ordem interna bO: índice 2 é o primeiro slot visual');
+        assert.deepEqual(visual().filter(Boolean), recomendada);
         assert.match(logs.at(-1), /Barra ajustada \(dg\): 4:Relógio Cósmico/);
-        // agora já está OK e não mexe de novo
         const r2 = await f.conferirBarra({ cl: 'magico', t: 4, nv: 600, tipo: 'dg', auto: true });
         assert.equal(r2.ok, true); assert.equal(r2.aplicada, false);
         assert.match(r2.texto, /Barra de skills OK/);
-        // sem auto: relata a ordem recomendada com atalhos sem alterar a barra
         barra = [null, null, null, null, null, null, null, null];
         const r3 = await f.conferirBarra({ cl: 'magico', t: 4, nv: 600, tipo: 'dg', auto: false });
         assert.equal(r3.ok, false); assert.equal(r3.aplicada, false);
         assert.deepEqual(barra, [null, null, null, null, null, null, null, null]);
         assert.match(r3.texto, /Ordem recomendada: 4:Relógio Cósmico · 5:/);
-        // preferências
         f.salvarPrefsBarra({ auto: false, ligar: true, objetivo: 'boss' });
         assert.deepEqual(f.lerPrefsBarra(), { auto: false, ligar: true, objetivo: 'boss' });
-    } finally { global.document = orig.document; global.localStorage = orig.localStorage; global.ArcChar = orig.ArcChar; }
+    } finally { global.document = orig.document; global.localStorage = orig.localStorage; global.ArcChar = orig.ArcChar; global.VTAHK = orig.VTAHK; }
 });

@@ -27,7 +27,8 @@ function carregar(emFoco, statusPost = 200) {
         GM_xmlhttpRequest: (o) => {
             if (o.method === 'GET') { o.onload({ status: 200, responseText: '{"ok":true,"dpiScale":1}' }); return; }
             enviados.push(o.data);
-            o.onload({ status: statusPost, responseText: 'OK' });
+            const st = typeof statusPost === 'function' ? statusPost(o.data) : statusPost;
+            o.onload({ status: st, responseText: st === 200 ? 'OK' : 'ERRO' });
         },
         setTimeout: (fn) => 0,
         setInterval: () => 0,
@@ -120,6 +121,23 @@ test('3.44.0: perder foco com tecla segurada solta tudo via L (sem clique sinté
     assert.equal(enviados.length, 2);
     assert.match(enviados[1], /^L\|\|\d{10,}$/);
     assert.equal(api._estado().presas.length, 0);
+});
+
+test('3.44.2: tecla pendente fica preservada até o AHK confirmar a liberação (U/L com falha não limpam)', async () => {
+    let falhar = false;
+    const { api, enviados } = carregar(true, (corpo) => (falhar && /^(?:U|L)\|/.test(corpo) ? 400 : 200));
+    api.ping();
+    await api.teclaDown('4', 'Digit4');
+    assert.deepEqual([...api._estado().presas], [52]);
+    falhar = true;
+    assert.equal(await api.teclaUp('4', 'Digit4'), false);
+    assert.deepEqual([...api._estado().presas], [52], 'U recusado mantém a tecla pendente');
+    assert.equal(await api.liberarTeclas(), false);
+    assert.deepEqual([...api._estado().presas], [52], 'L recusado mantém a tecla pendente');
+    falhar = false;
+    assert.equal(await api.liberarTeclas(), true);
+    assert.deepEqual([...api._estado().presas], [], 'só limpa após L confirmado');
+    assert.match(enviados.at(-1), /^L\|\|\d{10,}$/);
 });
 
 test('3.43.79: HUD lateral da Caçada (#vtLatBox) cobrindo o alvo não engole o clique físico', () => {

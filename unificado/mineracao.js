@@ -572,8 +572,6 @@
                 const A=globalThis.VTAHK;
                 if(typeof A?.cliqueMundo==='function'){
                     if(A.cliqueMundo(w,ponto[0]*k,ponto[1]*k)!==false)return true;
-                }else if(typeof w.VT_MP?.vaiPara==='function'){
-                    if(w.VT_MP.vaiPara(ponto[0]*k,ponto[1]*k)!==false)return true;
                 }
             }
             // A busca é deslocamento. Se a API não aceitar, não clique às
@@ -633,12 +631,22 @@
             if(troca?.enviada && atual===troca.destino)return fim('confirmada');
             // Depois de enviar a confirmação, só acompanhar a resposta do jogo.
             if(!troca?.enviada && !permitir())return fim('semTempo');
-            if(!api?.abrir || !Number.isInteger(atual) || atual<0 || jogo.ARC_PK?.emLuta?.() ||
+            if(!api || !Number.isInteger(atual) || atual<0 || jogo.ARC_PK?.emLuta?.() ||
                 (jogo.ARC_PARTY?.inGroup ? jogo.ARC_PARTY.inGroup() : doc.querySelector('.rgp-box:not(.sem-grupo)')) ||
                 vis(doc.querySelector('#cfmBox')))return fim('indisponivel');
             if(!troca){
                 if(vis(doc.querySelector('.srv-win')))return 'indisponivel';
-                troca={origem:atual,desde:agora()};api.abrir();return 'aguardando';
+                troca={origem:atual,desde:agora()};
+            }
+            if(!troca.abriu){
+                // 3.44.2: abre Servidor por clique fisico (Menu -> Servidor), sem ARC_SERVIDORES.abrir().
+                const srvBtn=[...doc.querySelectorAll('.rtp-servidor')].find(b=>vis(b));
+                if(srvBtn){troca.abriu=true;VTAHK.clique(srvBtn);return 'aguardando';}
+                if(!troca.menu){
+                    const menu=doc.querySelector('button.rtp-menu');
+                    if(vis(menu)){troca.menu=true;VTAHK.clique(menu);}
+                }
+                return 'aguardando';
             }
             if(agora()-troca.desde>14000 || atual!==troca.origem)return fim('indisponivel');
             if(troca.enviada)return 'aguardando';
@@ -697,11 +705,6 @@
                 const profissao=[...doc.querySelectorAll('button.rtp-prof')].find(vis) || botao(/^Profissões$/i);
                 if(profissao && !profissao.disabled){VTAHK.clique(profissao);abriuEm=agora();abertura='aguardando painel Profissões';return;}
                 const menu=[...doc.querySelectorAll('button.rtp-menu')].find(vis) || botao(/^Menu(?: \(Esc\))?$/i);
-                if(typeof jogo?.ARC_PROF?.abrir==='function'){
-                    const caixa=doc.querySelector('#rtpMenu');
-                    if(vis(caixa) && !caixa.classList.contains('rml-sai') && menu)VTAHK.clique(menu);
-                    jogo.ARC_PROF.abrir('min');abriuEm=agora();abertura='aguardando dados da Mineração';return;
-                }
                 if(vis(doc.querySelector('#rtpMenu'))){abertura='menu aberto, mas Profissões não está disponível';return;}
                 if(menu && !menu.disabled){VTAHK.clique(menu);abriuEm=agora();abertura='aguardando botão Profissões no menu';return;}
                 abertura='não encontrei o botão Menu nem a abertura de Profissões';

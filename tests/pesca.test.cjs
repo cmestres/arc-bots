@@ -7,8 +7,13 @@ function ambiente() {
     let ligado = true, ativo = false, agora = 10000, acao = '', nota = 'Pronto — lance de novo';
     const acoes = [], paradas = [];
     const elementos = new Map();
-    const elemento = (texto = '') => ({ textContent: texto, offsetParent: {}, click() { this.clicks = (this.clicks || 0) + 1; } });
-    elementos.set('#pescaHud .ph-acao', elemento()); elementos.set('#pescaHud .ph-nota', elemento());
+    const elemento = (texto = '') => ({ textContent: texto, offsetParent: {}, disabled: false, click() { this.clicks = (this.clicks || 0) + 1; } });
+    const acaoEl = elemento();
+    acaoEl.click = () => { acoes.push({ tipo: 'acao' }); };
+    const sairEl = elemento();
+    sairEl.click = () => { ativo = false; paradas.push('parou'); };
+    elementos.set('#pescaHud .ph-acao', acaoEl); elementos.set('#pescaHud .ph-nota', elemento());
+    elementos.set('#pescaHud .ph-sair', sairEl);
     const isca10 = elemento('10x');
     let iscaAtiva = true;
     isca10.disabled = false;
@@ -21,25 +26,30 @@ function ambiente() {
     const doc = {
         querySelector(sel) {
             if (sel === '#vtCampo') return frame;
-            if (sel === '#pescaHud .ph-acao') return { textContent: acao };
-            if (sel === '#pescaHud .ph-nota') return { textContent: nota };
+            if (sel === '#pescaHud .ph-acao') { acaoEl.textContent = acao; return acaoEl; }
+            if (sel === '#pescaHud .ph-nota') { const n = elementos.get('#pescaHud .ph-nota'); n.textContent = nota; return n; }
             return elementos.get(sel) || null;
         },
     };
     const mapa = {
         ativa: () => ativo,
         comeca(i, nome) { ativo = true; acoes.push({ tipo: 'comeca', i, nome }); return true; },
-        acao() { acoes.push({ tipo: 'acao' }); },
+        acao() { acoes.push({ tipo: 'stub-acao' }); },
         para(motivo) { ativo = false; paradas.push(motivo); },
     };
+    // 3.44.2: o motor inicia clicando fisicamente no alvo do pesqueiro (cliqueMundo); o jogo
+    // leva o heroi e chama o comeca interno. A simulacao reproduz isso no mock da ponte.
+    const vtaAnterior = global.VTAHK;
+    global.VTAHK = { ...vtaAnterior, cliqueMundo(win, x, y) { const i = x === 300 ? 1 : 0; mapa.comeca(i, i ? 'B' : 'A'); return Promise.resolve(true); } };
+    const restaurarVTAHK = () => { global.VTAHK = vtaAnterior; };
     const runtime = {
         core: { prepararPesca: () => true }, cfg: {},
         prepararColeta: () => true, prepararModo: () => true, buildNecessaria: () => 2,
         canAct: () => ligado, status() {}, pausar() { ligado = false; }, log() {},
     };
     const motor = criarPesca({ runtime, doc, getMapa: () => mapa, getVT: () => vt,
-        getSala: () => ({ pesqueiros: [{ nome: 'A' }, { nome: 'B' }] }), now: () => agora });
-    return { motor, mapa, vt, acoes, paradas, runtime, isca10,
+        getSala: () => ({ pesqueiros: [{ nome: 'A', alvo: [100, 200] }, { nome: 'B', alvo: [300, 400] }] }), now: () => agora });
+    return { motor, mapa, vt, acoes, paradas, runtime, isca10, restaurarVTAHK,
         setAcao(v) { acao = v; }, setNota(v) { nota = v; }, avancar(ms) { agora += ms; },
         setIsca10(ativa, disabled = false) { iscaAtiva = ativa; isca10.disabled = disabled; },
         setLigado(v) { ligado = v; }, ativo: () => ativo };
@@ -116,7 +126,7 @@ test('pesca seleciona 10x e não lança enquanto o multiplicador estiver indispo
 test('pausa interrompe a pesca nativa e impede novas ações', () => {
     const h = ambiente(); h.motor.tick();
     h.setLigado(false); h.motor.tick();
-    assert.deepEqual(h.paradas, ['pausado']);
+    assert.deepEqual(h.paradas, ['parou']);
     const antes = h.acoes.length; h.motor.tick();
     assert.equal(h.acoes.length, antes);
 });

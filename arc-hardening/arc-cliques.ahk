@@ -72,11 +72,13 @@ AgoraMs() {
 SoltarTodas() {
     global gPresas
     ok := true
+    ; 3.44.2: so tira da lista a tecla cuja liberacao o SendInput confirmou; a que falhar fica pendente.
     for vk, ativa in gPresas {
-        if (!TeclaFisica(vk, false))
+        if (TeclaFisica(vk, false))
+            gPresas.Delete(vk)
+        else
             ok := false
     }
-    gPresas.Clear()
     return ok
 }
 
@@ -197,7 +199,11 @@ ExecutarComando(corpo) {
                 return false
             ; 3.43.33: tempo de tecla aleatorio entre 35 e 95 ms (um humano nao segura sempre 18 ms)
             Sleep(Random(35, 95))
-            return TeclaFisica(vk, false)
+            if (TeclaFisica(vk, false))
+                return true
+            ; 3.44.2: se o keyup falhar, a tecla fica registrada para L/OnExit soltar depois.
+            gPresas[vk] := true
+            return false
         }
         ; cmd = "D"
         ok := TeclaFisica(vk, true)

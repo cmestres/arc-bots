@@ -161,7 +161,7 @@
     function criarPesca({ runtime, doc, diario, modo = 'pesca', aoParar, getMapa, getVT, getSala, getMinhocas = () => undefined, now = () => Date.now() }) {
         let leitura = null, indice = 1, preparado = false, ultimaEntrada = 0, ultimaAcao = 0, ultimaTrocaIsca = 0, fisgouEm = 0, faseAnterior = '';
         const vazios = new Set();
-        let ultimoLance = 0;
+        let ultimoLance = 0, ultimoCliquePesca = 0;
         let ultimoProgresso = null, ultimaFase = '', zeroDesde = null, checarIscas = 0, quantidade;
         let lancou = false;
         // Deixa a agulha cruzar a faixa inteira uma vez e só puxa a partir da segunda passagem.
@@ -206,15 +206,16 @@
             if (pesca && !pesca.offsetParent) VTAHK.clique(menu);
             else VTAHK.clique(pesca);
         }
+        function sairFisico() {
+            const s = doc.querySelector('#pescaHud .ph-sair');
+            if (s && s.offsetParent && typeof globalThis.VTAHK?.clique === 'function') { VTAHK.clique(s); return true; }
+            return false;
+        }
         function parar() {
             if (modo === 'chefesPesca' && doc.querySelector('#cfmNo')?.offsetParent &&
                 /Enseada dos Pescadores/i.test(doc.querySelector('.mkt-confirm-txt')?.textContent || '')) VTAHK.clique(doc.querySelector('#cfmNo'));
-            // 3.44.0: parar pela HUD da pescaria (clique fisico em "Parar"); API direta so sem HUD/testes.
-            const sair = doc.querySelector('#pescaHud .ph-sair');
-            if (mapa()?.ativa()) {
-                if (sair && sair.offsetParent && globalThis.VTAHK?.clique) VTAHK.clique(sair);
-                else mapa().para('pausado');
-            }
+            // 3.44.2: parar somente pelo botao "Parar" da HUD (clique fisico via AHK); sem API direta.
+            if (mapa()?.ativa()) sairFisico();
             if (modo === 'pesca') vazios.clear();
             ultimoProgresso = zeroDesde = null; lancou = false; checarIscas = 0; ultimaFase = '';
             preparado = false; faseAnterior = ''; leitura = null;
@@ -279,13 +280,22 @@
             indice = ((indice % pesqueiros.length) + pesqueiros.length) % pesqueiros.length;
             if (!mapa()?.ativa()) {
                 const alvo = pesqueiros[indice];
-                if (!mapa()?.comeca(indice, alvo.nome)) return;
-                leitura = null; faseAnterior = ''; ultimaAcao = now(); lancou = false;
-                runtime.status('Pescaria: ' + alvo.nome); return;
+                // 3.44.2: inicia fisicamente clicando no alvo do pesqueiro no canvas do campo;
+                // o proprio jogo leva o heroi ate o pe e chama ARC_VTC.pesca (sem comeca direto).
+                const q = alvo && alvo.alvo;
+                const win = doc.querySelector('#vtCampo')?.contentWindow;
+                if (!q || typeof globalThis.VTAHK?.cliqueMundo !== 'function') return;
+                const t = now();
+                if (t - ultimoCliquePesca >= 2500) {
+                    ultimoCliquePesca = t;
+                    VTAHK.cliqueMundo(win, q[0], q[1]);
+                }
+                runtime.status('Pescaria: indo ao ' + (alvo.nome || 'pesqueiro'));
+                return;
             }
             if (/Você já pescou os peixes daqui/i.test(aviso)) {
                 vazios.add(indice);
-                mapa().para('ponto_vazio');
+                sairFisico();
                 if (vazios.size >= pesqueiros.length) { concluir('Todos os pesqueiros esgotados.', true); return; }
                 do { indice = (indice + 1) % pesqueiros.length; } while (vazios.has(indice));
                 preparado = true; return;
@@ -297,12 +307,12 @@
             runtime.status('Pescaria · ' + nomePesqueiro + ' · ' + (/FISGAR/.test(acao) ? 'fisgando' : /PUXAR/.test(acao) ? 'puxando'
                 : acao.includes('Lançar') ? 'lançando' : 'aguardando mordida'));
             if (acao.includes('Lançar') && !garantirIsca()) { runtime.status('Pescaria: selecionando iscas'); return; }
-            // 3.44.0: Lançar/FISGAR/PUXAR pelo botao .ph-acao da HUD (clique fisico via AHK),
-            // em vez de chamar ARC_PESCA_MAPA.acao() direto. Sem HUD (testes) usa a API.
+            // 3.44.2: Lançar/FISGAR/PUXAR somente pelo botao .ph-acao da HUD (clique fisico via AHK),
+            // sem fallback para ARC_PESCA_MAPA.acao().
             const acaoFisica = () => {
                 const b = doc.querySelector('#pescaHud .ph-acao');
-                if (b && b.offsetParent && !b.disabled && globalThis.VTAHK?.clique) { VTAHK.clique(b); return true; }
-                return mapa().acao() !== false;
+                if (b && b.offsetParent && !b.disabled && typeof globalThis.VTAHK?.clique === 'function') { VTAHK.clique(b); return true; }
+                return false;
             };
             if (acao.includes('FISGAR')) {
                 if (faseAnterior !== 'mordida') { passagens = 0; naFaixa = false; acaoFisica(); fisgouEm = agora; faseAnterior = 'mordida'; }

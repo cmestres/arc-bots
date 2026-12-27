@@ -93,15 +93,23 @@
     });
   }
 
-  // Solta todas as teclas seguradas via AHK (sem exigir foco/ativacao). Usado em pausa, blur,
-  // troca de aba, descarregar pagina e watchdog.
-  function liberarTeclas() {
-    if (!presas.size) return Promise.resolve(true);
-    presas.clear();
+  // 3.44.2: solta as teclas seguradas via AHK sem exigir foco/ativacao. As teclas pendentes
+  // so saem de `presas` depois que o AHK confirma a liberacao (HTTP 2xx); se falhar/timeout,
+  // continuam pendentes para o proximo blur/watchdog/pausa tentar de novo.
+  function liberarTeclas(forcar = false) {
+    if (!presas.size && !forcar) return Promise.resolve(true);
     const t = Date.now();
     if (t - ultimoL < 200) return Promise.resolve(true);
     ultimoL = t;
-    return enviar('L|');
+    const alvo = [...presas];
+    return enviar('L|').then((ok) => {
+      if (ok) {
+        for (const vk of alvo) presas.delete(vk);
+        return true;
+      }
+      ultimoL = 0; // permite nova tentativa imediata no proximo ciclo
+      return false;
+    });
   }
 
   // Converte um ponto em CSS px de qualquer janela/iframe para CSS px do viewport principal.
@@ -285,10 +293,12 @@
     const vk = virtualKey(key, code);
     if (!W || !vk) return Promise.resolve(false);
     // 3.44.0: keyup SEMPRE sai (mesmo sem foco), para nao deixar tecla presa; o AHK solta sem ativar janela.
-    presas.delete(vk);
-    if (!jogoEmFoco() && online === false) return Promise.resolve(false);
+    // 3.44.2: so remove de `presas` quando o AHK confirma a liberacao.
     if (jogoEmFoco() && online !== false) focarFrameJogo();
-    return enviar('U|' + vk + '|' + tituloJogo());
+    return enviar('U|' + vk + '|' + tituloJogo()).then((ok) => {
+      if (ok) presas.delete(vk);
+      return ok;
+    });
   }
 
   // 3.44.0: digita texto como teclado real (SendInput via AHK). Usado em CAPTCHA, chat, preco e coordenadas.
@@ -315,8 +325,13 @@
         .sort((a, b) => b.clientWidth * b.clientHeight - a.clientWidth * a.clientHeight)[0];
       if (!cv) return false;
       const r = cv.getBoundingClientRect();
-      const sx = r.left + r.width / 2 + (x - cam.x) * cam.zoom;
-      const sy = r.top + r.height / 2 + (y - cam.y) * cam.zoom;
+      // 3.44.2: x,y vem na mesma unidade de VT_MP.vaiPara (pixels de dados = interno × ks);
+      // a camera (_cam) usa coordenadas internas (as mesmas de _dbg/heroi). Sem dividir por ks o
+      // clique fisico caia 1,3x longe do alvo.
+      const ks = +(win.VT_MAPA && win.VT_MAPA.ks) || 1;
+      const ix = x / ks, iy = y / ks;
+      const sx = r.left + r.width / 2 + (ix - cam.x) * cam.zoom;
+      const sy = r.top + r.height / 2 + (iy - cam.y) * cam.zoom;
       if (!Number.isFinite(sx) || !Number.isFinite(sy) || sx < 1 || sy < 1 || sx > (win.innerWidth || r.right) - 1 || sy > (win.innerHeight || r.bottom) - 1)
         return false;
       const p = paraTela(pontoNoTopo(win, sx, sy));
@@ -418,7 +433,7 @@
   api.digitar = digitar;
   api.auto = auto;
   api.cliqueMundo = cliqueMundo;
-  api.liberarTeclas = liberarTeclas;
+  api.liberarTeclas = (forcar) => liberarTeclas(!!forcar);
   api.aguardar = aguardar;
   api.focarFrameJogo = focarFrameJogo;
   api.ping = ping;
@@ -434,15 +449,16 @@
     // se o jogo ficar sem foco por mais de um instante (watchdog).
     try {
       if (typeof W.addEventListener === 'function') {
-        W.addEventListener('blur', () => { liberarTeclas(); });
-        W.addEventListener('pagehide', () => { liberarTeclas(); });
-        W.addEventListener('beforeunload', () => { liberarTeclas(); });
+        W.addEventListener('blur', () => { liberarTeclas(true); });
+        W.addEventListener('pagehide', () => { liberarTeclas(true); });
+        W.addEventListener('beforeunload', () => { liberarTeclas(true); });
       }
       if (W.document && typeof W.document.addEventListener === 'function') {
         W.document.addEventListener('visibilitychange', () => {
-          if (W.document.visibilityState !== 'visible') liberarTeclas();
+          if (W.document.visibilityState !== 'visible') liberarTeclas(true);
         });
       }
+      // 3.44.2: watchdog continua tentando enquanto houver tecla pendente sem foco (ou falha anterior).
       setInterval(() => { if (presas.size && !jogoEmFoco()) liberarTeclas(); }, 400);
     } catch (e) {}
   }

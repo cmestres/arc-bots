@@ -476,17 +476,14 @@
                     run.imagensRespondidas.push(imagem.sha256);
                     persistir();
                     const A = globalThis.VTAHK;
-                    if (A && typeof A.clique === 'function' && typeof A.digitar === 'function') {
-                        const okClique = await A.clique(atual.input);
-                        await new Promise((r) => setTimeout(r, 120));
-                        const okTipo = okClique ? await A.digitar(leitura.candidate) : false;
-                        if (!okTipo || String(atual.input.value || '') !== leitura.candidate) {
-                            falharSolver('falha_ponte_captcha'); return;
-                        }
-                    } else {
-                        const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
-                        set.call(atual.input, leitura.candidate);
-                        atual.input.dispatchEvent(new Event('input', { bubbles: true }));
+                    if (!A || typeof A.clique !== 'function' || typeof A.digitar !== 'function') {
+                        falharSolver('ponte_ahk_indisponivel'); return;
+                    }
+                    const okClique = await A.clique(atual.input);
+                    await new Promise((r) => setTimeout(r, 120));
+                    const okTipo = okClique ? await A.digitar(leitura.candidate) : false;
+                    if (!okTipo || String(atual.input.value || '') !== leitura.candidate) {
+                        falharSolver('falha_ponte_captcha'); return;
                     }
                 } catch (e) { falharSolver('erro_ao_enviar_resposta'); }
             },

@@ -398,7 +398,7 @@ test('3.43.34: skill espera o fim da recarga + atraso adaptativo de 0,5–1,2 s;
     for (let i = 1; i < eventos.length; i++) assert.ok(eventos[i].t - eventos[i - 1].t >= 80, JSON.stringify(eventos));
 });
 
-test('3.43.33: skills usam a tecla física de todos os atalhos alocados; clique só como reserva', () => {
+test('3.43.33/3.44.2: skills usam a tecla física de todos os atalhos alocados; sem fallback de clique quando a tecla falha', () => {
     const h = bot(), teclas = [];
     h.context.VTAHK.tecla = (key, code) => { teclas.push([key, code]); };
     h.skills.push(h.el('skill-F1', 'F1'));
@@ -411,12 +411,14 @@ test('3.43.33: skills usam a tecla física de todos os atalhos alocados; clique 
     h.api.usarHabilidades();
     assert.equal(teclas.length, 2, 'F1 não é tecla mapeada');
     assert.ok(h.s.clicks.includes('skill-F1'), 'sem tecla conhecida, clica no botão');
-    // AHK falhou/offline: a tecla física cai no clique do botão (após o fim da recarga + atraso).
+    // 3.44.2: sem fallback sintético quando a tecla física falha (a ponte só tenta a tecla).
     h.skills[0].classList.remove('rcb-recarga'); h.skills[1].classList.add('rcb-recarga'); h.skills[2].classList.add('rcb-recarga');
-    h.context.VTAHK.tecla = (key, code, falha) => { falha?.(); };
+    let tentativas = 0;
+    h.context.VTAHK.tecla = () => { tentativas++; };
     h.s.now += 1300;
-    for (let i = 0; i < 30 && !h.s.clicks.includes('skill-Z'); i++) { h.api.usarHabilidades(); h.s.now += 100; }
-    assert.ok(h.s.clicks.includes('skill-Z'), 'falha da tecla física usa o clique');
+    for (let i = 0; i < 30 && !tentativas; i++) { h.api.usarHabilidades(); h.s.now += 100; }
+    assert.ok(tentativas >= 1, 'tentou a tecla física');
+    assert.ok(!h.s.clicks.includes('skill-Z'), 'não cai em clique sintético quando a tecla falha');
 });
 
 test('cura tem vigia independente de 50 ms e a verificação de skills roda a 100 ms, respeitando a recarga', () => {

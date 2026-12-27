@@ -110,15 +110,23 @@
     });
   }
 
-  // Solta todas as teclas seguradas via AHK (sem exigir foco/ativacao). Usado em pausa, blur,
-  // troca de aba, descarregar pagina e watchdog.
-  function liberarTeclas() {
-    if (!presas.size) return Promise.resolve(true);
-    presas.clear();
+  // 3.44.2: solta as teclas seguradas via AHK sem exigir foco/ativacao. As teclas pendentes
+  // so saem de `presas` depois que o AHK confirma a liberacao (HTTP 2xx); se falhar/timeout,
+  // continuam pendentes para o proximo blur/watchdog/pausa tentar de novo.
+  function liberarTeclas(forcar = false) {
+    if (!presas.size && !forcar) return Promise.resolve(true);
     const t = Date.now();
     if (t - ultimoL < 200) return Promise.resolve(true);
     ultimoL = t;
-    return enviar('L|');
+    const alvo = [...presas];
+    return enviar('L|').then((ok) => {
+      if (ok) {
+        for (const vk of alvo) presas.delete(vk);
+        return true;
+      }
+      ultimoL = 0; // permite nova tentativa imediata no proximo ciclo
+      return false;
+    });
   }
 
   // Converte um ponto em CSS px de qualquer janela/iframe para CSS px do viewport principal.
@@ -302,10 +310,12 @@
     const vk = virtualKey(key, code);
     if (!W || !vk) return Promise.resolve(false);
     // 3.44.0: keyup SEMPRE sai (mesmo sem foco), para nao deixar tecla presa; o AHK solta sem ativar janela.
-    presas.delete(vk);
-    if (!jogoEmFoco() && online === false) return Promise.resolve(false);
+    // 3.44.2: so remove de `presas` quando o AHK confirma a liberacao.
     if (jogoEmFoco() && online !== false) focarFrameJogo();
-    return enviar('U|' + vk + '|' + tituloJogo());
+    return enviar('U|' + vk + '|' + tituloJogo()).then((ok) => {
+      if (ok) presas.delete(vk);
+      return ok;
+    });
   }
 
   // 3.44.0: digita texto como teclado real (SendInput via AHK). Usado em CAPTCHA, chat, preco e coordenadas.
@@ -332,8 +342,13 @@
         .sort((a, b) => b.clientWidth * b.clientHeight - a.clientWidth * a.clientHeight)[0];
       if (!cv) return false;
       const r = cv.getBoundingClientRect();
-      const sx = r.left + r.width / 2 + (x - cam.x) * cam.zoom;
-      const sy = r.top + r.height / 2 + (y - cam.y) * cam.zoom;
+      // 3.44.2: x,y vem na mesma unidade de VT_MP.vaiPara (pixels de dados = interno × ks);
+      // a camera (_cam) usa coordenadas internas (as mesmas de _dbg/heroi). Sem dividir por ks o
+      // clique fisico caia 1,3x longe do alvo.
+      const ks = +(win.VT_MAPA && win.VT_MAPA.ks) || 1;
+      const ix = x / ks, iy = y / ks;
+      const sx = r.left + r.width / 2 + (ix - cam.x) * cam.zoom;
+      const sy = r.top + r.height / 2 + (iy - cam.y) * cam.zoom;
       if (!Number.isFinite(sx) || !Number.isFinite(sy) || sx < 1 || sy < 1 || sx > (win.innerWidth || r.right) - 1 || sy > (win.innerHeight || r.bottom) - 1)
         return false;
       const p = paraTela(pontoNoTopo(win, sx, sy));
@@ -435,7 +450,7 @@
   api.digitar = digitar;
   api.auto = auto;
   api.cliqueMundo = cliqueMundo;
-  api.liberarTeclas = liberarTeclas;
+  api.liberarTeclas = (forcar) => liberarTeclas(!!forcar);
   api.aguardar = aguardar;
   api.focarFrameJogo = focarFrameJogo;
   api.ping = ping;
@@ -451,15 +466,16 @@
     // se o jogo ficar sem foco por mais de um instante (watchdog).
     try {
       if (typeof W.addEventListener === 'function') {
-        W.addEventListener('blur', () => { liberarTeclas(); });
-        W.addEventListener('pagehide', () => { liberarTeclas(); });
-        W.addEventListener('beforeunload', () => { liberarTeclas(); });
+        W.addEventListener('blur', () => { liberarTeclas(true); });
+        W.addEventListener('pagehide', () => { liberarTeclas(true); });
+        W.addEventListener('beforeunload', () => { liberarTeclas(true); });
       }
       if (W.document && typeof W.document.addEventListener === 'function') {
         W.document.addEventListener('visibilitychange', () => {
-          if (W.document.visibilityState !== 'visible') liberarTeclas();
+          if (W.document.visibilityState !== 'visible') liberarTeclas(true);
         });
       }
+      // 3.44.2: watchdog continua tentando enquanto houver tecla pendente sem foco (ou falha anterior).
       setInterval(() => { if (presas.size && !jogoEmFoco()) liberarTeclas(); }, 400);
     } catch (e) {}
   }
@@ -903,14 +919,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         const proxima = {};
         const livre = (k) => agora() >= (proxima[k] || 0);
         const usar = (k, el) => { clicar(el); proxima[k] = agora() + 700 + Math.random() * 500; };
-        const clicar = (el) => {
-            const sintetico = () => {
-                const o = { bubbles: true, cancelable: true, pointerId: 1, isPrimary: true, button: 0 };
-                for (const t of ['pointerdown', 'mousedown', 'pointerup', 'mouseup']) el.dispatchEvent(t.startsWith('pointer') ? new root.PointerEvent(t, o) : new root.MouseEvent(t, o));
-                el.click();
-            };
-            VTAHK.clique(el, sintetico);
-        };
+        const clicar = (el) => { if (typeof globalThis.VTAHK?.clique === 'function') VTAHK.clique(el); };
         const pronta = (b) => b && !b.disabled && !b.classList.contains('zero') && !b.classList.contains('rcb-recarga');
         const teclas = (s) => String(s || '').split(',').map(x => x.trim().toUpperCase()).filter(Boolean);
         let skillI = 0, autoNosso = false;
@@ -943,13 +952,11 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                     if (ordem.length) { skillI = (skillI + 1) % ordem.length; usar('skill', barra.get(ordem[skillI])); }
                 } else if (a === 'auto:on' && pode('auto', 1500)) {
                     if (typeof globalThis.VTAHK?.auto === 'function') globalThis.VTAHK.auto(f?.VT_MP, true);
-                    else try { f.VT_MP.auto(true); } catch (_) {}
                     autoNosso = true;
                 }
                 // Só desliga o Automático que a própria ajuda ligou.
                 else if (a === 'auto:off' && autoNosso && pode('auto', 1500)) {
                     if (typeof globalThis.VTAHK?.auto === 'function') globalThis.VTAHK.auto(f?.VT_MP, false);
-                    else try { f.VT_MP.auto(false); } catch (_) {}
                     autoNosso = false;
                 }
             }
@@ -2011,16 +2018,8 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     function clicar(el) {
         // 3.38.0: botões de fechar continuam valendo com o bot desligado, para não deixar Magnus, Fox ou Valtor abertos.
         if (RT && !cfg.ligado && !el?.matches?.('.up-city-close, .riv-x, .wb-x')) return false;
-        if (!el) return false;
-        const sintetico = () => {
-            const o = { bubbles: true, cancelable: true, pointerId: 1, isPrimary: true, button: 0 };
-            el.dispatchEvent(new PointerEvent('pointerdown', o));
-            el.dispatchEvent(new MouseEvent('mousedown', o));
-            el.dispatchEvent(new PointerEvent('pointerup', o));
-            el.dispatchEvent(new MouseEvent('mouseup', o));
-            el.click();
-        };
-        VTAHK.clique(el, sintetico);
+        if (!el || typeof globalThis.VTAHK?.clique !== 'function') return false;
+        VTAHK.clique(el);
         return true;
     }
 
@@ -2301,7 +2300,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             if (agora < s.prontoEm) continue;
             if (!pode('sk-' + tecla, SKILL_GAP_MS)) continue;
             const t = teclaDaBarra(tecla);
-            if (t && typeof VTAHK?.tecla === 'function') VTAHK.tecla(t.key, t.code, () => clicar(b));
+            if (t && typeof globalThis.VTAHK?.tecla === 'function') VTAHK.tecla(t.key, t.code);
             else clicar(b);
             s.castAt = agora; s.delay = sorteiaAtrasoSkill();
             proximaTeclaEm = agora + Math.round(sorteia(GAP_TECLAS.min, GAP_TECLAS.max));
@@ -3026,10 +3025,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     async function cuidarDosOvos() {
         if (!cfg.ovos || !manutencaoPermitida()) return false;
         const vis = (e) => { if (!e) return false; const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
-        const tecla = (k, c) => {
-            const sintetico = () => { for (const ty of ['keydown', 'keyup']) document.dispatchEvent(new KeyboardEvent(ty, { key: k, code: c, keyCode: k.toUpperCase().charCodeAt(0), bubbles: true })); };
-            VTAHK.tecla(k, c, sintetico);
-        };
+        const tecla = (k, c) => { if (typeof globalThis.VTAHK?.tecla === 'function') VTAHK.tecla(k, c); };
         const permitido = () => cfg.ovos && manutencaoPermitida() &&
             !todos('button').some((b) => visivel(b) && /^Lutar agora$/i.test(txt(b)) && !painel.contains(b));
         const painelOvos = () => document.querySelector('.rst-corpo.rst-ovos');
@@ -3516,16 +3512,13 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         if (it.cat === 'A') return lend ? cfg.precoALend : cfg.precoA;
         return lend ? cfg.precoBLend : cfg.precoB;
     }
-    // 3.44.0: preco digitado com clique + teclado fisico (AHK); valor direto so sem VTAHK (testes).
+    // 3.44.0: preco digitado com clique + teclado fisico (AHK). Sem fallback direto de valor.
     const setValor = async (inp, v, espera = ms => new Promise(r => setTimeout(r, ms))) => {
-        if (typeof VTAHK !== 'undefined' && typeof VTAHK.digitar === 'function') {
-            VTAHK.clique(inp); await espera(120); await VTAHK.digitar(String(v)); await espera(100);
-            return;
-        }
-        const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
-        inp.focus(); set.call(inp, String(v));
-        inp.dispatchEvent(new Event('input', { bubbles: true }));
-        inp.dispatchEvent(new Event('change', { bubbles: true }));
+        if (typeof globalThis.VTAHK?.clique !== 'function' || typeof globalThis.VTAHK?.digitar !== 'function') return false;
+        const okClique = await VTAHK.clique(inp); await espera(120);
+        const okTipo = okClique === false ? false : await VTAHK.digitar(String(v));
+        await espera(100);
+        return okTipo !== false;
     };
     async function abrirServico(svc) {
         const fechar = document.querySelector('.up-city-close');
@@ -4534,6 +4527,14 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     function pararOndasParaAtividade(atividade) {
         const st = lerCac();
         if (st.chefe) return false;
+        // 3.44.3: resultado "Caçada encerrada" aberto (hunt-solto) nao e Caçada ativa; fecha a janela
+        // e libera a coleta. Antes o bot clicava "Parar" repetidamente e ficava preso na Pescaria.
+        if (st.encerrada) {
+            const x = document.querySelector('#panelHunt.hunt-solto .hs-x') || document.querySelector('.up-city-close');
+            if (x && visivel(x)) clicar(x);
+            else { const voltar = todos('#panelHunt button').find(b => visivel(b) && /Voltar ao mapa/i.test(txtC(b))); if (voltar) clicar(voltar); }
+            return true;
+        }
         const box = document.getElementById('cfmBox');
         if (visivel(box)) {
             if (/(parar|encerrar|interromper)\s+(?:a\s+)?caçada/i.test(txtC(box))) {
@@ -6700,20 +6701,16 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
     // 3.43.19: em Chefes + Upar a janela "Combate ao Chefe" fica aberta no campo e cobre os atalhos de pontos.
     // Se o atalho está coberto, dispara o clique direto nele; a ficha abre por cima (z 4640 > 950).
     function abrirAtalho(el){
-        if(!el)return false;
-        if(typeof el.click==='function'){
+        if(!el||typeof globalThis.VTAHK?.clique!=='function')return false;
+        try{
             const r=el.getBoundingClientRect?.();
             const topo=r&&r.width>0&&r.height>0&&typeof document.elementFromPoint==='function'
                 ? document.elementFromPoint(r.left+r.width/2,r.top+r.height/2):null;
             if(topo&&topo!==el&&!el.contains(topo)){
-                // 3.43.63: em vez de click() sintético (real:0 no log do jogo), libera o overlay por um instante e clica fisicamente.
-                if(typeof VTAHK?.clique==='function'){
-                    try{topo.style.pointerEvents='none';setTimeout(()=>{if(topo.style.pointerEvents==='none')topo.style.pointerEvents='';},280);}catch(_){}
-                    VTAHK.clique(el);return true;
-                }
-                el.click();return true;
+                topo.style.pointerEvents='none';
+                setTimeout(()=>{if(topo.style.pointerEvents==='none')topo.style.pointerEvents='';},280);
             }
-        }
+        }catch(_){}
         VTAHK.clique(el);return true;
     }
     function atributo(int,vel){
@@ -6927,6 +6924,15 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
     // ===================== 3.43.44: BARRA DE SKILLS (preset, conferência e ajuste automático) =====================
     const BARRA_PREFS_KEY='arcBarraCfgV1';
     function lerPrefsBarra(){try{return Object.assign({auto:true,ligar:true,objetivo:'auto'},JSON.parse(localStorage.getItem(BARRA_PREFS_KEY)||'{}'));}catch{return{auto:true,ligar:true,objetivo:'auto'};}}
+    // 3.44.3: migracao unica — antes, aplicar preset na aba Builds salvava o objetivo (ex.: dg) como
+    // preferencia global da barra e o Upar acabava reorganizando a barra para DG ao iniciar.
+    try{
+        if(typeof localStorage!=='undefined' && !localStorage.getItem('arcBarraCfgAutoV1')){
+            const p=lerPrefsBarra();
+            if(p.objetivo!=='auto'){ p.objetivo='auto'; localStorage.setItem(BARRA_PREFS_KEY,JSON.stringify(p)); }
+            localStorage.setItem('arcBarraCfgAutoV1','1');
+        }
+    }catch(_){}
     function salvarPrefsBarra(p){try{const v=Object.assign(lerPrefsBarra(),p);localStorage.setItem(BARRA_PREFS_KEY,JSON.stringify(v));return v;}catch{return lerPrefsBarra();}}
     function teclasBarra(){
         const chaves=['4','5','6','7','Q','E','Z','X'];
@@ -7037,16 +7043,9 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
         const igual=atual.length===recomendada.length&&atual.every((id,i)=>id===recomendada[i]);
         let aplicada=false;
         if(!igual&&auto){
+            // 3.44.2: somente pela ponte AHK na HUD; sem setVtBarra direto nem fallback.
             if(typeof globalThis.VTAHK?.clique==='function'&&typeof document!=='undefined'&&document.querySelectorAll?.('button.rcb-sk').length){
                 try{aplicada=await aplicarBarraFisica(recomendada);}catch(e){aplicada=false;}
-            }else{
-                // fallback antigo somente sem a ponte/sem HUD (testes e execucao avulsa sem AHK)
-                try{
-                    if(!AC?.setVtBarra)return {ok:false,erro:'ficha do jogo indisponível',aplicada:false,texto:'Barra de skills: ficha do jogo indisponível.'};
-                    for(let i=0;i<8;i++)AC.setVtBarra(i,null);
-                    barraInterna(recomendada).forEach((id,i)=>{if(id)AC.setVtBarra(i,id);});
-                    aplicada=true;
-                }catch(e){}
             }
         }
         const agora=barraVisual(AC).filter(Boolean);
@@ -7443,16 +7442,8 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
         return acionar(el);
     }
     function acionar(el) {
-        if (!el) return false;
-        const sintetico = () => {
-            const o = { bubbles: true, cancelable: true, pointerId: 1, isPrimary: true, button: 0 };
-            el.dispatchEvent(new PointerEvent('pointerdown', o));
-            el.dispatchEvent(new MouseEvent('mousedown', o));
-            el.dispatchEvent(new PointerEvent('pointerup', o));
-            el.dispatchEvent(new MouseEvent('mouseup', o));
-            el.click();
-        };
-        VTAHK.clique(el, sintetico);
+        if (!el || typeof globalThis.VTAHK?.clique !== 'function') return false;
+        VTAHK.clique(el);
         return true;
     }
 
@@ -7691,6 +7682,9 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
         }
         const mapa = document.getElementById('rmpOverlay');
         if (mapa && getComputedStyle(mapa).display !== 'none') { const x = mapa.querySelector('.rmp-x'); if (x) { VTAHK.clique(x); return true; } }
+        // 3.44.4: Mapa-Múndi da Caçada (#panelMapa) aberto por engano cobre o mapa e trava o teleporte.
+        const mapaCac = document.getElementById('panelMapa');
+        if (visivel(mapaCac)) { const voltar = mapaCac.querySelector('#btnHuntBackCity'); if (visivel(voltar)) { VTAHK.clique(voltar); return true; } }
         const ranking = document.getElementById('rrkOverlay');
         if (ranking && !ranking.hidden) { const x = ranking.querySelector('.rrk-x'); if (x) { VTAHK.clique(x); return true; } }
         const conq = document.getElementById('rcqWin');
@@ -7862,8 +7856,7 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
         pausaAuto = true;
         // 3.44.0: Automatico liga/desliga pela tecla fisica (F via AHK), nao por VT_MP.auto() direto.
         const autoFisico = (ligar) => {
-            if (typeof VTAHK !== 'undefined' && typeof VTAHK.auto === 'function') { VTAHK.auto(V, !!ligar); return; }
-            try { V.auto(!!ligar); } catch (_) {}
+            if (typeof VTAHK !== 'undefined' && typeof VTAHK.auto === 'function') VTAHK.auto(V, !!ligar);
         };
         if (distancia > 18) {
             if (V._dbg?.().auto) autoFisico(false);
@@ -7871,7 +7864,6 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
                 const k = +dadosDoMapa()?.ks || 1.3;
                 // 3.44.0: vai ate o bau por clique fisico no chao (ponte AHK), nao por VT_MP.vaiPara() direto.
                 if (typeof VTAHK !== 'undefined' && typeof VTAHK.cliqueMundo === 'function') VTAHK.cliqueMundo(W, ultimoChefeMapa.x * k, ultimoChefeMapa.y * k);
-                else V.vaiPara(ultimoChefeMapa.x * k, ultimoChefeMapa.y * k);
             }
             status('indo ao baú do chefe de mapa');
         } else {
@@ -7924,16 +7916,7 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
         const x = Math.round(w / 2 + Math.cos(direcao) * raio), y = Math.round(h / 2 + Math.sin(direcao) * raio);
         const alvo = d.elementFromPoint(x, y);
         if (!alvo) return false;
-        const sintetico = () => {
-            const o = { bubbles: true, cancelable: true, clientX: x, clientY: y, pointerId: 1, isPrimary: true, button: 0, buttons: 1, view: W };
-            alvo.dispatchEvent(new W.PointerEvent('pointerdown', o));
-            alvo.dispatchEvent(new W.MouseEvent('mousedown', o));
-            const o2 = Object.assign({}, o, { buttons: 0 });
-            alvo.dispatchEvent(new W.PointerEvent('pointerup', o2));
-            alvo.dispatchEvent(new W.MouseEvent('mouseup', o2));
-            alvo.dispatchEvent(new W.MouseEvent('click', o2));
-        };
-        VTAHK.cliquePonto(W, x, y, sintetico);
+        if (typeof globalThis.VTAHK?.cliquePonto === 'function') VTAHK.cliquePonto(W, x, y);
         return true;
     }
 
@@ -8026,16 +8009,13 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
         if (!ov || getComputedStyle(ov).display === 'none') { clicar(document.querySelector('.rmp-ob[title="Mapa (M)"]')); await espera(700); }
         const ins = Array.from(document.querySelectorAll('#rmpOverlay input.rmp-cin'));
         if (ins.length < 2) throw new Error('não achei o campo de coordenada do mapa');
-        // 3.44.0: preenche os campos com clique + digitacao fisica (AHK); valor direto so sem VTAHK.
+        // 3.44.0: preenche os campos com clique + digitacao fisica (AHK), sem fallback direto.
         const preencher = async (inp, v) => {
-            if (typeof VTAHK !== 'undefined' && typeof VTAHK.digitar === 'function') {
-                VTAHK.clique(inp); await espera(120); await VTAHK.digitar(String(v)); await espera(80);
-                return;
-            }
-            const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
-            inp.focus(); set.call(inp, String(v));
-            inp.dispatchEvent(new InputEvent('input', { bubbles: true, data: String(v), inputType: 'insertText' }));
-            inp.dispatchEvent(new Event('change', { bubbles: true }));
+            if (typeof globalThis.VTAHK?.clique !== 'function' || typeof globalThis.VTAHK?.digitar !== 'function') throw new Error('ponte AHK indisponível para digitar coordenadas');
+            const okClique = await VTAHK.clique(inp); await espera(120);
+            const okTipo = okClique === false ? false : await VTAHK.digitar(String(v));
+            await espera(80);
+            if (okTipo === false) throw new Error('não consegui digitar a coordenada');
         };
         for (const [inp, v] of [[ins[0], x], [ins[1], y]]) await preencher(inp, v);
         await espera(200);
@@ -8205,7 +8185,7 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
                 alvo = slots.filter((b) => !desejadas.includes(skillDoBotao(b)))
                     .sort((a, b) => PRIORIDADE_BARRA.indexOf(skillDoBotao(b)) - PRIORIDADE_BARRA.indexOf(skillDoBotao(a)))[0];
                 if (!alvo) break;
-                VTAHK.menuContexto(alvo, () => alvo.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 })));
+                VTAHK.menuContexto(alvo);
                 await espera(400);
                 const tira = document.querySelector('.rcbp-tira');
                 if (!tira) break;
@@ -8229,8 +8209,7 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
         if (!cfg.ovos) return false;
         const vis = (e) => { if (!e) return false; const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
         const tecla = (k, c) => {
-            const sintetico = () => { for (const ty of ['keydown', 'keyup']) document.dispatchEvent(new KeyboardEvent(ty, { key: k, code: c, keyCode: k.toUpperCase().charCodeAt(0), bubbles: true })); };
-            VTAHK.tecla(k, c, sintetico);
+            if (typeof globalThis.VTAHK?.tecla === 'function') VTAHK.tecla(k, c);
         };
         try {
             if (!vis(document.querySelector('.svc-row[data-svc="fox"]'))) {
@@ -8498,18 +8477,18 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
     async function resgatarConquistas() {
         const pagina = typeof unsafeWindow !== 'undefined' ? unsafeWindow : (typeof window !== 'undefined' ? window : globalThis);
         const conq = pagina.ARC_CONQ;
-        if (!conq || typeof conq.abrir !== 'function') return false;
+        if (!conq) return false;
         if (typeof conq.prontas === 'function') { let n = NaN; try { n = Number(conq.prontas()); } catch (e) {} if (Number.isFinite(n) && n <= 0) return false; }
         const ouro0 = ouro();
         // 3.44.0: abre Conquistas por cliques fisicos (Menu -> Conquistas), sem conq.abrir() direto.
         const btnConq = () => document.querySelector('.rtp-conquistas');
         if (!visivel(btnConq())) {
-            const menu = todos('button.rtp-menu').find(visivel) || document.querySelector('button.rtp-menu');
+            const menu = Array.from(document.querySelectorAll('button.rtp-menu')).find(visivel) || document.querySelector('button.rtp-menu');
             if (menu) { clicar(menu); await espera(500); }
         }
         const bc = btnConq();
-        if (!bc || !visivel(bc)) { try { conq.abrir(); } catch (e) { return false; } }
-        else { clicar(bc); }
+        if (!bc || !visivel(bc)) { const xm = document.querySelector('#rtpMenu .rml-x'); if (visivel(xm)) clicar(xm); return false; }
+        clicar(bc);
         await espera(700);
         const win = document.getElementById('rcqWin');
         if (!win || win.hidden) { const xm = document.querySelector('#rtpMenu .rml-x'); if (visivel(xm)) clicar(xm); return false; }
@@ -8620,14 +8599,75 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
     const abrirAchar=()=>{
         const b=Array.from(document.querySelectorAll('.rgp-bt-achar')).find(visivel);
         if(b){clicar(b);return true;}
-        try{jogoUp().ARC_RGP_ACHAR?.abrir?.();return true;}catch(_){return false;}
+        return false;
     };
     const fecharAchar=()=>{
         const x=quadro()?.querySelector('.rgp-win-x');
         if(visivel(x)){clicar(x);return true;}
-        try{jogoUp().ARC_RGP_ACHAR?.fechar?.();}catch(_){}
         return false;
     };
+    // 3.44.2: convidar e expulsar pela interface do jogo (clique + digitacao fisica), sem API direta.
+    const titBtn=b=>String(b?.title||b?.innerText||'').replace(/\s+/g,' ').trim();
+    async function convidarFisico(nick){
+        let w=document.querySelector('#rgpConvite');
+        if(!visivel(w)){
+            const criar=Array.from(document.querySelectorAll('.rgp-a-criar')).find(visivel);
+            if(!criar)return false;
+            clicar(criar);await espera(600);
+            w=document.querySelector('#rgpConvite');
+        }
+        if(!visivel(w))return false;
+        const inp=Array.from(w.querySelectorAll('input')).find(visivel);
+        if(!inp)return false;
+        clicar(inp);await espera(150);
+        if(typeof globalThis.VTAHK?.digitar==='function')await VTAHK.digitar(nick); else return false;
+        await espera(120);
+        const conv=Array.from(w.querySelectorAll('button')).find(b=>visivel(b)&&/^convidar$/i.test(txt(b))&&!b.closest('.rgp-lista'));
+        if(!conv)return false;
+        clicar(conv);await espera(500);
+        const x=w.querySelector('.rgp-win-x');if(visivel(x))clicar(x);
+        return true;
+    }
+    async function selecionarOpcaoFisica(sel,valor){
+        if(!sel||typeof globalThis.VTAHK?.clique!=='function'||typeof globalThis.VTAHK?.tecla!=='function')return false;
+        const opts=Array.from(sel.options||[]);
+        const idx=opts.findIndex(o=>o.value===valor);
+        if(idx<0)return false;
+        if(sel.value===valor)return true;
+        await VTAHK.clique(sel);await espera(150);
+        await VTAHK.tecla('Home','Home');
+        for(let i=0;i<idx;i++)await VTAHK.tecla('ArrowDown','ArrowDown');
+        await VTAHK.tecla('Enter','Enter');
+        await espera(150);
+        return sel.value===valor;
+    }
+    async function digitarEmFisico(inp,texto){
+        if(!inp||typeof globalThis.VTAHK?.clique!=='function'||typeof globalThis.VTAHK?.digitar!=='function')return false;
+        const ok=await VTAHK.clique(inp);await espera(120);
+        if(ok===false)return false;
+        const ok2=await VTAHK.digitar(String(texto));await espera(100);
+        return ok2!==false;
+    }
+    async function expulsarFisico(nick){
+        let w=document.querySelector('#rgpGerir');
+        if(!visivel(w)){
+            const gerir=Array.from(document.querySelectorAll('.rgp-bt-gerir')).find(visivel);
+            if(!gerir)return false;
+            clicar(gerir);await espera(600);
+            w=document.querySelector('#rgpGerir');
+        }
+        if(!visivel(w))return false;
+        const alvoNick=String(nick||'').trim().toLowerCase();
+        const btns=Array.from(w.querySelectorAll('button')).filter(visivel);
+        const b=btns.find(x=>{const t=titBtn(x).toLowerCase();return t==='expulsar '+alvoNick||(t.startsWith('expulsar')&&t.includes(alvoNick));});
+        if(!b){const x=w.querySelector('.rgp-win-x');if(visivel(x))clicar(x);return false;}
+        clicar(b);await espera(500);
+        const box=document.getElementById('cfmBox');
+        const sim=box?.querySelector('#cfmYes');
+        if(visivel(sim)&&/expulsar/i.test(txt(box))){clicar(sim);await espera(800);}
+        const x=w.querySelector('.rgp-win-x');if(visivel(x))clicar(x);
+        return true;
+    }
     // 3.44.0: sair do grupo por clique fisico no botao do jogo + confirmacao; null = sem botao (cai na API).
     async function sairDoGrupoFisico(){
         const b=Array.from(document.querySelectorAll('.rgp-bt-sair,#hudGrupoLeave')).find(visivel);
@@ -8652,8 +8692,7 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
     function protegerGrupoFixo(){return membrosPtFixa().length>0;}
     const terceirosOfflineDesde=new Map();
     async function limparTerceirosOffline(){
-        const api=G();
-        if(!ptFixaAtiva()||!souLider()||!protegerGrupoFixo()||!api?.kick){terceirosOfflineDesde.clear();return false;}
+        if(!ptFixaAtiva()||!souLider()||!protegerGrupoFixo()||!document.querySelector('.rgp-bt-gerir')){terceirosOfflineDesde.clear();return false;}
         const agora=Date.now(),eu=chaveUp(),terceiros=membros().filter(x=>x.nick&&x.nick!==eu&&!PT_FIXA.includes(x.nick));
         const nomes=new Set(terceiros.map(x=>x.nick));
         for(const nick of terceirosOfflineDesde.keys())if(!nomes.has(nick))terceirosOfflineDesde.delete(nick);
@@ -8662,8 +8701,8 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
             if(!terceirosOfflineDesde.has(x.nick)){terceirosOfflineDesde.set(x.nick,agora);continue;}
             if(agora-terceirosOfflineDesde.get(x.nick)<30000||!pode('kick-fixa:'+x.nick,60000))continue;
             try{
-                const resultado=await api.kick(x.nick);
-                if(resultado?.ok===false){log('PT fixa · o jogo recusou remover '+x.nick);return false;}
+                const ok=await expulsarFisico(x.nick);
+                if(!ok){log('PT fixa · não consegui remover '+x.nick+' pela interface');return false;}
                 terceirosOfflineDesde.delete(x.nick);log('PT fixa · '+x.nick+' removido após 30 s offline');return true;
             }catch(e){log('PT fixa · erro ao remover '+x.nick+' · '+e.message);return false;}
         }
@@ -8691,9 +8730,9 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
             if(!select||!botao||botao.disabled||!atual())return false;
             const alvo=mapaAlvoPtFixa(nv);if(!alvo)return false;
             const nativo=(jogoUp().MAP_LEVELS||[]).find(x=>x.name===alvo[1]&&+x.min===alvo[2]);
-            select.value=nativo?'map:'+nativo.id:'campo';
-            if(typeof Event==='function')select.dispatchEvent?.(new Event('change',{bubbles:true}));
-            if(input){input.value='PT fixa';if(typeof Event==='function')input.dispatchEvent?.(new Event('input',{bubbles:true}));}
+            // 3.44.2: anuncio preenchido com selecao/teclado fisicos (sem value/dispatchEvent direto).
+            if(!(await selecionarOpcaoFisica(select,nativo?'map:'+nativo.id:'campo')))return false;
+            if(input && !(await digitarEmFisico(input,'PT fixa')))return false;
             if(!atual())return false;
             clicar(botao);proximoAnuncioFixo=Date.now()+600000;
             log('PT fixa · anúncio solicitado para '+alvo[1]+' · '+membros().length+'/'+max);return true;
@@ -8981,10 +9020,14 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
         if(solo&&melhor?.outroServ)return trocarServidor(melhor,valido);
         if(solo){
             if(ptFixaAtiva())return false;
-            if(!opcaoUp('criarGrupo')||!pode('convites-perto',180000)||!G().invite)return false;
+            if(!opcaoUp('criarGrupo')||!pode('convites-perto',180000)||!document.querySelector('.rgp-a-criar'))return false;
             const x=perto().map(u=>({nick:u.nick,level:jogoUp().ARC_PLAZA.unit?.(u.nick)?.p?.level||u.level})).filter(u=>u.nick&&u.nick!==G().you()&&u.level>=m[2]&&u.level<=m[3]&&Math.abs(nv-u.level)<=20)
                 .sort((a,b)=>Math.abs(nv-a.level)-Math.abs(nv-b.level)).find(u=>pode('convidado:'+u.nick,1200000));
-            if(x&&valido()){G().invite(x.nick);log('Grupo · convidei '+x.nick+' no campo');return true;}
+            if(x&&valido()){
+                const ok=await convidarFisico(x.nick);
+                if(ok)log('Grupo · convidei '+x.nick+' no campo');
+                return ok;
+            }
             return false;
         }
         const vazio=revisao.sem&&agora-revisao.sem>=120000;
@@ -8997,14 +9040,11 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
         if(!melhor?.prioritario&&(atual.some(x=>x.online&&x.local===seguinteDe(m))||atual.filter(x=>x.aqui).length!==n-1))return false;
         if(!melhor&&(!vazio||atual.some(x=>x.online&&!x.local)||agora-revisao.sem<300000))return false;
         if(melhor?.outroServ)return trocarServidor(melhor,()=>valido()&&podeBuscar()&&(melhor.prioritario||lerMembros(m).filter(x=>x.aqui).length===n-1));
-        if(!(Array.from(document.querySelectorAll('.rgp-bt-sair,#hudGrupoLeave')).some(visivel)||G().leave)||!valido()||!podeBuscar()||protegerGrupoFixo())return false;
+        if(!Array.from(document.querySelectorAll('.rgp-bt-sair,#hudGrupoLeave')).some(visivel)||!valido()||!podeBuscar()||protegerGrupoFixo())return false;
         revisao.saida=agora;
         try{
             const fisico=await sairDoGrupoFisico();
-            if(fisico===null){
-                const resultado=await G().leave();
-                if(resultado?.ok===false)throw new Error('o jogo recusou a saída');
-            }else if(!fisico||!semGrupo())throw new Error('o jogo recusou a saída');
+            if(fisico===null||!fisico||!semGrupo())throw new Error('o jogo recusou a saída');
         }catch(e){revisao.saida=0;log('Grupo · saída não confirmada · '+e.message);return false;}
         log('Grupo · saída confirmada · '+(melhor?.prioritario?'vou procurar a PT fixa':melhor?'alternativa em '+m[1]:'5 min sem parceiros no campo'));
         return true;
@@ -9365,7 +9405,7 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
     }
     async function trocarServidor(g,valido){
         const api=jogoUp().ARC_SERVIDORES;
-        if(!api?.abrir||!valido()||visivel(document.querySelector('.srv-win')))return false;
+        if(!api||!valido()||visivel(document.querySelector('.srv-win')))return false;
         const ok=()=>valido()&&(g.convocacao||opcaoUp('trocarServidor'))&&!visivel(document.getElementById('cfmBox'));
         if(!ok())return false;
         // 3.44.0: abre a lista de servidores por clique fisico (Menu -> Servidor); API so se o botao faltar.
@@ -9375,7 +9415,8 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
             if(menu){clicar(menu);await espera(450);}
         }
         const sb=srvBtn();
-        if(sb&&visivel(sb))clicar(sb); else api.abrir();
+        if(!sb||!visivel(sb)){ log('Grupo · não achei o botão Servidor no Menu'); return false; }
+        clicar(sb);
         try{
             for(let i=0;i<20&&!document.querySelector('.srv-it[data-srv]');i++)await espera(150);
             const itens=[...document.querySelectorAll('.srv-it[data-srv]')].filter(b=>api.nome(+b.dataset.srv)===g.serv);
@@ -10115,8 +10156,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
   const agora = () => Date.now();
   // 3.44.0: Automatico liga/desliga pelo teclado fisico (F via AHK), nao por VT_MP.auto() direto.
   const autoJogo = (V, ligar) => {
-    if (globalThis.VTAHK && typeof globalThis.VTAHK.auto === 'function') { globalThis.VTAHK.auto(V, !!ligar); return; }
-    try { V.auto(!!ligar); } catch (_) {}
+    if (globalThis.VTAHK && typeof globalThis.VTAHK.auto === 'function') globalThis.VTAHK.auto(V, !!ligar);
   };
 
   // ====================== CONFIG ======================
@@ -11980,17 +12020,14 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                     run.imagensRespondidas.push(imagem.sha256);
                     persistir();
                     const A = globalThis.VTAHK;
-                    if (A && typeof A.clique === 'function' && typeof A.digitar === 'function') {
-                        const okClique = await A.clique(atual.input);
-                        await new Promise((r) => setTimeout(r, 120));
-                        const okTipo = okClique ? await A.digitar(leitura.candidate) : false;
-                        if (!okTipo || String(atual.input.value || '') !== leitura.candidate) {
-                            falharSolver('falha_ponte_captcha'); return;
-                        }
-                    } else {
-                        const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
-                        set.call(atual.input, leitura.candidate);
-                        atual.input.dispatchEvent(new Event('input', { bubbles: true }));
+                    if (!A || typeof A.clique !== 'function' || typeof A.digitar !== 'function') {
+                        falharSolver('ponte_ahk_indisponivel'); return;
+                    }
+                    const okClique = await A.clique(atual.input);
+                    await new Promise((r) => setTimeout(r, 120));
+                    const okTipo = okClique ? await A.digitar(leitura.candidate) : false;
+                    if (!okTipo || String(atual.input.value || '') !== leitura.candidate) {
+                        falharSolver('falha_ponte_captcha'); return;
                     }
                 } catch (e) { falharSolver('erro_ao_enviar_resposta'); }
             },
@@ -12801,7 +12838,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     function criarPesca({ runtime, doc, diario, modo = 'pesca', aoParar, getMapa, getVT, getSala, getMinhocas = () => undefined, now = () => Date.now() }) {
         let leitura = null, indice = 1, preparado = false, ultimaEntrada = 0, ultimaAcao = 0, ultimaTrocaIsca = 0, fisgouEm = 0, faseAnterior = '';
         const vazios = new Set();
-        let ultimoLance = 0;
+        let ultimoLance = 0, ultimoCliquePesca = 0;
         let ultimoProgresso = null, ultimaFase = '', zeroDesde = null, checarIscas = 0, quantidade;
         let lancou = false;
         // Deixa a agulha cruzar a faixa inteira uma vez e só puxa a partir da segunda passagem.
@@ -12846,15 +12883,16 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             if (pesca && !pesca.offsetParent) VTAHK.clique(menu);
             else VTAHK.clique(pesca);
         }
+        function sairFisico() {
+            const s = doc.querySelector('#pescaHud .ph-sair');
+            if (s && s.offsetParent && typeof globalThis.VTAHK?.clique === 'function') { VTAHK.clique(s); return true; }
+            return false;
+        }
         function parar() {
             if (modo === 'chefesPesca' && doc.querySelector('#cfmNo')?.offsetParent &&
                 /Enseada dos Pescadores/i.test(doc.querySelector('.mkt-confirm-txt')?.textContent || '')) VTAHK.clique(doc.querySelector('#cfmNo'));
-            // 3.44.0: parar pela HUD da pescaria (clique fisico em "Parar"); API direta so sem HUD/testes.
-            const sair = doc.querySelector('#pescaHud .ph-sair');
-            if (mapa()?.ativa()) {
-                if (sair && sair.offsetParent && globalThis.VTAHK?.clique) VTAHK.clique(sair);
-                else mapa().para('pausado');
-            }
+            // 3.44.2: parar somente pelo botao "Parar" da HUD (clique fisico via AHK); sem API direta.
+            if (mapa()?.ativa()) sairFisico();
             if (modo === 'pesca') vazios.clear();
             ultimoProgresso = zeroDesde = null; lancou = false; checarIscas = 0; ultimaFase = '';
             preparado = false; faseAnterior = ''; leitura = null;
@@ -12919,13 +12957,22 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             indice = ((indice % pesqueiros.length) + pesqueiros.length) % pesqueiros.length;
             if (!mapa()?.ativa()) {
                 const alvo = pesqueiros[indice];
-                if (!mapa()?.comeca(indice, alvo.nome)) return;
-                leitura = null; faseAnterior = ''; ultimaAcao = now(); lancou = false;
-                runtime.status('Pescaria: ' + alvo.nome); return;
+                // 3.44.2: inicia fisicamente clicando no alvo do pesqueiro no canvas do campo;
+                // o proprio jogo leva o heroi ate o pe e chama ARC_VTC.pesca (sem comeca direto).
+                const q = alvo && alvo.alvo;
+                const win = doc.querySelector('#vtCampo')?.contentWindow;
+                if (!q || typeof globalThis.VTAHK?.cliqueMundo !== 'function') return;
+                const t = now();
+                if (t - ultimoCliquePesca >= 2500) {
+                    ultimoCliquePesca = t;
+                    VTAHK.cliqueMundo(win, q[0], q[1]);
+                }
+                runtime.status('Pescaria: indo ao ' + (alvo.nome || 'pesqueiro'));
+                return;
             }
             if (/Você já pescou os peixes daqui/i.test(aviso)) {
                 vazios.add(indice);
-                mapa().para('ponto_vazio');
+                sairFisico();
                 if (vazios.size >= pesqueiros.length) { concluir('Todos os pesqueiros esgotados.', true); return; }
                 do { indice = (indice + 1) % pesqueiros.length; } while (vazios.has(indice));
                 preparado = true; return;
@@ -12937,12 +12984,12 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             runtime.status('Pescaria · ' + nomePesqueiro + ' · ' + (/FISGAR/.test(acao) ? 'fisgando' : /PUXAR/.test(acao) ? 'puxando'
                 : acao.includes('Lançar') ? 'lançando' : 'aguardando mordida'));
             if (acao.includes('Lançar') && !garantirIsca()) { runtime.status('Pescaria: selecionando iscas'); return; }
-            // 3.44.0: Lançar/FISGAR/PUXAR pelo botao .ph-acao da HUD (clique fisico via AHK),
-            // em vez de chamar ARC_PESCA_MAPA.acao() direto. Sem HUD (testes) usa a API.
+            // 3.44.2: Lançar/FISGAR/PUXAR somente pelo botao .ph-acao da HUD (clique fisico via AHK),
+            // sem fallback para ARC_PESCA_MAPA.acao().
             const acaoFisica = () => {
                 const b = doc.querySelector('#pescaHud .ph-acao');
-                if (b && b.offsetParent && !b.disabled && globalThis.VTAHK?.clique) { VTAHK.clique(b); return true; }
-                return mapa().acao() !== false;
+                if (b && b.offsetParent && !b.disabled && typeof globalThis.VTAHK?.clique === 'function') { VTAHK.clique(b); return true; }
+                return false;
             };
             if (acao.includes('FISGAR')) {
                 if (faseAnterior !== 'mordida') { passagens = 0; naFaixa = false; acaoFisica(); fisgouEm = agora; faseAnterior = 'mordida'; }
@@ -13568,8 +13615,6 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                 const A=globalThis.VTAHK;
                 if(typeof A?.cliqueMundo==='function'){
                     if(A.cliqueMundo(w,ponto[0]*k,ponto[1]*k)!==false)return true;
-                }else if(typeof w.VT_MP?.vaiPara==='function'){
-                    if(w.VT_MP.vaiPara(ponto[0]*k,ponto[1]*k)!==false)return true;
                 }
             }
             // A busca é deslocamento. Se a API não aceitar, não clique às
@@ -13629,12 +13674,22 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             if(troca?.enviada && atual===troca.destino)return fim('confirmada');
             // Depois de enviar a confirmação, só acompanhar a resposta do jogo.
             if(!troca?.enviada && !permitir())return fim('semTempo');
-            if(!api?.abrir || !Number.isInteger(atual) || atual<0 || jogo.ARC_PK?.emLuta?.() ||
+            if(!api || !Number.isInteger(atual) || atual<0 || jogo.ARC_PK?.emLuta?.() ||
                 (jogo.ARC_PARTY?.inGroup ? jogo.ARC_PARTY.inGroup() : doc.querySelector('.rgp-box:not(.sem-grupo)')) ||
                 vis(doc.querySelector('#cfmBox')))return fim('indisponivel');
             if(!troca){
                 if(vis(doc.querySelector('.srv-win')))return 'indisponivel';
-                troca={origem:atual,desde:agora()};api.abrir();return 'aguardando';
+                troca={origem:atual,desde:agora()};
+            }
+            if(!troca.abriu){
+                // 3.44.2: abre Servidor por clique fisico (Menu -> Servidor), sem ARC_SERVIDORES.abrir().
+                const srvBtn=[...doc.querySelectorAll('.rtp-servidor')].find(b=>vis(b));
+                if(srvBtn){troca.abriu=true;VTAHK.clique(srvBtn);return 'aguardando';}
+                if(!troca.menu){
+                    const menu=doc.querySelector('button.rtp-menu');
+                    if(vis(menu)){troca.menu=true;VTAHK.clique(menu);}
+                }
+                return 'aguardando';
             }
             if(agora()-troca.desde>14000 || atual!==troca.origem)return fim('indisponivel');
             if(troca.enviada)return 'aguardando';
@@ -13693,11 +13748,6 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                 const profissao=[...doc.querySelectorAll('button.rtp-prof')].find(vis) || botao(/^Profissões$/i);
                 if(profissao && !profissao.disabled){VTAHK.clique(profissao);abriuEm=agora();abertura='aguardando painel Profissões';return;}
                 const menu=[...doc.querySelectorAll('button.rtp-menu')].find(vis) || botao(/^Menu(?: \(Esc\))?$/i);
-                if(typeof jogo?.ARC_PROF?.abrir==='function'){
-                    const caixa=doc.querySelector('#rtpMenu');
-                    if(vis(caixa) && !caixa.classList.contains('rml-sai') && menu)VTAHK.clique(menu);
-                    jogo.ARC_PROF.abrir('min');abriuEm=agora();abertura='aguardando dados da Mineração';return;
-                }
                 if(vis(doc.querySelector('#rtpMenu'))){abertura='menu aberto, mas Profissões não está disponível';return;}
                 if(menu && !menu.disabled){VTAHK.clique(menu);abriuEm=agora();abertura='aguardando botão Profissões no menu';return;}
                 abertura='não encontrei o botão Menu nem a abertura de Profissões';
@@ -14519,8 +14569,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     const ponto=p=>p && Number.isFinite(p.x) && Number.isFinite(p.y);
     // 3.44.0: Automatico liga/desliga pela tecla fisica (F via AHK), nao por VT_MP.auto() direto.
     const autoJogo=(V,ligar)=>{
-        if(typeof globalThis.VTAHK?.auto==='function'){globalThis.VTAHK.auto(V,!!ligar);return;}
-        try{V.auto(!!ligar);}catch(_){}
+        if(typeof globalThis.VTAHK?.auto==='function')globalThis.VTAHK.auto(V,!!ligar);
     };
     function lerContexto(doc,jogo){
         const mini=doc.querySelector('.rmp-mini');
@@ -14596,10 +14645,9 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                 }
                 if(t-dono.enviado<500)return;
                 const x=(c.chefe.x+dx/dist*55)*c.k,y=(c.chefe.y+dy/dist*55)*c.k;
-                // 3.44.0: deslocamento por clique fisico no chao (ponte AHK), nao por VT_MP.vaiPara() direto.
+                // 3.44.2: deslocamento somente por clique fisico no chao (ponte AHK), sem vaiPara direto.
                 let ok=false;
                 if(typeof globalThis.VTAHK?.cliqueMundo==='function')ok=globalThis.VTAHK.cliqueMundo(c.win,x,y)!==false;
-                else { try{ok=c.V.vaiPara(x,y)!==false;}catch(_){ok=false;} }
                 if(!ok){
                     liberar(c,true);retentarEm=t+5000;return;
                 }
@@ -14908,7 +14956,8 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                     const cl=classeDoJogo();
                     const nv=+(AC?.get?.()?.level||runtime.motores.mapa?.nivel?.()||+el('nv').value||1);
                     const t=+(AC?.heroTier?.()||Math.min(4,Math.ceil(nv/100)));
-                    api.salvarPrefsBarra?.({objetivo:P.objetivo});
+                    // 3.44.3: o objetivo do preset vale so para este ajuste; nao sobrescreve a
+                    // preferencia global "Objetivo da barra" (que fica Auto para seguir o modo ativo).
                     const r=await api.conferirBarra?.({cl,t,nv,tipo:P.objetivo,auto:true,rt:runtime,log:m=>runtime.log?.('Barra · '+m)});
                     if(r?.texto)barra=' · '+r.texto;
                 }catch(e){barra=' · barra: '+e.message;}
@@ -16235,8 +16284,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             conferir();
             if(reiniciando)return 'O jogo não aceitou o envio ao Grupo.';
             if(chatGrupoFisico(ordem))return ordem+' encaminhado ao chat de Grupo. A execução depende da entrega pelo jogo.';
-            if(!pagina.arcUI?.chat?.send?.('grupo',ordem))return 'O jogo não aceitou o envio ao Grupo.';
-            return ordem+' encaminhado ao chat de Grupo. A execução depende da entrega pelo jogo.';
+            return 'Ponte AHK indisponível; mensagem não enviada ao Grupo.';
         }
         return {conferir,enviar};
     }

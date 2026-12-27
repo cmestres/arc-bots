@@ -2014,20 +2014,16 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
     // 3.43.19: em Chefes + Upar a janela "Combate ao Chefe" fica aberta no campo e cobre os atalhos de pontos.
     // Se o atalho está coberto, dispara o clique direto nele; a ficha abre por cima (z 4640 > 950).
     function abrirAtalho(el){
-        if(!el)return false;
-        if(typeof el.click==='function'){
+        if(!el||typeof globalThis.VTAHK?.clique!=='function')return false;
+        try{
             const r=el.getBoundingClientRect?.();
             const topo=r&&r.width>0&&r.height>0&&typeof document.elementFromPoint==='function'
                 ? document.elementFromPoint(r.left+r.width/2,r.top+r.height/2):null;
             if(topo&&topo!==el&&!el.contains(topo)){
-                // 3.43.63: em vez de click() sintético (real:0 no log do jogo), libera o overlay por um instante e clica fisicamente.
-                if(typeof VTAHK?.clique==='function'){
-                    try{topo.style.pointerEvents='none';setTimeout(()=>{if(topo.style.pointerEvents==='none')topo.style.pointerEvents='';},280);}catch(_){}
-                    VTAHK.clique(el);return true;
-                }
-                el.click();return true;
+                topo.style.pointerEvents='none';
+                setTimeout(()=>{if(topo.style.pointerEvents==='none')topo.style.pointerEvents='';},280);
             }
-        }
+        }catch(_){}
         VTAHK.clique(el);return true;
     }
     function atributo(int,vel){
@@ -2241,6 +2237,15 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
     // ===================== 3.43.44: BARRA DE SKILLS (preset, conferência e ajuste automático) =====================
     const BARRA_PREFS_KEY='arcBarraCfgV1';
     function lerPrefsBarra(){try{return Object.assign({auto:true,ligar:true,objetivo:'auto'},JSON.parse(localStorage.getItem(BARRA_PREFS_KEY)||'{}'));}catch{return{auto:true,ligar:true,objetivo:'auto'};}}
+    // 3.44.3: migracao unica — antes, aplicar preset na aba Builds salvava o objetivo (ex.: dg) como
+    // preferencia global da barra e o Upar acabava reorganizando a barra para DG ao iniciar.
+    try{
+        if(typeof localStorage!=='undefined' && !localStorage.getItem('arcBarraCfgAutoV1')){
+            const p=lerPrefsBarra();
+            if(p.objetivo!=='auto'){ p.objetivo='auto'; localStorage.setItem(BARRA_PREFS_KEY,JSON.stringify(p)); }
+            localStorage.setItem('arcBarraCfgAutoV1','1');
+        }
+    }catch(_){}
     function salvarPrefsBarra(p){try{const v=Object.assign(lerPrefsBarra(),p);localStorage.setItem(BARRA_PREFS_KEY,JSON.stringify(v));return v;}catch{return lerPrefsBarra();}}
     function teclasBarra(){
         const chaves=['4','5','6','7','Q','E','Z','X'];
@@ -2351,16 +2356,9 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
         const igual=atual.length===recomendada.length&&atual.every((id,i)=>id===recomendada[i]);
         let aplicada=false;
         if(!igual&&auto){
+            // 3.44.2: somente pela ponte AHK na HUD; sem setVtBarra direto nem fallback.
             if(typeof globalThis.VTAHK?.clique==='function'&&typeof document!=='undefined'&&document.querySelectorAll?.('button.rcb-sk').length){
                 try{aplicada=await aplicarBarraFisica(recomendada);}catch(e){aplicada=false;}
-            }else{
-                // fallback antigo somente sem a ponte/sem HUD (testes e execucao avulsa sem AHK)
-                try{
-                    if(!AC?.setVtBarra)return {ok:false,erro:'ficha do jogo indisponível',aplicada:false,texto:'Barra de skills: ficha do jogo indisponível.'};
-                    for(let i=0;i<8;i++)AC.setVtBarra(i,null);
-                    barraInterna(recomendada).forEach((id,i)=>{if(id)AC.setVtBarra(i,id);});
-                    aplicada=true;
-                }catch(e){}
             }
         }
         const agora=barraVisual(AC).filter(Boolean);

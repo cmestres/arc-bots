@@ -127,7 +127,8 @@
                     const cl=classeDoJogo();
                     const nv=+(AC?.get?.()?.level||runtime.motores.mapa?.nivel?.()||+el('nv').value||1);
                     const t=+(AC?.heroTier?.()||Math.min(4,Math.ceil(nv/100)));
-                    api.salvarPrefsBarra?.({objetivo:P.objetivo});
+                    // 3.44.3: o objetivo do preset vale so para este ajuste; nao sobrescreve a
+                    // preferencia global "Objetivo da barra" (que fica Auto para seguir o modo ativo).
                     const r=await api.conferirBarra?.({cl,t,nv,tipo:P.objetivo,auto:true,rt:runtime,log:m=>runtime.log?.('Barra · '+m)});
                     if(r?.texto)barra=' · '+r.texto;
                 }catch(e){barra=' · barra: '+e.message;}

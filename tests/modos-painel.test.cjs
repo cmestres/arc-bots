@@ -325,7 +325,7 @@ test('3.43.83: aba Builds escolhe build e preset, salva no modo e chama distribu
         assert.equal(salvo.presetFarm, 'joias');
         assert.equal(barra.tipo, 'dg');
         assert.equal(barra.auto, true);
-        assert.equal(prefs.objetivo, 'dg');
+        assert.equal(prefs, null, '3.44.3: o preset aplicado não sobrescreve a preferência global Objetivo da barra');
         assert.match($('ab-status').textContent, /Barra ajustada/);
     } finally {
         farm.conferirBarra = anteriorBarra; farm.salvarPrefsBarra = anteriorPrefs;

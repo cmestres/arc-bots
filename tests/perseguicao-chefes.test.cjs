@@ -10,6 +10,9 @@ function sim(modo='globais'){
     const c={win:{},k:1.3,heroi:{x:0,y:0,stats:{hp:100}},chefe:{x:300,y:0,stats:{hp:500}},
         V:{vaiPara(x,y){moves.push([x,y]);return true;},auto(v){autos.push(v);}}};
     let leitura=c;
+    // 3.44.2: movimento e Automatico passam pela ponte (cliqueMundo/auto), nao mais por V.vaiPara/V.auto.
+    globalThis.VTAHK={cliqueMundo(win,x,y){moves.push([x,y]);return Promise.resolve(true);},auto(V,v){autos.push(v);return Promise.resolve(true);}};
+    globalThis.VTAHK_v = c.V;
     const m=criar(rt,{ler:()=>{leituras++;return leitura;},agora:()=>t,bloqueado:()=>janela});
     return {cfg,c,m,moves,autos,logs,rt,tick(ms=100){t+=ms;m.tick();},
         bloquear(v){bloqueado=v;},janela(v){janela=v;},leitura(v){leitura=v;},leituras:()=>leituras};

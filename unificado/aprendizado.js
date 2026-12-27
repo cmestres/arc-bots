@@ -177,14 +177,7 @@
         const proxima = {};
         const livre = (k) => agora() >= (proxima[k] || 0);
         const usar = (k, el) => { clicar(el); proxima[k] = agora() + 700 + Math.random() * 500; };
-        const clicar = (el) => {
-            const sintetico = () => {
-                const o = { bubbles: true, cancelable: true, pointerId: 1, isPrimary: true, button: 0 };
-                for (const t of ['pointerdown', 'mousedown', 'pointerup', 'mouseup']) el.dispatchEvent(t.startsWith('pointer') ? new root.PointerEvent(t, o) : new root.MouseEvent(t, o));
-                el.click();
-            };
-            VTAHK.clique(el, sintetico);
-        };
+        const clicar = (el) => { if (typeof globalThis.VTAHK?.clique === 'function') VTAHK.clique(el); };
         const pronta = (b) => b && !b.disabled && !b.classList.contains('zero') && !b.classList.contains('rcb-recarga');
         const teclas = (s) => String(s || '').split(',').map(x => x.trim().toUpperCase()).filter(Boolean);
         let skillI = 0, autoNosso = false;
@@ -217,13 +210,11 @@
                     if (ordem.length) { skillI = (skillI + 1) % ordem.length; usar('skill', barra.get(ordem[skillI])); }
                 } else if (a === 'auto:on' && pode('auto', 1500)) {
                     if (typeof globalThis.VTAHK?.auto === 'function') globalThis.VTAHK.auto(f?.VT_MP, true);
-                    else try { f.VT_MP.auto(true); } catch (_) {}
                     autoNosso = true;
                 }
                 // Só desliga o Automático que a própria ajuda ligou.
                 else if (a === 'auto:off' && autoNosso && pode('auto', 1500)) {
                     if (typeof globalThis.VTAHK?.auto === 'function') globalThis.VTAHK.auto(f?.VT_MP, false);
-                    else try { f.VT_MP.auto(false); } catch (_) {}
                     autoNosso = false;
                 }
             }

@@ -427,6 +427,7 @@ test('chefe de mapa morto guarda a posição, vai até o baú e retoma a coleta 
         VT_MP: { _dbg: () => ({ auto }), auto(v) { auto = v; autos.push(v); }, vaiPara(x, y) { moves.push([x, y]); } },
     };
     h.context.unsafeWindow = { ARC_VTCACA: { palcoWin: () => W } };
+    h.context.VTAHK = { auto(V, on) { auto = !!on; autos.push(!!on); }, cliqueMundo(win, x, y) { moves.push([x, y]); return Promise.resolve(true); } };
     const baseQuery = h.document.querySelector;
     h.document.querySelector = sel => {
         if (sel === 'iframe') return { contentWindow: W };
@@ -621,6 +622,7 @@ test('modo misto mantém a coleta do baú de um chefe de progressão antes de re
     const heroi={x:0,y:0,stats:{dead:false}};
     const W={VT_CHEFE:{estado:()=>({x:100,y:100,hp:0}),heroi:()=>heroi},VT_MP:{_dbg:()=>({auto}),auto(v){auto=v;},vaiPara(x,y){movimentos.push([x,y]);}}};
     h.document.querySelector=s=>s==='.rmp-mini'?{innerText:mapa}:s==='iframe'?{contentWindow:W}:consulta(s);
+    h.context.VTAHK={auto(V,on){auto=!!on;},cliqueMundo(w,x,y){movimentos.push([x,y]);return Promise.resolve(true);}};
     carregar(h,'ARC-Bot-de-Upar.user.js',s=>s.replace('    if (RT) {\n        const motor = {',`
         chefeProgressaoMisto={ate:Date.now()+20000,entrou:false};
         if (RT) { const motor = {`));
