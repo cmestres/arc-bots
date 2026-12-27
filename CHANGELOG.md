@@ -2,6 +2,11 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.78
+
+- **Saída garantida da Praça:** o fallback de farm agora usa primeiro `ARC_PORTAL.irMapa()` do próprio jogo (sem depender da janela do mapa/cliques) e, se falhar, o fluxo normal; além disso o laço do Upar tenta sair da cidade a cada 15 s antes de rodar as tarefas. Corrige o caso em que a rotina retornava cedo e o bot ficava em “caçando em Praça” sem farmar.
+- **Para atualizar:** recarregue `arc-hardening/vtbox.js` (versão 3.43.78) no Tampermonkey ou em `chrome://extensions` e dê F5 no jogo. Sem mudanças em builds, tiers, pontos ou ouro.
+
 ## vtbox.js 3.43.77
 
 - **Rede de segurança contra ficar na Praça:** se `rotinaCampo` retornar mas o personagem continuar na cidade, o bot força a saída para o mapa acessível mais alto a cada 20 s. Evita qualquer retorno antecipado deixar o farm parado na Praça.

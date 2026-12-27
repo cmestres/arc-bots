@@ -1952,6 +1952,19 @@
             if(fb) break;
         }
         if(!fb) return false;
+        // 3.43.78: tenta primeiro a API de teleporte do próprio jogo (ARC_PORTAL.irMapa), que não depende
+        // de abrir/fechar a janela do mapa; se não existir ou recusar, cai no fluxo normal.
+        try{
+            const api=jogoUp().ARC_PORTAL;
+            if(api&&typeof api.irMapa==='function'){
+                const r=api.irMapa(fb[0]);
+                if(r!==false){
+                    log('Fallback · indo para '+fb[1]);
+                    await espera(5000);
+                    if(!naCidade()||mapaAtual().includes(fb[1])) return true;
+                }
+            }
+        }catch(e){ log('Fallback · '+e.message); }
         try{ const rf=await irParaMapa(fb); if(rf!=='ok') fecharMundo(); return rf==='ok'; }
         catch(e){ fecharMundo(); log('Teleporte · '+e.message); return false; }
     }
@@ -2207,6 +2220,11 @@
         if (!emUp()) return;
         // coisas demoradas, uma de cada vez
         const nv = nivel();
+        // 3.43.78: na cidade em Upar, garante a saída para o mapa acessível mesmo se a rotina retornar cedo.
+        if(naCidade()&&RT?.atividadeAtual()==='upar'&&nv&&pode('sair-praca',15000)){
+            await mapaFallbackFarm(nv,mapaAlvoPtFixa(nv)||mapaAlvo(nv));
+            if(!naCidade()) return;
+        }
         if (nv && nv !== ultimoNivel) {
             if (ultimoNivel && nv > ultimoNivel) { log('subiu para o Nv ' + nv); if (nv % 10 === 0) avisar('ARC ' + perfil().nome + ': Nv ' + nv, 'Subiu para o nível ' + nv + ' em ' + mapaAtual()); }
             if (ultimoNivel && nv > ultimoNivel) { rel.niveis.push({ nv, hora: Date.now() }); if (rel.niveis.length > 400) rel.niveis.shift(); salvarRel(); }

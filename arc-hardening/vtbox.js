@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.43.77
+// @version      3.43.78
 // @updateURL    https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @downloadURL  https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
@@ -130,7 +130,7 @@
     };
   }
   if (typeof GM_info === 'undefined') {
-    window.GM_info = { script: { name: 'vtbox', version: '3.43.77' }, scriptHandler: 'extension' };
+    window.GM_info = { script: { name: 'vtbox', version: '3.43.78' }, scriptHandler: 'extension' };
   }
   if (typeof unsafeWindow === 'undefined') {
     window.unsafeWindow = window;
@@ -9080,6 +9080,19 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
             if(fb) break;
         }
         if(!fb) return false;
+        // 3.43.78: tenta primeiro a API de teleporte do próprio jogo (ARC_PORTAL.irMapa), que não depende
+        // de abrir/fechar a janela do mapa; se não existir ou recusar, cai no fluxo normal.
+        try{
+            const api=jogoUp().ARC_PORTAL;
+            if(api&&typeof api.irMapa==='function'){
+                const r=api.irMapa(fb[0]);
+                if(r!==false){
+                    log('Fallback · indo para '+fb[1]);
+                    await espera(5000);
+                    if(!naCidade()||mapaAtual().includes(fb[1])) return true;
+                }
+            }
+        }catch(e){ log('Fallback · '+e.message); }
         try{ const rf=await irParaMapa(fb); if(rf!=='ok') fecharMundo(); return rf==='ok'; }
         catch(e){ fecharMundo(); log('Teleporte · '+e.message); return false; }
     }
@@ -9335,6 +9348,11 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
         if (!emUp()) return;
         // coisas demoradas, uma de cada vez
         const nv = nivel();
+        // 3.43.78: na cidade em Upar, garante a saída para o mapa acessível mesmo se a rotina retornar cedo.
+        if(naCidade()&&RT?.atividadeAtual()==='upar'&&nv&&pode('sair-praca',15000)){
+            await mapaFallbackFarm(nv,mapaAlvoPtFixa(nv)||mapaAlvo(nv));
+            if(!naCidade()) return;
+        }
         if (nv && nv !== ultimoNivel) {
             if (ultimoNivel && nv > ultimoNivel) { log('subiu para o Nv ' + nv); if (nv % 10 === 0) avisar('ARC ' + perfil().nome + ': Nv ' + nv, 'Subiu para o nível ' + nv + ' em ' + mapaAtual()); }
             if (ultimoNivel && nv > ultimoNivel) { rel.niveis.push({ nv, hora: Date.now() }); if (rel.niveis.length > 400) rel.niveis.shift(); salvarRel(); }
@@ -15313,7 +15331,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.43.77';
+    const VERSAO = '3.43.78';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',
