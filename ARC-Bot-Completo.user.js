@@ -161,9 +161,10 @@
   // CSS px do viewport -> pixels fisicos da tela (coordenadas do AHK).
   // no Chrome/Edge do Windows: screenX/screenY e outerWidth/outerHeight estao em pixels
   // logicos do SO (DIP); innerWidth/innerHeight e getBoundingClientRect() em CSS px; e
-  // devicePixelRatio = escala do SO x zoom do navegador. O que sobra de outerWidth*escalaSO
-  // menos innerWidth*DPR e a moldura horizontal (bordas laterais); a vertical inclui tambem
-  // a borda inferior invisivel da janela, que no Windows tem a mesma largura da lateral.
+  // devicePixelRatio = escala do SO x zoom do navegador.
+  // 3.43.97: painel lateral (Claude/DevTools) ancorado a direita encolhe innerWidth sem mover o
+  // viewport. A diferenca grande (>64px) nao e moldura simetrica: fica toda a direita.
+  // DevTools ancorado embaixo tambem aumenta a sobra vertical; a barra do Chrome fica em ~95 DIP.
   function paraTela(p) {
     const dpr = +W.devicePixelRatio || 1;
     const escalaLo = dpiScale > 0 ? dpiScale : dpr;
@@ -171,10 +172,23 @@
     const ow = +W.outerWidth || +W.innerWidth || 0;
     const oh = +W.outerHeight || +W.innerHeight || 0;
     const iw = +W.innerWidth || ow, ih = +W.innerHeight || oh;
-    const bordaLado = Math.max(0, (ow * escalaLo - iw * dpr) / 2);
-    const bordaTopo = Math.max(0, oh * escalaLo - ih * dpr - bordaLado);
+    const sobraH = Math.max(0, ow * escalaLo - iw * dpr);
+    const sobraV = Math.max(0, oh * escalaLo - ih * dpr);
+    const lateral = sobraH > 64;
+    const barraChrome = Math.min(sobraV, 95 * escalaLo);
+    let bordaEsq, bordaTopo;
+    if (lateral) {
+      bordaEsq = 0;
+      bordaTopo = barraChrome;
+    } else if (sobraV > 150) {
+      bordaEsq = sobraH / 2;
+      bordaTopo = barraChrome;
+    } else {
+      bordaEsq = sobraH / 2;
+      bordaTopo = Math.max(0, sobraV - sobraH / 2);
+    }
     return {
-      x: Math.round(sx * escalaLo + bordaLado + p.x * dpr),
+      x: Math.round(sx * escalaLo + bordaEsq + p.x * dpr),
       y: Math.round(sy * escalaLo + bordaTopo + p.y * dpr),
     };
   }
@@ -1538,7 +1552,9 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             // Só limita Chefes + Upar; nos outros modos os chefes seguem sem horário.
             procurarChefesAgora: (data = new Date()) => atividade() !== 'chefesXP' || procurarChefesAgoraEm(config, data),
             // Horário por nome do chefe (3.43.36): a faixa própria manda; sem ela, vale a janela geral.
-            chefeNaJanela: (nome, data = new Date()) => chefeNaJanelaChefes(config, nome, data),
+            // 3.43.97: só limita Chefes + Upar; nos demais modos (globais, mineração, pesca, evento)
+            // o chefe favorito vivo é sempre procurado, mesmo fora das faixas configuradas.
+            chefeNaJanela: (nome, data = new Date()) => atividade() !== 'chefesXP' || chefeNaJanelaChefes(config, nome, data),
             // ---------- Chefes + Dungeon ----------
             dgFase: () => dg.fase,
             decidirChefesDungeon: (agenda, t) => decidirChefesDungeon(agenda, t),
@@ -2682,8 +2698,21 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         clicar(entrar); entradas++;
         status('chefe de Evento com HP < 90%: entrando');
     }
+    // 3.43.97: se a janela de Equipamento ficou aberta (ex.: venda perdeu o foco no meio),
+    // ela cobre a lista de chefes e o clique em "Entrar"; fecha antes de tentar entrar.
+    function fecharJanelaEquipamento() {
+        if (typeof document.querySelector !== 'function') return false;
+        const r = document.querySelector('#rivOverlay');
+        if (!r || !visivel(r)) return false;
+        const x = todos('#rivOverlay .riv-x, #rivOverlay .riv-fechar').find(visivel) ||
+            todos('#rivOverlay button').find((b) => visivel(b) && /^(?:✕|×|x|fechar)$/i.test(txt(b)));
+        if (!x) return false;
+        clicar(x);
+        return true;
+    }
     function procurarChefe() {
         if (!pode('busca', BUSCA_MS)) return;
+        if (fecharJanelaEquipamento()) return;
 
         const xp = campoXP();
         xp?.acompanhar?.();
@@ -2703,13 +2732,40 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             if (xp?.navegando()) return;
             // CORRIGIDO (v1.1): existem dois botões "Abrir" com a classe mg-open;
             // o primeiro é o do Mercado de Valtor (Casa de Trocas). Agora pega só o do Chefe.
-            const abrir = document.querySelector('#btnWorldBoss, button.mg-open[title*="Chefe"]');
+            // 3.43.97: o painel HUD novo (#panelWorldBoss) pode estar recolhido/oculto; o botão
+            // "Abrir" continua no DOM mas sem tamanho na tela. Só clica em alvo visível.
+            const qa = (sel) => typeof document.querySelectorAll === 'function' ? Array.from(document.querySelectorAll(sel)) : [];
+            const abrir = qa('#btnWorldBoss, button.mg-open[title*="Chefe"]').find(visivel) ||
+                (typeof document.querySelectorAll !== 'function' ? document.querySelector('#btnWorldBoss, button.mg-open[title*="Chefe"]') : null);
             if (abrir) {
                 clicar(abrir);
                 status('abrindo a lista de chefes');
-            } else {
-                clicar(document.querySelector('.rtp-chefes'));             // Menu > Chefes (quando o painel sumiu)
+                return;
+            }
+            const painel = document.querySelector('#panelWorldBoss');
+            if (visivel(painel)) {
+                const linha = Array.from(painel.querySelectorAll('#wbxStage .wbx-row, #wbxStage .wbx-ico, #wbxStage')).find(visivel);
+                if (linha) {
+                    clicar(linha);
+                    status('abrindo a lista de chefes');
+                    return;
+                }
+            }
+            const menuAberto = visivel(document.querySelector('#rtpMenu'));
+            if (!menuAberto) {
+                const menuBtn = qa('button.rtp-menu').find(visivel);
+                if (menuBtn) {
+                    clicar(menuBtn);
+                    status('abrindo a lista de chefes');
+                    return;
+                }
+            }
+            const chefes = qa('.rtp-chefes').find(visivel);
+            if (chefes) {
+                clicar(chefes);             // Menu > Chefes (quando o painel HUD está recolhido)
                 status('abrindo o painel Chefes de Mundo');
+            } else {
+                status('aguardando o botão Chefes do Menu');
             }
             return;
         }
@@ -11785,7 +11841,8 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         if (!b) return;
         const ligado = b.classList.contains('on');
         if (ESTADOS_ATIVOS.includes(run.estado)) {
-            definirPausa(!ligado, false);
+            // Nos estados de CAPTCHA o observador desliga o bot de propósito; não é pausa do operador.
+            if (run.estado === 'rodando') definirPausa(!ligado, false);
         } else if (ligado) {
             devolverControleManual();
         }
@@ -12337,8 +12394,15 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         setInterval(observar, 250);
         observar();
     }
-    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', montar, { once: true });
-    else montar();
+    const iniciarObservador = () => {
+        try { montar(); }
+        catch (e) {
+            try { localStorage.setItem('__obsErr', String(e && e.stack || e)); } catch (_) {}
+            console.error('[ARC observador] falha ao montar', e);
+        }
+    };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciarObservador, { once: true });
+    else iniciarObservador();
 })();
 
 (function () {

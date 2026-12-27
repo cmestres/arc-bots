@@ -782,8 +782,21 @@
         clicar(entrar); entradas++;
         status('chefe de Evento com HP < 90%: entrando');
     }
+    // 3.43.97: se a janela de Equipamento ficou aberta (ex.: venda perdeu o foco no meio),
+    // ela cobre a lista de chefes e o clique em "Entrar"; fecha antes de tentar entrar.
+    function fecharJanelaEquipamento() {
+        if (typeof document.querySelector !== 'function') return false;
+        const r = document.querySelector('#rivOverlay');
+        if (!r || !visivel(r)) return false;
+        const x = todos('#rivOverlay .riv-x, #rivOverlay .riv-fechar').find(visivel) ||
+            todos('#rivOverlay button').find((b) => visivel(b) && /^(?:✕|×|x|fechar)$/i.test(txt(b)));
+        if (!x) return false;
+        clicar(x);
+        return true;
+    }
     function procurarChefe() {
         if (!pode('busca', BUSCA_MS)) return;
+        if (fecharJanelaEquipamento()) return;
 
         const xp = campoXP();
         xp?.acompanhar?.();
@@ -803,13 +816,40 @@
             if (xp?.navegando()) return;
             // CORRIGIDO (v1.1): existem dois botões "Abrir" com a classe mg-open;
             // o primeiro é o do Mercado de Valtor (Casa de Trocas). Agora pega só o do Chefe.
-            const abrir = document.querySelector('#btnWorldBoss, button.mg-open[title*="Chefe"]');
+            // 3.43.97: o painel HUD novo (#panelWorldBoss) pode estar recolhido/oculto; o botão
+            // "Abrir" continua no DOM mas sem tamanho na tela. Só clica em alvo visível.
+            const qa = (sel) => typeof document.querySelectorAll === 'function' ? Array.from(document.querySelectorAll(sel)) : [];
+            const abrir = qa('#btnWorldBoss, button.mg-open[title*="Chefe"]').find(visivel) ||
+                (typeof document.querySelectorAll !== 'function' ? document.querySelector('#btnWorldBoss, button.mg-open[title*="Chefe"]') : null);
             if (abrir) {
                 clicar(abrir);
                 status('abrindo a lista de chefes');
-            } else {
-                clicar(document.querySelector('.rtp-chefes'));             // Menu > Chefes (quando o painel sumiu)
+                return;
+            }
+            const painel = document.querySelector('#panelWorldBoss');
+            if (visivel(painel)) {
+                const linha = Array.from(painel.querySelectorAll('#wbxStage .wbx-row, #wbxStage .wbx-ico, #wbxStage')).find(visivel);
+                if (linha) {
+                    clicar(linha);
+                    status('abrindo a lista de chefes');
+                    return;
+                }
+            }
+            const menuAberto = visivel(document.querySelector('#rtpMenu'));
+            if (!menuAberto) {
+                const menuBtn = qa('button.rtp-menu').find(visivel);
+                if (menuBtn) {
+                    clicar(menuBtn);
+                    status('abrindo a lista de chefes');
+                    return;
+                }
+            }
+            const chefes = qa('.rtp-chefes').find(visivel);
+            if (chefes) {
+                clicar(chefes);             // Menu > Chefes (quando o painel HUD está recolhido)
                 status('abrindo o painel Chefes de Mundo');
+            } else {
+                status('aguardando o botão Chefes do Menu');
             }
             return;
         }

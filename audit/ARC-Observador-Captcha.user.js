@@ -241,7 +241,8 @@
         if (!b) return;
         const ligado = b.classList.contains('on');
         if (ESTADOS_ATIVOS.includes(run.estado)) {
-            definirPausa(!ligado, false);
+            // Nos estados de CAPTCHA o observador desliga o bot de propósito; não é pausa do operador.
+            if (run.estado === 'rodando') definirPausa(!ligado, false);
         } else if (ligado) {
             devolverControleManual();
         }
@@ -793,6 +794,13 @@
         setInterval(observar, 250);
         observar();
     }
-    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', montar, { once: true });
-    else montar();
+    const iniciarObservador = () => {
+        try { montar(); }
+        catch (e) {
+            try { localStorage.setItem('__obsErr', String(e && e.stack || e)); } catch (_) {}
+            console.error('[ARC observador] falha ao montar', e);
+        }
+    };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciarObservador, { once: true });
+    else iniciarObservador();
 })();

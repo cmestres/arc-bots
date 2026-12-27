@@ -194,7 +194,9 @@
             // Só limita Chefes + Upar; nos outros modos os chefes seguem sem horário.
             procurarChefesAgora: (data = new Date()) => atividade() !== 'chefesXP' || procurarChefesAgoraEm(config, data),
             // Horário por nome do chefe (3.43.36): a faixa própria manda; sem ela, vale a janela geral.
-            chefeNaJanela: (nome, data = new Date()) => chefeNaJanelaChefes(config, nome, data),
+            // 3.43.97: só limita Chefes + Upar; nos demais modos (globais, mineração, pesca, evento)
+            // o chefe favorito vivo é sempre procurado, mesmo fora das faixas configuradas.
+            chefeNaJanela: (nome, data = new Date()) => atividade() !== 'chefesXP' || chefeNaJanelaChefes(config, nome, data),
             // ---------- Chefes + Dungeon ----------
             dgFase: () => dg.fase,
             decidirChefesDungeon: (agenda, t) => decidirChefesDungeon(agenda, t),

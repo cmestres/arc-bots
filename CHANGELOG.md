@@ -2,6 +2,17 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.99
+
+- **Horário dos chefes só limita Chefes + Upar:** em Chefes globais, Mineração/Pescaria com chefes e Evento, o favorito vivo é sempre procurado mesmo fora das faixas configuradas; antes `chefeNaJanela` aplicava as faixas em todos os modos e o bot ficava em “aguardando um chefe favorito nascer” com o botão Entrar disponível.
+- **Observador de CAPTCHA com proteção ao montar:** falha ao montar o painel agora fica registrada em `__obsErr` e no console, sem interromper o restante da extensão.
+- **CAPTCHA resolvido não fica mais pausado pelo próprio Observador:** o clique físico que o Observador dá no botão do bot para pausá-lo durante o desafio era confundido com pausa do operador (`pausa_pelo_operador`) e o ensaio ficava parado mesmo após o jogo aceitar a resposta; agora, nos estados de CAPTCHA, desligar o bot não marca pausa do operador (só marca quando o estado é `rodando`). Depois de entrar na arena o Observador libera o bot e retoma sozinho.
+- **Janela de Equipamento aberta não bloqueia mais a entrada no chefe:** se `#rivOverlay` ficar aberta por cima da lista (por exemplo, a venda perdeu o foco no meio), `procurarChefe` fecha pelo `.riv-x` antes de clicar “Entrar”; antes o clique batia no cabeçalho do Equipamento e o status ficava repetindo “chefe favorito no campo: entrando”.
+
+- **Cliques físicos com painel lateral/DevTools ancorado à direita:** `paraTela` não soma mais meia sobra horizontal inexistente quando `innerWidth` é menor que `outerWidth` (painel lateral aberto), nem perde o deslocamento da barra do Chrome; antes o clique do AHK caía ~193 px à direita e ~95 px acima do alvo, e botões como o Menu do jogo não abriam.
+- **Chefes globais volta a abrir a lista:** o bot só clica no botão “Abrir” do painel HUD de Chefes de Mundo quando ele está visível; com o painel recolhido, abre o Menu → Chefes (ou clica numa linha/`#wbxStage` do painel) para abrir o Combate ao Chefe, em vez de clicar para sempre no `#btnWorldBoss` oculto.
+- **Para atualizar:** recarregue `arc-hardening/vtbox.js` (3.43.99) em `chrome://extensions`; o AHK é o mesmo da 3.43.92.
+
 ## vtbox.js 3.43.96
 
 - **Mapa-Múndi da Caçada preso não bloqueia mais o Upar:** `fecharJanelasPresas` agora fecha `#panelMapa` pelo botão “Voltar à cidade” (`#btnHuntBackCity`) quando ele fica aberto cobrindo o mapa; antes o Upar registrava “Teleporte · a lista de mapas não abriu” e ficava parado na Pescaria/Enseada.

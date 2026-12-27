@@ -175,6 +175,16 @@ test('3.43.36: runtime expõe chefeNaJanela e mantém o comportamento antigo de 
     assert.equal(recarregado.config.chefesInicio, '08:30'); assert.equal(recarregado.config.chefesFim, '13:00');
 });
 
+test('3.43.97: horário configurado só limita Chefes + Upar; em Chefes globais o favorito entra sempre', () => {
+    const cfg = { chefesFaixas: [{ inicio: '07:00', fim: '09:00' }], chefesPorBoss: [{ nome: 'Lichmor', faixas: [{ inicio: '20:00', fim: '21:00' }] }] };
+    const globais = rt('globais', cfg).r;
+    assert.equal(globais.chefeNaJanela('Lichmor', hora(10)), true);
+    assert.equal(globais.chefeNaJanela('Outro', hora(10)), true);
+    const upar = rt('chefesXP', cfg).r;
+    assert.equal(upar.chefeNaJanela('Lichmor', hora(10)), false);
+    assert.equal(upar.chefeNaJanela('Outro', hora(10)), false);
+});
+
 test('3.43.36: Chefes + Upar pula o chefe fora do horário dele e escolhe o próximo liberado', () => {
     const src = fs.readFileSync(path.join(__dirname, '..', 'ARC-Bot-de-Chefes.user.js'), 'utf8');
     const ini = src.indexOf('    function identificarChefe('), fim = src.indexOf('    function mapearHabilidades()', ini);
