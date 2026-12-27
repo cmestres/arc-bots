@@ -2,6 +2,11 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.72
+
+- **Correção do teleporte a partir da Praça:** a checagem `campoUp() !== m` foi trocada por `m && campoUp() !== m`; antes a condição `undefined === undefined` continuava retornando cedo em `rotinaCampo` e o bot ficava andando/clicando na Praça (até abrindo NPCs como o Cubo de Síntese) sem ir para o mapa de caça. Agora escolhe o mapa do nível e teleporta.
+- **Para atualizar:** recarregue `arc-hardening/vtbox.js` (versão 3.43.72) no Tampermonkey ou em `chrome://extensions` e dê F5 no jogo. Sem mudanças em builds, tiers, pontos ou ouro.
+
 ## vtbox.js 3.43.71
 
 - **Sai da Praça para o mapa de caça:** corrigido `rotinaCampo` retornando cedo quando `campoUp()` era `undefined` na Praça; o bot ficava “caçando em Praça” sem teleportar, sem subir XP, sem modo combate e sem distribuir pontos (dependem do laço de campo).
