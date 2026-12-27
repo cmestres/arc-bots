@@ -1942,6 +1942,19 @@
         clicar(nao);ofertaChefe=null;
         return true;
     }
+    // 3.43.73: mapa de farm acessível mais alto até alvo (para quando o chefe de progressão trava a entrada).
+    async function mapaFallbackFarm(nv,alvo){
+        if(!naCidade()) return false;
+        const inicio=Math.max(0,MAPAS.indexOf(alvo));
+        let fb=null;
+        for(const cond of [m=>{const e=acesso(m);return e?.ok===true&&!exigeChefe(e);}, m=>acesso(m)?.ok!==false]){
+            for(let i=inicio;i>=0;i--) if(cond(MAPAS[i])){ fb=MAPAS[i]; break; }
+            if(fb) break;
+        }
+        if(!fb) return false;
+        try{ const rf=await irParaMapa(fb); if(rf!=='ok') fecharMundo(); return rf==='ok'; }
+        catch(e){ fecharMundo(); log('Teleporte · '+e.message); return false; }
+    }
     async function rotinaCampo(nv){
         if(!nv||!emUp()||naArenaChefe()||naLutaPainel()||G()?.hunt?.())return false;
         const m=campoUp(),memo=memoriaUp(),ordem=memo?.v.follow;
@@ -2037,13 +2050,13 @@
                 try{ await enfrentarChefe(ant); }
                 catch(err){
                     log('Chefe · '+err.message); fecharMundo();
-                    // 3.43.73: se o chefe de progressão não liberou, vai farmar no mapa anterior acessível
+                    // 3.43.73: se o chefe de progressão não liberou, vai farmar no mapa acessível mais alto
                     // em vez de ficar parado na Praça tentando de novo a cada minuto.
-                    if(acesso(ant)?.ok!==false&&naCidade()){
-                        try{ const rf=await irParaMapa(ant); if(rf!=='ok') fecharMundo(); }
-                        catch(e2){ fecharMundo(); log('Teleporte · '+e2.message); }
-                    }
+                    await mapaFallbackFarm(nv,alvo);
                 }
+            } else if(r==='chefe'&&naCidade()){
+                // mapa seguinte trancado mas o chefe já consta feito (ou tentativa agendada): não fica na Praça.
+                await mapaFallbackFarm(nv,alvo);
             }
             ultimoXpEm=Date.now();
         }catch(err){log('Teleporte · '+err.message);fecharMundo();}
