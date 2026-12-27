@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.43.70
+// @version      3.43.71
 // @updateURL    https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @downloadURL  https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
@@ -130,7 +130,7 @@
     };
   }
   if (typeof GM_info === 'undefined') {
-    window.GM_info = { script: { name: 'vtbox', version: '3.43.70' }, scriptHandler: 'extension' };
+    window.GM_info = { script: { name: 'vtbox', version: '3.43.71' }, scriptHandler: 'extension' };
   }
   if (typeof unsafeWindow === 'undefined') {
     window.unsafeWindow = window;
@@ -9130,7 +9130,9 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
                 }
             }catch(e){if(pode('erro-grupo',60000))log('Grupo · '+e.message);}
         }
-        if(!emUp()||nivel()!==nv||campoUp()!==m||visivel(document.getElementById('cfmBox')))return true;
+        // 3.43.71: na Praça (fora de mapa de farm) m/campoUp() são undefined; sem o !m o rotinaCampo
+        // retornava true aqui e o bot nunca teleportava de volta para o mapa de caça.
+        if(!emUp()||nivel()!==nv||!m||campoUp()!==m||visivel(document.getElementById('cfmBox')))return true;
         if(ajudar||pausaAuto)return false;
         if(m===alvo){
             if(!fixo&&nv===m[3]&&seguinteDe(m)&&chefeFeito(m)===false&&pode('chefe-faixa:'+m[0],90000)){
@@ -15272,7 +15274,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.43.70';
+    const VERSAO = '3.43.71';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',

@@ -2,6 +2,11 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.71
+
+- **Sai da Praça para o mapa de caça:** corrigido `rotinaCampo` retornando cedo quando `campoUp()` era `undefined` na Praça; o bot ficava “caçando em Praça” sem teleportar, sem subir XP, sem modo combate e sem distribuir pontos (dependem do laço de campo).
+- **Para atualizar:** recarregue `arc-hardening/vtbox.js` (versão 3.43.71) no Tampermonkey ou em `chrome://extensions` e dê F5 no jogo. Sem mudanças em builds, tiers, pontos ou ouro.
+
 ## vtbox.js 3.43.70
 
 - **Sem ficar preso em spot ruim:** quando o spot não dá XP ou todos estão ocupados (ou a lista de jogadores não chega), o bot troca para o próximo/menos disputado em vez de devolver “nenhum livre” e congelar no mesmo ponto. Também zera o bloqueio de reenvio ao trocar de spot.
