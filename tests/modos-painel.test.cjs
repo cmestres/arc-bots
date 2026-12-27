@@ -292,6 +292,49 @@ test('Builds, Upar e perfis de compra isolados por slot',()=>{
 });
 
 
+test('3.43.83: aba Builds escolhe build e preset, salva no modo e chama distribuição + ajuste da barra', async () => {
+    const farm = require('../unificado/farm');
+    const anteriorFarm = global.ARCCompletoFarm, anteriorPrep = global.ARCPrepararBuild;
+    global.ARCCompletoFarm = farm;
+    let chamada = null;
+    global.ARCPrepararBuild = { aplicar: async (o) => { chamada = o; o.notificar('Build 2 ativa · 0 compra(s)'); } };
+    const anteriorBarra = farm.conferirBarra, anteriorPrefs = farm.salvarPrefsBarra;
+    let barra = null, prefs = null;
+    farm.conferirBarra = (o) => { barra = o; return { texto: 'Barra ajustada (dg): 7:Inverno Eterno' }; };
+    farm.salvarPrefsBarra = (p) => { prefs = p; return p; };
+    try {
+        const h = painel();
+        h.runtime.config.modo = 'upar';
+        const $ = h.$;
+        const mudar = (id) => $(id).listeners.change();
+        assert.equal($('ab-alvo-build').value, '1');
+        assert.deepEqual($('ab-alvo-preset').children.map(o => o.value), ['farm', 'boss', 'skills']);
+        assert.equal($('ab-soProf-linha').hidden, true);
+        $('ab-alvo-build').value = '2'; mudar('ab-alvo-build');
+        assert.deepEqual($('ab-alvo-preset').children.map(o => o.value), ['pesca']);
+        assert.equal($('ab-alvo-preset').value, 'pesca');
+        assert.equal($('ab-soProf-linha').hidden, false);
+        assert.match($('ab-alvo-descricao').textContent, /Pescador/);
+        $('ab-salvar-modo').checked = true;
+        $('ab-aplicar').click();
+        await new Promise(r => setTimeout(r, 0));
+        assert.equal(chamada.tipo, 'pesca');
+        assert.equal(!!chamada.soProfissao, false);
+        const salvo = JSON.parse(h.valores.get(CHAVE));
+        assert.equal(salvo.builds.upar, 2);
+        assert.equal(salvo.presetFarm, 'joias');
+        assert.equal(barra.tipo, 'dg');
+        assert.equal(barra.auto, true);
+        assert.equal(prefs.objetivo, 'dg');
+        assert.match($('ab-status').textContent, /Barra ajustada/);
+    } finally {
+        farm.conferirBarra = anteriorBarra; farm.salvarPrefsBarra = anteriorPrefs;
+        global.ARCCompletoFarm = anteriorFarm; global.ARCPrepararBuild = anteriorPrep;
+        if (anteriorFarm === undefined) delete global.ARCCompletoFarm;
+        if (anteriorPrep === undefined) delete global.ARCPrepararBuild;
+    }
+});
+
 test('Manual revoga o plano em execução e persiste sem pausar nem aplicar outros campos', () => {
     const h = painel();
     h.runtime.config.modo = 'upar';

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.43.82
+// @version      3.43.86
 // @updateURL    https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @downloadURL  https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
@@ -130,7 +130,7 @@
     };
   }
   if (typeof GM_info === 'undefined') {
-    window.GM_info = { script: { name: 'vtbox', version: '3.43.82' }, scriptHandler: 'extension' };
+    window.GM_info = { script: { name: 'vtbox', version: '3.43.86' }, scriptHandler: 'extension' };
   }
   if (typeof unsafeWindow === 'undefined') {
     window.unsafeWindow = window;
@@ -7018,13 +7018,10 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
         const m=String(titulo).match(/Evoluir\s*[—–-]\s*custa\s+(\d+)\s+pontos?(?:\s*\+\s*([\d.]+)\s+de ouro)?\s*$/i);
         return m?{pontos:+m[1],ouro:Number((m[2]||'0').replace(/\./g,''))}:null;
     }
+    // 3.43.83: o bot não reseta árvore nem bloqueia por pontos antigos em outra profissão.
+    // Ele apenas compra os próximos ranks do preset; o que já existe na build é mantido e conta como feito.
     function planoPendente(farm,cl,t,nv,tipo,estado){
         const b=destinos[tipo];
-        if(b===2){
-            const outro=tipo==='dg'?'Pescador':'Joalheiro';
-            if(Object.keys(estado).some(id=>estado[id]>0&&farm.itens[id]?.[1]===outro))
-                throw Error('A Build 2 já tem pontos em '+outro+'. Nenhum ponto gasto. Escolha a mesma profissão.');
-        }
         return farm.rotaBuild(cl,t,b,tipo).filter(([lv,id,r])=>lv<=nv&&(estado[id]||0)<r);
     }
     let emCurso=false;
@@ -7032,7 +7029,14 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
         if(emCurso)throw Error('Já existe uma preparação em andamento.');
         const b=destinos[tipo],q=s=>doc.querySelector(s),all=s=>Array.from(doc.querySelectorAll(s));
         const identidade=()=>q('#vtCampo')?.getAttribute('src')||'';
-        const inicio=identidade(),cl=inicio.match(/[?&]classe=([a-z]+)(?:&|$)/)?.[1];
+        const apelidoClasse=c=>({mago:'magico',ceifador:'heroifoice'}[c]||c);
+        const inicio=identidade(),clBruta=inicio.match(/[?&]classe=([a-z]+)(?:&|$)/)?.[1];
+        let cl=apelidoClasse(clBruta);
+        try{
+            const jogo=typeof unsafeWindow!=='undefined'?unsafeWindow:globalThis;
+            const k=apelidoClasse(jogo.ArcChar?.activeKey?.()||'');
+            if(Object.hasOwn(farm.nomes,k))cl=k;
+        }catch(_){}
         const nivel=()=>Number(texto(q('.rpv-par')).match(/\bNv\s*(\d+)/)?.[1]||rt.motores.mapa?.nivel?.()||0);
         const nv=nivel();
         if(!Object.hasOwn(destinos,tipo)||!Object.hasOwn(farm.nomes,cl)||!Number.isInteger(nv)||nv<1)throw Error('Abra o herói no jogo para detectar classe e nível.');
@@ -7114,9 +7118,6 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
             const limite=b===2&&soProfissao?Math.min(nv,51):nv;
             const plano=farm.rotaBuild(cl,t,b,tipo).filter(x=>!(b===2&&soProfissao)||x[0]<=51);
             const ids=[...new Set(plano.filter(x=>x[0]<=nv).map(x=>x[1]))];
-            if(b===2&&nv>=10){
-                for(const [id,[,a]] of Object.entries(farm.itens))if(a===(tipo==='dg'?'Pescador':'Joalheiro'))ids.push(id);
-            }
             const ranks={};
             for(const a of new Set(ids.map(id=>farm.itens[id][1]))){
                 await ir(a);valida();
@@ -14626,57 +14627,141 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         aba.className='aba';aba.dataset.p='builds';aba.textContent='Builds';abas.appendChild(aba);
         const pag=doc.createElement('div');
         pag.className='pag';pag.id='arc-builds';pag.dataset.p='builds';
-        pag.innerHTML=`<div class="sec">Preparar agora · herói ativo</div>
-          <p>Um clique pausa o bot e ativa a build sem copiar. Gasta pontos e ouro, inclusive em ranks máximos que exigem Pedra para reverter. Atributos ficam intactos.</p>
-          <div style="display:grid;gap:5px">
-            <button id="ab-farm">1 · Farm — Mestre do Up + Arcanista</button>
-            <label><input type="checkbox" id="ab-soProf"> B2 · comprar só a profissão e poupar ouro</label>
-            <button id="ab-dg" style="border-color:#dfb066">2 · Joalheiro → DG + Delver</button>
-            <button id="ab-pesca">2 · Pescador → DG + Delver</button>
-            <button id="ab-pvp">3 · PvP — Gladiador + Arcanista (VIP)</button>
-            <button id="ab-voltar">Voltar à Build 1 sem gastar</button>
-            <button id="ab-parar" disabled>Interromper preparação</button>
+        pag.innerHTML=`<div class="sec">Como o bot usa as builds (leia primeiro)</div>
+          <p>O bot <b>não reseta nenhuma árvore</b>. Se quiser apagar pontos que já estão numa build, faça isso manualmente no jogo (Habilidades → redefinir/reverter). O bot só faz duas coisas:</p>
+          <p>1. <b>Compra os próximos ranks do preset</b> com os pontos livres (e o ouro das maestrias), sem mexer nos pontos que já existem.<br>
+             2. <b>Organiza a barra de skills</b> na ordem calculada de maior DPS: buff primeiro; Farm prioriza área; World Boss e DG priorizam alvo único; PvP prioriza controle.</p>
+          <p><b>Build 1 · Farm / Upar / Chefes:</b> Mestre do Up + Arcanista. É a build de upar. No jogo, o preset Farm também distribui atributos (INT até 3,00× de conjuração ou 95, depois VIT).<br>
+             <b>Build 2 · DG + Pescaria (foco em ouro):</b> Pescador primeiro, depois Delver e Arcanista; a partir do T2 também Joalheiro. No T1 não compra Joalheiro.<br>
+             <b>Build 3 · PvP (requer VIP):</b> Gladiador + Arcanista.</p>
+          <div class="sec">1 · Escolher build e preset</div>
+          <label class="lin">Build do jogo <select id="ab-alvo-build" style="max-width:65%"><option value="1">Build 1 · Farm / Upar / Chefes</option><option value="2">Build 2 · DG + Pescaria (ouro)</option><option value="3">Build 3 · PvP (VIP)</option></select></label>
+          <label class="lin">Preset de pontos <select id="ab-alvo-preset" style="max-width:65%"></select></label>
+          <p id="ab-alvo-descricao"></p>
+          <label><input type="checkbox" id="ab-salvar-modo" checked> Salvar também no modo atual (o bot distribui sozinho quando jogar nele)</label>
+          <label id="ab-soProf-linha"><input type="checkbox" id="ab-soProf"> Build 2 no T1: comprar só a profissão (Pescador) e poupar ouro</label>
+          <div style="display:grid;gap:5px;margin-top:6px">
+            <button id="ab-aplicar" class="bt" style="border-color:#dfb066">Usar esta build agora: distribuir pontos + ajustar barra</button>
+            <button id="ab-parar" class="bt sec" disabled>Interromper</button>
           </div>
-          <p id="ab-status" role="status">Build 2 (DG/Pescaria para ouro): T1 sobe Pescador + Delver + Arcanista (sem Joalheiro); do T2 em diante Pescador + Joalheiro + Delver + Arcanista. Pescador focado em ouro (sem Faro de Raridade). O bot fica pausado ao final.</p>
-          <div class="sec">Consultar plano · sem gastos</div>
+          <p id="ab-status" role="status">Escolha a build e o preset e clique no botão acima. O bot pausa antes de mexer, troca para a build escolhida, compra só os pontos pendentes do preset e ajusta a barra. Não reseta pontos existentes e não gasta Pedra.</p>
+          <div class="sec">2 · Conferir o plano antes de gastar (só leitura)</div>
           <label class="lin">Classe<select id="ab-classe"></select></label>
           <label class="lin">Tier de consulta<select id="ab-tier"><option value="1">I</option><option value="2">II</option><option value="3">III</option><option value="4">IV</option></select></label>
           <label class="lin">Nível<input id="ab-nv" type="number" min="1" max="600" style="width:76px"></label>
-          <label class="lin">Plano<select id="ab-tipo"><option value="farm">1 · Farm</option><option value="boss">1 · World Boss</option><option value="dg">2 · Joalheiro e DG</option><option value="pesca">2 · Pescador e DG</option><option value="pvp">3 · PvP (VIP)</option></select></label>
+          <label class="lin">Plano<select id="ab-tipo"><option value="farm">Build 1 · Farm</option><option value="boss">Build 1 · World Boss</option><option value="dg">Build 2 · DG + Pescaria (Joalheiro)</option><option value="pesca">Build 2 · DG + Pescaria (Pescador)</option><option value="pvp">Build 3 · PvP (VIP)</option></select></label>
           <p id="ab-impacto"></p><div id="ab-resumo" style="padding:10px;border:1px solid #6696aa55;border-radius:10px;white-space:pre-line;line-height:1.6"></div>
-          <div class="sec">Barra sugerida · ordem de uso (bot começa pela primeira)</div><p id="ab-barra"></p>
-          <div class="sec">Conferir / ajustar barra de skills</div>
-          <label class="lin">Objetivo<select id="ab-barra-tipo"><option value="auto">Automático (pela build/modo)</option><option value="farm">Farm (área primeiro)</option><option value="boss">World Boss (alvo único)</option><option value="dg">DG (alvo único, 2 de área)</option><option value="pvp">PvP</option></select></label>
+          <div class="sec">3 · Barra de skills (ordem de maior DPS)</div>
+          <p>Ordem de uso calculada para o objetivo: o bot começa pela primeira da barra. Use os controles abaixo para conferir ou mandar o bot ajustar a barra na hora.</p>
+          <p id="ab-barra"></p>
+          <label class="lin">Objetivo da barra<select id="ab-barra-tipo"><option value="auto">Automático (pela build/modo)</option><option value="farm">Farm (área primeiro)</option><option value="boss">World Boss (alvo único)</option><option value="dg">DG (alvo único, 2 de área)</option><option value="pvp">PvP</option></select></label>
           <label><input type="checkbox" id="ab-barra-auto"> Ajustar a barra automaticamente pelo bot</label>
           <label><input type="checkbox" id="ab-barra-ligar"> Conferir ao ligar o bot (uma vez por ativação)</label>
-          <button id="ab-barra-conferir" style="border-color:#dfb066">Conferir barra de skills</button>
+          <button id="ab-barra-conferir" class="bt" style="border-color:#dfb066">Conferir / ajustar barra agora</button>
           <p id="ab-barra-res" style="white-space:pre-line"></p>
-          <details><summary>Ver compras por nível</summary><div style="max-height:205px;overflow:auto;white-space:pre-line" id="ab-rota"></div></details>
-          <p>A consulta não altera o personagem. Ajuste a barra e faça a Forja manualmente.</p><p id="ab-config"></p>`;
+          <details><summary>Ver compras por nível (plano completo)</summary><div style="max-height:205px;overflow:auto;white-space:pre-line" id="ab-rota"></div></details>
+          <p>A consulta não altera o personagem. A Forja e o reset de pontos continuam manuais.</p><p id="ab-config"></p>`;
         corpo.appendChild(pag);
         const api=globalThis.ARCCompletoFarm;
         if(!api)return;
         const el=id=>pag.querySelector('#ab-'+id);
-        const acoes=['farm','dg','pesca','pvp','voltar'];
+        // 3.43.83: "Builds" simplificado. Um lugar só para escolher a build e o preset; o bot
+        // distribui apenas os pontos pendentes e organiza a barra, sem resetar nenhuma árvore.
+        const PRESETS={
+            1:{
+                farm:{tipo:'farm',objetivo:'farm',rotulo:'Farm / Upar · habilidades e maestrias (INT → VIT no farm)',desc:'Plano da Build 1: Mestre do Up e Arcanista. No jogo, o preset Farm também distribui atributos (INT até 3,00× ou 95, depois VIT). Barra: buff primeiro, depois área e alvo único por dano.'},
+                boss:{tipo:'farm',objetivo:'boss',rotulo:'World Boss / Chefes · mesmas compras do Farm, barra de alvo único',desc:'Compra os mesmos ranks do Farm, mas a barra fica sem prioridade de área: skills de alvo único em ordem de dano para chefes.'},
+                skills:{tipo:'farm',objetivo:'farm',rotulo:'Só habilidades e maestrias (não mexe em atributos)',desc:'Compra habilidades e maestrias do plano Farm sem alterar atributos. A barra segue a ordem de farm.'},
+            },
+            2:{
+                pesca:{tipo:'pesca',objetivo:'dg',rotulo:'DG + Pescaria (foco em ouro) · Pescador primeiro',desc:'Plano da Build 2: Pescador focado em ouro primeiro, depois Delver e Arcanista; do T2 em diante também Joalheiro. No T1 não compra Joalheiro. Barra com no máximo 2 skills de área e o resto alvo único para o chefe da DG.'},
+            },
+            3:{
+                pvp:{tipo:'pvp',objetivo:'pvp',rotulo:'PvP (VIP) · Gladiador + Arcanista',desc:'Plano da Build 3: Gladiador e Arcanista; barra com controle/PvP primeiro, depois dano. Requer VIP ativo.'},
+            },
+        };
         let cancelar=false,ocupado=false;
-        el('parar').onclick=()=>{cancelar=true;};
-        for(const tipo of acoes)el(tipo).onclick=async()=>{
+        const preencherPresets=()=>{
+            const b=el('alvo-build').value||'1',sel=el('alvo-preset'),atual=sel.value;
+            const lista=PRESETS[b]||{};
+            sel.innerHTML='';
+            for(const [k,p] of Object.entries(lista)){
+                const o=doc.createElement('option');o.value=k;o.textContent=p.rotulo;sel.appendChild(o);
+            }
+            sel.value=lista[atual]?atual:(Object.keys(lista)[0]||'');
+            el('soProf-linha').hidden=b!=='2';
+            el('alvo-descricao').textContent=lista[sel.value]?.desc||'';
+        };
+        const salvarNoModo=(b,preset)=>{
+            const cfg=runtime.config;
+            const modo=cfg.modo==='rotina'?cfg.rotinaAtividade:cfg.modo;
+            const map={farm:'farm',boss:'farm',skills:'skills',pesca:'joias',pvp:'pvp'}[preset]||'manual';
+            const usaPreset=['upar','chefesXP'].includes(modo);
+            const builds={...cfg.builds,[modo]:b};
+            if(modo==='chefesXP')builds.upar=b;
+            // 3.43.86: o preset global de pontos só vale para Upar/Chefes + Upar. Salvar a build
+            // a partir de Pescaria/Dungeon não pode trocar o preset do Upar (ex.: Farm → DG).
+            const patch={builds}; if(usaPreset)patch.presetFarm=map;
+            runtime.salvar?.(patch);
+            cfg.builds=builds; if(usaPreset)cfg.presetFarm=map;
+            return {modo,map:usaPreset?map:cfg.presetFarm,usaPreset};
+        };
+        // Mantém a prévia (seção 2) no mesmo plano da build/preset escolhidos acima.
+        const sincronizarPreview=()=>{
+            const b=el('alvo-build').value,key=el('alvo-preset').value;
+            el('tipo').value=b==='2'?'pesca':b==='3'?'pvp':key==='boss'?'boss':'farm';
+            el('classe').value=classeDoJogo();
+        };
+        el('alvo-build').addEventListener('change',()=>{preencherPresets();sincronizarPreview();mostrar();});
+        el('alvo-preset').addEventListener('change',()=>{preencherPresets();sincronizarPreview();mostrar();});
+        el('parar').addEventListener('click',()=>{cancelar=true;});
+        el('aplicar').addEventListener('click',async()=>{
             if(ocupado)return;
             ocupado=true;cancelar=false;
-            const bloquear=v=>{for(const k of acoes)el(k).disabled=v;el('parar').disabled=!v;};
+            const bloquear=v=>{el('aplicar').disabled=v;el('parar').disabled=!v;};
             const notificar=s=>{el('status').textContent=s;};
             bloquear(true);
             try{
-                await globalThis.ARCPrepararBuild.aplicar({doc,rt:runtime,farm:api,tipo,soProfissao:el('soProf').checked,notificar,cancelado:()=>cancelar});
+                const b=+el('alvo-build').value,key=el('alvo-preset').value,P=PRESETS[b]?.[key];
+                if(!P)throw Error('Escolha uma build e um preset.');
+                if(el('salvar-modo')?.checked){
+                    const {modo,usaPreset}=salvarNoModo(b,key);
+                    notificar('Salvo no modo '+(runtime.MODOS[modo]||modo)+' · Build '+b+(usaPreset?' · preset '+P.rotulo:'')+'. Preparando...');
+                }
+                await globalThis.ARCPrepararBuild.aplicar({doc,rt:runtime,farm:api,tipo:P.tipo,soProfissao:el('soProf').checked,notificar,cancelado:()=>cancelar});
+                // Depois de comprar, reorganiza a barra na ordem do preset (maior DPS).
+                let barra='';
+                try{
+                    const jogo=typeof unsafeWindow!=='undefined'?unsafeWindow:globalThis;
+                    const AC=jogo.ArcChar||globalThis.ArcChar;
+                    const cl=classeDoJogo();
+                    const nv=+(AC?.get?.()?.level||runtime.motores.mapa?.nivel?.()||+el('nv').value||1);
+                    const t=+(AC?.heroTier?.()||Math.min(4,Math.ceil(nv/100)));
+                    api.salvarPrefsBarra?.({objetivo:P.objetivo});
+                    const r=api.conferirBarra?.({cl,t,nv,tipo:P.objetivo,auto:true,rt:runtime,log:m=>runtime.log?.('Barra · '+m)});
+                    if(r?.texto)barra=' · '+r.texto;
+                }catch(e){barra=' · barra: '+e.message;}
+                notificar(el('status').textContent+barra);
             }catch(e){notificar(e.message);}
-            finally{ocupado=false;bloquear(false);runtime.log('Builds · '+el('status').textContent);}
-        };
+            finally{ocupado=false;bloquear(false);try{mostrar();}catch(_){}runtime.log('Builds · '+el('status').textContent);}
+        });
         for(const [id,n] of Object.entries(api.nomes)){
             const opt=doc.createElement('option');opt.value=id;opt.textContent=n;el('classe').appendChild(opt);
         }
         const LIMITES=[0,100,200,400,600];
-        const atual=doc.querySelector('#vtCampo')?.getAttribute('src')?.match(/[?&]classe=([a-z]+)/)?.[1];
-        el('classe').value=Object.hasOwn(api.nomes,atual)?atual:Object.keys(api.nomes)[0];
+        // 3.43.84: o iframe do campo pode trazer "classe=mago" (apelido do jogo), não "magico".
+        // Antes o seletor caía em Sacerdotisa e o plano/preset ficava errado para o Mágico.
+        const apelidoClasse=c=>({mago:'magico',ceifador:'heroifoice'}[c]||c);
+        const classeDoJogo=()=>{
+            try{
+                const jogo=typeof unsafeWindow!=='undefined'?unsafeWindow:globalThis;
+                const k=apelidoClasse(jogo.ArcChar?.activeKey?.()||'');
+                if(Object.hasOwn(api.nomes,k))return k;
+            }catch(_){}
+            const src=apelidoClasse(doc.querySelector('#vtCampo')?.getAttribute('src')?.match(/[?&]classe=([a-z]+)/)?.[1]||'');
+            return Object.hasOwn(api.nomes,src)?src:Object.keys(api.nomes)[0];
+        };
+        el('classe').value=classeDoJogo();
         const nivelAtual=Math.max(1,+(runtime.motores.mapa?.nivel?.()||1));
         const tierDeNv=n=>n<=100?1:n<=200?2:n<=400?3:4;
         el('tier').value=String(tierDeNv(nivelAtual));
@@ -14686,6 +14771,8 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             return api.salvarPrefsBarra?.({objetivo:el('barra-tipo').value,auto:el('barra-auto').checked,ligar:el('barra-ligar').checked})||{};
         }
         function mostrar(){
+            if(!el('alvo-build').value)el('alvo-build').value='1';
+            preencherPresets();
             const cl=el('classe').value,t=+el('tier').value,tipo=el('tipo').value;
             const max=LIMITES[t]||600;
             const nv=Math.min(max,Math.max(1,Math.floor(+el('nv').value)||1));
@@ -14705,8 +14792,11 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                 '\nPróxima · '+(proxima?linha(proxima):'Fim do plano');
             el('barra').textContent=barra.length?barra.map((n,i)=>(i+1)+'º '+n).join(' · '):'Aguardando a primeira técnica.';
             el('rota').textContent=rota.map(linha).join('\n');
-            const cfg=runtime.config.builds;
-            el('config').textContent='Salvo · Upar B'+cfg.upar+' · Chefes globais B'+cfg.globais+' · Dungeon B'+cfg.dungeon;
+            const rc=runtime.config,cfg=rc.builds;
+            const modo=rc.modo==='rotina'?rc.rotinaAtividade:rc.modo;
+            const nomePreset=rc.presetFarm==='farm'?'Farm (INT → VIT + habilidades)':rc.presetFarm==='skills'?'Só habilidades e maestrias':rc.presetFarm==='joias'?'DG + Pescaria (ouro)':rc.presetFarm==='pvp'?'PvP (VIP)':'Manual (não gasta pontos)';
+            el('config').textContent='Salvo agora · modo '+(runtime.MODOS[modo]||modo)+' usa Build '+(cfg[modo]||1)+' · preset automático: '+nomePreset+
+                ' · Upar B'+cfg.upar+' · Chefes globais B'+cfg.globais+' · Dungeon B'+cfg.dungeon;
         }
         const prefsBarra=api.lerPrefsBarra?.()||{objetivo:'auto',auto:true,ligar:true};
         if(el('barra-tipo'))el('barra-tipo').value=prefsBarra.objetivo||'auto';
@@ -14745,7 +14835,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             <p>Automático acompanha o nível da profissão. Um limite fixo seleciona jazidas até esse nível, respeitando o nível real de mineração.</p>
           </div>
           <div id="arc-farm-op">
-            <label class="lin">Pontos<select id="arc-farm-plano" style="max-width:70%"></select></label>
+            <label class="lin">Preset de pontos automáticos<select id="arc-farm-plano" style="max-width:70%"></select></label>
             <p id="arc-farm-aviso"></p>
             <div id="arc-chefesxp-baixa-vida-op">
               <label class="lin"><span>Entrar em T3/Evento com HP < 80% (mesmo sem favorito)</span><input type="checkbox" id="arc-chefesxp-baixa-vida"></label>
@@ -14809,7 +14899,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             <label class="lin" id="arc-modo-fixo-linha">Mapa <select id="arc-modo-fixo" style="max-width:210px"></select></label>
             <p id="arc-modo-alvo-atual"></p>
           </div>
-          <label class="lin">Build deste modo <select id="arc-modo-build"><option value="1">Build 1</option><option value="2">Build 2</option><option value="3">Build 3 (VIP)</option></select></label>
+          <label class="lin">Build usada por este modo <select id="arc-modo-build"><option value="1">Build 1</option><option value="2">Build 2</option><option value="3">Build 3 (VIP)</option></select></label>
           <p id="arc-modo-build-atual"></p>
           <div id="arc-rotina-controles">
           <div class="sec">Rotina</div>
@@ -14970,18 +15060,18 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             sel.innerHTML='';
             const diferente = $('arc-modo-escolha').value === 'chefesXP' && cfg.builds.upar !== b;
             sel.disabled = diferente;
-            opcao(sel,'manual','Manual');
+            opcao(sel,'manual','Manual · o bot não gasta pontos');
             if(b===1){
-                opcao(sel,'skills','Farm · só habilidades e maestrias');
-                opcao(sel,'farm','Farm · INT → VIT + habilidades');
-            }else if(b===2)opcao(sel,'joias','Joalheiro → DG · habilidades e maestrias');
-            else if(b===3)opcao(sel,'pvp','PvP VIP · habilidades e maestrias');
+                opcao(sel,'skills','Build 1 · só habilidades e maestrias (sem atributos)');
+                opcao(sel,'farm','Build 1 · Farm/Upar: INT → VIT + habilidades');
+            }else if(b===2)opcao(sel,'joias','Build 2 · DG + Pescaria (ouro) · habilidades e maestrias');
+            else if(b===3)opcao(sel,'pvp','Build 3 · PvP (VIP) · habilidades e maestrias');
             sel.value=cfg.builds.upar===b?cfg.presetFarm:'manual';
             if(!sel.value)sel.value='manual';
             $('arc-farm-aviso').textContent=diferente
-                ? 'Pontos suspensos. Selecione a Build '+cfg.builds.upar+' para usar o plano salvo do Upar.'
-                : 'Plano compartilhado por Upar e Chefes + Upar. Manual não gasta pontos. Maestrias usam ouro. '+
-                    (b===1?'Só Farm com atributos aplica INT até 3,00× ou 95, depois VIT. Atributos compartilhados.':'Não muda atributos.');
+                ? 'Pontos suspensos. Escolha a mesma build do Upar (Build '+cfg.builds.upar+') ou salve a build e o preset na aba Builds.'
+                : 'O bot compra sozinho os próximos ranks deste preset (não reseta a árvore) e organiza a barra no maior DPS. Manual só para de gastar pontos. '+
+                    (b===1?'Farm com atributos aplica INT até 3,00× ou 95, depois VIT. Só habilidades não mexe em atributos.':'Não mexe em atributos; maestrias usam ouro.');
         }
         $('arc-min-srv').checked = cfg.alternarMina !== false;
         $('arc-reparo').checked = !!cfg.consertarPicareta;
@@ -15367,7 +15457,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.43.82';
+    const VERSAO = '3.43.86';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',

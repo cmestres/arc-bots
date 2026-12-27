@@ -27,13 +27,10 @@
         const m=String(titulo).match(/Evoluir\s*[—–-]\s*custa\s+(\d+)\s+pontos?(?:\s*\+\s*([\d.]+)\s+de ouro)?\s*$/i);
         return m?{pontos:+m[1],ouro:Number((m[2]||'0').replace(/\./g,''))}:null;
     }
+    // 3.43.83: o bot não reseta árvore nem bloqueia por pontos antigos em outra profissão.
+    // Ele apenas compra os próximos ranks do preset; o que já existe na build é mantido e conta como feito.
     function planoPendente(farm,cl,t,nv,tipo,estado){
         const b=destinos[tipo];
-        if(b===2){
-            const outro=tipo==='dg'?'Pescador':'Joalheiro';
-            if(Object.keys(estado).some(id=>estado[id]>0&&farm.itens[id]?.[1]===outro))
-                throw Error('A Build 2 já tem pontos em '+outro+'. Nenhum ponto gasto. Escolha a mesma profissão.');
-        }
         return farm.rotaBuild(cl,t,b,tipo).filter(([lv,id,r])=>lv<=nv&&(estado[id]||0)<r);
     }
     let emCurso=false;
@@ -41,7 +38,14 @@
         if(emCurso)throw Error('Já existe uma preparação em andamento.');
         const b=destinos[tipo],q=s=>doc.querySelector(s),all=s=>Array.from(doc.querySelectorAll(s));
         const identidade=()=>q('#vtCampo')?.getAttribute('src')||'';
-        const inicio=identidade(),cl=inicio.match(/[?&]classe=([a-z]+)(?:&|$)/)?.[1];
+        const apelidoClasse=c=>({mago:'magico',ceifador:'heroifoice'}[c]||c);
+        const inicio=identidade(),clBruta=inicio.match(/[?&]classe=([a-z]+)(?:&|$)/)?.[1];
+        let cl=apelidoClasse(clBruta);
+        try{
+            const jogo=typeof unsafeWindow!=='undefined'?unsafeWindow:globalThis;
+            const k=apelidoClasse(jogo.ArcChar?.activeKey?.()||'');
+            if(Object.hasOwn(farm.nomes,k))cl=k;
+        }catch(_){}
         const nivel=()=>Number(texto(q('.rpv-par')).match(/\bNv\s*(\d+)/)?.[1]||rt.motores.mapa?.nivel?.()||0);
         const nv=nivel();
         if(!Object.hasOwn(destinos,tipo)||!Object.hasOwn(farm.nomes,cl)||!Number.isInteger(nv)||nv<1)throw Error('Abra o herói no jogo para detectar classe e nível.');
@@ -123,9 +127,6 @@
             const limite=b===2&&soProfissao?Math.min(nv,51):nv;
             const plano=farm.rotaBuild(cl,t,b,tipo).filter(x=>!(b===2&&soProfissao)||x[0]<=51);
             const ids=[...new Set(plano.filter(x=>x[0]<=nv).map(x=>x[1]))];
-            if(b===2&&nv>=10){
-                for(const [id,[,a]] of Object.entries(farm.itens))if(a===(tipo==='dg'?'Pescador':'Joalheiro'))ids.push(id);
-            }
             const ranks={};
             for(const a of new Set(ids.map(id=>farm.itens[id][1]))){
                 await ir(a);valida();

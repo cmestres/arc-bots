@@ -2,6 +2,29 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.86
+
+- **Salvar a build de Pescaria/Dungeon não mexe mais no preset do Upar:** o preset global de pontos (Farm, DG, PvP) só é gravado quando o modo atual é Upar ou Chefes + Upar; nos demais modos a aba Builds salva apenas a build do modo. Antes, aplicar a Build 2 estando na Pescaria trocava o preset do Upar de Farm para DG.
+- **Status e “Salvo agora” atualizam ao fim:** depois de “Usar esta build agora”, a aba Builds redesenha a configuração salva e o resultado final (pontos, ouro e barra).
+- **Para atualizar:** recarregue `arc-hardening/vtbox.js` (versão 3.43.86) no Tampermonkey ou em `chrome://extensions` e dê F5 no jogo. Sem mudanças em builds, tiers, pontos ou ouro.
+
+## vtbox.js 3.43.85
+
+- **Prévia da aba Builds acompanha a escolha:** ao trocar “Build do jogo” ou “Preset de pontos”, a seção “Conferir o plano” passa a mostrar o mesmo plano (Build 2 → DG + Pescaria, Build 3 → PvP, Build 1 → Farm/World Boss) e a classe real do herói, sem precisar mexer no seletor de baixo.
+- **Para atualizar:** recarregue `arc-hardening/vtbox.js` (versão 3.43.85) no Tampermonkey ou em `chrome://extensions` e dê F5 no jogo. Sem mudanças em builds, tiers, pontos ou ouro.
+
+## vtbox.js 3.43.84
+
+- **Classe correta no plano e na distribuição:** o campo do jogo usa `classe=mago`, que não é o nome interno `magico`; a aba Builds caía em Sacerdotisa e calculava o plano errado para o Mágico. Agora a classe é lida de `ArcChar.activeKey()` (com apelidos `mago → magico` e `ceifador → heroifoice`) tanto na conferência quanto na preparação da build.
+- **Para atualizar:** recarregue `arc-hardening/vtbox.js` (versão 3.43.84) no Tampermonkey ou em `chrome://extensions` e dê F5 no jogo. Sem mudanças em builds, tiers, pontos ou ouro além do clique em “Usar esta build agora”.
+
+## vtbox.js 3.43.83
+
+- **Aba Builds mais simples e explicativa:** reorganizada em três partes numeradas — **Como o bot usa as builds** (explica Build 1/2/3 e que o bot não reseta árvore), **1 · Escolher build e preset** (seletores “Build do jogo” e “Preset de pontos”, com descrição do preset, opção de salvar no modo atual) e **2 · Conferir o plano** / **3 · Barra de skills**. O botão **Usar esta build agora** pausa, troca para a build escolhida, compra apenas os ranks pendentes do preset e depois reorganiza a barra na ordem calculada de maior DPS.
+- **Preset de pontos no Modo:** rótulo “Preset de pontos automáticos”, textos explicativos e opções renomeadas (Build 1 Farm/Upar, Build 1 só habilidades, Build 2 DG + Pescaria focado em ouro, Build 3 PvP VIP).
+- **Sem bloqueio por pontos antigos:** a preparação da Build 2 não recusa mais quando já existe ponto na outra profissão; o bot só compra o que falta do preset e mantém o que já está na árvore. O reset continua manual.
+- **Para atualizar:** recarregue `arc-hardening/vtbox.js` (versão 3.43.83) no Tampermonkey ou em `chrome://extensions` e dê F5 no jogo. Gasta pontos/ouro só quando você clicar em “Usar esta build agora”; conferir o plano não gasta nada.
+
 ## vtbox.js 3.43.82
 
 - **Fechar o Menu de Funções de verdade:** com o painel do menu aberto, o botão `button.rtp-menu` fica coberto pelo próprio painel e o clique físico não fechava nada (o menu ficava preso cobrindo o mapa e as janelas, causando “a lista de mapas não abriu” e “janela, tier ou build não confirmados”). Agora o bot clica no X do painel (`#rtpMenu .rml-x`) em `fecharJanelasPresas`, `abrirMundo`, `ligarCac` e `fecharJanelaEvolucao`.
