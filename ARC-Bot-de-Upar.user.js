@@ -584,11 +584,17 @@
     const naArenaChefe = () => /^Arena/i.test(mapaAtual()) || /(?:Boss|Chefe)\s*[·—]/i.test(mapaAtual());
     function emChefeProgressaoMisto() {
         if (!chefeProgressaoMisto) return false;
-        if (naArenaChefe() || naLutaPainel()) { chefeProgressaoMisto.entrou = true; return true; }
+        if (naArenaChefe() || naLutaPainel()) { chefeProgressaoMisto.entrou = true; chefeProgressaoMisto.saiuEm = 0; return true; }
+        // 3.43.66: depois de matar o chefe o minimapa pode deixar de dizer "Chefe —"; segura a fase
+        // de progressão por alguns segundos para o laço do baú levar o herói até o baú e teleportar.
+        if (chefeProgressaoMisto.entrou && ultimoChefeMapa && !bauChefeChego) {
+            if (!chefeProgressaoMisto.saiuEm) chefeProgressaoMisto.saiuEm = Date.now();
+            if (Date.now() - chefeProgressaoMisto.saiuEm < 15000) return true;
+        }
         if (chefeProgressaoMisto.entrou || Date.now() > chefeProgressaoMisto.ate) { chefeProgressaoMisto = null; return false; }
         return true;
     }
-    let ultimoChefeMapa = null;
+    let ultimoChefeMapa = null, bauChefeSaiuEm = 0, bauChefeChego = false;
     function cuidarBauChefeMapa() {
         let W;
         try {
@@ -598,14 +604,22 @@
         const C = W?.VT_CHEFE, V = W?.VT_MP;
         const bruto = C?.mpChefe?.() || C?.estado?.();
         const e = bruto ? { x: bruto.x, y: bruto.y, hp: bruto.stats ? bruto.stats.hp : bruto.hp } : null;
-        if (e && Number.isFinite(e.x) && Number.isFinite(e.y)) ultimoChefeMapa = { x: e.x, y: e.y };
+        if (e && Number.isFinite(e.x) && Number.isFinite(e.y)) { ultimoChefeMapa = { x: e.x, y: e.y }; bauChefeSaiuEm = 0; bauChefeChego = false; }
         if (e && e.hp > 0) return false;
         const heroi = C?.heroi?.();
-        if (heroi?.stats?.dead) { ultimoChefeMapa = null; pausaAuto = false; return false; }
-        if (!ultimoChefeMapa || (!naLutaPainel() && !naArenaChefe())) { ultimoChefeMapa = null; pausaAuto = false; return false; }
+        if (heroi?.stats?.dead) { ultimoChefeMapa = null; bauChefeSaiuEm = 0; bauChefeChego = false; pausaAuto = false; return false; }
+        if (!ultimoChefeMapa) { pausaAuto = false; return false; }
+        const naArena = naLutaPainel() || naArenaChefe();
+        const distancia = heroi ? Math.hypot(heroi.x - ultimoChefeMapa.x, heroi.y - ultimoChefeMapa.y) : Infinity;
+        if (!naArena) {
+            // 3.43.66: se o minimapa já não marca arena mas o herói ainda está longe do baú,
+            // continua indo até ele por até 15 s (o baú cai no ponto do chefe e teleporta à cidade).
+            if (bauChefeChego || distancia <= 18) { ultimoChefeMapa = null; bauChefeSaiuEm = 0; bauChefeChego = false; pausaAuto = false; return false; }
+            if (!bauChefeSaiuEm) bauChefeSaiuEm = Date.now();
+            if (Date.now() - bauChefeSaiuEm > 15000) { ultimoChefeMapa = null; bauChefeSaiuEm = 0; bauChefeChego = false; pausaAuto = false; return false; }
+        }
         if (!V || !heroi) return true;
         pausaAuto = true;
-        const distancia = Math.hypot(heroi.x - ultimoChefeMapa.x, heroi.y - ultimoChefeMapa.y);
         if (distancia > 18) {
             if (V._dbg?.().auto) V.auto(false);
             if (pode('bau-chefe-mapa', 1000)) {
@@ -614,6 +628,7 @@
             }
             status('indo ao baú do chefe de mapa');
         } else {
+            bauChefeChego = true;
             if (!V._dbg?.().auto) V.auto(true);
             status('pegando o baú do chefe de mapa');
         }
@@ -2218,7 +2233,11 @@
         try {
             confirmarDialogo(false);                         // cancela "Ir para ...?" que não foi o bot que pediu
             if (pode('chat', 2000)) lerChat();
-            if (RT?.atividadeAtual() === 'chefesXP' && chefeProgressaoMisto && cuidarBauChefeMapa()) return;
+            // 3.43.66: chefe de mapa em Upar ou Chefes + Upar (não confundir com chefe mundial no Chefes + Upar).
+            const arenaMapa = RT?.atividadeAtual() === 'upar'
+                ? (naArenaChefe() || ultimoChefeMapa)
+                : (RT?.atividadeAtual() === 'chefesXP' && (chefeProgressaoMisto || ultimoChefeMapa));
+            if (arenaMapa && cuidarBauChefeMapa()) return;
             if (pode('convite', 3000)) aceitarConvite();
             if (pode('janelas', 1500) && janelasDoJogo()) return;
             if (!pausaAuto && pode('srv-solta', 5000) && (visivel(document.getElementById('srvConf')) || visivel(document.querySelector('.srv-win')))) {

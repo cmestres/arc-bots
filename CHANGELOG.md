@@ -2,6 +2,12 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.65
+
+- **Janela de Equipamento/Mochila fecha ao terminar:** o bot usava cliques nos `✕` das duas janelas sem esperar a animação/redesenho e, se a janela já estivesse aberta de outra rotina, não fechava mais. Agora usa `ARC_RIV.abrir()` para abrir e `ARC_RIV.fechar()` para fechar de verdade (com fechamento pelos `✕` um a um como reserva) depois de “Equipar os melhores”. Sem clique sintético.
+- **Baú do chefe de mapa (próximo mapa):** depois de matar o chefe de mapa, o bot volta a andar até o baú que cai no ponto do chefe para ser teleportado à cidade, em Upar e Chefes + Upar. Antes o minimapa podia deixar de mostrar “Chefe —” logo após a morte e o bot limpava o ponto do baú antes de chegar, ficando parado; agora há uma janela de 15 s para concluir o caminho e pegar o baú.
+- **Para atualizar:** recarregue `arc-hardening/vtbox.js` (versão 3.43.65) no Tampermonkey ou em `chrome://extensions` e dê F5 no jogo. Sem mudanças em builds, tiers, pontos ou ouro.
+
 ## vtbox.js 3.43.64
 
 - **Zero clique sintético de fallback:** removido o último fallback `isTrusted=false` da ponte AHK. Agora clique/tecla só saem como evento físico confiável; se o AHK recusar, falhar ou o jogo perder o foco, a ação é simplesmente pulada (sem `el.click()`/evento sintético e sem `real:0` no log do jogo). A única exceção é o link de download do próprio painel, que não tem rótulo e não entra no `acoes_log`.

@@ -1736,17 +1736,29 @@
         return resultado === 'chefe' ? -1 : anunciados;
     }
     // v2.2: antes de vender, manda o jogo "Equipar os melhores" (Mochila) — o que for melhor vai pro corpo e não é vendido
+    // 3.43.65: usa ARC_RIV.abrir/fechar quando o jogo expõe a API (fecha de verdade a janela de Equipamento/Mochila).
     async function equiparMelhores() {
         const ov = document.getElementById('rivOverlay');
-        const aberto = ov && visivel(ov.querySelector('.riv-win'));
-        if (!aberto) { clicar(document.querySelector('.rtp-mochila')); await espera(900); }
+        const riv = JOGO.ARC_RIV;
+        const aberta = () => !!(ov && visivel(ov));
+        if (!aberta()) {
+            if (riv && typeof riv.abrir === 'function') { try { riv.abrir(); } catch (_) {} }
+            else clicar(document.querySelector('.rtp-mochila'));
+            await espera(900);
+        }
         const b = todos('#rivOverlay .riv-act, #rivOverlay button').find((x) => visivel(x) && /Equipar os melhores/i.test(txtV(x)));
         if (b) {
             clicar(b); await espera(900);
             const box = document.getElementById('cfmBox');
             if (visivel(box) && /equip/i.test(txtV(box))) { clicar(document.getElementById('cfmYes')); await espera(600); }
         }
-        if (!aberto) todos('#rivOverlay .riv-x').filter(visivel).forEach((x) => clicar(x));
+        // Fecha sempre depois de usar (inclusive se a janela tinha ficado aberta de outra rotina).
+        if (aberta()) {
+            if (riv && typeof riv.fechar === 'function') { try { riv.fechar(); } catch (_) {} }
+            else {
+                for (const x of todos('#rivOverlay .riv-x').filter(visivel)) { clicar(x); await espera(350); }
+            }
+        }
         await espera(300);
         return !!b;
     }

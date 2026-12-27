@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.43.64
+// @version      3.43.65
 // @updateURL    https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @downloadURL  https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
@@ -130,7 +130,7 @@
     };
   }
   if (typeof GM_info === 'undefined') {
-    window.GM_info = { script: { name: 'vtbox', version: '3.43.64' }, scriptHandler: 'extension' };
+    window.GM_info = { script: { name: 'vtbox', version: '3.43.65' }, scriptHandler: 'extension' };
   }
   if (typeof unsafeWindow === 'undefined') {
     window.unsafeWindow = window;
@@ -3631,17 +3631,29 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         return resultado === 'chefe' ? -1 : anunciados;
     }
     // v2.2: antes de vender, manda o jogo "Equipar os melhores" (Mochila) — o que for melhor vai pro corpo e não é vendido
+    // 3.43.65: usa ARC_RIV.abrir/fechar quando o jogo expõe a API (fecha de verdade a janela de Equipamento/Mochila).
     async function equiparMelhores() {
         const ov = document.getElementById('rivOverlay');
-        const aberto = ov && visivel(ov.querySelector('.riv-win'));
-        if (!aberto) { clicar(document.querySelector('.rtp-mochila')); await espera(900); }
+        const riv = JOGO.ARC_RIV;
+        const aberta = () => !!(ov && visivel(ov));
+        if (!aberta()) {
+            if (riv && typeof riv.abrir === 'function') { try { riv.abrir(); } catch (_) {} }
+            else clicar(document.querySelector('.rtp-mochila'));
+            await espera(900);
+        }
         const b = todos('#rivOverlay .riv-act, #rivOverlay button').find((x) => visivel(x) && /Equipar os melhores/i.test(txtV(x)));
         if (b) {
             clicar(b); await espera(900);
             const box = document.getElementById('cfmBox');
             if (visivel(box) && /equip/i.test(txtV(box))) { clicar(document.getElementById('cfmYes')); await espera(600); }
         }
-        if (!aberto) todos('#rivOverlay .riv-x').filter(visivel).forEach((x) => clicar(x));
+        // Fecha sempre depois de usar (inclusive se a janela tinha ficado aberta de outra rotina).
+        if (aberta()) {
+            if (riv && typeof riv.fechar === 'function') { try { riv.fechar(); } catch (_) {} }
+            else {
+                for (const x of todos('#rivOverlay .riv-x').filter(visivel)) { clicar(x); await espera(350); }
+            }
+        }
         await espera(300);
         return !!b;
     }
@@ -7680,11 +7692,17 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
     const naArenaChefe = () => /^Arena/i.test(mapaAtual()) || /(?:Boss|Chefe)\s*[·—]/i.test(mapaAtual());
     function emChefeProgressaoMisto() {
         if (!chefeProgressaoMisto) return false;
-        if (naArenaChefe() || naLutaPainel()) { chefeProgressaoMisto.entrou = true; return true; }
+        if (naArenaChefe() || naLutaPainel()) { chefeProgressaoMisto.entrou = true; chefeProgressaoMisto.saiuEm = 0; return true; }
+        // 3.43.66: depois de matar o chefe o minimapa pode deixar de dizer "Chefe —"; segura a fase
+        // de progressão por alguns segundos para o laço do baú levar o herói até o baú e teleportar.
+        if (chefeProgressaoMisto.entrou && ultimoChefeMapa && !bauChefeChego) {
+            if (!chefeProgressaoMisto.saiuEm) chefeProgressaoMisto.saiuEm = Date.now();
+            if (Date.now() - chefeProgressaoMisto.saiuEm < 15000) return true;
+        }
         if (chefeProgressaoMisto.entrou || Date.now() > chefeProgressaoMisto.ate) { chefeProgressaoMisto = null; return false; }
         return true;
     }
-    let ultimoChefeMapa = null;
+    let ultimoChefeMapa = null, bauChefeSaiuEm = 0, bauChefeChego = false;
     function cuidarBauChefeMapa() {
         let W;
         try {
@@ -7694,14 +7712,22 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
         const C = W?.VT_CHEFE, V = W?.VT_MP;
         const bruto = C?.mpChefe?.() || C?.estado?.();
         const e = bruto ? { x: bruto.x, y: bruto.y, hp: bruto.stats ? bruto.stats.hp : bruto.hp } : null;
-        if (e && Number.isFinite(e.x) && Number.isFinite(e.y)) ultimoChefeMapa = { x: e.x, y: e.y };
+        if (e && Number.isFinite(e.x) && Number.isFinite(e.y)) { ultimoChefeMapa = { x: e.x, y: e.y }; bauChefeSaiuEm = 0; bauChefeChego = false; }
         if (e && e.hp > 0) return false;
         const heroi = C?.heroi?.();
-        if (heroi?.stats?.dead) { ultimoChefeMapa = null; pausaAuto = false; return false; }
-        if (!ultimoChefeMapa || (!naLutaPainel() && !naArenaChefe())) { ultimoChefeMapa = null; pausaAuto = false; return false; }
+        if (heroi?.stats?.dead) { ultimoChefeMapa = null; bauChefeSaiuEm = 0; bauChefeChego = false; pausaAuto = false; return false; }
+        if (!ultimoChefeMapa) { pausaAuto = false; return false; }
+        const naArena = naLutaPainel() || naArenaChefe();
+        const distancia = heroi ? Math.hypot(heroi.x - ultimoChefeMapa.x, heroi.y - ultimoChefeMapa.y) : Infinity;
+        if (!naArena) {
+            // 3.43.66: se o minimapa já não marca arena mas o herói ainda está longe do baú,
+            // continua indo até ele por até 15 s (o baú cai no ponto do chefe e teleporta à cidade).
+            if (bauChefeChego || distancia <= 18) { ultimoChefeMapa = null; bauChefeSaiuEm = 0; bauChefeChego = false; pausaAuto = false; return false; }
+            if (!bauChefeSaiuEm) bauChefeSaiuEm = Date.now();
+            if (Date.now() - bauChefeSaiuEm > 15000) { ultimoChefeMapa = null; bauChefeSaiuEm = 0; bauChefeChego = false; pausaAuto = false; return false; }
+        }
         if (!V || !heroi) return true;
         pausaAuto = true;
-        const distancia = Math.hypot(heroi.x - ultimoChefeMapa.x, heroi.y - ultimoChefeMapa.y);
         if (distancia > 18) {
             if (V._dbg?.().auto) V.auto(false);
             if (pode('bau-chefe-mapa', 1000)) {
@@ -7710,6 +7736,7 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
             }
             status('indo ao baú do chefe de mapa');
         } else {
+            bauChefeChego = true;
             if (!V._dbg?.().auto) V.auto(true);
             status('pegando o baú do chefe de mapa');
         }
@@ -9314,7 +9341,11 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
         try {
             confirmarDialogo(false);                         // cancela "Ir para ...?" que não foi o bot que pediu
             if (pode('chat', 2000)) lerChat();
-            if (RT?.atividadeAtual() === 'chefesXP' && chefeProgressaoMisto && cuidarBauChefeMapa()) return;
+            // 3.43.66: chefe de mapa em Upar ou Chefes + Upar (não confundir com chefe mundial no Chefes + Upar).
+            const arenaMapa = RT?.atividadeAtual() === 'upar'
+                ? (naArenaChefe() || ultimoChefeMapa)
+                : (RT?.atividadeAtual() === 'chefesXP' && (chefeProgressaoMisto || ultimoChefeMapa));
+            if (arenaMapa && cuidarBauChefeMapa()) return;
             if (pode('convite', 3000)) aceitarConvite();
             if (pode('janelas', 1500) && janelasDoJogo()) return;
             if (!pausaAuto && pode('srv-solta', 5000) && (visivel(document.getElementById('srvConf')) || visivel(document.querySelector('.srv-win')))) {
@@ -15209,7 +15240,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.43.64';
+    const VERSAO = '3.43.65';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',
