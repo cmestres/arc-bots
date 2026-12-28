@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.43.101
+// @version      3.43.102
 // @updateURL    https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @downloadURL  https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
@@ -130,7 +130,7 @@
     };
   }
   if (typeof GM_info === 'undefined') {
-    window.GM_info = { script: { name: 'vtbox', version: '3.43.101' }, scriptHandler: 'extension' };
+    window.GM_info = { script: { name: 'vtbox', version: '3.43.102' }, scriptHandler: 'extension' };
   }
   if (typeof unsafeWindow === 'undefined') {
     window.unsafeWindow = window;
@@ -15296,6 +15296,8 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             <p>Automático acompanha o nível da profissão. Um limite fixo seleciona jazidas até esse nível, respeitando o nível real de mineração.</p>
           </div>
           <div id="arc-farm-op">
+            <label class="lin"><span>Evoluir de Tier automaticamente (Nv 100/200/400/600)</span><input type="checkbox" id="arc-up-evoluirTier"></label>
+            <p>Ligado: ao chegar ao nível máximo do Tier, o bot abre Menu → Evolução e confirma sozinho (o herói recomeça no Nv 1 do próximo Tier). Desligado: o bot não evolui; você escolhe quando evoluir.</p>
             <label class="lin">Preset de pontos automáticos<select id="arc-farm-plano" style="max-width:70%"></select></label>
             <p id="arc-farm-aviso"></p>
             <div id="arc-chefesxp-baixa-vida-op">
@@ -15543,6 +15545,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         $('arc-up-criarGrupo').checked = !!cfg.criarGrupo;
         $('arc-up-trocarServidor').checked = !!cfg.trocarServidor;
         $('arc-up-combateCampo').checked = !!cfg.combateCampo;
+        if ($('arc-up-evoluirTier')) $('arc-up-evoluirTier').checked = runtime.core?.cfg?.evoluirTier !== false;
         $('arc-chefesxp-baixa-vida').checked = !!runtime.core?.cfg?.entrarBaixaVida;
         // 3.43.36: várias faixas de horário para os chefes e horário próprio por nome de chefe.
         const horaOk = v => /^([01]\d|2[0-3]):[0-5]\d$/.test(v || '');
@@ -15752,6 +15755,16 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             if(e.target.id==='arc-up-ptFixa'&&e.target.checked)$('arc-up-grupo').checked=true;
             if(e.target.id==='arc-up-grupo'&&!e.target.checked)$('arc-up-ptFixa').checked=false;
             if(e.target.id==='arc-modo-build'&&['upar','chefesXP'].includes($('arc-modo-escolha').value))preencherPontos(); });
+        $('arc-up-evoluirTier')?.addEventListener('change', e => {
+            const c = runtime.core?.cfg;
+            if (!c) return;
+            c.evoluirTier = !!e.target.checked;
+            runtime.core.salvarConfig?.();
+            const aviso = $('arc-modo-mensagem');
+            if (aviso) aviso.textContent = e.target.checked
+                ? 'Evolução automática de Tier ligada.'
+                : 'Evolução automática de Tier desligada: o bot não evolui; você decide quando evoluir.';
+        });
         $('arc-farm-plano').addEventListener('change', () => {
             const aviso = $('arc-modo-mensagem');
             if ($('arc-farm-plano').value !== 'manual') {
@@ -15787,6 +15800,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                 let faixasNovas = null, bossNovos = null;
                 if (modo === 'chefesXP') { faixasNovas = coletarFaixasChefe(); bossNovos = coletarBossChefe(); }
                 runtime.core.cfg.entrarBaixaVida = $('arc-chefesxp-baixa-vida').checked;
+                if ($('arc-up-evoluirTier')) runtime.core.cfg.evoluirTier = $('arc-up-evoluirTier').checked;
                 runtime.core.salvarConfig?.();
                 runtime.salvar({
                     alternarMina: $('arc-min-srv').checked, consertarPicareta: $('arc-reparo').checked,
@@ -15921,7 +15935,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.43.101';
+    const VERSAO = '3.43.102';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',

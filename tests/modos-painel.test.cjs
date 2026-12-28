@@ -439,3 +439,20 @@ test('3.43.38: horários digitados como "2", "5:3", "0230" ou "11h45" viram HH:M
         assert.match(h.$('arc-modo-mensagem').textContent, /HH:MM/);
     } finally { global.location = anterior; }
 });
+
+test('3.43.102: switch de evolução automática de Tier aparece em Upar e Chefes + Upar e salva na hora', () => {
+    const h = painel();
+    const trocar = modo => { h.$('arc-modo-escolha').value = modo; h.$('arc-modos').listeners.change({ target: h.$('arc-modo-escolha') }); };
+    const caixa = h.$('arc-up-evoluirTier');
+    assert.ok(caixa, 'checkbox existe');
+    assert.equal(caixa.checked, true, 'padrão ligado');
+    assert.equal(h.$('arc-farm-op').hidden, true);
+    trocar('upar'); assert.equal(h.$('arc-farm-op').hidden, false);
+    trocar('chefesXP'); assert.equal(h.$('arc-farm-op').hidden, false);
+    caixa.listeners.change({ target: { checked: false } });
+    assert.equal(h.cfg.evoluirTier, false, 'salvo no cfg do Chefes');
+    assert.match(h.$('arc-modo-mensagem').textContent, /desligada/i);
+    caixa.listeners.change({ target: { checked: true } });
+    assert.equal(h.cfg.evoluirTier, true);
+    trocar('pesca'); assert.equal(h.$('arc-farm-op').hidden, true, 'não aparece em outros modos');
+});

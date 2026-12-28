@@ -6,6 +6,10 @@ Escolha **Modo → Evento**, confira a build e clique em **Aplicar modo e recarr
 
 Na espera, consulta somente a aba **Evento**. Entra no chefe quando o HP estiver **abaixo de 90%**: 89% entra; 90% não. Favoritos e chefes T3 não têm prioridade nesse modo. CAPTCHA e a proteção de conexão continuam ativos. Não há opção de pontos ou mapa fixo nesse modo.
 
+## Evolução de Tier automática · 3.43.102
+
+Em **Modo → Função → Upar** ou **Chefes + Upar**, use o switch **Evoluir de Tier automaticamente (Nv 100/200/400/600)**. A mudança é salva na hora, sem pausar nem recarregar: ligada, o bot abre **Menu → Evolução** e confirma sozinho ao atingir o nível máximo do Tier (o herói recomeça no Nv 1 do próximo Tier); desligada, o bot não evolui e você escolhe o momento. A mesma preferência aparece em **Funções → Evoluir de Tier sozinho**.
+
 ## Minerar (pepita) · 3.41.0
 
 Escolha **Minerar (pepita)** em Modo e clique em **Aplicar modo e recarregar**. O bot minera como no modo Mineração (mesmas opções de conserto, troca de servidor e nível máximo), mas o objetivo são as **pepitas de ouro**: o jogo paga 8, 11, 14 ou 25 mil direto na carteira, até 10 por dia e por conta.

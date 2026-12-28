@@ -2,6 +2,11 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.102
+
+- **Switch de evolução de Tier na tela do modo:** em **Modo → Função → Upar** e **Chefes + Upar** aparece **Evoluir de Tier automaticamente (Nv 100/200/400/600)**. Ligado, o bot evolui sozinho ao chegar ao nível máximo; desligado, fica no nível máximo até você evoluir manualmente. A mudança é salva na hora em `vtCfg` (`evoluirTier`), sem pausar nem recarregar, e é a mesma preferência de **Funções → Evoluir de Tier sozinho**.
+- **Para atualizar:** recarregue `arc-hardening/vtbox.js` (3.43.102) em `chrome://extensions`; o AHK é o mesmo da 3.43.92.
+
 ## vtbox.js 3.43.101
 
 - **Teleporte entre regiões após evoluir de Tier:** a lista de mapas do jogo agora é por regiões com setas `.amu-seta.esq/.dir` (não tem mais `.amu-pags`). Depois de evoluir para T2 o personagem volta ao Nv 1 mas continua no mapa antigo (ex.: Santuário das Trevas, Região 4); a lista abria na Região 4 e `selecionarNaLista` não achava Clareira do Alvorecer, então o Upar ficava preso no mapa de Nv 98–100 caçando com Nv 1. Agora ele navega as setas até a região do mapa destino e teleporta.
