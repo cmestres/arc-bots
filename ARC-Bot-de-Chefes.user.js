@@ -103,7 +103,16 @@
     const visivel = (el) => {
         if (!el) return false;
         const r = el.getBoundingClientRect();
-        return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden';
+        if (!(r.width > 0 && r.height > 0) || getComputedStyle(el).visibility === 'hidden') return false;
+        // 3.43.106: o Menu de Funções novo fica fora da tela (translateX) com todos os itens no DOM.
+        // Exige o centro do elemento dentro da janela para não clicar em item do menu fechado.
+        let vw = 0, vh = 0;
+        try { vw = window.innerWidth || 0; vh = window.innerHeight || 0; } catch (_) {}
+        if (vw && vh) {
+            const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+            if (!(cx > 0 && cy > 0 && cx < vw && cy < vh)) return false;
+        }
+        return true;
     };
     const todos = (sel, raiz = document) => Array.from(raiz.querySelectorAll(sel));
     const ultimo = {};

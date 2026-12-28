@@ -2,6 +2,13 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.105
+
+- **Menu fechado não conta mais como aberto:** `visivel` agora exige o centro do elemento dentro da janela. Antes os itens `.rtp-*` fora da tela (Menu de Funções fechado) passavam como visíveis e `garantirBuild` clicava em Habilidades sem abrir o Menu, deixando o pepita em “ligado” sem agir depois do F5.
+- **Menu novo: Profissões fora da tela:** o Menu de Funções novo mantém os itens fora do viewport no DOM (ex.: `Profissões` em x=1969 com a janela em 1920 px). O bot só clica em item realmente dentro da tela e, se precisar, filtra pela busca do menu com digitação física (`Prof`), trazendo o item para o topo; antes clicava fora da tela e o pepita/Mineração pausava em “Sem resposta em Menu → Profissões”.
+- **Minerar (pepita) sem picareta:** quando a ficha diz “Sem picareta”, o bot agora abre **Menu → Serviços → Grumbar** pela interface (com busca se necessário) e clica em **Comprar picareta**; antes fechava a ficha, andava até a Praça e parava com “Abra Profissões com o Grumbar na Praça (114,42)”.
+- **Para atualizar:** recarregue `arc-hardening/vtbox.js` (3.43.105) em `chrome://extensions`; o AHK é o mesmo da 3.43.92.
+
 ## vtbox.js 3.43.103
 
 - **Opção duplicada removida de Funções:** **Evoluir de Tier sozinho** saiu da aba **Funções**; o controle único agora é o switch **Evoluir de Tier automaticamente** em **Modo → Função → Upar** e **Chefes + Upar**. A preferência continua a mesma em `vtCfg.evoluirTier`.

@@ -2019,7 +2019,16 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     const visivel = (el) => {
         if (!el) return false;
         const r = el.getBoundingClientRect();
-        return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden';
+        if (!(r.width > 0 && r.height > 0) || getComputedStyle(el).visibility === 'hidden') return false;
+        // 3.43.106: o Menu de Funções novo fica fora da tela (translateX) com todos os itens no DOM.
+        // Exige o centro do elemento dentro da janela para não clicar em item do menu fechado.
+        let vw = 0, vh = 0;
+        try { vw = window.innerWidth || 0; vh = window.innerHeight || 0; } catch (_) {}
+        if (vw && vh) {
+            const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+            if (!(cx > 0 && cy > 0 && cx < vw && cy < vh)) return false;
+        }
+        return true;
     };
     const todos = (sel, raiz = document) => Array.from(raiz.querySelectorAll(sel));
     const ultimo = {};
@@ -7509,7 +7518,16 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
     const visivel = (el) => {
         if (!el) return false;
         const r = el.getBoundingClientRect();
-        return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden';
+        if (!(r.width > 0 && r.height > 0) || getComputedStyle(el).visibility === 'hidden') return false;
+        // 3.43.106: itens do Menu de Funções novo continuam no DOM quando o menu está fechado
+        // (deslocados para fora da tela); exige o centro dentro da janela.
+        let vw = 0, vh = 0;
+        try { vw = window.innerWidth || 0; vh = window.innerHeight || 0; } catch (_) {}
+        if (vw && vh) {
+            const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+            if (!(cx > 0 && cy > 0 && cx < vw && cy < vh)) return false;
+        }
+        return true;
     };
     const txt = (e) => (e ? (e.innerText || e.textContent || '') : '').replace(/\s+/g, ' ').trim();
     const espera = async (ms) => {
@@ -13643,9 +13661,20 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     function interfaceJogo(doc,jogo=doc.defaultView,agora=Date.now) {
         const texto = e => norm(e?.innerText || e?.textContent);
         const vis = e => !!e && !e.hidden && e.getClientRects().length && e.ownerDocument.defaultView.getComputedStyle(e).visibility!=='hidden';
+        // 3.43.104: o Menu de Funções novo mantém os itens fora da tela no DOM (ex.: Profissões em x>innerWidth
+        // ou abaixo da dobra); getClientRects existe, mas o clique físico cairia fora do viewport.
+        const naTela = e => {
+            if (!vis(e)) return false;
+            const r = e.getBoundingClientRect();
+            if (!(r.width > 0 && r.height > 0)) return false;
+            const lw = (jogo && jogo.innerWidth) || doc.documentElement?.clientWidth || 0;
+            const lh = (jogo && jogo.innerHeight) || doc.documentElement?.clientHeight || 0;
+            const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+            return cx > 0 && cy > 0 && cx < lw && cy < lh;
+        };
         const botoes = (r=doc) => [...r.querySelectorAll('button,[role="button"],.rtp-it')].filter(e=>!e.closest('#arcbot') && vis(e));
         const botao = (re,r) => botoes(r).find(e=>[texto(e),e.title,e.getAttribute('aria-label')].some(t=>re.test(norm(t))));
-        let abertura='aguardando Profissões',abriuEm=-Infinity,vistas=null;
+        let abertura='aguardando Profissões',abriuEm=-Infinity,grumbarEm=-Infinity,vistas=null;
         function painel(){
             const atual=doc.querySelector('#profBox');
             if(vis(atual))return atual;
@@ -13857,13 +13886,69 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                 const stop=motivoPausa(avisos,bolsa,mina);
                 return {el,t,premio,ocupado:/minerando|extraindo minério/i.test(avisos),mapa:m,info:el?ficha(t):null,pos:xy?[+xy[1],+xy[2]]:null,mina,praca:/Praça/i.test(m),stop};
             },
+            // 3.43.104: abre Grumbar pela interface física (Menu → Serviços → Grumbar), usando a
+            // busca quando o item está fora da tela no menu novo. É ele quem vende a picareta.
+            grumbar(){
+                const pb=doc.getElementById('profBox');
+                if(vis(pb)){
+                    const comprar=[...pb.querySelectorAll('button')].find(b=>vis(b)&&/^Comprar picareta$/i.test(texto(b)));
+                    if(comprar)return 'ok';
+                    if(agora()-grumbarEm<900)return 'abrindo';
+                    const x=pb.querySelector('.pr-x');
+                    if(x&&vis(x)){VTAHK.clique(x);grumbarEm=agora();return 'abrindo';}
+                }
+                if(agora()-grumbarEm<900)return 'abrindo';
+                const painelSvc=doc.getElementById('panelServicos');
+                if(painelSvc && vis(painelSvc) && naTela(painelSvc)){
+                    const row=painelSvc.querySelector('.svc-row[data-svc="profissoes"]');
+                    if(row&&naTela(row)){VTAHK.clique(row);grumbarEm=agora();return 'abrindo';}
+                    const busca=painelSvc.querySelector('.svc-busca-in');
+                    if(busca&&vis(busca)){
+                        VTAHK.clique(busca);
+                        setTimeout(()=>{try{VTAHK.digitar('Grumbar');}catch(_){}},180);
+                        grumbarEm=agora();return 'abrindo';
+                    }
+                    return false;
+                }
+                const menuAberto=vis(doc.querySelector('#rtpMenu'));
+                if(!menuAberto){
+                    const menu=[...doc.querySelectorAll('button.rtp-menu')].find(vis)||botao(/^Menu(?: \(Esc\))?$/i);
+                    if(menu&&!menu.disabled){VTAHK.clique(menu);grumbarEm=agora();return 'abrindo';}
+                    return false;
+                }
+                const item=[...doc.querySelectorAll('button.rtp-servicos')].find(naTela);
+                if(item&&!item.disabled){VTAHK.clique(item);grumbarEm=agora();return 'abrindo';}
+                const busca=doc.querySelector('#rtpMenu .rml-busca input');
+                if(busca&&vis(busca)){
+                    VTAHK.clique(busca);
+                    setTimeout(()=>{try{VTAHK.digitar('Servi');}catch(_){}},180);
+                    grumbarEm=agora();return 'abrindo';
+                }
+                return false;
+            },
             abrir(){
                 if(painel()){abertura='painel Profissões aberto; aguardando dados';return;}
-                if(agora()-abriuEm<1500)return;
-                const profissao=[...doc.querySelectorAll('button.rtp-prof')].find(vis) || botao(/^Profissões$/i);
+                if(agora()-abriuEm<900)return;
+                const menuAberto=vis(doc.querySelector('#rtpMenu'));
+                // 3.43.104: só clica em Profissões se o botão estiver de fato dentro da tela.
+                let profissao=[...doc.querySelectorAll('button.rtp-prof')].find(naTela);
+                if(!profissao && menuAberto && typeof VTAHK!=='undefined'){
+                    const busca=doc.querySelector('#rtpMenu .rml-busca input');
+                    if(busca && vis(busca)){
+                        // Menu novo: Profissões fica fora da dobra/da tela. Filtra pela busca física
+                        // ("Prof" traz o item para o topo visível) e clica nele no próximo ciclo.
+                        VTAHK.clique(busca);
+                        setTimeout(()=>{try{VTAHK.digitar('Prof');}catch(_){}},180);
+                        abriuEm=agora();
+                        abertura='filtrando Profissões na busca do menu';
+                        return;
+                    }
+                    const item=[...doc.querySelectorAll('button.rtp-prof')].find(vis);
+                    if(item){try{item.scrollIntoView({block:'center'});}catch(_){} abriuEm=agora(); abertura='rolando até Profissões'; return;}
+                }
                 if(profissao && !profissao.disabled){VTAHK.clique(profissao);abriuEm=agora();abertura='aguardando painel Profissões';return;}
                 const menu=[...doc.querySelectorAll('button.rtp-menu')].find(vis) || botao(/^Menu(?: \(Esc\))?$/i);
-                if(vis(doc.querySelector('#rtpMenu'))){abertura='menu aberto, mas Profissões não está disponível';return;}
+                if(menuAberto){abertura='menu aberto, mas Profissões não está disponível';return;}
                 if(menu && !menu.disabled){VTAHK.clique(menu);abriuEm=agora();abertura='aguardando botão Profissões no menu';return;}
                 abertura='não encontrei o botão Menu nem a abertura de Profissões';
             },
@@ -14417,6 +14502,8 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                     return;
                 }
                 if(s.praca && etapa==='grumbar'){
+                    const g=ui.grumbar?.();
+                    if(g==='abrindo'||g==='ok'){espera=t+900;return;}
                     if(Math.hypot(s.pos[0]-114,s.pos[1]-42)<5)return pausa('Fale com Grumbar para liberar Comprar picareta.');
                     if(!ui.campo(s.pos,[117,41]))return pausa('Aproxime-se de Grumbar na Praça (114,42).');
                     etapa='indo ao Grumbar';espera=t+12000;return;
