@@ -613,7 +613,11 @@
             const alvo=w.document.elementFromPoint(x,y);
             if(!alvo || (alvo!==c && alvo.tagName!=='CANVAS') || x<24 || y<24 || x>w.innerWidth-24 || y>w.innerHeight-24) return false;
             const fr=f.getBoundingClientRect();
-            if(doc.elementFromPoint(fr.left+x,fr.top+y)!==f) return false;
+            // 3.43.106: o painel do bot aberto cobre o canvas; aceita a cobertura porque
+            // cliquePonto/liberarPonto desliga o painel por 320ms antes do clique fisico.
+            const topo=doc.elementFromPoint(fr.left+x,fr.top+y);
+            const painel=topo && topo.closest && topo.closest('#vtbox,#arcbot,#vtLatBox');
+            if(topo!==f && !painel) return false;
             const sintetico = () => {
                 for (const type of ['pointermove','mousemove','pointerdown','mousedown','pointerup','mouseup','click']) {
                     const E = type.startsWith('pointer') ? w.PointerEvent : w.MouseEvent;

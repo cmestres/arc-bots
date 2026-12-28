@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.43.105
+// @version      3.43.106
 // @updateURL    https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @downloadURL  https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
@@ -130,7 +130,7 @@
     };
   }
   if (typeof GM_info === 'undefined') {
-    window.GM_info = { script: { name: 'vtbox', version: '3.43.105' }, scriptHandler: 'extension' };
+    window.GM_info = { script: { name: 'vtbox', version: '3.43.106' }, scriptHandler: 'extension' };
   }
   if (typeof unsafeWindow === 'undefined') {
     window.unsafeWindow = window;
@@ -380,6 +380,20 @@
     return enviar('C|' + p.x + '|' + p.y + '|' + tituloJogo());
   }
 
+  // 3.43.107: o painel tem filhos com pointer-events:auto; desligar so a raiz nao deixa o clique
+  // atravessar. Desliga a raiz e todos os descendentes por 320ms e restaura o valor inline anterior.
+  function desligarPainel(o) {
+    if (!o || !o.style) return;
+    const alvos = [o, ...Array.from(o.querySelectorAll ? o.querySelectorAll('*') : [])];
+    const antes = alvos.map(e => e.style.pointerEvents);
+    for (const e of alvos) e.style.pointerEvents = 'none';
+    setTimeout(() => {
+      alvos.forEach((e, i) => {
+        try { if (e.style.pointerEvents === 'none') e.style.pointerEvents = antes[i] || ''; } catch (_) {}
+      });
+    }, 320);
+  }
+
   // 3.44.0: extraido para clique esquerdo e direito (menu de contexto da barra de skills tambem fica
   // sob o painel do bot quando ele esta aberto). Desliga pointer-events de painel/HUD que cobrem o alvo.
   function liberarCobertura(el) {
@@ -400,12 +414,25 @@
           }
           const lat = hit.closest && hit.closest('#vtLatBox');
           if (lat && !alvos.includes(lat)) alvos.push(lat);
-          for (const o of alvos) {
-            o.style.pointerEvents = 'none';
-            setTimeout(() => { if (o.style.pointerEvents === 'none') o.style.pointerEvents = ''; }, 320);
-          }
+          for (const o of alvos) desligarPainel(o);
         }
       }
+    } catch (e) {}
+  }
+
+  // 3.43.106: clique no chao (cliqueMundo) tambem precisa liberar o painel flutuante quando o
+  // ponto projetado cai debaixo dele; senao o clique fisico acerta o painel e o heroi nao anda/minera.
+  function liberarPonto(pt) {
+    try {
+      if (!pt || !document.elementFromPoint) return;
+      const alvos = [];
+      for (const sel of ['vtbox', 'vtbox', 'vtLatBox']) {
+        const o = document.getElementById(sel);
+        if (!o) continue;
+        const or = o.getBoundingClientRect();
+        if (pt.x >= or.left && pt.x <= or.right && pt.y >= or.top && pt.y <= or.bottom) alvos.push(o);
+      }
+      for (const o of alvos) desligarPainel(o);
     } catch (e) {}
   }
 
@@ -421,7 +448,9 @@
   function cliquePonto(win, x, y, aoFalhar, botao) {
     if (!W || !Number.isFinite(x) || !Number.isFinite(y)) return Promise.resolve(false);
     if (!jogoEmFoco()) return Promise.resolve(false);
-    const p = paraTela(pontoNoTopo(win, x, y));
+    const ptop = pontoNoTopo(win, x, y);
+    liberarPonto(ptop);
+    const p = paraTela(ptop);
     if (!Number.isFinite(p.x) || !Number.isFinite(p.y) || Math.abs(p.x) > 32000 || Math.abs(p.y) > 32000)
       return Promise.resolve(false);
     return enviar((botao === 'right' ? 'R' : 'C') + '|' + p.x + '|' + p.y + '|' + tituloJogo());
@@ -489,7 +518,9 @@
       const sy = r.top + r.height / 2 + (iy - cam.y) * cam.zoom;
       if (!Number.isFinite(sx) || !Number.isFinite(sy) || sx < 1 || sy < 1 || sx > (win.innerWidth || r.right) - 1 || sy > (win.innerHeight || r.bottom) - 1)
         return false;
-      const p = paraTela(pontoNoTopo(win, sx, sy));
+      const ptop = pontoNoTopo(win, sx, sy);
+      liberarPonto(ptop);
+      const p = paraTela(ptop);
       if (!Number.isFinite(p.x) || !Number.isFinite(p.y) || Math.abs(p.x) > 32000 || Math.abs(p.y) > 32000)
         return false;
       return enviar((botao === 'right' ? 'R' : 'C') + '|' + p.x + '|' + p.y + '|' + tituloJogo());
@@ -13913,7 +13944,11 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             const alvo=w.document.elementFromPoint(x,y);
             if(!alvo || (alvo!==c && alvo.tagName!=='CANVAS') || x<24 || y<24 || x>w.innerWidth-24 || y>w.innerHeight-24) return false;
             const fr=f.getBoundingClientRect();
-            if(doc.elementFromPoint(fr.left+x,fr.top+y)!==f) return false;
+            // 3.43.106: o painel do bot aberto cobre o canvas; aceita a cobertura porque
+            // cliquePonto/liberarPonto desliga o painel por 320ms antes do clique fisico.
+            const topo=doc.elementFromPoint(fr.left+x,fr.top+y);
+            const painel=topo && topo.closest && topo.closest('#vtbox,#vtbox,#vtLatBox');
+            if(topo!==f && !painel) return false;
             const sintetico = () => {
                 for (const type of ['pointermove','mousemove','pointerdown','mousedown','pointerup','mouseup','click']) {
                     const E = type.startsWith('pointer') ? w.PointerEvent : w.MouseEvent;
@@ -16021,7 +16056,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.43.105';
+    const VERSAO = '3.43.106';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',

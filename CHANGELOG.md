@@ -2,6 +2,13 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.106
+
+- **Clique no chão (Minas/Praça) com o painel aberto:** `cliqueMundo` e `cliquePonto` agora desligam `pointer-events` do painel do bot por 320 ms quando o ponto projetado cai debaixo dele, como já fazia nos cliques de botão. Antes o clique físico acertava o painel em vez do canvas: o herói não andava até a entrada da mina (“falha de deslocamento”), não minerava o Ferro e o pepita ficava em 0 lotes/0 pepitas.
+- **Clique atravessa o painel mesmo com filhos interativos:** `desligarPainel` desliga `pointer-events` da raiz e de todos os descendentes do painel por 320 ms (antes só a raiz era desligada; filhos com `pointer-events:auto`, como o cabeçalho do painel, continuavam engolindo o clique em itens do menu como Profissões).
+- **Jazida do radar recusada sob o painel:** `campo` exigia que o `elementFromPoint` da página devolvesse o iframe; com o painel do bot aberto o topo é o painel, então retornava `false` sem clicar, bloqueava a rocha por 10 s e o pepita ficava em “Ferro na tela ocupado” com 0 lotes. Agora aceita a cobertura do painel (que é desligado por 320 ms em `cliquePonto`/`liberarPonto`) e clica no pixel da rocha normalmente.
+- **Para atualizar:** recarregue `arc-hardening/vtbox.js` (3.43.106) em `chrome://extensions`; o AHK é o mesmo da 3.43.92.
+
 ## vtbox.js 3.43.105
 
 - **Menu fechado não conta mais como aberto:** `visivel` agora exige o centro do elemento dentro da janela. Antes os itens `.rtp-*` fora da tela (Menu de Funções fechado) passavam como visíveis e `garantirBuild` clicava em Habilidades sem abrir o Menu, deixando o pepita em “ligado” sem agir depois do F5.

@@ -239,6 +239,20 @@
     return enviar('C|' + p.x + '|' + p.y + '|' + tituloJogo());
   }
 
+  // 3.43.107: o painel tem filhos com pointer-events:auto; desligar so a raiz nao deixa o clique
+  // atravessar. Desliga a raiz e todos os descendentes por 320ms e restaura o valor inline anterior.
+  function desligarPainel(o) {
+    if (!o || !o.style) return;
+    const alvos = [o, ...Array.from(o.querySelectorAll ? o.querySelectorAll('*') : [])];
+    const antes = alvos.map(e => e.style.pointerEvents);
+    for (const e of alvos) e.style.pointerEvents = 'none';
+    setTimeout(() => {
+      alvos.forEach((e, i) => {
+        try { if (e.style.pointerEvents === 'none') e.style.pointerEvents = antes[i] || ''; } catch (_) {}
+      });
+    }, 320);
+  }
+
   // 3.44.0: extraido para clique esquerdo e direito (menu de contexto da barra de skills tambem fica
   // sob o painel do bot quando ele esta aberto). Desliga pointer-events de painel/HUD que cobrem o alvo.
   function liberarCobertura(el) {
@@ -259,12 +273,25 @@
           }
           const lat = hit.closest && hit.closest('#vtLatBox');
           if (lat && !alvos.includes(lat)) alvos.push(lat);
-          for (const o of alvos) {
-            o.style.pointerEvents = 'none';
-            setTimeout(() => { if (o.style.pointerEvents === 'none') o.style.pointerEvents = ''; }, 320);
-          }
+          for (const o of alvos) desligarPainel(o);
         }
       }
+    } catch (e) {}
+  }
+
+  // 3.43.106: clique no chao (cliqueMundo) tambem precisa liberar o painel flutuante quando o
+  // ponto projetado cai debaixo dele; senao o clique fisico acerta o painel e o heroi nao anda/minera.
+  function liberarPonto(pt) {
+    try {
+      if (!pt || !document.elementFromPoint) return;
+      const alvos = [];
+      for (const sel of ['vtbox', 'arcbot', 'vtLatBox']) {
+        const o = document.getElementById(sel);
+        if (!o) continue;
+        const or = o.getBoundingClientRect();
+        if (pt.x >= or.left && pt.x <= or.right && pt.y >= or.top && pt.y <= or.bottom) alvos.push(o);
+      }
+      for (const o of alvos) desligarPainel(o);
     } catch (e) {}
   }
 
@@ -280,7 +307,9 @@
   function cliquePonto(win, x, y, aoFalhar, botao) {
     if (!W || !Number.isFinite(x) || !Number.isFinite(y)) return Promise.resolve(false);
     if (!jogoEmFoco()) return Promise.resolve(false);
-    const p = paraTela(pontoNoTopo(win, x, y));
+    const ptop = pontoNoTopo(win, x, y);
+    liberarPonto(ptop);
+    const p = paraTela(ptop);
     if (!Number.isFinite(p.x) || !Number.isFinite(p.y) || Math.abs(p.x) > 32000 || Math.abs(p.y) > 32000)
       return Promise.resolve(false);
     return enviar((botao === 'right' ? 'R' : 'C') + '|' + p.x + '|' + p.y + '|' + tituloJogo());
@@ -348,7 +377,9 @@
       const sy = r.top + r.height / 2 + (iy - cam.y) * cam.zoom;
       if (!Number.isFinite(sx) || !Number.isFinite(sy) || sx < 1 || sy < 1 || sx > (win.innerWidth || r.right) - 1 || sy > (win.innerHeight || r.bottom) - 1)
         return false;
-      const p = paraTela(pontoNoTopo(win, sx, sy));
+      const ptop = pontoNoTopo(win, sx, sy);
+      liberarPonto(ptop);
+      const p = paraTela(ptop);
       if (!Number.isFinite(p.x) || !Number.isFinite(p.y) || Math.abs(p.x) > 32000 || Math.abs(p.y) > 32000)
         return false;
       return enviar((botao === 'right' ? 'R' : 'C') + '|' + p.x + '|' + p.y + '|' + tituloJogo());
