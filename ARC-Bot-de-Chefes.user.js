@@ -580,20 +580,33 @@
         try {
             const tierAntes = tierDoJogo();
             status(`nível máximo do Tier ${tierAntes}: abrindo a Evolução`);
-            let menu = todos('button.rtp-menu').find(visivel);
-            if (!menu) throw new Error('não achei o menu do jogo');
-            if (!menu.classList.contains('is-on')) {
-                clicar(menu);
-                for (let i = 0; i < 12 && !todos('button.rtp-evolucao').some(visivel); i++) await espera(150);
+            // 3.44.5: Grimório aberto cobre o Menu e a janela de Evolução; fecha antes de abrir.
+            const grim = document.querySelector('#grimTela');
+            if (visivel(grim)) {
+                const gx = grim.querySelector('.gr-x');
+                if (gx && visivel(gx)) { clicar(gx); await espera(500); }
             }
-            const item = todos('button.rtp-evolucao').find(visivel);
-            if (!item) throw new Error('não achei Evolução no menu');
-            clicar(item);
             let btn = null;
-            for (let i = 0; i < 15; i++) {
-                btn = todos('button.rev-btn').find(visivel);
-                if (btn) break;
-                await espera(200);
+            // Duas tentativas: o menu pode fechar/animação atrasar o clique físico no item Evolução.
+            for (let tent = 0; tent < 2 && !btn; tent++) {
+                let item = todos('button.rtp-evolucao').find(visivel);
+                if (!item) {
+                    const menu = todos('button.rtp-menu').find(visivel);
+                    if (!menu) throw new Error('não achei o menu do jogo');
+                    if (!menu.classList.contains('is-on')) clicar(menu);
+                    for (let i = 0; i < 25 && !todos('button.rtp-evolucao').some(visivel); i++) await espera(150);
+                    // espera curta depois de aparecer: clique durante a abertura do menu às vezes é ignorado
+                    await espera(250);
+                    item = todos('button.rtp-evolucao').find(visivel);
+                }
+                if (!item) { await espera(250); continue; }
+                clicar(item);
+                for (let i = 0; i < 20; i++) {
+                    btn = todos('button.rev-btn').find(visivel);
+                    if (btn) break;
+                    await espera(200);
+                }
+                if (!btn) await espera(300);
             }
             if (!btn) throw new Error('a janela de Evolução não abriu');
             const rotulo = (btn.innerText || btn.textContent || '').replace(/\s+/g, ' ').trim();
@@ -785,7 +798,7 @@
     // 3.43.97: se a janela de Equipamento ficou aberta (ex.: venda perdeu o foco no meio),
     // ela cobre a lista de chefes e o clique em "Entrar"; fecha antes de tentar entrar.
     function fecharJanelaEquipamento() {
-        if (typeof document.querySelector !== 'function') return false;
+        if (typeof document === 'undefined' || typeof document.querySelector !== 'function') return false;
         const r = document.querySelector('#rivOverlay');
         if (!r || !visivel(r)) return false;
         const x = todos('#rivOverlay .riv-x, #rivOverlay .riv-fechar').find(visivel) ||
@@ -1138,9 +1151,23 @@
         }, 450);
         return true;
     }
+    // 3.44.5: o Grimório (#grimTela) aberto cobre o jogo inteiro ( inclusive o Menu e o painel do bot)
+    // e travava a Evolução de Tier, o teleporte e o farm. Fecha pelo ✕ (.gr-x).
+    function dispensarGrimorio(doc) {
+        const box = doc.querySelector?.('#grimTela');
+        if (!box || !visivel(box)) return false;
+        const x = box.querySelector('.gr-x');
+        if (!x || !visivel(x)) return false;
+        VTAHK.clique(x);
+        setTimeout(() => {
+            if ((!box.isConnected || !visivel(box)) && pode('log-grimorio', 8000)) evento('Fechei o Grimório');
+        }, 450);
+        return true;
+    }
     function fecharPopups() {
         if(!cfg.ligado||captchaDesde||!pode('fechar-cupom',500))return;
         try {
+            if(dispensarGrimorio(document))return;
             if(dispensarMercadorSkins(document))return;
             if(dispensarCupom(document))return;
             // 3.43.67: "Próximo mapa liberado: ..." (Ir agora / Agora não) ficava por cima do mapa e travava o spot.

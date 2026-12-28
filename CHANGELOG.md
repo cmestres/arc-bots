@@ -2,6 +2,12 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.101
+
+- **Teleporte entre regiões após evoluir de Tier:** a lista de mapas do jogo agora é por regiões com setas `.amu-seta.esq/.dir` (não tem mais `.amu-pags`). Depois de evoluir para T2 o personagem volta ao Nv 1 mas continua no mapa antigo (ex.: Santuário das Trevas, Região 4); a lista abria na Região 4 e `selecionarNaLista` não achava Clareira do Alvorecer, então o Upar ficava preso no mapa de Nv 98–100 caçando com Nv 1. Agora ele navega as setas até a região do mapa destino e teleporta.
+- **Evolução de Tier destravada (Nv 100/200/400/600):** o Grimório aberto (`#grimTela`) cobre o jogo inteiro e não era fechado pelo bot; agora `fecharPopups` e `fecharJanelasPresas` fecham pelo `.gr-x` antes de qualquer menu. `evoluirTier` também fecha o Grimório, espera o Menu abrir (até 3,7 s) e tenta clicar em Evolução duas vezes, verificando a janela antes de desistir; antes ficava repetindo “a janela de Evolução não abriu” e o personagem passava minutos no nível máximo sem XP.
+- **Para atualizar:** recarregue `arc-hardening/vtbox.js` (3.43.101) em `chrome://extensions`; o AHK é o mesmo da 3.43.92.
+
 ## vtbox.js 3.43.99
 
 - **Horário dos chefes só limita Chefes + Upar:** em Chefes globais, Mineração/Pescaria com chefes e Evento, o favorito vivo é sempre procurado mesmo fora das faixas configuradas; antes `chefeNaJanela` aplicava as faixas em todos os modos e o bot ficava em “aguardando um chefe favorito nascer” com o botão Entrar disponível.

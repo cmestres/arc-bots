@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.43.99
+// @version      3.43.101
 // @updateURL    https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @downloadURL  https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
@@ -130,7 +130,7 @@
     };
   }
   if (typeof GM_info === 'undefined') {
-    window.GM_info = { script: { name: 'vtbox', version: '3.43.99' }, scriptHandler: 'extension' };
+    window.GM_info = { script: { name: 'vtbox', version: '3.43.101' }, scriptHandler: 'extension' };
   }
   if (typeof unsafeWindow === 'undefined') {
     window.unsafeWindow = window;
@@ -2620,20 +2620,33 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         try {
             const tierAntes = tierDoJogo();
             status(`nível máximo do Tier ${tierAntes}: abrindo a Evolução`);
-            let menu = todos('button.rtp-menu').find(visivel);
-            if (!menu) throw new Error('não achei o menu do jogo');
-            if (!menu.classList.contains('is-on')) {
-                clicar(menu);
-                for (let i = 0; i < 12 && !todos('button.rtp-evolucao').some(visivel); i++) await espera(150);
+            // 3.44.5: Grimório aberto cobre o Menu e a janela de Evolução; fecha antes de abrir.
+            const grim = document.querySelector('#grimTela');
+            if (visivel(grim)) {
+                const gx = grim.querySelector('.gr-x');
+                if (gx && visivel(gx)) { clicar(gx); await espera(500); }
             }
-            const item = todos('button.rtp-evolucao').find(visivel);
-            if (!item) throw new Error('não achei Evolução no menu');
-            clicar(item);
             let btn = null;
-            for (let i = 0; i < 15; i++) {
-                btn = todos('button.rev-btn').find(visivel);
-                if (btn) break;
-                await espera(200);
+            // Duas tentativas: o menu pode fechar/animação atrasar o clique físico no item Evolução.
+            for (let tent = 0; tent < 2 && !btn; tent++) {
+                let item = todos('button.rtp-evolucao').find(visivel);
+                if (!item) {
+                    const menu = todos('button.rtp-menu').find(visivel);
+                    if (!menu) throw new Error('não achei o menu do jogo');
+                    if (!menu.classList.contains('is-on')) clicar(menu);
+                    for (let i = 0; i < 25 && !todos('button.rtp-evolucao').some(visivel); i++) await espera(150);
+                    // espera curta depois de aparecer: clique durante a abertura do menu às vezes é ignorado
+                    await espera(250);
+                    item = todos('button.rtp-evolucao').find(visivel);
+                }
+                if (!item) { await espera(250); continue; }
+                clicar(item);
+                for (let i = 0; i < 20; i++) {
+                    btn = todos('button.rev-btn').find(visivel);
+                    if (btn) break;
+                    await espera(200);
+                }
+                if (!btn) await espera(300);
             }
             if (!btn) throw new Error('a janela de Evolução não abriu');
             const rotulo = (btn.innerText || btn.textContent || '').replace(/\s+/g, ' ').trim();
@@ -2825,7 +2838,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     // 3.43.97: se a janela de Equipamento ficou aberta (ex.: venda perdeu o foco no meio),
     // ela cobre a lista de chefes e o clique em "Entrar"; fecha antes de tentar entrar.
     function fecharJanelaEquipamento() {
-        if (typeof document.querySelector !== 'function') return false;
+        if (typeof document === 'undefined' || typeof document.querySelector !== 'function') return false;
         const r = document.querySelector('#rivOverlay');
         if (!r || !visivel(r)) return false;
         const x = todos('#rivOverlay .riv-x, #rivOverlay .riv-fechar').find(visivel) ||
@@ -3178,9 +3191,23 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         }, 450);
         return true;
     }
+    // 3.44.5: o Grimório (#grimTela) aberto cobre o jogo inteiro ( inclusive o Menu e o painel do bot)
+    // e travava a Evolução de Tier, o teleporte e o farm. Fecha pelo ✕ (.gr-x).
+    function dispensarGrimorio(doc) {
+        const box = doc.querySelector?.('#grimTela');
+        if (!box || !visivel(box)) return false;
+        const x = box.querySelector('.gr-x');
+        if (!x || !visivel(x)) return false;
+        VTAHK.clique(x);
+        setTimeout(() => {
+            if ((!box.isConnected || !visivel(box)) && pode('log-grimorio', 8000)) evento('Fechei o Grimório');
+        }, 450);
+        return true;
+    }
     function fecharPopups() {
         if(!cfg.ligado||captchaDesde||!pode('fechar-cupom',500))return;
         try {
+            if(dispensarGrimorio(document))return;
             if(dispensarMercadorSkins(document))return;
             if(dispensarCupom(document))return;
             // 3.43.67: "Próximo mapa liberado: ..." (Ir agora / Agora não) ficava por cima do mapa e travava o spot.
@@ -7865,6 +7892,9 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
         // 3.44.4: Mapa-Múndi da Caçada (#panelMapa) aberto por engano cobre o mapa e trava o teleporte.
         const mapaCac = document.getElementById('panelMapa');
         if (visivel(mapaCac)) { const voltar = mapaCac.querySelector('#btnHuntBackCity'); if (visivel(voltar)) { VTAHK.clique(voltar); return true; } }
+        // 3.44.5: Grimório aberto cobre o jogo inteiro e travava evolução/teleporte/farm.
+        const grim = document.getElementById('grimTela');
+        if (visivel(grim)) { const x = grim.querySelector('.gr-x'); if (visivel(x)) { VTAHK.clique(x); return true; } }
         const ranking = document.getElementById('rrkOverlay');
         if (ranking && !ranking.hidden) { const x = ranking.querySelector('.rrk-x'); if (x) { VTAHK.clique(x); return true; } }
         const conq = document.getElementById('rcqWin');
@@ -7912,6 +7942,28 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
             clicar(tela.querySelector(`.amu-pags i[data-ip="${i}"]`));
             await espera(400);
             li = tela.querySelector(`.amut-li[data-li="${id}"]`);
+        }
+        // 3.43.101: a lista nova é dividida por faixas/regiões com setas (.amu-seta.esq/.dir) e
+        // não tem mais .amu-pags. Depois de evoluir de Tier o personagem volta ao Nv 1 mas continua
+        // no mapa antigo, então a lista abre na região errada (ex.: Região 4) e não achava Clareira.
+        if (!li) {
+            const assinatura = () => Array.from(tela.querySelectorAll('.amut-li')).map(l => l.getAttribute('data-li')).join('|');
+            const mover = async (sel) => {
+                const b = Array.from(tela.querySelectorAll(sel)).find(visivel) || tela.querySelector(sel);
+                if (!b || b.disabled || b.classList.contains('off')) return false;
+                const antes = assinatura();
+                clicar(b);
+                await espera(400);
+                return assinatura() !== antes;
+            };
+            for (let i = 0; i < 25 && !li; i++) {
+                if (!(await mover('.amu-seta.esq'))) break;
+                li = tela.querySelector(`.amut-li[data-li="${id}"]`);
+            }
+            for (let i = 0; !li && i < 30; i++) {
+                if (!(await mover('.amu-seta.dir'))) break;
+                li = tela.querySelector(`.amut-li[data-li="${id}"]`);
+            }
         }
         if (!li) throw new Error('não achei ' + nome + ' na lista de mapas');
         // 3.43.21: o mapa abre com a ficha do mapa atual (overlay de tela cheia #amuFicha) por cima
@@ -15869,7 +15921,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.43.99';
+    const VERSAO = '3.43.101';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',

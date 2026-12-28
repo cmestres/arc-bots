@@ -453,6 +453,9 @@
         // 3.44.4: Mapa-Múndi da Caçada (#panelMapa) aberto por engano cobre o mapa e trava o teleporte.
         const mapaCac = document.getElementById('panelMapa');
         if (visivel(mapaCac)) { const voltar = mapaCac.querySelector('#btnHuntBackCity'); if (visivel(voltar)) { VTAHK.clique(voltar); return true; } }
+        // 3.44.5: Grimório aberto cobre o jogo inteiro e travava evolução/teleporte/farm.
+        const grim = document.getElementById('grimTela');
+        if (visivel(grim)) { const x = grim.querySelector('.gr-x'); if (visivel(x)) { VTAHK.clique(x); return true; } }
         const ranking = document.getElementById('rrkOverlay');
         if (ranking && !ranking.hidden) { const x = ranking.querySelector('.rrk-x'); if (x) { VTAHK.clique(x); return true; } }
         const conq = document.getElementById('rcqWin');
@@ -500,6 +503,28 @@
             clicar(tela.querySelector(`.amu-pags i[data-ip="${i}"]`));
             await espera(400);
             li = tela.querySelector(`.amut-li[data-li="${id}"]`);
+        }
+        // 3.43.101: a lista nova é dividida por faixas/regiões com setas (.amu-seta.esq/.dir) e
+        // não tem mais .amu-pags. Depois de evoluir de Tier o personagem volta ao Nv 1 mas continua
+        // no mapa antigo, então a lista abre na região errada (ex.: Região 4) e não achava Clareira.
+        if (!li) {
+            const assinatura = () => Array.from(tela.querySelectorAll('.amut-li')).map(l => l.getAttribute('data-li')).join('|');
+            const mover = async (sel) => {
+                const b = Array.from(tela.querySelectorAll(sel)).find(visivel) || tela.querySelector(sel);
+                if (!b || b.disabled || b.classList.contains('off')) return false;
+                const antes = assinatura();
+                clicar(b);
+                await espera(400);
+                return assinatura() !== antes;
+            };
+            for (let i = 0; i < 25 && !li; i++) {
+                if (!(await mover('.amu-seta.esq'))) break;
+                li = tela.querySelector(`.amut-li[data-li="${id}"]`);
+            }
+            for (let i = 0; !li && i < 30; i++) {
+                if (!(await mover('.amu-seta.dir'))) break;
+                li = tela.querySelector(`.amut-li[data-li="${id}"]`);
+            }
         }
         if (!li) throw new Error('não achei ' + nome + ' na lista de mapas');
         // 3.43.21: o mapa abre com a ficha do mapa atual (overlay de tela cheia #amuFicha) por cima
