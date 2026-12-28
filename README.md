@@ -8,7 +8,7 @@ Na espera, consulta somente a aba **Evento**. Entra no chefe quando o HP estiver
 
 ## Evolução de Tier automática · 3.43.102
 
-Em **Modo → Função → Upar** ou **Chefes + Upar**, use o switch **Evoluir de Tier automaticamente (Nv 100/200/400/600)**. A mudança é salva na hora, sem pausar nem recarregar: ligada, o bot abre **Menu → Evolução** e confirma sozinho ao atingir o nível máximo do Tier (o herói recomeça no Nv 1 do próximo Tier); desligada, o bot não evolui e você escolhe o momento. A mesma preferência aparece em **Funções → Evoluir de Tier sozinho**.
+Em **Modo → Função → Upar** ou **Chefes + Upar**, use o switch **Evoluir de Tier automaticamente (Nv 100/200/400/600)**. A mudança é salva na hora, sem pausar nem recarregar: ligada, o bot abre **Menu → Evolução** e confirma sozinho ao atingir o nível máximo do Tier (o herói recomeça no Nv 1 do próximo Tier); desligada, o bot não evolui e você escolhe o momento. O switch fica só em **Modo** (a antiga opção **Funções → Evoluir de Tier sozinho** foi removida para não duplicar).
 
 ## Minerar (pepita) · 3.41.0
 

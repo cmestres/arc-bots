@@ -2,6 +2,11 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.103
+
+- **Opção duplicada removida de Funções:** **Evoluir de Tier sozinho** saiu da aba **Funções**; o controle único agora é o switch **Evoluir de Tier automaticamente** em **Modo → Função → Upar** e **Chefes + Upar**. A preferência continua a mesma em `vtCfg.evoluirTier`.
+- **Para atualizar:** recarregue `arc-hardening/vtbox.js` (3.43.103) em `chrome://extensions`; o AHK é o mesmo da 3.43.92.
+
 ## vtbox.js 3.43.102
 
 - **Switch de evolução de Tier na tela do modo:** em **Modo → Função → Upar** e **Chefes + Upar** aparece **Evoluir de Tier automaticamente (Nv 100/200/400/600)**. Ligado, o bot evolui sozinho ao chegar ao nível máximo; desligado, fica no nível máximo até você evoluir manualmente. A mudança é salva na hora em `vtCfg` (`evoluirTier`), sem pausar nem recarregar, e é a mesma preferência de **Funções → Evoluir de Tier sozinho**.

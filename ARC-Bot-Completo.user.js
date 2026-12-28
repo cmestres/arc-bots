@@ -4392,7 +4392,6 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         ['farmarPocoes', 'Farmar poções até 500', 'função de fundo; usa mapa/spot de Ajustes e retoma a atividade'],
         ['cacada', 'Manter a Caçada ligada', 'religa se cair e sobe a dificuldade'],
         ['ovos', 'Chocar ovos (Fox)', 'até 6 prontos + 6 novos por visita, a cada 5 min'],
-        ['evoluirTier', 'Evoluir de Tier sozinho', 'ao atingir o nível máximo do Tier, evolui para o próximo (até o T4)'],
         ['vendaLeilao', 'Anunciar no Valtor', 'conforme o perfil escolhido em Vendas'],
         ['bancaAuto', 'Liberar banca sozinho', 'reanuncia os muito abaixo da média, renova perto de expirar e libera encalhados'],
         ['vendaFerreiro', 'Vender no Ferreiro', 'Tradicional: comuns · Tiers: restante'],
