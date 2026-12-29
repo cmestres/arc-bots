@@ -83,12 +83,12 @@ function runtimeCom(modo, farmar = false) {
 test('farm sem ouro liga mesmo em modo combinado e com a função desligada, e sobrevive à recarga', () => {
     const { rt, storage, banco } = runtimeCom('chefesPesca');
     assert.equal(rt.iniciarFarmPocoes(), false, 'farm comum continua bloqueado no misto');
-    assert.equal(rt.iniciarFarmPocoes({ forcado: true, mapa: 'portal4', nome: 'Clareira do Alvorecer', alvo: 250 }), true);
+    assert.equal(rt.iniciarFarmPocoes({ forcado: true, mapa: 'portal71', nome: 'Clareira do Alvorecer', alvo: 250 }), true);
     assert.equal(rt.atividadeAtual(), 'pocoes');
-    assert.deepEqual(rt.farmPocoesForcado(), { mapa: 'portal4', nome: 'Clareira do Alvorecer', alvo: 250 });
+    assert.deepEqual(rt.farmPocoesForcado(), { mapa: 'portal71', nome: 'Clareira do Alvorecer', alvo: 250 });
     const depois = criarRuntime({ storage });
     assert.equal(depois.farmPocoesAtiva(), true, 'recarga mantém o farm forçado');
-    assert.equal(depois.farmPocoesForcado().mapa, 'portal4');
+    assert.equal(depois.farmPocoesForcado().mapa, 'portal71');
     rt.concluirFarmPocoes();
     assert.equal(rt.atividadeAtual(), 'chefesPesca');
     assert.equal(rt.farmPocoesForcado(), null);
@@ -110,13 +110,13 @@ test('Upar usa mapa e meta do farm forçado', () => {
 
 test('farm forçado sobe de mapa pelo nível mantendo a meta e a persistência', () => {
     const { rt, storage } = runtimeCom('upar');
-    assert.equal(rt.atualizarFarmPocoesMapa('portal23', 'Bosque das Miragens'), false, 'sem farm forçado não muda');
-    rt.iniciarFarmPocoes({ forcado: true, mapa: 'portal4', nome: 'Clareira do Alvorecer', alvo: 250 });
-    assert.equal(rt.atualizarFarmPocoesMapa('portal4', 'Clareira do Alvorecer'), false, 'mesmo mapa não grava');
-    assert.equal(rt.atualizarFarmPocoesMapa('portal23', 'Bosque das Miragens'), true);
-    assert.deepEqual(rt.farmPocoesForcado(), { mapa: 'portal23', nome: 'Bosque das Miragens', alvo: 250 });
+    assert.equal(rt.atualizarFarmPocoesMapa('portal72', 'Mata dos Sussurros'), false, 'sem farm forçado não muda');
+    rt.iniciarFarmPocoes({ forcado: true, mapa: 'portal71', nome: 'Clareira do Alvorecer', alvo: 250 });
+    assert.equal(rt.atualizarFarmPocoesMapa('portal71', 'Clareira do Alvorecer'), false, 'mesmo mapa não grava');
+    assert.equal(rt.atualizarFarmPocoesMapa('portal72', 'Mata dos Sussurros'), true);
+    assert.deepEqual(rt.farmPocoesForcado(), { mapa: 'portal72', nome: 'Mata dos Sussurros', alvo: 250 });
     const depois = criarRuntime({ storage });
-    assert.deepEqual(depois.farmPocoesForcado(), { mapa: 'portal23', nome: 'Bosque das Miragens', alvo: 250 }, 'recarga mantém o mapa novo');
+    assert.deepEqual(depois.farmPocoesForcado(), { mapa: 'portal72', nome: 'Mata dos Sussurros', alvo: 250 }, 'recarga mantém o mapa novo');
 });
 
 test('3.43.14: vendas também na manutenção do Upar, do farm de poções e da Dungeon', () => {

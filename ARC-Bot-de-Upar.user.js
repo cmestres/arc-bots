@@ -30,7 +30,8 @@
         combateCampo: true,
         grupo: true,                  // v0.4: procura grupo do mesmo mapa e aceita convite
         buscarPartyMelhor: true,      // pode sair da party atual para procurar outra melhor
-        ptFixa: false,                // Caio, VIRUS, 3nvull e Unm4ker; progressão conjunta
+        ptFixa: false,                // Grupo Fixo: mesma party/servidor; lista configurável de integrantes
+        ptFixaNomes: ['Caio', 'VIRUS', '3nvull', 'Unm4ker'],
         trocarServidor: true,         // v0.5: troca de servidor se lá tiver um grupo bem melhor
         comprarPocoes: false,         // v0.5.3: desligado — no farm cai muita poção no chão
         cacada: true,                 // v0.6: mantém a Caçada (ondas) sempre ligada, na maior dificuldade
@@ -51,27 +52,22 @@
     const SEM_XP_MS = 25000;          // sem ganhar XP por 25s → anda pelo mapa procurando monstro
     const POCAO_MIN = 200, POCAO_ALVO = 500, MAX_LOTES = 10;
 
-    // Mapas de up (lidos na Amanda). Ordem crescente de nível.
+    // Mapas de up (ARC 5.6 — 14 mapas de caça, salas portal71 a portal84). Ordem crescente de nível.
     const MAPAS = [
-        ['portal4', 'Clareira do Alvorecer', 1, 10], ['portal6', 'Trilha dos Ventos', 11, 16],
-        ['portal23', 'Bosque das Miragens', 17, 23], ['portal24', 'Vale Sereno', 24, 30],
-        ['portal25', 'Bambuzal Prateado', 31, 35], ['portal26', 'Retiro dos Anciãos', 36, 39],
-        ['portal27', 'Mata dos Sussurros', 40, 43], ['portal28', 'Ruínas de Elbeth', 44, 47],
-        ['portal29', 'Vilarejo Soterrado', 48, 51], ['portal30', 'Enseada de Kazan', 52, 55],
-        ['portal31', 'Ermo Rachado', 56, 60], ['portal32', 'Dunas Silentes', 61, 63],
-        ['portal33', 'Catacumbas de Kazan', 64, 66], ['portal34', 'Areia Esquecida', 67, 69],
-        ['portal35', 'Espinhal Seco', 70, 71], ['portal36', 'Catacumbas Profundas', 72, 74],
-        ['portal38', 'Fossa Cinérea', 75, 77], ['portal39', 'Terra Interdita', 78, 82],
-        ['portal40', 'Oásis de Cinzas', 83, 85], ['portal41', 'Campo dos Caídos', 86, 88],
-        ['portal42', 'Colmeia do Abismo', 89, 91], ['portal43', 'Grutas Fúngicas', 92, 94],
-        ['portal44', 'Templo Profanado', 95, 97], ['portal45', 'Santuário das Trevas', 98, 100],
-        ['portal46', 'Salinas dos Ossos', 101, 120], ['portal47', 'Picos Gelados', 121, 140],
-        ['portal48', 'Ermos Vulcânicos', 141, 160], ['portal49', 'Cidadela Sombria', 161, 180],
-        ['portal50', 'Trono das Cinzas', 181, 200], ['portal51', 'Salinas Malditas', 201, 250],
-        ['portal52', 'Geleira Eterna', 251, 300], ['portal53', 'Forja do Abismo', 301, 350],
-        ['portal54', 'Trono do Caos', 351, 400], ['portal95', 'Jardins Celestes', 401, 420],
-        ['portal96', 'Pântano das Raízes', 421, 440], ['portal97', 'Floresta de Cristal', 441, 460],
-        ['portal98', 'Ossário dos Titãs', 461, 480], ['portal99', 'Fenda do Vazio', 481, 500],
+        ['portal71', 'Clareira do Alvorecer', 1, 30],
+        ['portal72', 'Mata dos Sussurros', 31, 50],
+        ['portal73', 'Catacumbas de Kazan', 51, 80],
+        ['portal74', 'Santuário das Trevas', 81, 100],
+        ['portal75', 'Picos Gelados', 101, 150],
+        ['portal76', 'Cidadela Sombria', 151, 200],
+        ['portal77', 'Salinas Malditas', 201, 250],
+        ['portal78', 'Geleira Eterna', 251, 300],
+        ['portal79', 'Forja do Abismo', 301, 350],
+        ['portal80', 'Trono do Caos', 351, 400],
+        ['portal81', 'Jardins Celestes', 401, 450],
+        ['portal82', 'Floresta de Cristal', 451, 500],
+        ['portal83', 'Ossário dos Titãs', 501, 550],
+        ['portal84', 'Fenda do Vazio', 551, 600],
     ];
 
     // Ordem de pontos de habilidade (Tier 1), baseada no guia da Arqueira.
@@ -314,10 +310,33 @@
     const rankNo = (el) => { const m = txt(el && el.querySelector('.rhb-lv, .rmm-lv')).match(/(\d+)\s*\/\s*(\d)/); return m ? +m[1] : 0; };
     const custoDoBotao = (b) => { const m = (b && b.title || '').match(/custa\s*(\d+)/); return m ? +m[1] : 1; };
     async function abrirAba(re) {
-        const aba = Array.from(document.querySelectorAll('.rhb-aba')).find((a) => re.test(txt(a)));
-        if (!aba || aba.classList.contains('is-lock')) return false;
-        if (!aba.classList.contains('is-on')) { clicar(aba); await espera(600); }
-        return true;
+        // 3.43.119: as últimas abas de Maestria (Arcanista, Gladiador) ficam abaixo da dobra da lista
+        // lateral; o clique físico não trocava a aba e o bot reservava os pontos para sempre. O jogo
+        // recria os botões a cada troca, então a aba ativa precisa ser relida do DOM depois do clique.
+        const achar = () => Array.from(document.querySelectorAll('.rhb-aba')).find((a) => re.test(txt(a)));
+        const diag = (m) => { try { localStorage.setItem('vtHabAba', String(m).slice(0, 200)); } catch (_) {} };
+        let aba = achar();
+        if (!aba || aba.classList.contains('is-lock')) { diag('sem aba ou lock ' + re); return false; }
+        if (aba.classList.contains('is-on')) { diag('ja ativa ' + re); return true; }
+        try { aba.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch (_) {}
+        await espera(150);
+        clicar(aba);
+        await espera(600);
+        aba = achar();
+        if (aba && !aba.classList.contains('is-on')) {
+            try { aba.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch (_) {}
+            await espera(100);
+            clicar(aba);
+            await espera(500);
+            aba = achar();
+        }
+        if (aba && !aba.classList.contains('is-on')) {
+            try { aba.click(); await espera(400); } catch (_) {}
+            aba = achar();
+        }
+        const ok = !!aba && aba.classList.contains('is-on');
+        diag((ok ? 'ok ' : 'falhou ') + re);
+        return ok;
     }
     // v0.3.1: só abre a janela de habilidades quando algo mudou (pontos, ouro ou nível) desde a última
     // tentativa sem compra. Antes ela abria a cada 15s à toa quando os pontos estavam guardados p/ maestria.
@@ -617,6 +636,12 @@
         return false;
     }
     const naArenaChefe = () => /^Arena/i.test(mapaAtual()) || /(?:Boss|Chefe)\s*[·—]/i.test(mapaAtual());
+    // ARC 5.6: na arena nova o chefe pode ficar preso esperando a libertação; não solta skill nem liga o Automático antes.
+    const esperandoPreso = () => {
+        const raiz = document.documentElement;
+        return visivel(document.querySelector('#wbPreso')) ||
+            !!(raiz?.classList?.contains('arc-preso') || raiz?.classList?.contains('arc-cena'));
+    };
     function emChefeProgressaoMisto() {
         if (!chefeProgressaoMisto) return false;
         if (naArenaChefe() || naLutaPainel()) { chefeProgressaoMisto.entrou = true; chefeProgressaoMisto.saiuEm = 0; return true; }
@@ -631,6 +656,8 @@
     }
     let ultimoChefeMapa = null, bauChefeSaiuEm = 0, bauChefeChego = false, bauChefeAberto = false;
     function cuidarBauChefeMapa() {
+        // A Caixa de Boss nova (.cr-boss-box) é clicada pelo laço do Chefes; o Upar só espera.
+        try { if ([...document.querySelectorAll('.cr-boss-box')].some(visivel)) { bauChefeAberto = false; pausaAuto = false; return true; } } catch (e) {}
         let W;
         try {
             const pagina = typeof unsafeWindow !== 'undefined' ? unsafeWindow : globalThis;
@@ -929,7 +956,7 @@
     // ===================== COMBATE =====================
     const botaoAuto = () => document.querySelector('button.rcb-auto');
     const autoLigado = () => { const b = botaoAuto(); return !!b && b.classList.contains('is-on'); };
-    function ligarAuto() { if (!naCidade() && !RT?.perseguicaoChefes?.aproximando() && !autoLigado() && pode('auto', 2500)) clicar(botaoAuto()); }
+    function ligarAuto() { if (!naCidade() && !esperandoPreso() && !RT?.perseguicaoChefes?.aproximando() && !autoLigado() && pode('auto', 2500)) clicar(botaoAuto()); }
     function usarPocoes() {
         if (RT) return; // vigia compartilhada de 50 ms
         const tipos = [['.rpv-hp', '.rcb-pot.rcb-hp', cfg.hp, 'v'], ['.rpv-mp', '.rcb-pot.rcb-mp', cfg.mp, 'm'], ['.rpv-st', '.rcb-pot.rcb-stp', cfg.res, 'r']];
@@ -949,6 +976,7 @@
     const falhou = {};
     let ultimoCast = null;
     function usarHabilidades() {
+        if (esperandoPreso()) return;
         if (RT) return RT.atacar();
         // 3.43.66: parado na cidade ou indo pegar o baú do chefe de mapa não solta skill à toa.
         if (naCidade() || bauChefeAberto) return;
@@ -1398,8 +1426,34 @@
     const podeGrupo=m=>(!segueGrupo()||ptFixaAtiva())&&opcaoUp('grupo')&&emCampo(m)&&!visivel(document.getElementById('cfmBox'))&&!jogoUp().ARC_PK?.emLuta?.();
     const quadro=()=>document.getElementById('rgpAchar');
     // 3.44.0: Achar grupo abre/fecha por clique fisico nos botoes do jogo (fallback API so sem botao).
-    const abrirAchar=()=>{
-        const b=Array.from(document.querySelectorAll('.rgp-bt-achar')).find(visivel);
+    // 3.44.4: sozinho o painel de grupo nasce recolhido (st.min=true) e o botao visivel e .rgp-a-achar,
+    // nao .rgp-bt-achar (que so aparece para o lider com grupo). No HUD novo (html.pmq) o #rgpBox
+    // tambem fica display:none ate a aba lateral .pmq-vt2 (Grupo) ser clicada (html.pmq-g).
+    // Antes o bot nao abria "Achar grupo" nem achava .rgp-a-criar para convidar.
+    async function expandirPainelGrupo(){
+        const raiz=document.documentElement;
+        const acharVisivel=()=>Array.from(document.querySelectorAll('.rgp-bt-achar, .rgp-a-achar')).find(visivel)||null;
+        const criarVisivel=()=>Array.from(document.querySelectorAll('.rgp-a-criar')).some(visivel);
+        const abrirAbaGrupo=()=>{
+            if(!raiz?.classList?.contains('pmq')||raiz.classList.contains('pmq-g'))return false;
+            const tab=Array.from(document.querySelectorAll('.pmq-vt2, .pmq-vt[title="Grupo"], .pmq-tab-g')).find(visivel);
+            if(!tab)return false;
+            clicar(tab);return true;
+        };
+        if(!acharVisivel()&&!criarVisivel())abrirAbaGrupo();
+        for(let i=0;i<8;i++){
+            if(acharVisivel()||criarVisivel())return true;
+            if((i===0||i===3)&&!abrirAbaGrupo()){
+                const rec=Array.from(document.querySelectorAll('#rgpBox .rgp-rec, #rgpBox .rgp-ico')).find(visivel);
+                if(rec&&!acharVisivel()&&!criarVisivel())clicar(rec);
+            }
+            await espera(160);
+        }
+        return !!(acharVisivel()||criarVisivel());
+    }
+    const abrirAchar=async()=>{
+        await expandirPainelGrupo();
+        const b=Array.from(document.querySelectorAll('.rgp-bt-achar, .rgp-a-achar')).find(visivel);
         if(b){clicar(b);return true;}
         return false;
     };
@@ -1411,8 +1465,33 @@
     // 3.44.2: convidar e expulsar pela interface do jogo (clique + digitacao fisica), sem API direta.
     const titBtn=b=>String(b?.title||b?.innerText||'').replace(/\s+/g,' ').trim();
     async function convidarFisico(nick){
+        // No ARC 5.6, com grupo formado a ação "Criar Grupo" fica oculta; o líder convida por "Gerenciar grupo".
+        if(!semGrupo()){
+            let w=document.querySelector('#rgpGerir');
+            if(!visivel(w)){
+                let gerir=Array.from(document.querySelectorAll('.rgp-bt-gerir')).find(visivel);
+                if(!gerir){await expandirPainelGrupo();gerir=Array.from(document.querySelectorAll('.rgp-bt-gerir')).find(visivel);}
+                if(!gerir)return false;
+                clicar(gerir);await espera(600);
+                w=document.querySelector('#rgpGerir');
+            }
+            if(!visivel(w))return false;
+            const inp=Array.from(w.querySelectorAll('input')).find(visivel);
+            if(!inp)return false;
+            clicar(inp);await espera(150);
+            if(typeof globalThis.VTAHK?.digitar==='function')await VTAHK.digitar(nick); else return false;
+            await espera(120);
+            const busca=inp.closest?.('.rgp-busca')||w;
+            const conv=Array.from(busca.querySelectorAll('button')).find(b=>visivel(b)&&/^convidar$/i.test(txt(b)))
+                ||Array.from(w.querySelectorAll('button')).find(b=>visivel(b)&&/^convidar$/i.test(txt(b))&&!b.closest('.rgp-win-lista'));
+            if(!conv)return false;
+            clicar(conv);await espera(500);
+            const x=w.querySelector('.rgp-win-x');if(visivel(x))clicar(x);
+            return true;
+        }
         let w=document.querySelector('#rgpConvite');
         if(!visivel(w)){
+            await expandirPainelGrupo();
             const criar=Array.from(document.querySelectorAll('.rgp-a-criar')).find(visivel);
             if(!criar)return false;
             clicar(criar);await espera(600);
@@ -1424,7 +1503,7 @@
         clicar(inp);await espera(150);
         if(typeof globalThis.VTAHK?.digitar==='function')await VTAHK.digitar(nick); else return false;
         await espera(120);
-        const conv=Array.from(w.querySelectorAll('button')).find(b=>visivel(b)&&/^convidar$/i.test(txt(b))&&!b.closest('.rgp-lista'));
+        const conv=Array.from(w.querySelectorAll('button')).find(b=>visivel(b)&&/^convidar$/i.test(txt(b))&&!b.closest('.rgp-lista,.rgp-win-lista'));
         if(!conv)return false;
         clicar(conv);await espera(500);
         const x=w.querySelector('.rgp-win-x');if(visivel(x))clicar(x);
@@ -1453,7 +1532,8 @@
     async function expulsarFisico(nick){
         let w=document.querySelector('#rgpGerir');
         if(!visivel(w)){
-            const gerir=Array.from(document.querySelectorAll('.rgp-bt-gerir')).find(visivel);
+            let gerir=Array.from(document.querySelectorAll('.rgp-bt-gerir')).find(visivel);
+            if(!gerir){await expandirPainelGrupo();gerir=Array.from(document.querySelectorAll('.rgp-bt-gerir')).find(visivel);}
             if(!gerir)return false;
             clicar(gerir);await espera(600);
             w=document.querySelector('#rgpGerir');
@@ -1472,7 +1552,8 @@
     }
     // 3.44.0: sair do grupo por clique fisico no botao do jogo + confirmacao; null = sem botao (cai na API).
     async function sairDoGrupoFisico(){
-        const b=Array.from(document.querySelectorAll('.rgp-bt-sair,#hudGrupoLeave')).find(visivel);
+        let b=Array.from(document.querySelectorAll('.rgp-bt-sair,#hudGrupoLeave')).find(visivel);
+        if(!b){await expandirPainelGrupo();b=Array.from(document.querySelectorAll('.rgp-bt-sair,#hudGrupoLeave')).find(visivel);}
         if(!b)return null;
         clicar(b);await espera(450);
         const box=document.getElementById('cfmBox');
@@ -1483,44 +1564,89 @@
     const membros=()=>G()?.members?.()||[];
     const perto=()=>jogoUp().ARC_PLAZA?.outros?.()||[];
     const chaveUp=()=>G()?.you?.()||document.querySelector('#vtCampo')?.getAttribute('src')?.match(/[?&]heroi=([^&]+)/)?.[1];
-    const GAP_PT=20,PT_FIXA=['Caio','VIRUS','3nvull','Unm4ker'];
+    const GAP_PT=20,PT_FIXA_PADRAO=['Caio','VIRUS','3nvull','Unm4ker'];
+    const PT_FIXA_ESPERA_MS=15*60*1000,PT_TERCEIROS_MS=15*60*1000;
     const nivelValido=n=>Number.isFinite(+n)&&+n>0;
-    const ptFixaAtiva=()=>!!opcaoUp('ptFixa')&&PT_FIXA.includes(chaveUp());
+    function nomesPtFixa(){
+        const valor=opcaoUp('ptFixaNomes');
+        if(valor==null)return PT_FIXA_PADRAO.slice();
+        const lista=Array.isArray(valor)?valor:String(valor).split(/[,;\n]+/);
+        const vistos=new Set(),saida=[];
+        for(const item of lista){
+            const nome=String(item||'').trim().slice(0,24),chave=nome.toLowerCase();
+            if(!nome||vistos.has(chave))continue;
+            vistos.add(chave);saida.push(nome);
+            if(saida.length>=16)break;
+        }
+        return saida;
+    }
+    const ehNomePtFixa=(nick,nomes=nomesPtFixa())=>{
+        const alvo=String(nick||'').trim().toLowerCase();
+        return !!alvo&&nomes.some(n=>String(n).trim().toLowerCase()===alvo);
+    };
+    const ptFixaAtiva=()=>!!opcaoUp('ptFixa')&&ehNomePtFixa(chaveUp());
     function membrosPtFixa(){
         if(!ptFixaAtiva()||semGrupo())return [];
-        const eu=chaveUp();
-        return membros().filter(x=>x.nick!==eu&&PT_FIXA.includes(x.nick));
+        const eu=chaveUp(),nomes=nomesPtFixa();
+        return membros().filter(x=>x.nick&&x.nick!==eu&&ehNomePtFixa(x.nick,nomes));
     }
-    function protegerGrupoFixo(){return membrosPtFixa().length>0;}
-    const terceirosOfflineDesde=new Map();
+    // Grupo Fixo ativo com qualquer grupo formado fica protegido das regras de troca do grupo comum.
+    function protegerGrupoFixo(){return ptFixaAtiva()&&!semGrupo();}
+    let terceirosOfflineDesde=new Map(),terceirosPartyId='';
+    function sincronizarTerceirosMapa(id){
+        if(id===terceirosPartyId)return;
+        terceirosPartyId=id;
+        terceirosOfflineDesde=new Map();
+        try{
+            const salvo=JSON.parse(localStorage.getItem('arcUpPtFixaTerceiros')||'null');
+            if(salvo&&salvo.id===id&&Array.isArray(salvo.t))for(const par of salvo.t)if(par&&par[0]&&Number.isFinite(+par[1]))terceirosOfflineDesde.set(par[0],+par[1]);
+        }catch{}
+    }
+    function salvarTerceirosMapa(){
+        try{localStorage.setItem('arcUpPtFixaTerceiros',JSON.stringify({id:terceirosPartyId,t:[...terceirosOfflineDesde]}));}catch{}
+    }
     async function limparTerceirosOffline(){
-        if(!ptFixaAtiva()||!souLider()||!protegerGrupoFixo()||!document.querySelector('.rgp-bt-gerir')){terceirosOfflineDesde.clear();return false;}
-        const agora=Date.now(),eu=chaveUp(),terceiros=membros().filter(x=>x.nick&&x.nick!==eu&&!PT_FIXA.includes(x.nick));
-        const nomes=new Set(terceiros.map(x=>x.nick));
-        for(const nick of terceirosOfflineDesde.keys())if(!nomes.has(nick))terceirosOfflineDesde.delete(nick);
+        if(!ptFixaAtiva()||!souLider()||semGrupo()){terceirosOfflineDesde.clear();return false;}
+        if(!document.querySelector('.rgp-bt-gerir'))return false;
+        const agora=Date.now(),euNick=chaveUp(),p=G()?.party?.();
+        sincronizarTerceirosMapa(String(p?.id??'-'));
+        const eu=membros().find(x=>x.nick===euNick);
+        const meuServ=servidorMembro(eu?.serv)||servidorAtual();
+        const nomes=nomesPtFixa();
+        const terceiros=membros().filter(x=>x.nick&&x.nick!==euNick&&!ehNomePtFixa(x.nick,nomes));
+        const atuais=new Set(terceiros.map(x=>x.nick));
+        let mudou=false;
+        for(const nick of [...terceirosOfflineDesde.keys()])if(!atuais.has(nick)){terceirosOfflineDesde.delete(nick);mudou=true;}
         for(const x of terceiros){
-            if(x.online!==false){terceirosOfflineDesde.delete(x.nick);continue;}
-            if(!terceirosOfflineDesde.has(x.nick)){terceirosOfflineDesde.set(x.nick,agora);continue;}
-            if(agora-terceirosOfflineDesde.get(x.nick)<30000||!pode('kick-fixa:'+x.nick,60000))continue;
+            const outroServidor=!!(x.serv&&meuServ&&servidorMembro(x.serv)!==meuServ);
+            const ausente=x.online===false||outroServidor;
+            if(!ausente){
+                if(terceirosOfflineDesde.delete(x.nick))mudou=true;
+                continue;
+            }
+            if(!terceirosOfflineDesde.has(x.nick)){terceirosOfflineDesde.set(x.nick,agora);mudou=true;continue;}
+            if(agora-terceirosOfflineDesde.get(x.nick)<PT_TERCEIROS_MS||!pode('kick-fixa:'+x.nick,60000))continue;
             try{
                 const ok=await expulsarFisico(x.nick);
-                if(!ok){log('PT fixa · não consegui remover '+x.nick+' pela interface');return false;}
-                terceirosOfflineDesde.delete(x.nick);log('PT fixa · '+x.nick+' removido após 30 s offline');return true;
-            }catch(e){log('PT fixa · erro ao remover '+x.nick+' · '+e.message);return false;}
+                if(!ok){log('PT fixa · não consegui remover '+x.nick+' pela interface');salvarTerceirosMapa();return false;}
+                terceirosOfflineDesde.delete(x.nick);mudou=true;salvarTerceirosMapa();
+                log('PT fixa · '+x.nick+' removido após 15 min '+(outroServidor?'em outro servidor':'offline'));return true;
+            }catch(e){log('PT fixa · erro ao remover '+x.nick+' · '+e.message);salvarTerceirosMapa();return false;}
         }
+        if(mudou)salvarTerceirosMapa();
         return false;
     }
     let anuncioFixoEmCurso=false,proximoAnuncioFixo=0;
-    async function anunciarPtFixa(nv){
+    async function anunciarPtFixa(nv,m){
         if(anuncioFixoEmCurso)return true;
-        if(!emUp()||!ptFixaAtiva()||!souLider()||!protegerGrupoFixo()||!(document.querySelector('.rgp-bt-achar')||jogoUp().ARC_RGP_ACHAR?.abrir))return false;
+        if(!emUp()||!ptFixaAtiva()||!souLider()||semGrupo()||!(document.querySelector('.rgp-bt-achar, .rgp-a-achar')||jogoUp().ARC_RGP_ACHAR?.abrir))return false;
         const p=G()?.party?.(),max=+p?.max||6;
-        if(!p||membros().length>=max||Date.now()<proximoAnuncioFixo||visivel(quadro()))return false;
-        const id=p.id;
-        const atual=()=>emUp()&&ptFixaAtiva()&&souLider()&&protegerGrupoFixo()&&G()?.party?.()?.id===id&&membros().length<max;
+        if(!p||Date.now()<proximoAnuncioFixo||visivel(quadro()))return false;
+        const id=p?.id;
+        const atual=()=>emUp()&&ptFixaAtiva()&&souLider()&&!semGrupo()&&G()?.party?.()?.id===id;
         anuncioFixoEmCurso=true;proximoAnuncioFixo=Date.now()+60000;
         try{
-            abrirAchar();
+            await abrirAchar();
             let post=null;
             for(let i=0;i<20;i++){
                 await espera(200);post=quadro()?.querySelector('.rgp-post');
@@ -1529,14 +1655,30 @@
             if(!visivel(post)||!atual())return false;
             const select=post.querySelector('select'),input=post.querySelector('input');
             const botao=[...post.querySelectorAll('button')].find(b=>/^(Publicar|Atualizar)/.test(txt(b)));
-            if(!select||!botao||botao.disabled||!atual())return false;
-            const alvo=mapaAlvoPtFixa(nv);if(!alvo)return false;
-            const nativo=(jogoUp().MAP_LEVELS||[]).find(x=>x.name===alvo[1]&&+x.min===alvo[2]);
+            if(!select||!botao||!atual())return false;
+            if(botao.disabled){
+                const min=+(txt(botao).match(/\((\d+)\s*min/i)?.[1]||0);
+                proximoAnuncioFixo=Date.now()+Math.max(60000,min*60000);
+                return false;
+            }
+            const alvo=m||campoUp();if(!alvo)return false;
+            const opcoes=Array.from(select.options||[]);
+            const aberto=(jogoUp().ARC_MAPAS_ABERTOS?.()||[]).some(x=>x.key===alvo[0]);
+            const nativo=(jogoUp().MAP_LEVELS||[]).find(x=>(x.key===alvo[0]||x.id===alvo[0])||(x.name===alvo[1]&&+x.min===+alvo[2]));
+            const chaveNativa=(aberto?alvo[0]:null)||nativo?.key||nativo?.id||null;
+            const aceita=valor=>!opcoes.length||opcoes.some(o=>o.value===valor);
+            let valor=null;
+            if(chaveNativa&&aceita('map:'+chaveNativa))valor='map:'+chaveNativa;
+            else if(aceita('map:'+alvo[0]))valor='map:'+alvo[0];
+            else if(aceita('campo'))valor='campo';
+            if(!valor)return false;
             // 3.44.2: anuncio preenchido com selecao/teclado fisicos (sem value/dispatchEvent direto).
-            if(!(await selecionarOpcaoFisica(select,nativo?'map:'+nativo.id:'campo')))return false;
-            if(input && !(await digitarEmFisico(input,'PT fixa')))return false;
+            if(!(await selecionarOpcaoFisica(select,valor)))return false;
+            if(input && !(await digitarEmFisico(input,'Grupo Fixo')))return false;
             if(!atual())return false;
-            clicar(botao);proximoAnuncioFixo=Date.now()+600000;
+            clicar(botao);
+            // 10–25 min aleatórios entre atualizações do anúncio; o mapa anunciado é o mapa atual.
+            proximoAnuncioFixo=Date.now()+600000+Math.floor(Math.random()*900001);
             log('PT fixa · anúncio solicitado para '+alvo[1]+' · '+membros().length+'/'+max);return true;
         }catch(e){log('PT fixa · anúncio não concluído · '+e.message);return false;}
         finally{fecharAchar();anuncioFixoEmCurso=false;}
@@ -1544,7 +1686,7 @@
     let convocarFixoChave='',convocarFixoDesde=0;
     function convocarPtFixa(m,nv){
         const limpar=()=>{convocarFixoChave='';convocarFixoDesde=0;};
-        if(!emUp()||!ptFixaAtiva()||!souLider()||!protegerGrupoFixo()||!m||m!==mapaAlvoPtFixa(nv)){limpar();return false;}
+        if(!emUp()||!ptFixaAtiva()||!souLider()||semGrupo()||!m||m!==mapaAlvoPtFixa(nv)){limpar();return false;}
         const p=G()?.party?.(),eu=membros().find(x=>x.nick===chaveUp());
         const ausentes=membrosPtFixa().filter(x=>{
             if(x.online!==true||x.inHunt||eu?.serv&&x.serv&&servidorMembro(x.serv)!==servidorMembro(eu.serv))return false;
@@ -1565,27 +1707,123 @@
         const niveis=[nv,...presentes.map(x=>x.level)];
         return niveis.every(nivelValido)?Math.min(...niveis.map(Number)):null;
     }
+    function fracoPtFixa(nv){
+        const lista=[{nick:chaveUp(),level:+nivel(),self:true},...membrosPtFixa().map(x=>({nick:x.nick,level:+x.level}))]
+            .filter(x=>x.nick&&nivelValido(x.level));
+        if(!lista.length)return null;
+        return lista.reduce((a,b)=>+b.level<+a.level?b:a);
+    }
+    function mapaMembroPtFixa(x){
+        if(!x)return null;
+        if(x.self){const c=campoUp();return c?c[0]:null;}
+        const m=membros().find(a=>a.nick===x.nick);
+        if(!m)return null;
+        const r=baseSala(m.room);
+        if(r&&MAPAS.some(a=>a[0]===r))return r;
+        if(perto().some(u=>u.nick===x.nick)){const c=campoUp();return c?c[0]:null;}
+        return null;
+    }
+    function esquecerEsperaPtFixa(){
+        const memo=memoriaUp();
+        if(memo?.v?.ptFixaEspera){delete memo.v.ptFixaEspera;memo.salvar();}
+    }
+    // Se o mais fraco já tem nível para o próximo mapa mas não migrou em 15 min, todos ficam no mapa inferior.
+    function mapaFallbackPtFixa(alvo,nv){
+        if(!alvo||!ptFixaAtiva()||semGrupo())return alvo;
+        const fraco=fracoPtFixa(nv);
+        if(!fraco||!nivelValido(fraco.level)||+fraco.level<+alvo[2]){esquecerEsperaPtFixa();return alvo;}
+        const mapaFraco=mapaMembroPtFixa(fraco);
+        if(mapaFraco===alvo[0]){esquecerEsperaPtFixa();return alvo;}
+        const memo=memoriaUp();if(!memo)return alvo;
+        const agora=Date.now(),chave=[G()?.party?.()?.id||'-',String(fraco.nick).toLowerCase(),alvo[0]].join('|');
+        const espera=memo.v.ptFixaEspera;
+        if(!espera||espera.chave!==chave){
+            memo.v.ptFixaEspera={chave,desde:agora,mapa:mapaFraco||null};memo.salvar();
+            return alvo;
+        }
+        if(mapaFraco&&!espera.mapa){espera.mapa=mapaFraco;memo.salvar();}
+        if(agora-(espera.desde||agora)<PT_FIXA_ESPERA_MS)return alvo;
+        const idxAlvo=MAPAS.indexOf(alvo);
+        let baixo=null;
+        if(mapaFraco){
+            const mf=MAPAS.find(x=>x[0]===mapaFraco);
+            if(mf&&MAPAS.indexOf(mf)>=0&&MAPAS.indexOf(mf)<idxAlvo)baixo=mf;
+        }
+        if(!baixo){const ant=anteriorDe(alvo);if(ant)baixo=ant;}
+        if(!baixo)return alvo;
+        const e=acesso(baixo);
+        if(e?.ok===false&&!exigeChefe(e))return alvo;
+        if(pode('pt-fixa-espera:'+chave,60000))log('PT fixa · '+fraco.nick+' Nv '+fraco.level+' não migrou para '+alvo[1]+' em 15 min · grupo fica em '+baixo[1]);
+        return baixo;
+    }
+    // No grupo comum, prioriza o mapa onde está a maior parte do grupo (mapa manual/fixo continua mandando).
+    function mapaMaioriaGrupo(nv){
+        const eu=chaveUp(),atual=campoUp();
+        if(!eu||semGrupo())return null;
+        if(membros().length<2)return null;
+        const meu=membros().find(x=>x.nick===eu),meuServ=servidorMembro(meu?.serv)||servidorAtual();
+        const contagem=new Map();
+        if(atual)contagem.set(atual[0],1);
+        for(const x of membros()){
+            if(!x?.nick||x.nick===eu||x.online===false||x.inHunt)continue;
+            if(x.serv&&meuServ&&servidorMembro(x.serv)!==meuServ)continue;
+            const r=baseSala(x.room);
+            let local=r?MAPAS.find(a=>a[0]===r):null;
+            if(!local&&atual&&perto().some(u=>u.nick===x.nick))local=atual;
+            if(!local||local[2]>nv)continue;
+            const e=acesso(local);if(e?.ok===false&&!exigeChefe(e))continue;
+            contagem.set(local[0],(contagem.get(local[0])||0)+1);
+        }
+        let melhor=null,qtd=atual?1:0;
+        for(const [id,n] of contagem){
+            if(n<=qtd)continue;
+            const m=MAPAS.find(a=>a[0]===id);
+            if(m&&m[2]<=nv){melhor=m;qtd=n;}
+        }
+        return melhor;
+    }
     function mapaAlvoPtFixa(nv,individual=false){
         const campo=escolhaCampo();
-        if(!individual&&campo.modo==='fixo')return MAPAS.find(m=>m[0]===campo.mapa&&nv>=m[2])||null;
+        if(!individual&&campo.modo==='fixo'){
+            const alvo=MAPAS.find(m=>m[0]===campo.mapa&&nv>=m[2])||null;
+            return alvo&&ptFixaAtiva()?mapaFallbackPtFixa(alvo,nv):alvo;
+        }
+        if(!individual&&!ptFixaAtiva())return mapaMaioriaGrupo(nv)||mapaAlvo(nv);
         const base=!individual&&ptFixaAtiva()?nivelBasePtFixa(nv):nv;
         if(!nivelValido(base))return null;
+        let alvo=null;
         for(let i=MAPAS.indexOf(mapaAlvo(base));i>=0;i--){
             const m=MAPAS[i],e=acesso(m);
-            if(e?.ok!==false||exigeChefe(e))return m;
+            if(e?.ok!==false||exigeChefe(e)){alvo=m;break;}
         }
-        return null;
+        return alvo&&!individual&&ptFixaAtiva()?mapaFallbackPtFixa(alvo,nv):alvo;
     }
     function pendentesPtFixa(dest){
         if(!ptFixaAtiva()||!dest)return [];
-        return membrosPtFixa().filter(x=>!nivelValido(x.level)||+x.level<dest[2]);
+        const lista=[{nick:chaveUp(),level:nivel()},...membrosPtFixa()];
+        return lista.filter(x=>!nivelValido(x.level)||+x.level<dest[2]);
     }
     function podeMudarMapaPtFixa(dest){
         const pendentes=pendentesPtFixa(dest);
-        if(!pendentes.length)return true;
-        const nomes=pendentes.map(x=>x.nick+' '+(nivelValido(x.level)?x.level:'?')+'/'+dest[2]).join(', ');
-        if(pode('pt-fixa:'+dest[0]+':'+nomes,60000))log('PT fixa · aguardando nível para '+dest[1]+' · '+nomes);
-        return false;
+        if(pendentes.length){
+            const nomes=pendentes.map(x=>x.nick+' '+(nivelValido(x.level)?x.level:'?')+'/'+dest[2]).join(', ');
+            if(pode('pt-fixa:'+dest[0]+':'+nomes,60000))log('PT fixa · aguardando nível para '+dest[1]+' · '+nomes);
+            return false;
+        }
+        if(ptFixaAtiva()&&dest){
+            const fraco=fracoPtFixa(nivel());
+            if(fraco&&!fraco.self&&nivelValido(fraco.level)&&+fraco.level>=+dest[2]){
+                const mapaFraco=mapaMembroPtFixa(fraco);
+                if(mapaFraco&&mapaFraco!==dest[0]){
+                    const idxFraco=MAPAS.findIndex(m=>m[0]===mapaFraco),idxDest=MAPAS.indexOf(dest);
+                    if(idxFraco>=0&&idxDest>idxFraco){
+                        if(pode('pt-fixa-migrar:'+fraco.nick+':'+dest[0],60000))log('PT fixa · aguardando '+fraco.nick+' migrar para '+dest[1]);
+                        return false;
+                    }
+                }
+            }
+        }
+        return true;
     }
     function memoriaUp(){
         const id=chaveUp();if(!id)return null;
@@ -1714,23 +1952,28 @@
         return {queda:soma[1]<soma[0]*.60,forte:qtd[1]>=4&&soma[1]>=soma[0]*1.10,porMin:Math.round(soma[1]*4/3)};
     }
     function lerGrupos(w,nv,m){
+        const euNick=chaveUp(),nomes=nomesPtFixa(),p=G()?.party?.(),maxGrupo=+p?.max||6;
         return [...w.querySelectorAll('.rgp-ac-row')].map(r=>{
             const q=s=>r.querySelector(s),nome=txt(q('.rgp-ac-l1 b')),linha=txt(q('.rgp-ac-l2'));
             const faixa=linha.match(/^(.+?) · Nv (\d+)(?:[–-](\d+))?/),tam=txt(q('.rgp-ac-n')).match(/^(\d+)\/(\d+)$/);
             if(!faixa||!tam||r.classList.contains('fora'))return null;
-            const lider=faixa[1],prioritario=ptFixaAtiva()&&PT_FIXA.includes(lider)&&lider!==chaveUp();
+            const lider=faixa[1],prioritario=ptFixaAtiva()&&ehNomePtFixa(lider,nomes)&&lider!==euNick;
             if(ptFixaAtiva()&&!prioritario)return null;
-            if(!nome.startsWith('Caçada: ')||(!prioritario&&!nome.startsWith('Caçada: '+m[1]+' (Nv ')))return null;
+            // ARC 5.6: o anúncio de mapa vem como "Nome do Mapa (Nv X–Y)" (sem o prefixo "Caçada: ").
+            const rotulo=nome.replace(/^Caçada:\s*/i,'').trim();
+            const mapaAnuncio=MAPAS.find(x=>rotulo===x[1]||rotulo.startsWith(x[1]+' ')||rotulo.startsWith(x[1]+'('))||null;
+            const generico=/^(Qualquer objetivo|Campo de Up|Chefe de Mundo|Caçada)$/i.test(rotulo);
+            if(!prioritario&&!mapaAnuncio&&!generico)return null;
             const min=+faixa[2],max=+(faixa[3]||min),n=+tam[1],botao=q('button');
             const outroServ=r.classList.contains('outro-serv'),serv=txt(q('.rgp-ac-serv'));
-            if(n<1||n>=+tam[2]||min>max||max-nv>20||nv-min>20||txt(botao)!=='Pedir')return null;
-            if(!prioritario&&(max<m[2]||min>m[3]))return null;
-            if(lider===G()?.you?.()||membros().some(x=>x.nick===lider)||outroServ&&!serv)return null;
+            if(n<1||n>=+(+tam[2]||maxGrupo)||min>max||max-nv>20||nv-min>20||txt(botao)!=='Pedir')return null;
+            if(ptFixaAtiva()&&outroServ)return null; // Grupo Fixo nunca troca de servidor
+            if(lider===euNick||membros().some(x=>x.nick===lider)||outroServ&&!serv)return null;
             if(semGrupo()&&!outroServ&&botao.disabled)return null;
             const afinidade=(min>=m[2]?1:.8)*(max<=m[3]?1:.9);
             const nota=rendimento(n+1)*afinidade*(outroServ?.8:1);
-            return {lider,n,nota,botao,outroServ,serv,prioritario};
-        }).filter(Boolean).sort((a,b)=>Number(b.prioritario)-Number(a.prioritario)||b.nota-a.nota);
+            return {lider,n,nota,botao,outroServ,serv,prioritario,mapa:mapaAnuncio?.[0]||null};
+        }).filter(Boolean).sort((a,b)=>Number(b.prioritario)-Number(a.prioritario)||b.n-a.n||b.nota-a.nota||Number(a.outroServ)-Number(b.outroServ));
     }
     const revisao={};
     const cancelarBuscaParty=()=>{revisao.candidato=revisao.fora=null;revisao.sem=0;return false;};
@@ -1743,7 +1986,7 @@
         const lider=convite.from||convite.leader||nomeCartao;
         if(!lider||nomes.some(n=>n!==lider))return false;
         const nv=+convite.level||+(txt(cartao).match(/líder Nv\s*(\d+)/)?.[1]||0);
-        const prioritario=ptFixaAtiva()&&PT_FIXA.includes(lider)&&lider!==chaveUp();
+        const prioritario=ptFixaAtiva()&&ehNomePtFixa(lider)&&lider!==chaveUp();
         if(ptFixaAtiva()&&!prioritario)return false;
         const valido=prioritario?nivelValido(nv)&&Math.abs(nivel()-nv)<=GAP_PT:
             nv>=m[2]&&nv<=m[3]&&Math.abs(nivel()-nv)<=20&&perto().some(x=>x.nick===lider);
@@ -1751,21 +1994,109 @@
         clicar(sim);log(prioritario?'PT fixa · convite de '+lider+' aceito · diferença de nível dentro de 20':'Grupo · convite de jogador do campo');
         return true;
     }
-    function aceitarPedidoGrupo(w,m){
-        if(!souLider()||membros().length>=6||!podeGrupo(m))return false;
+    function aceitarPedidoGrupo(w,m,nvAtual){
+        if(!souLider()||!podeGrupo(m)||!w?.querySelectorAll)return false;
+        const p=G()?.party?.(),max=+p?.max||6;
+        if(membros().length>=max)return false;
+        const niveis=[+nivel(),...membros().map(x=>+x.level)].filter(nivelValido);
         for(const r of w.querySelectorAll('.rgp-ped')){
             const nv=+(txt(r.querySelector('.rgp-nv')).match(/\d+/)?.[0]||0);
             const b=r.querySelector('.rgp-btn-ouro');
-            if(nv>=m[2]&&nv<=m[3]&&visivel(b)&&!b.disabled&&txt(b)==='Aceitar'){
+            const naFaixa=nivelValido(nv)&&nv>=m[2]&&nv<=m[3];
+            const noGap=nivelValido(nv)&&niveis.length>0&&niveis.every(l=>Math.abs(l-nv)<=GAP_PT);
+            if((naFaixa||noGap)&&visivel(b)&&!b.disabled&&/^Aceitar$/i.test(txt(b))){
                 clicar(b);log('Grupo · pedido compatível com '+m[1]);return true;
             }
         }
         return false;
     }
+    async function corrigirLiderFixo(){
+        if(!ptFixaAtiva()||semGrupo()||souLider())return false;
+        const p=G()?.party?.(),l=membros().find(x=>x.leader||x.nick===p?.leader),nomes=nomesPtFixa();
+        if(!l||ehNomePtFixa(l.nick,nomes))return false;
+        if(!pode('fixa-lider-fora:'+l.nick,60000))return false;
+        try{
+            const fisico=await sairDoGrupoFisico();
+            if(fisico!==true||!semGrupo())throw new Error('o jogo recusou a saída');
+            revisao.id=null;
+            log('PT fixa · líder '+l.nick+' não está na lista · saí para formar o grupo fixo');
+            return true;
+        }catch(e){log('PT fixa · não consegui sair do líder fora da lista · '+e.message);return false;}
+    }
+    let conviteFixoEmCurso=false;
+    async function convidarMesmoMapaFixo(m,nv){
+        if(conviteFixoEmCurso)return false;
+        if(!emUp()||!ptFixaAtiva()||semGrupo()||!souLider()||!m)return false;
+        const p=G()?.party?.(),max=+p?.max||6;
+        if(membros().length>=max)return false;
+        const noGrupo=new Set(membros().map(x=>String(x.nick||'').toLowerCase()));
+        const niveis=[+nv,...membros().map(x=>+x.level)].filter(nivelValido);
+        const candidatos=perto().filter(u=>u?.nick&&u.nick!==chaveUp()&&!noGrupo.has(String(u.nick).toLowerCase()))
+            .map(u=>({nick:u.nick,level:+(jogoUp().ARC_PLAZA?.unit?.(u.nick)?.p?.level||u.level||0)}))
+            .filter(u=>!u.level||!niveis.length||niveis.every(l=>Math.abs(l-u.level)<=GAP_PT))
+            .filter(u=>pode('convite-fixa:'+u.nick,180000))
+            .sort((a,b)=>Math.abs((a.level||nv)-nv)-Math.abs((b.level||nv)-nv));
+        if(!candidatos.length)return false;
+        conviteFixoEmCurso=true;
+        try{
+            const ok=await convidarFisico(candidatos[0].nick);
+            if(!ok)return false;
+            log('PT fixa · convidei '+candidatos[0].nick+' do mapa '+m[1]);
+            return true;
+        }catch(e){log('PT fixa · convite não concluído · '+e.message);return false;}
+        finally{conviteFixoEmCurso=false;}
+    }
+    async function aceitarPedidosFixos(m){
+        if(!emUp()||!ptFixaAtiva()||semGrupo()||!souLider())return false;
+        const p=G()?.party?.(),max=+p?.max||6;
+        if(membros().length>=max)return false;
+        const botao=Array.from(document.querySelectorAll('.rgp-bt-achar,.rgp-a-achar')).find(visivel);
+        const ponto=botao?.querySelector('.rgp-dot');
+        const tem=(ponto&&!ponto.hidden&&String(ponto.textContent||'').trim()!=='')||false;
+        if(!tem||visivel(quadro()))return false;
+        try{
+            await abrirAchar();
+            for(let i=0;i<20;i++){
+                await espera(250);
+                if(quadro()?.querySelector('.rgp-win-lista')?.firstChild)break;
+            }
+            let aceitou=false;
+            for(let j=0;j<5;j++){
+                const w=quadro();
+                if(!visivel(w)||membros().length>=max)break;
+                if(!aceitarPedidoGrupo(w,m))break;
+                aceitou=true;await espera(700);
+            }
+            return aceitou;
+        }catch(e){if(pode('fixa-pedido-erro',60000))log('PT fixa · pedido não aceito · '+e.message);return false;}
+        finally{fecharAchar();}
+    }
+    async function iniciarGrupoFixo(m,nv,agora){
+        const euNick=chaveUp(),nomes=nomesPtFixa();
+        const euIdx=Math.max(0,nomes.findIndex(n=>String(n).toLowerCase()===String(euNick).toLowerCase()));
+        const chaveSolo=[euNick,m[0],G()?.party?.()?.id||'-'].join('/');
+        if(revisao.fixaSoloId!==chaveSolo){revisao.fixaSoloId=chaveSolo;revisao.fixaSoloDesde=agora;}
+        // Evita que todos os integrantes criem grupos ao mesmo tempo: o primeiro nome da lista tenta primeiro.
+        if(agora-(revisao.fixaSoloDesde||agora)<euIdx*15000)return false;
+        if(!pode('fixa-criar',20000))return false;
+        const noGrupo=new Set([String(euNick).toLowerCase()]);
+        const pertoCandidatos=perto().map(u=>({nick:u.nick,level:+(jogoUp().ARC_PLAZA?.unit?.(u.nick)?.p?.level||u.level||0)}))
+            .filter(u=>u.nick&&!noGrupo.has(String(u.nick).toLowerCase()))
+            .filter(u=>!u.level||Math.abs(nv-u.level)<=GAP_PT)
+            .sort((a,b)=>Math.abs((a.level||nv)-nv)-Math.abs((b.level||nv)-nv));
+        const listaCandidatos=nomes.slice().sort((a,b)=>nomes.indexOf(a)-nomes.indexOf(b))
+            .filter(n=>!noGrupo.has(String(n).toLowerCase())).map(n=>({nick:n,level:0}));
+        const alvo=[...pertoCandidatos,...listaCandidatos].find(u=>pode('fixa-semente:'+u.nick,60000));
+        if(!alvo)return false;
+        const ok=await convidarFisico(alvo.nick);
+        if(ok)log('PT fixa · convite inicial para '+alvo.nick);
+        return ok;
+    }
     async function revisarGrupo(m,nv,ms){
-        if(!podeGrupo(m)||!G()?.you?.()||!(document.querySelector('.rgp-bt-achar')||jogoUp().ARC_RGP_ACHAR?.abrir)||!document.querySelector('.rgp-box'))return false;
+        if(!podeGrupo(m)||!G()?.you?.()||!(document.querySelector('.rgp-bt-achar, .rgp-a-achar')||jogoUp().ARC_RGP_ACHAR?.abrir)||!document.querySelector('.rgp-box'))return false;
         if(protegerGrupoFixo())return false;
         const agora=Date.now(),solo=semGrupo(),atuais=ms.filter(x=>x.aqui),n=1+atuais.length;
+        if(!solo){revisao.fixaSoloDesde=0;revisao.fixaSoloId=null;}
         if(!solo && !buscarPartyMelhor()){
             cancelarBuscaParty();
             if(!souLider())return false;
@@ -1789,20 +2120,25 @@
         let melhor=null;
         try{
             const antiga=quadro()?.querySelector('.rgp-win-lista')?.firstChild;
-            abrirAchar();
+            await abrirAchar();
             for(let i=0;i<15;i++){
                 await espera(160);
                 const lista=quadro()?.querySelector('.rgp-win-lista');
                 if(lista?.firstChild&&lista.firstChild!==antiga)break;
+                // Se o painel acabou de expandir, o clique em "Achar grupo" só foi possível no 1º passo.
+                if(i===2&&!visivel(quadro()))await abrirAchar();
             }
             const w=quadro(),nova=w?.querySelector('.rgp-win-lista')?.firstChild;
             if(!visivel(w)||!nova||nova===antiga||!valido()){revisao.fora=revisao.candidato=null;return false;}
-            if(!solo&&aceitarPedidoGrupo(w,m))return true;
+            if(!solo&&aceitarPedidoGrupo(w,m,nv))return true;
             if(!podeBuscar())return false;
             const grupos=lerGrupos(w,nv,m);
             const local=grupos.find(g=>!g.outroServ);
-            const fora=grupos.find(g=>g.outroServ&&(g.prioritario||g.n>=3));
-            const trocar=opcaoUp('trocarServidor')&&fora&&(fora.prioritario||fora.n>=(local?.n||0)+1&&fora.nota>(local?.nota||0))&&agora-Number(localStorage.getItem('arcUpTrocaSrv')||0)>1200000;
+            const fora=grupos.find(g=>g.outroServ&&(g.prioritario||g.n>=1));
+            // Grupo comum: escolhe primeiro o anúncio com mais jogadores; outro servidor só se compensar e a troca estiver liberada.
+            const trocar=!ptFixaAtiva()&&opcaoUp('trocarServidor')&&fora&&
+                (fora.prioritario||fora.n>(local?.n||0)||(fora.n===(local?.n||0)&&fora.nota>(local?.nota||0)))&&
+                agora-Number(localStorage.getItem('arcUpTrocaSrv')||0)>1200000;
             if(fora?.prioritario&&!trocar&&!local?.prioritario)return false;
             melhor=trocar?fora:local;
             const chave=trocar?[fora.serv,fora.lider].join('/'):null;
@@ -1821,7 +2157,10 @@
         if(!valido()||!podeBuscar())return false;
         if(solo&&melhor?.outroServ)return trocarServidor(melhor,valido);
         if(solo){
-            if(ptFixaAtiva())return false;
+            if(ptFixaAtiva()){
+                if(!valido())return false;
+                return iniciarGrupoFixo(m,nv,agora);
+            }
             if(!opcaoUp('criarGrupo')||!pode('convites-perto',180000)||!document.querySelector('.rgp-a-criar'))return false;
             const x=perto().map(u=>({nick:u.nick,level:jogoUp().ARC_PLAZA.unit?.(u.nick)?.p?.level||u.level})).filter(u=>u.nick&&u.nick!==G().you()&&u.level>=m[2]&&u.level<=m[3]&&Math.abs(nv-u.level)<=20)
                 .sort((a,b)=>Math.abs(nv-a.level)-Math.abs(nv-b.level)).find(u=>pode('convidado:'+u.nick,1200000));
@@ -1834,9 +2173,14 @@
         }
         const vazio=revisao.sem&&agora-revisao.sem>=120000;
         const margem=ritmo?.forte?1.8:ritmo?.queda?1.25:1.4;
-        const vantagem=melhor&&(melhor.prioritario||melhor.nota>=rendimento(n)*margem&&melhor.n+1>=n+(ritmo?.queda&&!melhor.outroServ?1:2));
+        const totalAtual=Math.max(1,membros().length),tamanhoMelhor=melhor?(melhor.n+1):0;
+        const vantagem=melhor&&(melhor.prioritario||tamanhoMelhor>totalAtual||
+            (tamanhoMelhor===totalAtual&&melhor.nota>=rendimento(n)*margem));
         const repetido=vantagem&&(melhor.outroServ||revisao.candidato===melhor.lider);
         revisao.candidato=vantagem?melhor.lider:null;
+        // Sem candidato melhor, só procura outra party de novo em 20 min; com candidato novo, confirma na leitura seguinte.
+        if(!vantagem||repetido)revisao.proxima=agora+20*60*1000;
+        else revisao.proxima=agora+45000;
         if((souLider()&&!vazio&&!melhor?.prioritario)||!valido()||(!vazio&&!repetido)||agora-(revisao.saida||0)<300000)return false;
         const atual=lerMembros(m);
         if(!melhor?.prioritario&&(atual.some(x=>x.online&&x.local===seguinteDe(m))||atual.filter(x=>x.aqui).length!==n-1))return false;
@@ -2021,7 +2365,7 @@
             return true;
         }
         if(serv!==origem){
-            if(!f.convocacao&&protegerGrupoFixo())return true;
+            if(ptFixaAtiva())return true; // Grupo Fixo nunca troca de servidor, nem em @vem
             // A sala pode estar ausente fora do servidor. Só resolvê-la após a convocação.
             if(!f.convocacao&&!mapaLider(l))return true;
             if(!pode('follow-servidor:'+serv,30000))return true;
@@ -2133,9 +2477,14 @@
         let ajudar=false;
         if(!temporario&&m&&podeGrupo(m)){
             try{
+                if(ptFixaAtiva()){
+                    if(await corrigirLiderFixo())return true;
+                    if(await limparTerceirosOffline())return true;
+                    if(await aceitarPedidosFixos(m))return true;
+                    if(await convidarMesmoMapaFixo(m,nv))return true;
+                }
                 if(convocarPtFixa(m,nv))return true;
-                if(await limparTerceirosOffline())return true;
-                if(await anunciarPtFixa(nv))return true;
+                if(await anunciarPtFixa(nv,m))return true;
                 const ms=lerMembros(m),pen=punicao(m,nv);
                 const decisao=fixo||protegerGrupoFixo()?null:compararFaixas(m,alvo,nv,ms,pen);
                 if(decisao==='voltar'&&!pausaAuto&&podeGrupo(m)&&nivel()===nv){
@@ -2414,6 +2763,13 @@
     let coletandoRara=false;
     async function tick() {
         if (!cfg.ligado || ocupado) return;
+        // 3.43.119: "Pausar caçada e enfrentar?" também aparece no Upar (chefe de mapa com Caçada ligada).
+        // Antes só o laço global do Chefes confirmava; no Upar o bot ficava preso no modal.
+        { const box = document.getElementById('cfmBox');
+          if (visivel(box) && /Pausar caçada e enfrentar|caçada será pausada/i.test(txt(box))) {
+            const sim = document.getElementById('cfmYes');
+            if (sim && visivel(sim)) { clicar(sim); status('entrando (pausei a Caçada)'); return; }
+          } }
         const cicloGeracao = geracaoCampo;
         if (RT && !RT.prepararModo()) return;
         try{observarQueda();}catch(e){if(pode('erro-pk',60000))log('Combate · '+e.message);}
@@ -2496,10 +2852,10 @@
             // deixando-as só no laço de 300 ms do Upar — a skill saía bem depois do fim da recarga.
             if (!pausaAuto && !['#rhbOverlay', '#lvmOv', '#rmpOverlay'].some(s => visivel(document.querySelector(s))) &&
                 Date.now() - ultimoXpEm < SEM_XP_MS) usarHabilidades();
-            if (!pausaAuto && !RT?.perseguicaoChefes?.aproximando() && !naCidade() && !autoLigado() && pode('auto-vigia', 1500)) {
+            if (!pausaAuto && !esperandoPreso() && !RT?.perseguicaoChefes?.aproximando() && !naCidade() && !autoLigado() && pode('auto-vigia', 1500)) {
                 clicar(botaoAuto());
                 if (pode('log-auto', 60000)) log('o Automático tinha desligado; liguei de novo');
-            } else if (!pausaAuto && naCidade() && autoLigado() && pode('auto-cidade', 2000)) {
+            } else if (!pausaAuto && !esperandoPreso() && naCidade() && autoLigado() && pode('auto-cidade', 2000)) {
                 clicar(botaoAuto());   // 3.43.20: na Praça o Automático fica desligado (sem bater nos bonecos de treino)
             }
         } catch (e) {}
@@ -2671,7 +3027,9 @@
         cfg.res = n('Poção de RESISTÊNCIA abaixo de quantos %?', cfg.res);
         cfg.grupo = confirm('Procurar grupo sozinho (mesmo mapa)?\nOK = sim · Cancelar = não');
         cfg.buscarPartyMelhor = cfg.grupo && confirm('Trocar automaticamente para uma party melhor quando já estiver em grupo?\nCancelar = manter a party atual.');
-        cfg.ptFixa = cfg.grupo && confirm('PT fixa com Caio, VIRUS, 3nvull e Unm4ker?\nOK = grupos somente com esses integrantes e mapa comum pelo menor nível');
+        const fixos = prompt('Nomes do Grupo Fixo (separados por vírgula):', Array.isArray(cfg.ptFixaNomes) ? cfg.ptFixaNomes.join(', ') : 'Caio, VIRUS, 3nvull, Unm4ker');
+        if (fixos !== null) cfg.ptFixaNomes = fixos.split(/[,;\n]+/).map(x => x.trim()).filter(Boolean);
+        cfg.ptFixa = cfg.grupo && confirm('Ativar Grupo Fixo?\nOK = mesma party e servidor, mapa comum pelo menor nível, sem expulsar integrantes da lista');
         cfg.ovos = confirm('Chocar ovos sozinho a cada 5 min (V → Fox → Chocar)?\nOK = sim · Cancelar = não');
         cfg.combateCampo = confirm('Ativar Modo Combate nos campos a partir do Nv 50? Outros jogadores poderão atacar.');
         cfg.trocarServidor = cfg.grupo && confirm('Pode trocar de SERVIDOR se lá tiver um grupo bem melhor (3+ pessoas)?\nOK = sim · Cancelar = não');

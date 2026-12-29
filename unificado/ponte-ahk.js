@@ -181,7 +181,10 @@
     if (el === document.body || el === document.documentElement) return null; // body.click() e um alvo logico, sem botao na tela
     const r = el.getBoundingClientRect();
     if (!(r.width > 0 && r.height > 0)) return null;
-    const x = r.left + r.width / 2, y = r.top + r.height / 2;
+    // ARC 5.6 (hardening): varia o ponto dentro do elemento em vez de clicar sempre no centro exato.
+    const fx = r.width > 8 ? 0.25 + Math.random() * 0.5 : 0.5;
+    const fy = r.height > 8 ? 0.25 + Math.random() * 0.5 : 0.5;
+    const x = r.left + r.width * fx, y = r.top + r.height * fy;
     if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
     const p = paraTela(pontoNoTopo(el.ownerDocument && el.ownerDocument.defaultView, x, y));
     return Number.isFinite(p.x) && Number.isFinite(p.y) ? p : null;

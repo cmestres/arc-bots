@@ -23,7 +23,7 @@ function ambiente(modo = 'upar') {
     const document = {
         querySelector(sel) {
             if (sel === '.rpv-par') return { innerText: 'Nv 70' };
-            if (sel === '.rmp-mini') return { innerText: 'Espinhal Seco' };
+            if (sel === '.rmp-mini') return { innerText: 'Catacumbas de Kazan' };
             if (sel === '.rpv-hp') return { textContent: hp + '/100', firstElementChild: { style: { width: hp + '%' } } };
             return null;
         },
@@ -115,7 +115,7 @@ test('configuração antiga mantém campo automático e não reutiliza o mapa do
     const cfg=normalizarConfig({mapa:'portal49'});
     assert.deepEqual(cfg.campos,{upar:{modo:'automatico',mapa:''},chefesXP:{modo:'automatico',mapa:''}});
     const salvos=normalizarConfig({campos:{upar:{modo:'fixo',mapa:'portal34'},chefesXP:{modo:'automatico',mapa:'portal35'}}});
-    assert.equal(salvos.campos.upar.mapa,'portal34');assert.equal(salvos.campos.chefesXP.modo,'automatico');
+    assert.equal(salvos.campos.upar.mapa,'portal73');assert.equal(salvos.campos.chefesXP.modo,'automatico');
 });
 test('upar não cria painel antigo e usa o combate compartilhado sem distribuir pontos', async () => {
     const h = ambiente('upar');
@@ -152,9 +152,9 @@ test('tarefas de Upar continuam cuidando da Caçada acima de 80 mil presas', asy
 });
 test('farm de poções usa tarefa temporária, spot salvo e retoma a atividade em 500 de cada tipo', async () => {
     const h = ambiente('upar'), quantidades = [10, 20, 30];
-    h.cfg.farmarPocoes = true; h.cfg.farmPocoesMapa = 'portal4'; h.cfg.farmPocoesSpot = null;
+    h.cfg.farmarPocoes = true; h.cfg.farmPocoesMapa = 'portal71'; h.cfg.farmPocoesSpot = null;
     h.runtime.iniciarFarmPocoes();
-    let mapa = 'Espinhal Seco';
+    let mapa = 'Catacumbas de Kazan';
     const baseQuery = h.document.querySelector;
     h.document.querySelector = sel => {
         if (sel === '.rmp-mini') return { innerText: mapa };
@@ -169,11 +169,11 @@ test('farm de poções usa tarefa temporária, spot salvo e retoma a atividade e
       cuidarDoSpot = async () => { globalThis.spotFarm = true; };
       if (RT) { const motor = {`));
     await h.context.upTeste.tarefasPocoes();
-    assert.equal(h.context.mapaFarm, 'portal4');
+    assert.equal(h.context.mapaFarm, 'portal71');
     mapa = 'Clareira do Alvorecer';
     await h.context.upTeste.tarefasPocoes();
     assert.equal(h.context.spotFarm, true);
-    h.cfg.farmPocoesSpot = { mapa: 'portal4', x: 120, y: 131 };
+    h.cfg.farmPocoesSpot = { mapa: 'portal71', x: 120, y: 131 };
     mapa = '82,175Clareira do Alvorecer';
     await h.context.upTeste.tarefasPocoes();
     assert.deepEqual(Array.from(h.context.coordFarm), [120, 131]);
@@ -190,8 +190,8 @@ test('farm de poções usa tarefa temporária, spot salvo e retoma a atividade e
 
 test('farm forçado sobe para o mapa do nível quando o personagem passa da faixa', async () => {
     const h = ambiente('upar'), quantidades = [10, 20, 30];
-    h.cfg.farmarPocoes = true; h.cfg.farmPocoesMapa = 'portal4'; h.cfg.farmPocoesSpot = null;
-    assert.equal(h.runtime.iniciarFarmPocoes({ forcado: true, mapa: 'portal4', nome: 'Clareira do Alvorecer', alvo: 250 }), true);
+    h.cfg.farmarPocoes = true; h.cfg.farmPocoesMapa = 'portal71'; h.cfg.farmPocoesSpot = null;
+    assert.equal(h.runtime.iniciarFarmPocoes({ forcado: true, mapa: 'portal71', nome: 'Clareira do Alvorecer', alvo: 250 }), true);
     const mapa = 'Clareira do Alvorecer';
     const baseQuery = h.document.querySelector;
     h.document.querySelector = sel => {
@@ -204,21 +204,21 @@ test('farm forçado sobe para o mapa do nível quando o personagem passa da faix
       globalThis.upTeste = { tarefasPocoes };
       irParaMapa = async m => { globalThis.mapaFarm = m[0]; };
       if (RT) { const motor = {`));
-    // ambiente() devolve "Nv 70" em .rpv-par: o mapa do nível é portal35 (Espinhal Seco, 70–71).
+    // ambiente() devolve "Nv 70" em .rpv-par: o mapa do nível é portal73 (Catacumbas de Kazan, 51–80).
     await h.context.upTeste.tarefasPocoes();
-    assert.deepEqual(h.runtime.farmPocoesForcado(), { mapa: 'portal35', nome: 'Espinhal Seco', alvo: 250 });
-    assert.equal(h.context.mapaFarm, 'portal35');
-    assert.ok(h.mensagens.some(m => /mapa do farm atualizado para Espinhal Seco/.test(m)));
+    assert.deepEqual(h.runtime.farmPocoesForcado(), { mapa: 'portal73', nome: 'Catacumbas de Kazan', alvo: 250 });
+    assert.equal(h.context.mapaFarm, 'portal73');
+    assert.ok(h.mensagens.some(m => /mapa do farm atualizado para Catacumbas de Kazan/.test(m)));
 });
 
 test('farm forçado só sobe para mapa liberado (pula mapa bloqueado sem chefe)', async () => {
     const h = ambiente('upar'), quantidades = [10, 20, 30];
-    h.cfg.farmarPocoes = true; h.cfg.farmPocoesMapa = 'portal4'; h.cfg.farmPocoesSpot = null;
-    h.window.arcTpEstado = id => id === 'portal35' ? { ok: false, rot: 'Nível 71' } : { ok: true };
-    assert.equal(h.runtime.iniciarFarmPocoes({ forcado: true, mapa: 'portal4', nome: 'Clareira do Alvorecer', alvo: 250 }), true);
+    h.cfg.farmarPocoes = true; h.cfg.farmPocoesMapa = 'portal71'; h.cfg.farmPocoesSpot = null;
+    h.window.arcTpEstado = id => id === 'portal73' ? { ok: false, rot: 'Nível 71' } : { ok: true };
+    assert.equal(h.runtime.iniciarFarmPocoes({ forcado: true, mapa: 'portal71', nome: 'Clareira do Alvorecer', alvo: 250 }), true);
     const baseQuery = h.document.querySelector;
     h.document.querySelector = sel => {
-        if (sel === '.rmp-mini') return { innerText: 'Espinhal Seco' };
+        if (sel === '.rmp-mini') return { innerText: 'Catacumbas de Kazan' };
         const i = ['.rcb-pot.rcb-hp', '.rcb-pot.rcb-mp', '.rcb-pot.rcb-stp'].indexOf(sel);
         if (i >= 0) return { innerText: String(quantidades[i]), classList: { contains: () => false } };
         return baseQuery(sel);
@@ -229,22 +229,22 @@ test('farm forçado só sobe para mapa liberado (pula mapa bloqueado sem chefe)'
       if (RT) { const motor = {`));
     h.advance(2000000);
     await h.context.upTeste.tarefasPocoes();
-    assert.equal(h.runtime.farmPocoesForcado().mapa, 'portal34', 'desce para o mapa liberado mais alto');
-    assert.equal(h.context.mapaFarm, 'portal34');
+    assert.equal(h.runtime.farmPocoesForcado().mapa, 'portal72', 'desce para o mapa liberado mais alto');
+    assert.equal(h.context.mapaFarm, 'portal72');
 });
 
 test('farm forçado derrota o chefe de progressão que trava o mapa do nível e depois sobe', async () => {
     const h = ambiente('upar'), quantidades = [10, 20, 30];
     let livro = false;
-    h.cfg.farmarPocoes = true; h.cfg.farmPocoesMapa = 'portal4'; h.cfg.farmPocoesSpot = null;
-    h.window.arcTpEstado = id => id === 'portal35' && !livro ? { ok: false, rot: 'Chefe: Skarwing' } : { ok: true };
-    h.window.TELEPORT_MAPS = [{ key: 'portal34', boss: 'areia' }];
+    h.cfg.farmarPocoes = true; h.cfg.farmPocoesMapa = 'portal71'; h.cfg.farmPocoesSpot = null;
+    h.window.arcTpEstado = id => id === 'portal73' && !livro ? { ok: false, rot: 'Chefe: Skarwing' } : { ok: true };
+    h.window.TELEPORT_MAPS = [{ key: 'portal72', boss: 'areia' }];
     h.window.MAP_BOSS_DEFS = { areia: {} };
     h.window.ArcChar = { bossCleared: id => id === 'map_areia' && livro };
-    assert.equal(h.runtime.iniciarFarmPocoes({ forcado: true, mapa: 'portal4', nome: 'Clareira do Alvorecer', alvo: 250 }), true);
+    assert.equal(h.runtime.iniciarFarmPocoes({ forcado: true, mapa: 'portal71', nome: 'Clareira do Alvorecer', alvo: 250 }), true);
     const baseQuery = h.document.querySelector;
     h.document.querySelector = sel => {
-        if (sel === '.rmp-mini') return { innerText: 'Espinhal Seco' };
+        if (sel === '.rmp-mini') return { innerText: 'Catacumbas de Kazan' };
         const i = ['.rcb-pot.rcb-hp', '.rcb-pot.rcb-mp', '.rcb-pot.rcb-stp'].indexOf(sel);
         if (i >= 0) return { innerText: String(quantidades[i]), classList: { contains: () => false } };
         return baseQuery(sel);
@@ -257,11 +257,11 @@ test('farm forçado derrota o chefe de progressão que trava o mapa do nível e 
       if (RT) { const motor = {`));
     h.advance(2000000);
     await h.context.upTeste.tarefasPocoes();
-    assert.equal(h.context.chefeFarm, 'portal34', 'enfrenta o chefe do mapa anterior');
-    assert.equal(h.runtime.farmPocoesForcado().mapa, 'portal4', 'só sobe depois de liberar o mapa');
+    assert.equal(h.context.chefeFarm, 'portal72', 'enfrenta o chefe do mapa anterior');
+    assert.equal(h.runtime.farmPocoesForcado().mapa, 'portal71', 'só sobe depois de liberar o mapa');
     livro = true;
     await h.context.upTeste.tarefasPocoes();
-    assert.equal(h.runtime.farmPocoesForcado().mapa, 'portal35', 'com o chefe derrotado, sobe para o mapa do nível');
+    assert.equal(h.runtime.farmPocoesForcado().mapa, 'portal73', 'com o chefe derrotado, sobe para o mapa do nível');
 });
 
 test('conquistas: Upar e Chefes + Upar resgatam no início e a cada 30 min; Evento não', async () => {
@@ -294,13 +294,13 @@ test('conquistas também rodam durante o farm de poções do Upar e do Chefes + 
     for (const modo of ['upar', 'chefesXP']) {
         const h = ambiente(modo);
         let aberturas = 0;
-        h.cfg.farmarPocoes = true; h.cfg.farmPocoesMapa = 'portal4'; h.cfg.farmPocoesSpot = null;
+        h.cfg.farmarPocoes = true; h.cfg.farmPocoesMapa = 'portal71'; h.cfg.farmPocoesSpot = null;
         h.window.ARC_CONQ = { abrir() { aberturas++; }, fechar() {} };
         h.runtime.esperar = async () => {};
-        assert.equal(h.runtime.iniciarFarmPocoes({ forcado: true, mapa: 'portal4', nome: 'Clareira do Alvorecer', alvo: 250 }), true, modo);
+        assert.equal(h.runtime.iniciarFarmPocoes({ forcado: true, mapa: 'portal71', nome: 'Clareira do Alvorecer', alvo: 250 }), true, modo);
         const baseQuery = h.document.querySelector;
         h.document.querySelector = sel => {
-            if (sel === '.rmp-mini') return { innerText: 'Espinhal Seco' };
+            if (sel === '.rmp-mini') return { innerText: 'Clareira do Alvorecer' };
             const i = ['.rcb-pot.rcb-hp', '.rcb-pot.rcb-mp', '.rcb-pot.rcb-stp'].indexOf(sel);
             if (i >= 0) return { innerText: '10', classList: { contains: () => false } };
             return baseQuery(sel);

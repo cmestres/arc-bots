@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const { criarRuntime, normalizarConfig, dentroJanelaChefes, chefeNaJanelaChefes, procurarChefesAgoraEm, CHAVE } = require('../unificado/runtime.js');
+const { criarRuntime, normalizarConfig, dentroJanelaChefes, chefeNaJanelaChefes, procurarChefesAgoraEm, gerarFaixasChefesDinamicas, CHAVE } = require('../unificado/runtime.js');
 const { aplicarModoPendente } = require('../unificado/integracao.js');
 
 // Brasília = UTC-3, sem horário de verão.
@@ -214,4 +214,99 @@ test('3.43.41: recarregar a página na arena não pausa o bot por build ainda n�
     r.registrarCore({ ...core(true), buildAtiva: () => 2 });
     assert.equal(r.prepararModo(), false);
     assert.deepEqual(acoes, ['pausar', 'log:Troque para Build 1 antes de continuar.']);
+});
+
+const minFaixa = f => {
+    const [h, m] = f.inicio.split(':').map(Number);
+    return h * 60 + m;
+};
+const intervaloFaixa = f => {
+    const i = minFaixa(f);
+    let fim = f.fim.split(':').map(Number).reduce((h, m) => h * 60 + m, 0);
+    if (fim <= i) fim += 1440;
+    return [i, fim];
+};
+const validarAgendaDinamica = (faixas, totalMin) => {
+    assert.ok(faixas.length >= 1);
+    let soma = 0;
+    faixas.forEach((f, idx) => {
+        const [i, fim] = intervaloFaixa(f);
+        const dur = fim - i;
+        assert.ok(i >= 0 && fim <= 1440, f.inicio + '–' + f.fim + ' fora do dia');
+        assert.ok(dur >= 60 && dur <= 180, 'bloco de 1h a 3h');
+        assert.equal(dur % 30, 0, 'bloco múltiplo de 30 min');
+        assert.equal(i % 30, 0, 'início múltiplo de 30 min');
+        soma += dur;
+        if (idx) {
+            const pausa = i - intervaloFaixa(faixas[idx - 1])[1];
+            assert.ok(pausa >= 30 && pausa <= 180, 'pausa de 30 min a 3h: ' + pausa);
+        }
+    });
+    assert.equal(soma, totalMin, 'soma diária igual ao total configurado');
+};
+
+test('3.43.108: agenda dinâmica sorteia blocos, pausas e 70/30 de forma determinística por dia', () => {
+    const cfg = normalizarConfig({ chefesDinamico: true, chefesDinamicoMin: 600 });
+    assert.equal(cfg.chefesDinamico, true);
+    assert.equal(cfg.chefesDinamicoMin, 600);
+    assert.equal(cfg.chefesDinamicoDistribuicao, 'padrao');
+    assert.equal(normalizarConfig({ chefesDinamicoMin: 30 }).chefesDinamicoMin, 240);
+    assert.equal(normalizarConfig({ chefesDinamicoMin: 1200 }).chefesDinamicoMin, 240);
+    const dia = hora(12);
+    const a = gerarFaixasChefesDinamicas(cfg, dia);
+    assert.deepEqual(gerarFaixasChefesDinamicas(cfg, dia), a, 'mesmo dia: mesmo sorteio');
+    assert.notDeepEqual(gerarFaixasChefesDinamicas(cfg, new Date(dia.getTime() + 86400000)), a, 'outro dia: novo sorteio');
+    validarAgendaDinamica(a, 600);
+    const mad = a.filter(f => { const [i, fim] = intervaloFaixa(f); return i < 300 && fim <= 300; });
+    const madMin = mad.reduce((s, f) => { const [i, fim] = intervaloFaixa(f); return s + fim - i; }, 0);
+    assert.equal(madMin, 180, '30% do total na madrugada em 10h');
+    const diaMin = a.reduce((s, f) => { const [i, fim] = intervaloFaixa(f); return s + fim - i; }, 0) - madMin;
+    assert.equal(diaMin, 420, '70% do total entre 05:00 e 00:00 em 10h');
+    // máximos: 15h continua válido nos três planos
+    for (const distribuicao of ['padrao', 'semMadrugada', 'aleatorio']) {
+        const max = normalizarConfig({ chefesDinamico: true, chefesDinamicoMin: 900, chefesDinamicoDistribuicao: distribuicao });
+        validarAgendaDinamica(gerarFaixasChefesDinamicas(max, dia), 900);
+    }
+});
+
+test('3.43.108: opções sem madrugada e sorteio livre respeitam janelas e horários', () => {
+    const dia = hora(12);
+    const semMad = normalizarConfig({ chefesDinamico: true, chefesDinamicoMin: 600, chefesDinamicoDistribuicao: 'semMadrugada' });
+    const fSem = gerarFaixasChefesDinamicas(semMad, dia);
+    validarAgendaDinamica(fSem, 600);
+    assert.ok(fSem.every(f => intervaloFaixa(f)[0] >= 300), 'nenhum bloco antes de 05:00');
+    const livre = normalizarConfig({ chefesDinamico: true, chefesDinamicoMin: 600, chefesDinamicoDistribuicao: 'aleatorio' });
+    validarAgendaDinamica(gerarFaixasChefesDinamicas(livre, dia), 600);
+    // dentroJanela/procurar usam exatamente os blocos sorteados; agenda dinâmica ignora faixas manuais
+    const comManual = normalizarConfig({ ...semMad, chefesFaixas: [{ inicio: '20:00', fim: '21:00' }],
+        chefesPorBoss: [{ nome: 'Lichmor', faixas: [{ inicio: '20:00', fim: '21:00' }] }] });
+    const emMin = m => new Date(Date.UTC(2026, 11, 23, 3, 0) + m * 60000);
+    const f0 = fSem[0]; const [ini, fim] = intervaloFaixa(f0);
+    assert.equal(dentroJanelaChefes(comManual, emMin(ini)), true);
+    assert.equal(procurarChefesAgoraEm(comManual, emMin(ini)), true);
+    assert.equal(chefeNaJanelaChefes(comManual, 'Lichmor', emMin(ini)), true);
+    assert.equal(dentroJanelaChefes(comManual, emMin(fim)), false, 'fim do bloco é exclusivo');
+    assert.equal(procurarChefesAgoraEm(comManual, emMin(20 * 60 + 30)), false, 'faixa manual ignorada');
+});
+
+test('3.43.108: Play detecta agenda dinâmica pendente em Chefes + Upar', () => {
+    const ids = {
+        '#arc-modo-escolha': { value: 'chefesXP' },
+        '#arc-chefesxp-faixas-json': { value: '[]' },
+        '#arc-chefesxp-boss-json': { value: '[]' },
+        '#arc-chefesxp-dinamico': { checked: true },
+        '#arc-chefesxp-dinamico-horas': { value: '10' },
+        '#arc-chefesxp-dinamico-sem-madrugada': { checked: false },
+        '#arc-chefesxp-dinamico-aleatorio': { checked: false },
+        '#arc-modo-aplicar': { click() {} },
+    };
+    const doc = { querySelector: sel => ids[sel] || null };
+    const cfg = { modo: 'chefesXP', chefesFaixas: [], chefesPorBoss: [], chefesDinamico: false, chefesDinamicoMin: 240,
+        chefesDinamicoDistribuicao: 'padrao' };
+    const r = { config: cfg, core: { cfg: {} }, pausar() {} };
+    assert.equal(aplicarModoPendente(doc, r), true);
+    Object.assign(cfg, { chefesDinamico: true, chefesDinamicoMin: 600 });
+    assert.equal(aplicarModoPendente(doc, r), false);
+    ids['#arc-chefesxp-dinamico-aleatorio'].checked = true;
+    assert.equal(aplicarModoPendente(doc, r), true);
 });

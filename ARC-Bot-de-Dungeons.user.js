@@ -386,8 +386,20 @@
           L.push({ k: 'secreta:' + id, id, t: 'secreta', x, y, raio: r, pri: 1 });
       }
     }
-    for (const q of quebras) if (!q.confirmado && !ig('quebra:'+q.id))
+    // Vasos canopo (Q6–Q9 na Tumba) também aparecem em dg.quebras, mas não entram no contador
+    // "Falta: N quebráveis" do HUD e ficam dentro da câmara do chefe: persegui-los abria a luta
+    // do chefe antes da hora e com pouca vida. Só paredes (que bloqueiam passagem) contam enquanto
+    // houver paredes; se o HUD ainda pedir quebráveis sem paredes restantes, vale o quebrável avulso.
+    const paredeDe = q => C.base.blocks.some(b => b.grupo === q.id);
+    const paredesRestantes = quebras.filter(q => !q.confirmado && paredeDe(q)).length;
+    const nQuebra = +((falta().match(/(\d+)\s+quebr[aá]ve/i) || [])[1] || 0);
+    for (const q of quebras) {
+      if (q.confirmado || ig('quebra:'+q.id)) continue;
+      const parede = paredeDe(q);
+      if (!parede && paredesRestantes > 0) continue;
+      if (!parede && paredesRestantes === 0 && nQuebra === 0) continue;
       L.push({ k:'quebra:'+q.id, id:q.id, t:'quebra', x:q.x, y:q.y, pri:0 });
+    }
     return L;
   }
 
@@ -418,8 +430,9 @@
       const xx = Math.floor((x+dx)/S), yy = Math.floor((y+dy)/S);
       return xx >= 0 && yy >= 0 && xx < W && yy < H && !g[yy*W+xx];
     });
-    // O ponto livre e alcançável mais perto do quebrável vence; cada nova tentativa fica a 20 px ou mais das anteriores.
-    const candidatos = apoiosQuebra(C, alvo).filter(p => !usados.some(u => Math.hypot(u.x-p.x,u.y-p.y) < 20) &&
+    // O ponto livre e alcançável mais perto do quebrável vence; cada nova tentativa fica a 12 px ou mais das anteriores.
+    // 12 px: apoios da Q1 ficam num bloco de ~32 px; excluir tudo em 20 px deixava uma única posição.
+    const candidatos = apoiosQuebra(C, alvo).filter(p => !usados.some(u => Math.hypot(u.x-p.x,u.y-p.y) < 12) &&
       livre(p.x,p.y) && G.zonas[Math.floor(p.y/S)*W+Math.floor(p.x/S)] === zona);
     candidatos.sort((a,b) => (b.dica ? 1 : 0)-(a.dica ? 1 : 0) || a.d-b.d || Math.hypot(a.x-C.px,a.y-C.py)-Math.hypot(b.x-C.px,b.y-C.py));
     let testados = 0;
@@ -437,6 +450,10 @@
   // ~96 px dela; ali o personagem a destruiu. Pontos fixos (eixos a 24–80 px, anel diagonal) não
   // achavam esse lugar. Antes de tudo vem a posição gravada, quando a rota tem a quebra registrada.
   const ALCANCE_QUEBRA = 112;
+  // Build 1 (Farm/Upar) tem recarga de ~12-13 s nas skills da barra; 7 s sem dano trocava de
+  // posição antes da próxima skill ficar pronta e o quebrável nunca terminava. 16 s cobre a recarga.
+  const ESPERA_DANO_MS = 16000;
+  const TENTATIVAS_QUEBRA = 4; // blocos de posições antes de sair da fila; alavanca nova reinicia
   function apoiosQuebra(C, q) {
     const lista = [];
     const dica = dicaModelo(C, 'quebra', q.id);
@@ -481,8 +498,8 @@
       const dist = Math.hypot(C.px-P.apoio.x,C.py-P.apoio.y);
       if (dist > 8 && dist < (P.melhor ?? Infinity)-4) { P.melhor = dist; P.progresso = agora(); }
     }
-    // 7 s sem dano e sem se aproximar: troca de posição. Checado antes de mirar/atacar para nunca ser pulado.
-    if (agora()-P.progresso > 7000 && P.apoio) {
+    // Sem dano e sem se aproximar por ESPERA_DANO_MS: troca de posição. Checado antes de mirar/atacar para nunca ser pulado.
+    if (agora()-P.progresso >= ESPERA_DANO_MS && P.apoio) {
       segura([]); if (C.d.auto) autoJogo(C.V, false); P.tentativa++; P.melhor = Infinity; P.usados.push(P.apoio); P.apoio = null; D.rota = null; D.ultPos = null; P.progresso = agora();
       if (P.tentativa >= LIMITE.tentativasQuebra) return desistirObjetivo(alvo, 'Quebrável '+q.id+' continua intacto após '+P.tentativa+' posições; não foi considerado concluído');
       log('quebrável '+q.id+' ainda vivo — reposicionando para tentar novamente');
@@ -494,7 +511,7 @@
     }
     if (!P.apoio) {
       segura([]); if (C.d.auto) autoJogo(C.V, false); status = 'buscando acesso ao quebrável '+q.id;
-      if (agora()-P.progresso > 7000) return desistirObjetivo(alvo, 'Sem acesso para destruir '+q.id);
+      if (agora()-P.progresso >= ESPERA_DANO_MS) return desistirObjetivo(alvo, 'Sem acesso para destruir '+q.id);
       return true;
     }
     const distancia = Math.hypot(C.px-P.apoio.x,C.py-P.apoio.y);
@@ -532,6 +549,45 @@
     }
     return melhor && melhor.distancia <= 80 ? melhor.i : null;
   }
+  // Estátua deixada fora do trajeto (ex.: uma partida anterior incompleta). Em vez de desistir
+  // da placa para sempre, entra no trecho mapeado mais próximo por uma linha livre e segue a rota.
+  function rotaPesoAjustada(C, objeto, plano) {
+    const R = plano.rota, { W, H, g } = grade(C.M, gruposAbertos(C));
+    const livre = (x,y) => [[0,0],[-10,0],[10,0],[0,-6],[0,6]].every(([ox,oy]) => {
+      const xx = Math.floor((x+ox)/S), yy = Math.floor((y+oy)/S);
+      return xx >= 0 && yy >= 0 && xx < W && yy < H && !g[yy*W+xx];
+    });
+    const linhaLivre = (x0,y0,x1,y1) => {
+      const n = Math.max(1, Math.ceil(Math.hypot(x1-x0,y1-y0)/8));
+      for (let t = 0; t <= n; t++) {
+        const x = x0+(x1-x0)*t/n, y = y0+(y1-y0)*t/n;
+        if (!livre(x,y)) return false;
+      }
+      return true;
+    };
+    let melhor = null;
+    for (let k = 0; k < R.length - 1; k++) {
+      const a = R[k], b = R[k+1], dx = b[0]-a[0], dy = b[1]-a[1];
+      let entrada = null;
+      if (dx === 0) { // trecho vertical: entra empurrando na horizontal até a linha x=a[0]
+        const y0 = Math.min(a[1],b[1])-6, y1 = Math.max(a[1],b[1])+6;
+        if (objeto.y >= y0 && objeto.y <= y1 && Math.abs(objeto.x-a[0]) >= 1) entrada = [a[0], objeto.y];
+      } else if (dy === 0) { // trecho horizontal: entra empurrando na vertical até a linha y=a[1]
+        const x0 = Math.min(a[0],b[0])-6, x1 = Math.max(a[0],b[0])+6;
+        if (objeto.x >= x0 && objeto.x <= x1 && Math.abs(objeto.y-a[1]) >= 1) entrada = [objeto.x, a[1]];
+      }
+      if (!entrada || !linhaLivre(objeto.x, objeto.y, entrada[0], entrada[1])) continue;
+      const rota = [[objeto.x, objeto.y], entrada, ...R.slice(k+1)];
+      let dist = Math.abs(entrada[0]-objeto.x)+Math.abs(entrada[1]-objeto.y)+
+        Math.abs(R[k+1][0]-entrada[0])+Math.abs(R[k+1][1]-entrada[1]);
+      for (let j = k+2; j < R.length; j++) dist += Math.abs(R[j][0]-R[j-1][0])+Math.abs(R[j][1]-R[j-1][1]);
+      if (!melhor || dist < melhor.dist) {
+        const laterais = rota.map((_, j) => j === 0 ? 0 : plano.laterais?.[k+j-1]);
+        melhor = { dist, rota, laterais };
+      }
+    }
+    return melhor;
+  }
   function pulsoPeso(P, teclaDirecao, ms) {
     const token = {}; P.pulso = token;
     segura([teclaDirecao]);
@@ -557,25 +613,30 @@
     if (!objeto || !placa) { desistirObjetivo(alvo, 'Tumba: placa ou estátua indisponível'); return true; }
     if (C.d.auto) autoJogo(C.V, false);
     if (!D.peso || D.peso.id !== plano.id) {
-      const i = segmentoPeso(objeto, plano.rota);
-      if (i == null) { desistirObjetivo(alvo, 'Tumba: estátua ' + plano.objeto + ' fora do trajeto mapeado; confira sua posição'); return true; }
-      D.peso = { id: plano.id, i, fase: 'aproximar', x: objeto.x, y: objeto.y, mudou: agora(), velocidade: .325,
+      let i = segmentoPeso(objeto, plano.rota), rota = plano.rota, laterais = plano.laterais;
+      if (i == null) {
+        const ajuste = rotaPesoAjustada(C, objeto, plano);
+        if (!ajuste) { desistirObjetivo(alvo, 'Tumba: estátua ' + plano.objeto + ' fora do trajeto mapeado; confira sua posição'); return true; }
+        i = 0; rota = ajuste.rota; laterais = ajuste.laterais;
+        log('Tumba: estátua ' + plano.objeto + ' fora do trajeto; entrando no trecho mapeado para a placa ' + plano.id);
+      }
+      D.peso = { id: plano.id, i, rota, laterais, fase: 'aproximar', x: objeto.x, y: objeto.y, mudou: agora(), velocidade: .325,
         hx: C.px, hy: C.py, andou: agora() };
     }
     const P = D.peso, mov = Math.hypot(objeto.x-P.x, objeto.y-P.y), dt = agora()-(P.em || agora());
     if (Math.hypot(C.px-P.hx, C.py-P.hy) > 3) { P.hx = C.px; P.hy = C.py; P.andou = agora(); }
     if (mov > 2) { P.mudou = agora(); if (dt > 0) P.velocidade = Math.max(.05, Math.min(1, mov/dt)); }
     P.x = objeto.x; P.y = objeto.y; P.em = agora();
-    if (P.i >= plano.rota.length - 1) {
+    if (P.i >= P.rota.length - 1) {
       segura([]); status = 'Tumba: aguardando a placa ' + plano.id;
       if (agora()-P.mudou > 5000) desistirObjetivo(alvo, 'Tumba: a placa ' + plano.id + ' ainda não confirmou o peso');
       return true;
     }
-    const a = plano.rota[P.i], b = plano.rota[P.i+1], dx = Math.sign(b[0]-a[0]), dy = Math.sign(b[1]-a[1]);
+    const a = P.rota[P.i], b = P.rota[P.i+1], dx = Math.sign(b[0]-a[0]), dy = Math.sign(b[1]-a[1]);
     const falta = dx ? (b[0]-objeto.x)*dx : (b[1]-objeto.y)*dy;
-    const tolerancia = P.i === plano.rota.length - 2 || Math.hypot(b[0]-a[0], b[1]-a[1]) < 24 ? 3 : 10;
+    const tolerancia = P.i === P.rota.length - 2 || Math.hypot(b[0]-a[0], b[1]-a[1]) < 24 ? 3 : 10;
     if (falta <= tolerancia) { segura([]); P.i++; P.fase = 'aproximar'; P.mudou = agora(); D.rota = null; return true; }
-    const deslocamento = plano.laterais?.[P.i] || 0;
+    const deslocamento = P.laterais?.[P.i] || 0;
     const atras = apoioPeso(C, objeto, dx, dy, deslocamento);
     if (!atras) { desistirObjetivo(alvo, 'Tumba: sem espaço atrás da estátua ' + plano.objeto); return true; }
     const lateral = dx ? C.py-objeto.y-deslocamento : C.px-objeto.x-deslocamento;
@@ -808,9 +869,18 @@
     return true;
   }
   // Quebrável ou estátua que não responde sai da fila; o resto da partida continua.
+  // Na Tumba um quebrável volta após uma pausa curta antes de sair de vez: build com skill
+  // em recarga perdia a parede de vez quando não havia mais alavanca para reiniciar a fila.
   function desistirObjetivo(alvo, motivo) {
     segura([]);
-    (D.desistidos ||= new Set()).add(alvo.k || (alvo.t+':'+alvo.id));
+    const k = alvo.k || (alvo.t+':'+alvo.id);
+    if (alvo.t === 'quebra') {
+      const tent = (D.tentativas ||= new Map());
+      const n = (tent.get(k) || 0) + 1;
+      tent.set(k, n);
+      if (n >= TENTATIVAS_QUEBRA) (D.desistidos ||= new Set()).add(k);
+      else D.ignora.set(k, agora() + 15000);
+    } else (D.desistidos ||= new Set()).add(k);
     if (D.alvo?.k === alvo.k || D.alvo?.id === alvo.id) D.alvo = null;
     if (alvo.t === 'quebra') D.quebra = null;
     if (alvo.t === 'peso') D.peso = null;
@@ -990,8 +1060,12 @@
       const ab = gruposAbertos(C); let best = null, bc = Infinity;
       const exigeQuebra = /quebráve/i.test(falta());
       for (const a of L) { const r = a.t === 'quebra' ? rotaQuebra(C,a) : caminho(C.M, ab, C.px, C.py, a.x, a.y, perigos(C, a.id)); if (!r) continue; const c = r.custo + (exigeQuebra && a.pri>0 ? 100000 : r.custo < PERTO_CUSTO ? 0 : a.pri * 300); if (c < bc) { bc = c; best = a; } }
-      if (!best && !D.reproApoioAte && (/chefe/.test(falta()) || chefe)) {
-        const cp = C.M.chefePos || [0, 0]; const ch = chefe;
+      // Na Tumba o chefe só nasce ao entrar na câmara: quando só falta ele (chefe ainda fora de
+      // _inim), caminhar até chefePos; ao pisar na câmara ele aparece e entrarCamaraChefe assume.
+      // Objetivos em pausa curta (D.ignora) ainda estão na fila: não antecipa o chefe por causa deles.
+      const emEspera = [...(D.ignora?.values() || [])].some(t => t > agora());
+      if (!best && !D.reproApoioAte && !emEspera && (/chefe/.test(falta()) || chefe || (DUNGEONS[cfg.dungeon]?.objetos && Array.isArray(C.M.chefePos)))) {
+        const ch = chefe, cp = C.M.chefePos || [0, 0];
         const x = ch ? ch.x * C.k : cp[0], y = ch ? ch.y * C.k : cp[1];
         if (caminho(C.M, ab, C.px, C.py, x, y, [])) best = { k: 'chefe', id: 'chefe', t: 'chefe', x, y };
       }
@@ -1237,7 +1311,8 @@
     if (RT) {
       est.ligado = RT.canAct('dungeon');
       // Pausado (você, CAPTCHA): ao retomar, a vigia e o limite da partida recomeçam do zero.
-      if (!est.ligado) { if (D) { D.ultPos = null; D.controle = null; D.entrouT = agora(); } segura([]); return; }
+      // Também zera as falhas de entrada: depois de um FIM manual, ligar de novo recupera as 4 tentativas.
+      if (!est.ligado) { if (D) { D.ultPos = null; D.controle = null; D.entrouT = agora(); } segura([]); errosSeguidos = 0; return; }
       if (!naDungeon() && (!RT.prepararColeta() || !RT.prepararModo())) { est.ligado = false; return; }
       if (!est.inicio) { est.inicio = agora(); salvaEst(); }
       if (!naDungeon() && !ocupado && RT.manutencao()) return;
@@ -1294,7 +1369,7 @@
       if (semChaves) ntfy('ARC: acabaram as chaves', 'Chefes + Dungeon: ' + est.ok + ' Dungeons concluídas hoje. Seguindo só nos chefes globais.', 'key');
       return;
     }
-    est.ligado = false; salvaEst(); segura([]); fase = 'parado';
+    est.ligado = false; salvaEst(); segura([]); fase = 'parado'; errosSeguidos = 0;
     if (RT) RT.pausar(motivo);
     const nome = (listaDgs()[cfg.dungeon] || {}).nome || cfg.dungeon; const f = podeForjar();
     const msg = motivo + '\n' + nome + ': ' + est.ok + ' concluídas, ' + est.falhas + ' incompletas.' + (f.e >= 0 ? '\nMochila: ' + f.e + '/6 essências, ' + f.r + '/1 receita (abra as Caixas da Dungeon para contar).' : '');

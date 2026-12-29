@@ -3,9 +3,9 @@ const assert = require('node:assert/strict');
 const observador = require('./helpers/observador-harness.cjs');
 const { atrasoRespostaCaptcha, decidir } = require('../audit/ARC-Observador-Captcha.user.js');
 
-test('espera sorteada cobre os limites de 200 e 1000 ms', () => {
-    assert.equal(atrasoRespostaCaptcha(() => 0), 200);
-    assert.equal(atrasoRespostaCaptcha(() => 1 - Number.EPSILON), 1000);
+test('espera sorteada cobre os limites de 700 e 2300 ms', () => {
+    assert.equal(atrasoRespostaCaptcha(() => 0), 700);
+    assert.equal(atrasoRespostaCaptcha(() => 1 - Number.EPSILON), 2300);
 });
 
 test('Pausar fica desativado quando ainda não existe ensaio', () => {

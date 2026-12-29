@@ -22,6 +22,24 @@
     }
     function minuto(hora) { const [h, m] = hora.split(':').map(Number); return h * 60 + m; }
     const HORA_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+    // ARC 5.6: os 38 mapas antigos viraram 14 salas novas (portal71..portal84).
+    // Configurações salvas com portal antigo continuam válidas apontando para a sala nova.
+    const MAPAS14_ANTIGOS = {
+        portal4: 'portal71', portal6: 'portal71', portal23: 'portal71', portal24: 'portal71',
+        portal25: 'portal72', portal26: 'portal72', portal27: 'portal72', portal28: 'portal72', portal29: 'portal72',
+        portal30: 'portal73', portal31: 'portal73', portal32: 'portal73', portal33: 'portal73', portal34: 'portal73',
+        portal35: 'portal73', portal36: 'portal73', portal38: 'portal73', portal39: 'portal73',
+        portal40: 'portal74', portal41: 'portal74', portal42: 'portal74', portal43: 'portal74', portal44: 'portal74', portal45: 'portal74',
+        portal46: 'portal75', portal47: 'portal75', portal48: 'portal75',
+        portal49: 'portal76', portal50: 'portal76',
+        portal51: 'portal77', portal52: 'portal78', portal53: 'portal79', portal54: 'portal80',
+        portal95: 'portal81', portal96: 'portal81', portal97: 'portal81',
+        portal98: 'portal82', portal99: 'portal82',
+    };
+    function mapa14(id) {
+        const valor = String(id || '');
+        return Object.prototype.hasOwnProperty.call(MAPAS14_ANTIGOS, valor) ? MAPAS14_ANTIGOS[valor] : valor;
+    }
     function normalizarFaixasChefes(lista) {
         if (!Array.isArray(lista)) return [];
         const saida = [];
@@ -65,6 +83,127 @@
             return i === f || (i < f ? agora >= i && agora < f : agora >= i || agora < f);
         });
     }
+    // 3.43.108: agenda dinâmica de Chefes + Upar. Sorteia blocos diários de 1h a 3h
+    // (múltiplos de 30 min) somando o total configurado, separados por pausas de 30 min a 3h.
+    // O sorteio é determinístico por dia/configuração: recarregar a página não muda os horários do dia.
+    function gerarFaixasChefesDinamicas(config = {}, data = new Date(), rng) {
+        const minutos = Math.max(60, Math.min(900, Math.round((Number(config.chefesDinamicoMin) || 240) / 30) * 30));
+        const total = Math.round(minutos / 30);
+        const modo = ['semMadrugada', 'aleatorio'].includes(config.chefesDinamicoDistribuicao)
+            ? config.chefesDinamicoDistribuicao : 'padrao';
+        const texto = `${diaBrasilia(data)}|${total}|${modo}`;
+        let semente = 2166136261 >>> 0;
+        for (let i = 0; i < texto.length; i++) {
+            semente ^= texto.charCodeAt(i);
+            semente = Math.imul(semente, 16777619);
+        }
+        const sorte = typeof rng === 'function' ? rng : (() => {
+            let a = semente >>> 0;
+            return () => {
+                a = (a + 0x6D2B79F5) >>> 0;
+                let t = a;
+                t = Math.imul(t ^ (t >>> 15), t | 1);
+                t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+                return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+            };
+        })();
+        const inteiro = (minimo, maximo) => minimo + Math.floor(sorte() * (maximo - minimo + 1));
+        const pausas = (k, maxTotal) => {
+            const saida = [];
+            let restante = Math.max(0, maxTotal);
+            for (let i = 0; i < k - 1; i++) {
+                const restantes = k - 1 - i - 1;
+                const maxAgora = Math.max(1, Math.min(6, restante - restantes));
+                const g = inteiro(1, maxAgora);
+                saida.push(g); restante -= g;
+            }
+            return saida;
+        };
+        const duracoes = (totalUnidades, k) => {
+            const saida = Array(k).fill(2);
+            let restante = totalUnidades - 2 * k;
+            while (restante > 0) {
+                const livres = [];
+                for (let i = 0; i < k; i++) if (saida[i] < 6) livres.push(i);
+                if (!livres.length) break;
+                saida[livres[inteiro(0, livres.length - 1)]]++;
+                restante--;
+            }
+            return saida;
+        };
+        const sequencia = (totalUnidades, janelaUnidades) => {
+            if (!totalUnidades) return { duracoes: [], pausas: [] };
+            const kMin = Math.ceil(totalUnidades / 6);
+            const kMax = Math.max(kMin, Math.min(Math.floor(totalUnidades / 2), janelaUnidades - totalUnidades + 1));
+            const k = inteiro(kMin, kMax);
+            return { duracoes: duracoes(totalUnidades, k), pausas: pausas(k, janelaUnidades - totalUnidades) };
+        };
+        const soma = lista => lista.reduce((a, b) => a + b, 0);
+        const posicionar = (seq, inicio, offset = 0) => {
+            const blocos = [];
+            let t = inicio + offset;
+            for (let i = 0; i < seq.duracoes.length; i++) {
+                blocos.push([t, t + seq.duracoes[i]]);
+                t += seq.duracoes[i] + (seq.pausas[i] || 0);
+            }
+            return blocos;
+        };
+        const blocos = [];
+        if (modo === 'aleatorio') {
+            const seq = sequencia(total, 48);
+            const sobra = 48 - total - soma(seq.pausas);
+            blocos.push(...posicionar(seq, 0, inteiro(0, Math.max(0, sobra))));
+        } else if (modo === 'semMadrugada') {
+            const seq = sequencia(total, 38);
+            const sobra = 38 - total - soma(seq.pausas);
+            blocos.push(...posicionar(seq, 10, inteiro(0, Math.max(0, sobra))));
+        } else {
+            let madrugada = Math.round(total * 0.3);
+            if (madrugada === 1) madrugada = 0;
+            madrugada = Math.min(Math.max(0, madrugada), 9, Math.max(0, total - 2));
+            const dia = total - madrugada;
+            if (!madrugada) {
+                const seq = sequencia(dia, 38);
+                const sobra = 38 - dia - soma(seq.pausas);
+                blocos.push(...posicionar(seq, 10, inteiro(0, Math.max(0, sobra))));
+            } else {
+                const kMinMad = Math.ceil(madrugada / 6);
+                const kMaxMad = Math.max(kMinMad, Math.min(Math.floor(madrugada / 2), 10 - madrugada + 1));
+                const kMad = inteiro(kMinMad, kMaxMad);
+                const kMinDia = Math.ceil(dia / 6);
+                const kMaxDia = Math.max(kMinDia, Math.min(Math.floor(dia / 2), 38 - dia + 1));
+                const kDia = inteiro(kMinDia, kMaxDia);
+                const dMad = duracoes(madrugada, kMad), dDia = duracoes(dia, kDia);
+                const minGm = kMad - 1, minGd = kDia - 1;
+                const orcamento = 47 - total;
+                const gMad = pausas(kMad, Math.min(6 * minGm, 10 - madrugada, orcamento - minGd));
+                const sMad = soma(gMad);
+                const gDia = pausas(kDia, Math.min(6 * minGd, 38 - dia, orcamento - sMad));
+                const sDia = soma(gDia);
+                const pausaEntre = inteiro(1, Math.max(1, Math.min(6, 48 - total - sMad - sDia)));
+                const folgaMad = 10 - (madrugada + sMad);
+                const livre = 48 - total - sMad - sDia - pausaEntre;
+                const menorInicio = Math.max(0, folgaMad - pausaEntre);
+                const maiorInicio = Math.max(menorInicio, Math.min(folgaMad, livre));
+                const inicioMad = inteiro(menorInicio, maiorInicio);
+                let t = inicioMad;
+                for (let i = 0; i < dMad.length; i++) {
+                    blocos.push([t, t + dMad[i]]);
+                    t += dMad[i] + (gMad[i] || 0);
+                }
+                t = inicioMad + madrugada + sMad + pausaEntre;
+                for (let i = 0; i < dDia.length; i++) {
+                    blocos.push([t, t + dDia[i]]);
+                    t += dDia[i] + (gDia[i] || 0);
+                }
+            }
+        }
+        const hora = u => {
+            const m = ((u * 30) % 1440 + 1440) % 1440;
+            return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+        };
+        return blocos.sort((a, b) => a[0] - b[0]).map(([i, f]) => ({ inicio: hora(i), fim: hora(f) }));
+    }
     function modoAgenda(config, data = new Date()) {
         if (!config.agendaAtiva) return config.modo === 'rotina' ? config.rotinaAtividade : config.modo;
         const agora = minutosBrasilia(data), inicio = minuto(config.agendaInicio), fim = minuto(config.agendaFim);
@@ -74,6 +213,7 @@
     // Chefes + Upar: horário diário em que os chefes são procurados. Sem faixas, vale o dia todo.
     // Fórmula antiga (chefesInicio/chefesFim) continua valendo quando não há chefesFaixas.
     function dentroJanelaChefes(config, data = new Date()) {
+        if (config.chefesDinamico) return dentroFaixasChefes(gerarFaixasChefesDinamicas(config, data), data);
         const faixas = Array.isArray(config.chefesFaixas) && config.chefesFaixas.length
             ? config.chefesFaixas
             : (config.chefesInicio && config.chefesFim ? [{ inicio: config.chefesInicio, fim: config.chefesFim }] : []);
@@ -84,6 +224,8 @@
     // fora (mesmo na janela geral) e, fora de todas as faixas deles, o bot só farma. Sem horário
     // por chefe, valem as faixas gerais (vazio = dia todo).
     function chefeNaJanelaChefes(config, nome, data = new Date()) {
+        // 3.43.108: a agenda dinâmica substitui as faixas manuais e o horário por nome do chefe.
+        if (config.chefesDinamico) return dentroJanelaChefes(config, data);
         const lista = config.chefesPorBoss || [];
         if (lista.length) {
             const chave = nomeChefeNormal(nome);
@@ -95,10 +237,24 @@
     // Abre a lista se há algum chefe assinalado na faixa dele agora (ou, sem horário por chefe,
     // se a janela geral está aberta).
     function procurarChefesAgoraEm(config, data = new Date()) {
+        if (config.chefesDinamico) return dentroJanelaChefes(config, data);
         const lista = config.chefesPorBoss || [];
         if (lista.length) return lista.some(b => dentroFaixasChefes(b.faixas, data));
         return dentroJanelaChefes(config, data);
     }
+    function normalizarNomesPtFixa(valor) {
+        if (valor == null) return ['Caio', 'VIRUS', '3nvull', 'Unm4ker'];
+        const lista = Array.isArray(valor) ? valor : String(valor).split(/[,;\n]+/);
+        const vistos = new Set(), nomes = [];
+        for (const item of lista) {
+            const nome = String(item ?? '').trim().slice(0, 24), chave = nome.toLowerCase();
+            if (!nome || vistos.has(chave)) continue;
+            vistos.add(chave); nomes.push(nome);
+            if (nomes.length >= 16) break;
+        }
+        return nomes;
+    }
+
     function normalizarConfig(valor = {}) {
         const bruto = valor.nivelMaxMinerio;
         const maxMinerio = (typeof bruto === 'number' || (typeof bruto === 'string' && /^\d+$/.test(bruto))) ? Number(bruto) : 0;
@@ -112,14 +268,15 @@
             chefesFim = HORA_RE.test(valor.chefesFim || '') ? valor.chefesFim : '';
             chefesFaixas = (chefesInicio && chefesFim) ? [{ inicio: chefesInicio, fim: chefesFim }] : [];
         }
+        const dinMin = Math.round(Number(valor.chefesDinamicoMin) / 30) * 30;
         return {
             modo: valor.modo !== 'pocoes' && Object.hasOwn(MODOS, valor.modo) ? valor.modo : 'globais',
             rotinaAtividade: Object.hasOwn(MODOS, valor.rotinaAtividade) && !['rotina', 'pocoes', 'sobrevivencia'].includes(valor.rotinaAtividade) ? valor.rotinaAtividade : 'globais',
             dungeon: String(valor.dungeon || 'fornalha'),
-            mapa: String(valor.mapa || ''),
+            mapa: mapa14(valor.mapa),
             campos: Object.fromEntries(['upar','chefesXP'].map(modo => [modo, {
                 modo: valor.campos?.[modo]?.modo === 'fixo' ? 'fixo' : 'automatico',
-                mapa: String(valor.campos?.[modo]?.mapa || ''),
+                mapa: mapa14(valor.campos?.[modo]?.mapa),
             }])),
             anteriores: Math.max(0, Math.min(99, Math.trunc(Number(valor.anteriores) || 0))),
             pararReliquia: valor.pararReliquia !== false,
@@ -127,6 +284,7 @@
             presetFarm: ['farm','skills','manual','joias','pvp'].includes(valor.presetFarm) ? valor.presetFarm : 'manual',
             grupo: valor.grupo !== false,
             ptFixa: valor.ptFixa === true,
+            ptFixaNomes: normalizarNomesPtFixa(valor.ptFixaNomes),
             criarGrupo: valor.criarGrupo !== false,
             trocarServidor: valor.trocarServidor !== false,
             combateCampo: valor.combateCampo !== false,
@@ -139,6 +297,10 @@
             agendaFim: /^([01]\d|2[0-3]):[0-5]\d$/.test(valor.agendaFim || '') ? valor.agendaFim : '20:00',
             chefesInicio, chefesFim, chefesFaixas,
             chefesPorBoss: normalizarChefesPorBoss(valor.chefesPorBoss),
+            chefesDinamico: valor.chefesDinamico === true,
+            chefesDinamicoMin: Number.isFinite(dinMin) && dinMin >= 60 && dinMin <= 900 ? dinMin : 240,
+            chefesDinamicoDistribuicao: ['padrao', 'semMadrugada', 'aleatorio'].includes(valor.chefesDinamicoDistribuicao)
+                ? valor.chefesDinamicoDistribuicao : 'padrao',
             agendaModo: Object.hasOwn(MODOS, valor.agendaModo) && !['rotina', 'pocoes', 'sobrevivencia'].includes(valor.agendaModo) ? valor.agendaModo : 'globais',
             agendaFora: Object.hasOwn(MODOS, valor.agendaFora) && !['rotina', 'pocoes', 'sobrevivencia'].includes(valor.agendaFora) ? valor.agendaFora : 'upar',
             builds: Object.fromEntries(Object.keys(MODOS).map(modo => {
@@ -171,7 +333,8 @@
         try {
             const salvoFarm = JSON.parse(storage.getItem(FARM_KEY) || 'null');
             farmPocoes = salvoFarm?.ativo === true;
-            farmForcado = farmPocoes && salvoFarm?.forcado?.mapa ? salvoFarm.forcado : null;
+            farmForcado = farmPocoes && salvoFarm?.forcado?.mapa
+                ? { ...salvoFarm.forcado, mapa: mapa14(salvoFarm.forcado.mapa) } : null;
         } catch (_) {}
         // O farm automático por falta de ouro sobrevive à recarga também nos modos combinados.
         if (['sobrevivencia', 'evento'].includes(config.modo) || (!farmForcado && ['chefesXP', 'chefesMineracao', 'chefesPesca', 'chefesDungeon'].includes(config.modo === 'rotina' ? config.rotinaAtividade : config.modo))) { farmPocoes = false; farmForcado = null; }
@@ -197,6 +360,8 @@
             // 3.43.97: só limita Chefes + Upar; nos demais modos (globais, mineração, pesca, evento)
             // o chefe favorito vivo é sempre procurado, mesmo fora das faixas configuradas.
             chefeNaJanela: (nome, data = new Date()) => atividade() !== 'chefesXP' || chefeNaJanelaChefes(config, nome, data),
+            // Agenda dinâmica: usada também nas prévias do painel.
+            gerarFaixasChefesDinamicas: (extra = {}, data = new Date()) => gerarFaixasChefesDinamicas({ ...config, ...extra }, data),
             // ---------- Chefes + Dungeon ----------
             dgFase: () => dg.fase,
             decidirChefesDungeon: (agenda, t) => decidirChefesDungeon(agenda, t),
@@ -373,5 +538,5 @@
         if (p && p.proximoEm - t <= JANELA_CHEFE_MS) return { acao: 'chefe', chefe: p, motivo: p.nome + ' nasce em ' + Math.max(0, Math.ceil((p.proximoEm - t) / 60000)) + ' min' };
         return { acao: 'dungeon', chefe: p || null, motivo: p ? 'próximo favorito ' + p.nome + ' em ' + Math.ceil((p.proximoEm - t) / 60000) + ' min' : 'nenhum favorito com horário' };
     }
-    return { criarRuntime, normalizarConfig, selecionarMapa, diaBrasilia, minutosBrasilia, modoAgenda, dentroJanelaChefes, chefeNaJanelaChefes, procurarChefesAgoraEm, dentroFaixasChefes, normalizarFaixasChefes, normalizarChefesPorBoss, nomeChefeNormal, decidirChefesDungeon, JANELA_CHEFE_MS, CHAVE, DIA_KEY, FARM_KEY, DG_KEY, MODOS };
+    return { criarRuntime, normalizarConfig, selecionarMapa, diaBrasilia, minutosBrasilia, modoAgenda, dentroJanelaChefes, chefeNaJanelaChefes, procurarChefesAgoraEm, gerarFaixasChefesDinamicas, dentroFaixasChefes, normalizarFaixasChefes, normalizarChefesPorBoss, nomeChefeNormal, decidirChefesDungeon, JANELA_CHEFE_MS, CHAVE, DIA_KEY, FARM_KEY, DG_KEY, MODOS };
 });

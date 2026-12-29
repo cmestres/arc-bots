@@ -25,7 +25,7 @@ function tumba(dungeon = 'tumba', opcoes = {}) {
         pausar(m){s.pausas.push(m);s.ligado=false;this.motor.parar();},atacar(){s.ataques++;} };
     class Clock extends Date {static now(){return s.now;}}
     const context = {window:root,ARCCompletoRuntime:runtime,ARCDungeonModelo:opcoes.MOD,Date:Clock,setInterval(){},
-        VTAHK:{clique:el=>el?.click?.(),cliquePonto:(w,x,y,falha)=>falha?.(),tecla:(k,c,falha)=>falha?.(),teclaDown:(k,c,falha)=>falha?.(),teclaUp:(k,c,falha)=>falha?.()},
+        VTAHK:{auto:(v,on)=>{s.auto=!!on;},clique:el=>el?.click?.(),cliquePonto:(w,x,y,falha)=>falha?.(),tecla:(k,c,falha)=>falha?.(),teclaDown:(k,c,falha)=>falha?.(),teclaUp:(k,c,falha)=>falha?.()},
         setTimeout(fn,ms){timers.push({em:s.now+ms,fn});}};
     const origem = fs.readFileSync(path.join(__dirname,'..','ARC-Bot-de-Dungeons.user.js'),'utf8').replaceAll('\r\n','\n');
     const marca = '  if (RT) {\n    RT.registrar'; assert.ok(origem.includes(marca));
@@ -168,6 +168,24 @@ for(const id of ['W1','W2','W3'])test('empurra pela geometria gravada até confi
     h.api.controlarPeso(h.api.ctx(),alvo);assert.equal(h.teclas.size,0);
     assert.ok(h.s.arm.filter(a=>a.t==='peso'&&a.id!==id).every(a=>!a.ativa));
 });
+test('W1 com estátua deixada fora do trajeto entra no trecho mapeado e termina na placa',()=>{
+    const h=tumba(),plano=h.api.DUNGEONS.tumba.pesos.find(p=>p.id==='W1');
+    h.s.bloqueios=h.base.blocks.filter(b=>!b.grupo);
+    const caixa=h.s.arm.find(a=>a.id==='E1'),placa=h.s.arm.find(a=>a.id==='W1');
+    caixa.x=893;caixa.y=2966;
+    h.s.x=caixa.x+52;h.s.y=caixa.y;
+    const alvo={peso:plano,t:'peso',id:plano.id};
+    for(let i=0;i<4000&&!placa.ativa&&h.s.ligado;i++){h.api.controlarPeso(h.api.ctx(),alvo);h.avancar(80,plano);}
+    assert.equal(placa.ativa,true,JSON.stringify({x:h.s.x,y:h.s.y,caixa:[caixa.x,caixa.y],pausas:h.s.pausas,estado:h.api.getD().peso}));
+});
+test('Tumba vai até a câmara do chefe mesmo antes de o chefe nascer (sem outros objetivos)',()=>{
+    const h=salaVazia();h.base.chefePos=[500,400];
+    h.s.arm=[];h.s.mobs=[];h.s.hud='Tumba do Faraó Esquecido — 79% Moedas 8/8 · Baús 9/10 · Sequência ✓';
+    h.api.passoDg();
+    const D=h.api.getD();
+    assert.equal(D.alvo?.t,'chefe');assert.equal(D.alvo?.id,'chefe');
+    assert.equal(h.s.ligado,true);
+});
 test('pausa cancela pulso e Tumba interrompe sem mapa nativo, sem gastar nova entrada',()=>{
     const h=tumba(),plano=h.api.DUNGEONS.tumba.pesos[0],caixa=h.s.arm.find(a=>a.id===plano.objeto);
     h.s.x=caixa.x;h.s.y=caixa.y+38;h.api.controlarPeso(h.api.ctx(),{peso:plano});
@@ -237,7 +255,14 @@ test('ator que some sem morrer não comprova a destruição da parede',()=>{
     assert.equal(h.api.getD().quebras.get('Q1').confirmado,false);
     assert.equal(h.api.getD().alvo.id,'Q1');assert.equal(h.s.ligado,true);
 });
-test('parede sem dano tenta outra posição e, após 3 posições, sai da fila sem marcar sucesso',()=>{
+test('build 1: quebrável com recarga de ~12 s não troca de posição antes da skill voltar',()=>{
+    const h=paredeInicial();chegarNaParede(h);
+    const p={...h.api.getD().quebra.apoio};
+    h.s.now+=12000;h.api.passoDg();
+    const q=h.api.getD().quebra;
+    assert.equal(q.tentativa,0);assert.equal(q.apoio.x,p.x);assert.equal(q.apoio.y,p.y);
+});
+test('parede sem dano tenta outra posição e, após 3 posições, espera e volta à fila sem marcar sucesso',()=>{
     const h=paredeInicial();chegarNaParede(h);
     const primeiro={...h.api.getD().quebra.apoio};
     h.s.now+=16000;h.api.passoDg();
@@ -245,6 +270,23 @@ test('parede sem dano tenta outra posição e, após 3 posições, sai da fila s
     assert.ok(Math.hypot(primeiro.x-segundo.x,primeiro.y-segundo.y)>=16);
     assert.ok(Math.hypot(segundo.x-496,segundo.y-400)<=ALCANCE,'continua ao alcance do quebrável');
     for(let i=0;i<2;i++){h.s.now+=16000;h.api.passoDg();}
+    const D=h.api.getD();
+    assert.equal(D.tentativas.get('quebra:Q1'),1);assert.equal(D.desistidos.has('quebra:Q1'),false);
+    assert.equal(D.quebras.get('Q1').confirmado,false);
+    assert.equal(D.feitos.has('quebra:Q1'),false);assert.equal(h.teclas.size,0);
+    assert.ok(!h.api.listaAlvos(h.api.ctx()).some(a=>a.id==='Q1'),'descansa antes de insistir');
+    h.s.now+=15000;h.api.passoDg();
+    assert.equal(h.api.getD().alvo?.id,'Q1');assert.equal(h.s.ligado,true,'depois da pausa curta volta a perseguir a parede');
+});
+test('parede que continua sem dano após várias rodadas só sai da fila depois de 4 tentativas, e sem rota pausa',()=>{
+    const h=paredeInicial();chegarNaParede(h);
+    for(let r=0;r<3;r++)for(let i=0;i<3;i++){h.s.now+=16000;h.api.passoDg();}
+    // Entre rodadas a parede espera 15 s e volta à fila; aqui o vigia é zerado a cada rodada
+    // porque na partida outros objetivos renovam o relógio de sem progresso.
+    let guard=0;while(!h.api.getD().desistidos.has('quebra:Q1')&&guard++<120){
+        h.api.getD().controle={t:h.s.now,inicio:h.s.now,vistos:new Set(),hp:new Map(),passo:-1};
+        h.s.now+=16000;h.api.passoDg();
+    }
     assert.equal(h.api.getD().desistidos.has('quebra:Q1'),true);
     assert.equal(h.api.getD().quebras.get('Q1').confirmado,false);
     assert.equal(h.api.getD().feitos.has('quebra:Q1'),false);assert.equal(h.teclas.size,0);
@@ -389,6 +431,20 @@ test('Tumba com rota gravada: o planejador decide e usa a posição gravada como
     assert.equal(D.alvo.id,'Q1');assert.equal(D.quebra.apoio.dica,true);assert.equal(D.quebra.apoio.x,452);
     assert.equal(D.quebra.apoio.dir,'ArrowRight');
 });
+test('vasos opcionais (sem parede) não entram na fila enquanto o HUD pede paredes e não são perseguidos depois',()=>{
+    const h=salaVazia();
+    h.base.blocks=[{x:480,y:0,w:32,h:800,grupo:'Q1'}];
+    h.base.dg={abre:{Q1:['Q1']},quebras:[{id:'Q1',x:496,y:400},{id:'Q7',x:600,y:200}]};
+    h.s.arm=[];h.s.mobs=[{cacaId:'q:Q1',objeto:true,x:496/h.base.ks,y:400/h.base.ks,stats:{hp:60}},
+        {cacaId:'q:Q7',objeto:true,x:600/h.base.ks,y:200/h.base.ks,stats:{hp:80}}];
+    h.s.hud='Tumba — 30% Moedas 2/8 · Baús 3/10 · Falta: 1 quebrável, 2 câmaras secretas';
+    let ids=h.api.listaAlvos(h.api.ctx()).filter(a=>a.t==='quebra').map(a=>a.id);
+    assert.equal(JSON.stringify(ids),'["Q1"]','só a parede conta enquanto o HUD pede quebrável');
+    h.s.abertos.add('Q1');h.s.mobs[0].stats.hp=0;h.s.mobs[0].stats.dead=true;h.s.now+=1;
+    h.s.hud='Tumba — 40% Moedas 2/8 · Baús 3/10 · Falta: 2 câmaras secretas';
+    ids=h.api.listaAlvos(h.api.ctx()).filter(a=>a.t==='quebra').map(a=>a.id);
+    assert.equal(JSON.stringify(ids),'[]');
+});
 test('quebrável que não é parede (fora do trajeto) também vira objetivo',()=>{
     const h=salaVazia();h.s.arm=[];h.base.dg={quebras:[{id:'Q6',x:600,y:400}]};
     h.s.mobs=[{cacaId:'q:Q6',objeto:true,x:600/h.base.ks,y:400/h.base.ks,stats:{hp:100,dead:false}}];
@@ -435,6 +491,7 @@ test('câmara secreta feita de passagem é atribuída à zona do personagem e n�
 });
 test('quebrável abandonado volta à fila quando uma alavanca verdadeira abre caminho',()=>{
     const h=paredeInicial();chegarNaParede(h);
+    h.api.getD().tentativas.set('quebra:Q1',3); // próxima falha esgota as tentativas da parede
     for(let i=0;i<3;i++){h.s.now+=16000;h.api.passoDg();}
     assert.ok(h.api.getD().desistidos.has('quebra:Q1'));
     h.s.arm.push({id:'A9',t:'alavanca',x:100,y:100,ativa:true});h.api.passoDg();

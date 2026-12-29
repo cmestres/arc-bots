@@ -24,8 +24,10 @@
     const ESTADOS_ATIVOS = ['rodando', 'captcha_detectado', 'ocr_em_andamento', 'resposta_enviada', 'aguardando_resultado', 'aguardando_novo_captcha', 'cancelando_chefe'];
     const FALHAS_CAPTCHA = ['imagem_indisponivel', 'token_local_ausente', 'desafio_repetido', 'erro_no_servico_ocr',
         'ocr_absteve', 'desafio_mudou', 'erro_ao_enviar_resposta', 'servico_ocr_indisponivel', 'timeout_ocr',
-        'resposta_sem_entrada_observada', 'fechado_sem_entrada_observada', 'imagem_renovada_apos_resposta'];
-    const atrasoRespostaCaptcha = (sortear = Math.random) => 200 + Math.floor(sortear() * 801);
+        'resposta_sem_entrada_observada', 'fechado_sem_entrada_observada', 'imagem_renovada_apos_resposta',
+        'ponte_ahk_indisponivel', 'falha_ponte_captcha'];
+    // ARC 5.6 (hardening): resposta humana leva ~0,7–2,3 s depois de o OCR devolver a leitura.
+    const atrasoRespostaCaptcha = (sortear = Math.random) => 700 + Math.floor(sortear() * 1601);
     const normalizar = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
     const texto = (el) => String(el && (el.innerText || el.textContent) || '').replace(/\s+/g, ' ').trim();
     function visivel(el, doc) {
@@ -140,7 +142,7 @@
         if (run.pausado) return null;
         if (run.estado === 'cancelando_chefe') return null;
         if (['captcha_detectado', 'ocr_em_andamento', 'resposta_enviada', 'aguardando_resultado', 'aguardando_novo_captcha'].includes(run.estado) && !observacao.captcha) {
-            if (['upar', 'pesca', 'pocoes'].includes(run.atividade)) return 'desafio_concluido';
+            if (['upar', 'pesca', 'pocoes', 'chefesXP', 'globais', 'chefesMineracao', 'chefesPesca', 'evento', 'mapa'].includes(run.atividade)) return 'desafio_concluido';
             if (observacao.arena) return 'entrada_observada';
         }
         // Com o desafio ainda aberto, dá mais tempo para a validação do jogo antes de concluir que a resposta não entrou.
@@ -364,7 +366,7 @@
         if ((run.tentativasChefe || 0) >= LIMITE_TENTATIVAS_CAPTCHA) { desistirDoChefe('limite_de_tentativas_captcha'); return; }
         if (!challenge) {
             RT?.core.liberarCaptcha?.();
-            if (['upar', 'pesca', 'pocoes'].includes(run.atividade)) return;
+            if (['upar', 'pesca', 'pocoes', 'chefesXP', 'globais', 'chefesMineracao', 'chefesPesca', 'evento', 'mapa'].includes(run.atividade)) return;
             if (!arena && Date.now() - run.transicaoEm >= 3000) desistirDoChefe('desafio_fechado_sem_entrada');
             return;
         }
@@ -481,7 +483,7 @@
                         falharSolver('ponte_ahk_indisponivel'); return;
                     }
                     const okClique = await A.clique(atual.input);
-                    await new Promise((r) => setTimeout(r, 120));
+                    await new Promise((r) => setTimeout(r, 90 + Math.floor(Math.random() * 180)));
                     const okTipo = okClique ? await A.digitar(leitura.candidate) : false;
                     if (!okTipo || String(atual.input.value || '') !== leitura.candidate) {
                         falharSolver('falha_ponte_captcha'); return;
@@ -529,6 +531,13 @@
         if (RT) Object.assign(RT.core.cfg, cfg);
         else location.reload();
     }
+    // ARC 5.6 (hardening): permite iniciar o automático sem botão.click() sintético
+    // (isTrusted=false, que o acoes_log.js do jogo registra como real:0).
+    try {
+        Object.defineProperty(globalThis, 'arcCaptchaIniciarAuto', {
+            value: () => iniciar(true), configurable: true,
+        });
+    } catch (_) {}
     async function encerrar() {
         if (!run) { mostrar('Nenhuma demonstração iniciada.'); return; }
         const confirmado = await pararBot();

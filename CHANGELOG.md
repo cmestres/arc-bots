@@ -1,6 +1,121 @@
-# Histórico de mudanças do ARC Bot Completo
+﻿# Histórico de mudanças do ARC Bot Completo
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
+
+## vtbox.js 3.43.132
+
+- **Evolução de Tier mais confiável:** se o clique físico em **Menu → Evolução** não abrir a janela (foco/modal/anim ação), o bot agora usa também `ARC_EVO.abrir()` do jogo e aguarda o botão `.rev-btn`; depois confere os requisitos e clica em **Evoluir** como antes. No host/VM03 a evolução T1 → T2 já foi confirmada; nos personagens em que o bot estava desligado (ex.: VM02 com requisitos completos) basta religar.
+- **Para atualizar:** recarregue `arc-hardening/vtbox.js` (3.43.132) em `chrome://extensions`, dê F5 no jogo e ligue o bot. Sem mudanças em builds, pontos, ouro, AHK ou OCR.
+
+## vtbox.js 3.43.131
+
+- **Caçada ARC 5.6 presa no mesmo mapa:** cada mapa/nível da Caçada (Normal, Veterano, Elite…) conclui ao atingir o meta de ondas (`ARC_CACA_NV.meta()`, 30 por padrão) e libera o próximo. O bot só trocava com `>30` ondas, repetia a mesma dificuldade ao clicar em “Caçada novamente”, não recarregava os níveis e marcava `semSubir` para sempre quando o próximo ainda não aparecia — por isso ficava preso (ex.: Elite com 114 ondas) e os personagens não completavam **Mapas da Caçada 3/3** para evoluir ao Tier 2. Agora ele confirma o meta, para a Caçada, recarrega `ARC_CACA_NV`, volta ao mapa-múndi para escolher o próximo nível aberto, registra cada mapa no `huntMapRecord` (contando para a evolução) e tenta o próximo em 1 min se ainda não abriu.
+- **Caçada na janela flutuante:** o bot também encontra o botão **Parar caçada** em `#huntSolto` quando o painel principal está oculto/recolhido, e confirma eventual diálogo de parada.
+- **Para atualizar:** recarregue `arc-hardening/vtbox.js` (3.43.131) em `chrome://extensions` e dê F5 no jogo; ligue o bot em **Modo → Upar/Chefes + Upar**. Sem mudanças em builds, pontos, ouro, AHK ou OCR.
+
+## vtbox.js 3.43.130
+
+- **Grupo Fixo x troca de servidor:** ao marcar **Grupo Fixo**, a opção **Comparar servidores e trocar se compensar** fica cinza e bloqueada no painel, pois Grupo Fixo nunca troca de servidor. Ao desmarcar o Grupo Fixo, a opção volta ao estado normal. O valor salvo é preservado para quando o modo comum for reativado; no Grupo Fixo o bot já ignora a troca.
+- **Para atualizar:** recarregue `arc-hardening/vtbox.js` (3.43.130) em `chrome://extensions` e dê F5 no jogo. Sem mudanças em builds, pontos, ouro, AHK ou OCR.
+
+## vtbox.js 3.43.129
+
+- **Teto diário de Presa fechado automaticamente:** o aviso `#presaCapBox` (“Entendi”) da Caçada não fica mais cobrindo a tela e travando cliques; o bot clica em `#presaCapOk` e registra no log.
+- **Avisos de atualização do servidor fechados automaticamente:** os modais `.arcUpdAvBox` do ARC 5.6 (contagem “Atualização em 10 minutos”, “Atualizando agora” com **Agora não** / **Entrar mesmo assim**) são dispensados para não bloquearem a lista de chefes, o campo ou o grupo.
+- **Chefes globais validados no host:** com o bot ligado, foco na aba do jogo e esses modais fora do caminho, o modo **Chefes globais** abriu **Combate ao Chefe**, entrou no chefe vivo (Ignotoh) e lutou normalmente. Se o bot estiver parado/minimizado ou a confirmação de Build estiver presa por um modal, ele não abre a lista; agora o modal é fechado antes.
+- **Para atualizar:** recarregue `arc-hardening/vtbox.js` (3.43.129) em `chrome://extensions` e dê F5 no jogo (ou recarregue as VMs). Sem mudanças em builds, pontos, ouro, AHK ou OCR.
+
+## vtbox.js 3.43.128
+
+- **Grupo Fixo remodelado (Modo → Upar / Chefes + Upar):** a opção **Grupo Fixo** agora tem uma lista editável de jogadores (separados por vírgula, padrão Caio, VIRUS, 3nvull, Unm4ker). Quem está na lista fica sempre no mesmo grupo e servidor: o bot não troca de servidor, não expulsa nenhum nome da lista, corrige líder fora da lista e forma/convida o grupo aos poucos para a lista convergir.
+- **Mapa comum pelo mais fraco:** todos farmam no mesmo mapa até o integrante mais fraco da lista ter nível para o próximo. Se ele ganhar o nível mas não migrar em 15 min, o grupo inteiro permanece no mapa inferior em vez de dividir. O líder também aguarda o mais fraco migrar antes de puxar os demais.
+- **Líder, anúncio e convites:** o líder (sempre um nome da lista) anuncia o mapa em que o grupo está a cada 10–25 min aleatórios (antes era o mapa futuro a cada 10 min fixos), aceita pedidos compatíveis e convida sempre jogadores do mesmo mapa, inclusive com o grupo já formado pelo novo botão **Gerenciar grupo** do ARC 5.6. Integrantes fora da lista são removidos após 15 min contínuos offline ou em outro servidor (o prazo é preservado ao recarregar); jogadores online em outro mapa não são removidos.
+- **Grupo comum (sem Grupo Fixo):** procura primeiro o anúncio com o maior número de jogadores, inclusive em outro servidor; revisa a procura a cada 20 min; prioriza farmar no mapa onde está a maior parte do grupo (mapa manual/fixo continua mandando); aceita pedidos por compatibilidade de nível; usa o limite real de vagas da party. Corrigido o layout do ARC 5.6: anúncios de mapa vêm sem o prefixo “Caçada:”, o anúncio fixo usa `ARC_MAPAS_ABERTOS`/chave `map:portalXX`, e o painel compacto é aberto antes de gerenciar/expulsar/sair.
+- **Para atualizar:** recarregue `arc-hardening/vtbox.js` (3.43.128) em `chrome://extensions` e recarregue a aba do jogo; no painel **Modo → Upar**, confira os nomes em **Grupo Fixo**. Sem mudanças em builds, pontos, ouro, AHK ou OCR.
+
+## vtbox.js 3.43.127
+
+- **Caixa de Boss do chefe de mapa (ARC 5.6) não ficava mais para trás:** ao derrotar o chefe de mapa, o jogo abre a arena com a caixa `.cr-boss-box` (“clique p/ pegar!”) e o botão “Voltar ao mapa”; o bot antigo só caminhava até o ponto do chefe e saía sem clicar na caixa, atrasando a volta ao farm. Agora o laço do Chefes clica na caixa (repetindo até confirmar) e depois em `#btnMbLootBack` para voltar; o Upar aguarda enquanto a caixa estiver aberta.
+- **Para atualizar:** recarregue `arc-hardening/vtbox.js` (3.43.127) em `chrome://extensions` (ou copie para `C:\BOT\arc-hardening` e recarregue a extensão/aba); o AHK é o mesmo da 3.44.3 e o OCR é o mesmo. Sem mudanças em builds, pontos ou ouro.
+## vtbox.js 3.43.126
+
+- **Habilidades: pontos não ficam mais parados em 50+ nas Maestrias:** as últimas abas de Maestria (Arcanista/Gladiador) ficavam abaixo da dobra da lista lateral; o clique físico não trocava a aba e o bot parava de comprar logo após o **Mestre do Up**, reservando todos os pontos seguintes. Agora `abrirAba` rola a aba até a área visível, relê o DOM depois do clique (o jogo recria os botões a cada troca) e confere se ela ficou ativa antes de desistir; o plano volta a comprar Mente Afiada, Fluxo Arcano, Poder Arcano, Tempestade Arcana, Barreira Arcana e as skills seguintes conforme o nível e o ouro.
+- **Modal “Pausar caçada e enfrentar?” no Upar:** com a Caçada automática ligada, o jogo abre essa confirmação ao entrar no chefe de mapa. Só o laço global do Chefes confirmava, então Upar/Chefes + Upar podiam ficar presos no modal até clicar na mão. Agora o `tick` do Upar também confirma `#cfmYes` e registra “entrando (pausei a Caçada)”.
+- **Menu de Funções obstruído (Monitor de FPS / busca):** o overlay Monitor de FPS por cima do botão Habilidades interceptava o clique físico e travava a confirmação da Build 1 (todos os pontos ficavam parados); agora o bot desliga o `pointer-events` do elemento que cobre o botão por instantes antes do clique. Também limpa texto esquecido na busca do Menu de Funções (“Nada encontrado”) que escondia os botões.
+- **Idioma do jogo:** se o jogo abrir em outro idioma (ex.: tela de servidor em inglês), o bot força `arc_lang_jogo=pt` e recarrega uma vez; senão “Nv”, “Pts. rest.” e mapas não são lidos.
+- **Poção de HP/Mana/Resistência mais eficaz:** em vez de clicar no botão da barra (que em chefe/dungeon manual falhava ou atrasava), o bot dispara a tecla física mostrada no slot (`.rcb-k`, ex.: 1/2/3), mantendo o clique como reserva. Em chefe/dungeon a poção é manual; com `Comprar poções no Magnus` desligado o estoque acaba.
+- **Diagnóstico:** o log recente também é espelhado em `localStorage.vtUltLogs` e a versão carregada em `vtVersaoLive`.
+- **Para atualizar:** recarregue `arc-hardening/vtbox.js` (3.43.126) em `chrome://extensions` (ou copie para `C:\BOT\arc-hardening` e reinicie o Chrome/recarregue a aba; extensão sem compactação fica em cache até recarregar/religar); o AHK é o mesmo da 3.44.3 e o OCR é o mesmo. Sem mudanças em builds, pontos ou ouro.
+## vtbox.js 3.43.118
+
+- **Tumba: bot vai à câmara do chefe mesmo antes de ele nascer:** depois de coletar tudo (79%: Moedas 8/8, Baús 9/10, Sequência ✓, sem “Falta”), o chefe Sekhar ainda não está em `_inim` porque só nasce ao entrar na câmara; o planejador ficava em **“sem alvo alcançável”** e pausava por 90 s sem ir enfrentá-lo. Agora, sem outros objetivos (e sem objetivos em pausa curta), o bot caminha até `chefePos`; ao entrar na câmara o chefe aparece e o combate segue. O baú de vitória `B7` continua bloqueado até `Chefe ✓`.
+- **Para atualizar:** recarregue `arc-hardening/vtbox.js` (3.43.118) em `chrome://extensions`; o AHK é o mesmo da 3.44.3 e o OCR é o mesmo. Sem mudanças em builds, pontos ou ouro.
+
+## vtbox.js 3.43.117
+
+- **Tumba: estátua fora do trajeto volta para a placa:** quando uma partida anterior deixa uma estátua no meio do caminho (ex.: `E1` em `893,2966` em vez de `1040,2960`), `segmentoPeso` não achava o trecho gravado e o bot abandonava `W1` para sempre — a placa não ativava, a porta `p2` ficava fechada e a partida terminava em **“sem alvo alcançável”** com 29%. Agora `rotaPesoAjustada` entra no trecho mapeado mais próximo por uma linha livre, continuando a rota original até a placa.
+- **Para atualizar:** recarregue `arc-hardening/vtbox.js` (3.43.117) em `chrome://extensions`; o AHK é o mesmo da 3.44.3 e o OCR é o mesmo. Sem mudanças em builds, pontos ou ouro.
+
+## vtbox.js 3.43.116
+
+- **Tumba: vasos canopo não são mais perseguidos antes da hora:** os vasos `Q6`–`Q9` aparecem na lista de quebráveis do mapa, mas **não** entram no contador **“Falta: N quebráveis”** do HUD e ficam dentro da câmara do chefe. O bot ia até lá quebrá-los com a Build 1, iniciando o chefe cedo (Sekhar já em 46% de vida) e morrendo para múmias/chefe antes de terminar. Agora só quebráveis que são paredes (blocos que bloqueiam passagem, `Q1`–`Q5`) entram na fila enquanto houver parede pendente; os vasos só viram alvo se o HUD ainda pedir quebráveis sem paredes restantes.
+- **Para atualizar:** recarregue `arc-hardening/vtbox.js` (3.43.116) em `chrome://extensions`; o AHK é o mesmo da 3.44.3 e o OCR é o mesmo. Sem mudanças em builds, pontos ou ouro.
+
+## vtbox.js 3.43.115
+
+- **Entrar na Dungeon depois de um FIM:** quando a entrada falhava 4 vezes e o bot encerrava com “Não consegui entrar na dungeon”, religar o bot mantinha o contador de erros em 4 e a primeira falha nova encerrava na hora. Agora o contador zera ao pausar e ao terminar, recuperando as 4 tentativas de entrada.
+- **Para atualizar:** recarregue `arc-hardening/vtbox.js` (3.43.115) em `chrome://extensions`; o AHK é o mesmo da 3.44.3 e o OCR é o mesmo. Sem mudanças em builds, pontos ou ouro.
+
+## vtbox.js 3.43.114
+
+- **Tumba: quebráveis não são mais abandonados antes da skill voltar (Build 1):** o bot trocava de posição após **7 s** sem dano, mas a Build 1 (Farm/Upar) tem skills com recarga de **~12–13 s**; paredes e selos ficavam com pouca vida (ex.: `Parede de Tijolo` 3/60, `Selo de Anúbis` 12/160) e saíam da fila, terminando em **“Dungeon sem rota por 90 s”**. Agora ele segura a posição por **16 s** (e reinicia o relógio a cada dano) antes de reposicionar.
+- **Apoios alternativos na Tumba:** a exclusão de posições já usadas caiu de **20 px** para **12 px**; os apoios da `Q1` ficam num bloco de ~32 px e antes uma única posição eliminava todas as outras, causando “Sem acesso para destruir Q1”.
+- **Retentativa de quebrável:** falha em uma parede agora espera **15 s** antes de voltar à fila, com até **4 tentativas** antes de sair de vez (alavanca ou parede nova reinicia as tentativas). O resto da partida continua sem travar; sem nenhum alvo alcançável ainda pausa em 90 s.
+- **Para atualizar:** recarregue `arc-hardening/vtbox.js` (3.43.114) em `chrome://extensions`; o AHK é o mesmo da 3.44.3 e o OCR é o mesmo. Sem mudanças em builds, pontos ou ouro.
+
+## vtbox.js 3.43.113
+
+- **Grupo no HUD compacto novo (`pmq`):** no ARC 5.6 o `#rgpBox` fica `display:none` enquanto a aba lateral **Grupo** (`.pmq-vt2`, `html.pmq-g`) não é aberta; mesmo expandido, sozinho o botão **Achar grupo** é `.rgp-a-achar` (não `.rgp-bt-achar`, que só aparece para o líder com grupo). `expandirPainelGrupo()` agora clica em `.pmq-vt2`/`.pmq-tab-g` quando `html.pmq` está sem `pmq-g`, depois expande pelo `.rgp-rec`/`.rgp-ico` se preciso, e só então abre **Achar grupo** ou **Criar Grupo**. Assim a busca de grupo, pedidos e convites de jogadores do mesmo mapa voltam a funcionar.
+- **Para atualizar:** recarregue `arc-hardening/vtbox.js` (3.43.113) em `chrome://extensions`; o AHK é o mesmo da 3.44.3. Sem mudanças em builds, pontos ou ouro.
+
+## vtbox.js 3.43.112
+
+- **Grupo voltou a procurar e convidar no campo:** o painel de grupo do jogo nasce recolhido quando o herói está sozinho (`st.min=true`); nesse estado o botão **Achar grupo** é `.rgp-a-achar` (não `.rgp-bt-achar`, que só aparece para o líder com grupo) e **Criar Grupo** fica oculto. O bot tentava clicar no botão errado/oculto e nunca abria a busca nem o convite. Agora `expandirPainelGrupo()` clica em `.rgp-rec`/`.rgp-ico` quando o painel está recolhido, depois abre `.rgp-a-achar` ou `.rgp-bt-achar` e só então pede grupo, aceita pedidos ou convida jogadores do mesmo mapa com `.rgp-a-criar`.
+- **Para atualizar:** recarregue `arc-hardening/vtbox.js` (3.43.112) em `chrome://extensions`; o AHK é o mesmo da 3.44.3. Sem mudanças em builds, pontos ou ouro.
+
+## vtbox.js 3.43.111
+
+- **Chefe preso não prende mais o farm:** em Chefes + Upar, quando a lista de chefes está aberta e nenhum chefe pode ser enfrentado nos próximos 10 s, o bot lê os contadores `data-ends`/`mm:ss` das linhas dos favoritos, fecha a janela, guarda um timer interno e volta a farmar. A lista só é reaberta perto da libertação (cerca de 10 s antes) ou do próximo nascimento; sem nenhum horário útil, confere de novo em ~30 s em vez de abrir a tela a cada 2 s. Ao entrar ou sair para a arena o timer é zerado.
+- **Anticheat — sem `real:0` no CAPTCHA:** iniciar o OCR automático deixa de usar `botao.click()` sintético (`isTrusted=false`, que o `acoes_log.js` do jogo registrava como `real:0`); o observador expõe `arcCaptchaIniciarAuto` e o bot chama a função direto. A resposta do CAPTCHA agora espera **0,7–2,3 s** após o OCR e o clique no campo tem pausa aleatória de 90–270 ms.
+- **Cliques mais humanos:** a ponte AHK varia o ponto do clique dentro do botão (25%–75% do elemento, em vez do centro exato) e o `arc-cliques.ahk` usa pausa e duração de clique aleatórias (4–18 ms antes, 45–115 ms pressionado, em vez de 4/8 ms fixos). **Recarregue/religue o `arc-cliques.ahk` para aplicar a mudança do AHK.**
+- **Para atualizar:** recarregue `arc-hardening/vtbox.js` (3.43.111) em `chrome://extensions` e reinicie o `arc-cliques.ahk`; o OCR é o mesmo. Sem mudanças em builds, pontos ou ouro.
+
+## vtbox.js 3.43.110
+
+- **Chefe global preso entra só nos últimos 10 s:** a arena nova aceita entrar antes pela lista, mas o bot clicava em **Entrar** assim que o chefe aparecia como **Preso** (às vezes faltando 2 min). Agora `entradaDoChefeLiberada` consulta o contador `data-ends`/`mm:ss` da linha `.wb-row.preso` e só entra quando faltam 10 s ou menos, evitando ficar preso na arena sem alvo.
+- **Sem skills enquanto espera a libertação:** com `#wbPreso` visível ou nas classes `arc-preso`/`arc-cena`, o bot não dispara habilidades nem religa o Automático (Chefes e Upar); mostra **chefe preso: aguardando libertação** até o contador zerar. Depois volta a atacar o chefe/lacaio normalmente.
+- **Para atualizar:** recarregue `arc-hardening/vtbox.js` (3.43.110) em `chrome://extensions`; o AHK é o mesmo da 3.43.92. Sem mudanças em builds, pontos ou ouro.
+
+## vtbox.js 3.43.109
+
+- **ARC 5.6 — 14 mapas de caça novos:** a lista do Upar passou a usar as salas **portal71 a portal84** (Clareira do Alvorecer 1–30 · Mata dos Sussurros 31–50 · Catacumbas de Kazan 51–80 · Santuário das Trevas 81–100 · Picos Gelados 101–150 · Cidadela Sombria 151–200 · Salinas Malditas 201–250 · Geleira Eterna 251–300 · Forja do Abismo 301–350 · Trono do Caos 351–400 · Jardins Celestes 401–450 · Floresta de Cristal 451–500 · Ossário dos Titãs 501–550 · Fenda do Vazio 551–600). Configurações salvas com mapa fixo antigo (`portal4`…`portal99`) migram para a sala nova; `farmPocoesMapa` padrão vira `portal71` e spot salvo de mapa antigo é descartado.
+- **Arena nova de chefe global (worldboss.js):** o ataque agora é por clique no chefe/lacaio (`#world .pz-boss`, `.pz-mob.wb-mob`). O bot clica no lacaio enquanto o chefe está imune e no chefe quando está livre, espera o estado **Preso** (`#wbPreso`/cena) e reconhece o nome pelo HUD novo `#wbHud .wb-hud-name`. Entrar antes pelo botão **Entrar** da lista (`wb-row.preso`) continua funcionando; a participação na roleta é mantida atacando ao longo da luta.
+- **Novos avisos que cobriam o jogo:** o bot fecha o aviso de atualização `#patchOverlay` (**Entendi**, uma vez por versão), o aviso de aba descartada `#arcAbaDescartada` e o painel de perfil `#arcPerfil` antes de continuar.
+- **CAPTCHA/desafio de entrada de chefe:** o observador conclui o desafio também em Chefes globais, Chefes + Mineração/Pescaria, Evento e Chefes de mapa sem exigir arena, e uma falha da ponte AHK passa a ser retentável em vez de encerrar a sessão. O desafio numérico **“Confirme que é você”** do `desafio_chefe.js` usa o mesmo fluxo de OCR.
+- **Para atualizar:** recarregue `arc-hardening/vtbox.js` (3.43.109) em `chrome://extensions`; o AHK é o mesmo da 3.43.92. Sem mudanças em builds, pontos ou ouro.
+
+## vtbox.js 3.43.108
+
+- **Agenda dinâmica de chefes em Chefes + Upar:** nova opção **Agenda dinâmica de chefes (sortear blocos de tempo)** em **Modo → Chefes + Upar**. Informe o tempo total diário (1h a 15h, em múltiplos de 30 min) e o bot sorteia blocos de 1h a 3h, separados por pausas de 30 min a 3h, somando exatamente o total. Fora dos blocos volta ao farm e não abre a lista de chefes. O sorteio é determinístico por dia e configuração (sobrevive a F5), fica salvo em `chefesDinamico`, `chefesDinamicoMin` e `chefesDinamicoDistribuicao`, e aparece no painel como **Hoje: …**.
+- **Distribuição padrão 70/30:** por padrão 70% do tempo fica entre 05:00 e 00:00 e 30% na madrugada (00:00–05:00). A subopção **Não realizar pela madrugada** concentra 100% entre 05:00 e 00:00; **Sortear aleatoriamente durante todo o dia** libera qualquer horário. Marcar uma deixa a outra cinza e desmarcada; com a agenda dinâmica ligada, as faixas manuais e o horário por nome do chefe ficam cinza e não clicáveis (o sorteio dinâmico tem prioridade).
+- **Para atualizar:** recarregue `arc-hardening/vtbox.js` (3.43.108) em `chrome://extensions`; o AHK é o mesmo da 3.43.92. Sem mudanças em builds, pontos ou ouro.
+
+## vtbox.js 3.43.107
+
+- **CAPTCHA automático volta a iniciar sozinho:** o botão **Iniciar automático** da aba CAPTCHA fica oculto (`display:none`) e o clique físico do AHK não encontrava retângulo nele; o monitoramento achava que tinha iniciado, mas a sessão continuava encerrada e o CAPTCHA pausava o bot para sempre. Agora o próprio DOM aciona o botão oculto ao ligar o bot ou a cada verificação de OCR.
+- **CAPTCHA preso há mais de 10 min recarrega a página:** antes o bot ficava em “CAPTCHA na tela: aguardando você” indefinidamente e o mecanismo de recarga era ignorado com CAPTCHA na tela. Agora, se o desafio continuar aberto por 10 min, a página é recarregada para o OCR automático tentar de novo (respeitando os limites de recarga existentes).
+- **Chefes + Upar conclui o CAPTCHA sem exigir arena de chefe:** o observador passou a considerar o CAPTCHA resolvido também nesse modo quando ele aparece no campo, em vez de esperar uma entrada de arena que não vai acontecer.
+- **Para atualizar:** recarregue `arc-hardening/vtbox.js` (3.43.107) em `chrome://extensions`; o AHK é o mesmo da 3.43.92.
 
 ## vtbox.js 3.43.106
 

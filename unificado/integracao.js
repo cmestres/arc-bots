@@ -72,6 +72,15 @@
         'Pausar', 'Retomar', 'Encerrar',
         'Exportar JSON', 'Exportar imagem', 'Restaurar configuração anterior',
     ]);
+    try { localStorage.setItem('vtVersaoLive', VERSAO); } catch (_) {}
+    // 3.43.124: o bot lê textos em português (Nv, Pts. rest., mapas); se o jogo abrir em outro
+    // idioma (ex.: tela de seleção de servidor em inglês), força pt e recarrega uma única vez.
+    try {
+        if ((localStorage.getItem('arc_lang_jogo') || 'pt') !== 'pt') {
+            localStorage.setItem('arc_lang_jogo', 'pt');
+            setTimeout(() => { try { location.reload(); } catch (_) {} }, 600);
+        }
+    } catch (_) {}
 
     function atualizarSaude(doc, pronto, mensagem) {
         const el = doc.querySelector('#arc-ocr-saude-valor');
@@ -215,6 +224,8 @@
         };
         const numero = (el) => Number(el.value);
         const marcado = (el) => el.checked;
+        const nomesFixa = (v) => (Array.isArray(v) ? v : String(v || '').split(/[,;\n]+/))
+            .map(s => String(s || '').trim().toLowerCase()).filter(Boolean).join('|');
         const alvo = doc.querySelector('#arc-modo-alvo')?.value;
         const mapa = alvo === 'fixo' ? doc.querySelector('#arc-modo-fixo')?.value || '' : '';
         const campo = cfg.campos?.[selecionado] || {modo:'automatico',mapa:''};
@@ -230,11 +241,20 @@
             for (const f of (b.faixas || [])) bossCfg.push({ nome: b.nome, inicio: f.inicio, fim: f.fim });
         const elFaixas = doc.querySelector('#arc-chefesxp-faixas-json');
         const elBoss = doc.querySelector('#arc-chefesxp-boss-json');
+        const elDinHoras = doc.querySelector('#arc-chefesxp-dinamico-horas');
+        const dinHoras = (() => {
+            if (!elDinHoras) return null;
+            const n = Math.round(Number(String(elDinHoras.value || '').replace(',', '.')) * 2);
+            return Number.isFinite(n) ? n * 30 : null;
+        })();
+        const dinDist = ['padrao', 'semMadrugada', 'aleatorio'].includes(cfg.chefesDinamicoDistribuicao)
+            ? cfg.chefesDinamicoDistribuicao : 'padrao';
         const pendente = selecionado !== cfg.modo || (selecionado === 'mapa' && mapa !== (cfg.mapa || ''))
             || (usaCampo && (mudou('arc-campo-modo',campo.modo) || (campoFixo && mudou('arc-campo-fixo',campo.mapa))))
             || (usaCampo && !doc.querySelector('#arc-farm-plano')?.disabled && mudou('arc-farm-plano', cfg.presetFarm))
             || (usaCampo && (mudou('arc-up-grupo', !!cfg.grupo, marcado)
                 || mudou('arc-up-ptFixa', !!cfg.ptFixa, marcado)
+                || mudou('arc-up-ptFixaNomes', nomesFixa(cfg.ptFixaNomes), el => nomesFixa(el.value))
                 || mudou('arc-up-criarGrupo', !!cfg.criarGrupo, marcado)
                 || mudou('arc-up-trocarServidor', !!cfg.trocarServidor, marcado)
                 || mudou('arc-up-combateCampo', !!cfg.combateCampo, marcado)))
@@ -242,7 +262,11 @@
                 || mudou('arc-reparo', !!cfg.consertarPicareta, marcado)))
             || (selecionado === 'chefesXP' && mudou('arc-chefesxp-baixa-vida', !!runtime.core?.cfg?.entrarBaixaVida, marcado))
             || (selecionado === 'chefesXP' && (
-                (elFaixas ? ((elFaixas.value || '') !== JSON.stringify(faixasCfg))
+                mudou('arc-chefesxp-dinamico', !!cfg.chefesDinamico, marcado)
+                || (elDinHoras && dinHoras !== (cfg.chefesDinamicoMin || 240))
+                || mudou('arc-chefesxp-dinamico-sem-madrugada', dinDist === 'semMadrugada', marcado)
+                || mudou('arc-chefesxp-dinamico-aleatorio', dinDist === 'aleatorio', marcado)
+                || (elFaixas ? ((elFaixas.value || '') !== JSON.stringify(faixasCfg))
                           : (mudou('arc-chefesxp-inicio', cfg.chefesInicio || '') || mudou('arc-chefesxp-fim', cfg.chefesFim || '')))
                 || (elBoss ? ((elBoss.value || '') !== JSON.stringify(bossCfg)) : false)))
             || mudou('arc-min-ferro', !!cfg.comprarFerro, marcado)
@@ -279,7 +303,13 @@
         if (run && estadosAtivos.includes(run.estado)) return false;
         const botao = [...doc.querySelectorAll('#arc-captcha-unificado button')].find((el) => el.textContent === 'Iniciar automático');
         if (!botao) return false;
-        VTAHK.clique(botao);
+        // O botão fica oculto na aba CAPTCHA (display:none); sem retângulo, o clique físico do AHK
+        // não acontecia e a sessão automática continuava encerrada. Chama o início direto para
+        // não gerar click sintético (isTrusted=false = real:0 no acoes_log.js do jogo).
+        const iniciarDireto = globalThis.arcCaptchaIniciarAuto;
+        if (typeof iniciarDireto === 'function') iniciarDireto();
+        else if (typeof botao.click === 'function') botao.click();
+        else VTAHK.clique(botao);
         return true;
     }
 

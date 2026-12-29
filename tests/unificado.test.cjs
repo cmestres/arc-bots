@@ -157,6 +157,21 @@ test('botão principal pode iniciar uma sessão automática somente quando não 
     assert.equal(iniciar.clicks, 1);
 });
 
+test('iniciar automático funciona com o botão oculto mesmo sem clique físico do AHK', () => {
+    const { doc, conteudo } = documento();
+    integrarPainel(doc);
+    const iniciar = conteudo.querySelectorAll('button').find((botao) => botao.textContent === 'Iniciar automático');
+    assert.equal(iniciar.style.display, 'none');
+    const anterior = global.VTAHK;
+    global.VTAHK = { clique: () => false }; // display:none não tem retângulo para o clique físico
+    try {
+        assert.equal(iniciarAutomaticoSeNecessario(doc, { getItem: () => null }), true);
+    } finally {
+        global.VTAHK = anterior;
+    }
+    assert.equal(iniciar.clicks, 1);
+});
+
 test('integração leva o Alerta de Chat para uma aba Chat, sem painel solto, uma única vez', () => {
     const { doc, bot } = documento();
     assert.equal(integrarChat(doc), false, 'sem o painel do chat ainda não integra');

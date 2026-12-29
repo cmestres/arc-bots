@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.43.106
+// @version      3.43.132
 // @updateURL    https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @downloadURL  https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
@@ -130,7 +130,7 @@
     };
   }
   if (typeof GM_info === 'undefined') {
-    window.GM_info = { script: { name: 'vtbox', version: '3.43.106' }, scriptHandler: 'extension' };
+    window.GM_info = { script: { name: 'vtbox', version: '3.43.132' }, scriptHandler: 'extension' };
   }
   if (typeof unsafeWindow === 'undefined') {
     window.unsafeWindow = window;
@@ -322,7 +322,10 @@
     if (el === document.body || el === document.documentElement) return null; // body.click() e um alvo logico, sem botao na tela
     const r = el.getBoundingClientRect();
     if (!(r.width > 0 && r.height > 0)) return null;
-    const x = r.left + r.width / 2, y = r.top + r.height / 2;
+    // ARC 5.6 (hardening): varia o ponto dentro do elemento em vez de clicar sempre no centro exato.
+    const fx = r.width > 8 ? 0.25 + Math.random() * 0.5 : 0.5;
+    const fy = r.height > 8 ? 0.25 + Math.random() * 0.5 : 0.5;
+    const x = r.left + r.width * fx, y = r.top + r.height * fy;
     if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
     const p = paraTela(pontoNoTopo(el.ownerDocument && el.ownerDocument.defaultView, x, y));
     return Number.isFinite(p.x) && Number.isFinite(p.y) ? p : null;
@@ -1535,6 +1538,24 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     }
     function minuto(hora) { const [h, m] = hora.split(':').map(Number); return h * 60 + m; }
     const HORA_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+    // ARC 5.6: os 38 mapas antigos viraram 14 salas novas (portal71..portal84).
+    // Configurações salvas com portal antigo continuam válidas apontando para a sala nova.
+    const MAPAS14_ANTIGOS = {
+        portal4: 'portal71', portal6: 'portal71', portal23: 'portal71', portal24: 'portal71',
+        portal25: 'portal72', portal26: 'portal72', portal27: 'portal72', portal28: 'portal72', portal29: 'portal72',
+        portal30: 'portal73', portal31: 'portal73', portal32: 'portal73', portal33: 'portal73', portal34: 'portal73',
+        portal35: 'portal73', portal36: 'portal73', portal38: 'portal73', portal39: 'portal73',
+        portal40: 'portal74', portal41: 'portal74', portal42: 'portal74', portal43: 'portal74', portal44: 'portal74', portal45: 'portal74',
+        portal46: 'portal75', portal47: 'portal75', portal48: 'portal75',
+        portal49: 'portal76', portal50: 'portal76',
+        portal51: 'portal77', portal52: 'portal78', portal53: 'portal79', portal54: 'portal80',
+        portal95: 'portal81', portal96: 'portal81', portal97: 'portal81',
+        portal98: 'portal82', portal99: 'portal82',
+    };
+    function mapa14(id) {
+        const valor = String(id || '');
+        return Object.prototype.hasOwnProperty.call(MAPAS14_ANTIGOS, valor) ? MAPAS14_ANTIGOS[valor] : valor;
+    }
     function normalizarFaixasChefes(lista) {
         if (!Array.isArray(lista)) return [];
         const saida = [];
@@ -1578,6 +1599,127 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             return i === f || (i < f ? agora >= i && agora < f : agora >= i || agora < f);
         });
     }
+    // 3.43.108: agenda dinâmica de Chefes + Upar. Sorteia blocos diários de 1h a 3h
+    // (múltiplos de 30 min) somando o total configurado, separados por pausas de 30 min a 3h.
+    // O sorteio é determinístico por dia/configuração: recarregar a página não muda os horários do dia.
+    function gerarFaixasChefesDinamicas(config = {}, data = new Date(), rng) {
+        const minutos = Math.max(60, Math.min(900, Math.round((Number(config.chefesDinamicoMin) || 240) / 30) * 30));
+        const total = Math.round(minutos / 30);
+        const modo = ['semMadrugada', 'aleatorio'].includes(config.chefesDinamicoDistribuicao)
+            ? config.chefesDinamicoDistribuicao : 'padrao';
+        const texto = `${diaBrasilia(data)}|${total}|${modo}`;
+        let semente = 2166136261 >>> 0;
+        for (let i = 0; i < texto.length; i++) {
+            semente ^= texto.charCodeAt(i);
+            semente = Math.imul(semente, 16777619);
+        }
+        const sorte = typeof rng === 'function' ? rng : (() => {
+            let a = semente >>> 0;
+            return () => {
+                a = (a + 0x6D2B79F5) >>> 0;
+                let t = a;
+                t = Math.imul(t ^ (t >>> 15), t | 1);
+                t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+                return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+            };
+        })();
+        const inteiro = (minimo, maximo) => minimo + Math.floor(sorte() * (maximo - minimo + 1));
+        const pausas = (k, maxTotal) => {
+            const saida = [];
+            let restante = Math.max(0, maxTotal);
+            for (let i = 0; i < k - 1; i++) {
+                const restantes = k - 1 - i - 1;
+                const maxAgora = Math.max(1, Math.min(6, restante - restantes));
+                const g = inteiro(1, maxAgora);
+                saida.push(g); restante -= g;
+            }
+            return saida;
+        };
+        const duracoes = (totalUnidades, k) => {
+            const saida = Array(k).fill(2);
+            let restante = totalUnidades - 2 * k;
+            while (restante > 0) {
+                const livres = [];
+                for (let i = 0; i < k; i++) if (saida[i] < 6) livres.push(i);
+                if (!livres.length) break;
+                saida[livres[inteiro(0, livres.length - 1)]]++;
+                restante--;
+            }
+            return saida;
+        };
+        const sequencia = (totalUnidades, janelaUnidades) => {
+            if (!totalUnidades) return { duracoes: [], pausas: [] };
+            const kMin = Math.ceil(totalUnidades / 6);
+            const kMax = Math.max(kMin, Math.min(Math.floor(totalUnidades / 2), janelaUnidades - totalUnidades + 1));
+            const k = inteiro(kMin, kMax);
+            return { duracoes: duracoes(totalUnidades, k), pausas: pausas(k, janelaUnidades - totalUnidades) };
+        };
+        const soma = lista => lista.reduce((a, b) => a + b, 0);
+        const posicionar = (seq, inicio, offset = 0) => {
+            const blocos = [];
+            let t = inicio + offset;
+            for (let i = 0; i < seq.duracoes.length; i++) {
+                blocos.push([t, t + seq.duracoes[i]]);
+                t += seq.duracoes[i] + (seq.pausas[i] || 0);
+            }
+            return blocos;
+        };
+        const blocos = [];
+        if (modo === 'aleatorio') {
+            const seq = sequencia(total, 48);
+            const sobra = 48 - total - soma(seq.pausas);
+            blocos.push(...posicionar(seq, 0, inteiro(0, Math.max(0, sobra))));
+        } else if (modo === 'semMadrugada') {
+            const seq = sequencia(total, 38);
+            const sobra = 38 - total - soma(seq.pausas);
+            blocos.push(...posicionar(seq, 10, inteiro(0, Math.max(0, sobra))));
+        } else {
+            let madrugada = Math.round(total * 0.3);
+            if (madrugada === 1) madrugada = 0;
+            madrugada = Math.min(Math.max(0, madrugada), 9, Math.max(0, total - 2));
+            const dia = total - madrugada;
+            if (!madrugada) {
+                const seq = sequencia(dia, 38);
+                const sobra = 38 - dia - soma(seq.pausas);
+                blocos.push(...posicionar(seq, 10, inteiro(0, Math.max(0, sobra))));
+            } else {
+                const kMinMad = Math.ceil(madrugada / 6);
+                const kMaxMad = Math.max(kMinMad, Math.min(Math.floor(madrugada / 2), 10 - madrugada + 1));
+                const kMad = inteiro(kMinMad, kMaxMad);
+                const kMinDia = Math.ceil(dia / 6);
+                const kMaxDia = Math.max(kMinDia, Math.min(Math.floor(dia / 2), 38 - dia + 1));
+                const kDia = inteiro(kMinDia, kMaxDia);
+                const dMad = duracoes(madrugada, kMad), dDia = duracoes(dia, kDia);
+                const minGm = kMad - 1, minGd = kDia - 1;
+                const orcamento = 47 - total;
+                const gMad = pausas(kMad, Math.min(6 * minGm, 10 - madrugada, orcamento - minGd));
+                const sMad = soma(gMad);
+                const gDia = pausas(kDia, Math.min(6 * minGd, 38 - dia, orcamento - sMad));
+                const sDia = soma(gDia);
+                const pausaEntre = inteiro(1, Math.max(1, Math.min(6, 48 - total - sMad - sDia)));
+                const folgaMad = 10 - (madrugada + sMad);
+                const livre = 48 - total - sMad - sDia - pausaEntre;
+                const menorInicio = Math.max(0, folgaMad - pausaEntre);
+                const maiorInicio = Math.max(menorInicio, Math.min(folgaMad, livre));
+                const inicioMad = inteiro(menorInicio, maiorInicio);
+                let t = inicioMad;
+                for (let i = 0; i < dMad.length; i++) {
+                    blocos.push([t, t + dMad[i]]);
+                    t += dMad[i] + (gMad[i] || 0);
+                }
+                t = inicioMad + madrugada + sMad + pausaEntre;
+                for (let i = 0; i < dDia.length; i++) {
+                    blocos.push([t, t + dDia[i]]);
+                    t += dDia[i] + (gDia[i] || 0);
+                }
+            }
+        }
+        const hora = u => {
+            const m = ((u * 30) % 1440 + 1440) % 1440;
+            return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+        };
+        return blocos.sort((a, b) => a[0] - b[0]).map(([i, f]) => ({ inicio: hora(i), fim: hora(f) }));
+    }
     function modoAgenda(config, data = new Date()) {
         if (!config.agendaAtiva) return config.modo === 'rotina' ? config.rotinaAtividade : config.modo;
         const agora = minutosBrasilia(data), inicio = minuto(config.agendaInicio), fim = minuto(config.agendaFim);
@@ -1587,6 +1729,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     // Chefes + Upar: horário diário em que os chefes são procurados. Sem faixas, vale o dia todo.
     // Fórmula antiga (chefesInicio/chefesFim) continua valendo quando não há chefesFaixas.
     function dentroJanelaChefes(config, data = new Date()) {
+        if (config.chefesDinamico) return dentroFaixasChefes(gerarFaixasChefesDinamicas(config, data), data);
         const faixas = Array.isArray(config.chefesFaixas) && config.chefesFaixas.length
             ? config.chefesFaixas
             : (config.chefesInicio && config.chefesFim ? [{ inicio: config.chefesInicio, fim: config.chefesFim }] : []);
@@ -1597,6 +1740,8 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     // fora (mesmo na janela geral) e, fora de todas as faixas deles, o bot só farma. Sem horário
     // por chefe, valem as faixas gerais (vazio = dia todo).
     function chefeNaJanelaChefes(config, nome, data = new Date()) {
+        // 3.43.108: a agenda dinâmica substitui as faixas manuais e o horário por nome do chefe.
+        if (config.chefesDinamico) return dentroJanelaChefes(config, data);
         const lista = config.chefesPorBoss || [];
         if (lista.length) {
             const chave = nomeChefeNormal(nome);
@@ -1608,10 +1753,24 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     // Abre a lista se há algum chefe assinalado na faixa dele agora (ou, sem horário por chefe,
     // se a janela geral está aberta).
     function procurarChefesAgoraEm(config, data = new Date()) {
+        if (config.chefesDinamico) return dentroJanelaChefes(config, data);
         const lista = config.chefesPorBoss || [];
         if (lista.length) return lista.some(b => dentroFaixasChefes(b.faixas, data));
         return dentroJanelaChefes(config, data);
     }
+    function normalizarNomesPtFixa(valor) {
+        if (valor == null) return ['Caio', 'VIRUS', '3nvull', 'Unm4ker'];
+        const lista = Array.isArray(valor) ? valor : String(valor).split(/[,;\n]+/);
+        const vistos = new Set(), nomes = [];
+        for (const item of lista) {
+            const nome = String(item ?? '').trim().slice(0, 24), chave = nome.toLowerCase();
+            if (!nome || vistos.has(chave)) continue;
+            vistos.add(chave); nomes.push(nome);
+            if (nomes.length >= 16) break;
+        }
+        return nomes;
+    }
+
     function normalizarConfig(valor = {}) {
         const bruto = valor.nivelMaxMinerio;
         const maxMinerio = (typeof bruto === 'number' || (typeof bruto === 'string' && /^\d+$/.test(bruto))) ? Number(bruto) : 0;
@@ -1625,14 +1784,15 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             chefesFim = HORA_RE.test(valor.chefesFim || '') ? valor.chefesFim : '';
             chefesFaixas = (chefesInicio && chefesFim) ? [{ inicio: chefesInicio, fim: chefesFim }] : [];
         }
+        const dinMin = Math.round(Number(valor.chefesDinamicoMin) / 30) * 30;
         return {
             modo: valor.modo !== 'pocoes' && Object.hasOwn(MODOS, valor.modo) ? valor.modo : 'globais',
             rotinaAtividade: Object.hasOwn(MODOS, valor.rotinaAtividade) && !['rotina', 'pocoes', 'sobrevivencia'].includes(valor.rotinaAtividade) ? valor.rotinaAtividade : 'globais',
             dungeon: String(valor.dungeon || 'fornalha'),
-            mapa: String(valor.mapa || ''),
+            mapa: mapa14(valor.mapa),
             campos: Object.fromEntries(['upar','chefesXP'].map(modo => [modo, {
                 modo: valor.campos?.[modo]?.modo === 'fixo' ? 'fixo' : 'automatico',
-                mapa: String(valor.campos?.[modo]?.mapa || ''),
+                mapa: mapa14(valor.campos?.[modo]?.mapa),
             }])),
             anteriores: Math.max(0, Math.min(99, Math.trunc(Number(valor.anteriores) || 0))),
             pararReliquia: valor.pararReliquia !== false,
@@ -1640,6 +1800,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             presetFarm: ['farm','skills','manual','joias','pvp'].includes(valor.presetFarm) ? valor.presetFarm : 'manual',
             grupo: valor.grupo !== false,
             ptFixa: valor.ptFixa === true,
+            ptFixaNomes: normalizarNomesPtFixa(valor.ptFixaNomes),
             criarGrupo: valor.criarGrupo !== false,
             trocarServidor: valor.trocarServidor !== false,
             combateCampo: valor.combateCampo !== false,
@@ -1652,6 +1813,10 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             agendaFim: /^([01]\d|2[0-3]):[0-5]\d$/.test(valor.agendaFim || '') ? valor.agendaFim : '20:00',
             chefesInicio, chefesFim, chefesFaixas,
             chefesPorBoss: normalizarChefesPorBoss(valor.chefesPorBoss),
+            chefesDinamico: valor.chefesDinamico === true,
+            chefesDinamicoMin: Number.isFinite(dinMin) && dinMin >= 60 && dinMin <= 900 ? dinMin : 240,
+            chefesDinamicoDistribuicao: ['padrao', 'semMadrugada', 'aleatorio'].includes(valor.chefesDinamicoDistribuicao)
+                ? valor.chefesDinamicoDistribuicao : 'padrao',
             agendaModo: Object.hasOwn(MODOS, valor.agendaModo) && !['rotina', 'pocoes', 'sobrevivencia'].includes(valor.agendaModo) ? valor.agendaModo : 'globais',
             agendaFora: Object.hasOwn(MODOS, valor.agendaFora) && !['rotina', 'pocoes', 'sobrevivencia'].includes(valor.agendaFora) ? valor.agendaFora : 'upar',
             builds: Object.fromEntries(Object.keys(MODOS).map(modo => {
@@ -1684,7 +1849,8 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         try {
             const salvoFarm = JSON.parse(storage.getItem(FARM_KEY) || 'null');
             farmPocoes = salvoFarm?.ativo === true;
-            farmForcado = farmPocoes && salvoFarm?.forcado?.mapa ? salvoFarm.forcado : null;
+            farmForcado = farmPocoes && salvoFarm?.forcado?.mapa
+                ? { ...salvoFarm.forcado, mapa: mapa14(salvoFarm.forcado.mapa) } : null;
         } catch (_) {}
         // O farm automático por falta de ouro sobrevive à recarga também nos modos combinados.
         if (['sobrevivencia', 'evento'].includes(config.modo) || (!farmForcado && ['chefesXP', 'chefesMineracao', 'chefesPesca', 'chefesDungeon'].includes(config.modo === 'rotina' ? config.rotinaAtividade : config.modo))) { farmPocoes = false; farmForcado = null; }
@@ -1710,6 +1876,8 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             // 3.43.97: só limita Chefes + Upar; nos demais modos (globais, mineração, pesca, evento)
             // o chefe favorito vivo é sempre procurado, mesmo fora das faixas configuradas.
             chefeNaJanela: (nome, data = new Date()) => atividade() !== 'chefesXP' || chefeNaJanelaChefes(config, nome, data),
+            // Agenda dinâmica: usada também nas prévias do painel.
+            gerarFaixasChefesDinamicas: (extra = {}, data = new Date()) => gerarFaixasChefesDinamicas({ ...config, ...extra }, data),
             // ---------- Chefes + Dungeon ----------
             dgFase: () => dg.fase,
             decidirChefesDungeon: (agenda, t) => decidirChefesDungeon(agenda, t),
@@ -1886,7 +2054,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         if (p && p.proximoEm - t <= JANELA_CHEFE_MS) return { acao: 'chefe', chefe: p, motivo: p.nome + ' nasce em ' + Math.max(0, Math.ceil((p.proximoEm - t) / 60000)) + ' min' };
         return { acao: 'dungeon', chefe: p || null, motivo: p ? 'próximo favorito ' + p.nome + ' em ' + Math.ceil((p.proximoEm - t) / 60000) + ' min' : 'nenhum favorito com horário' };
     }
-    return { criarRuntime, normalizarConfig, selecionarMapa, diaBrasilia, minutosBrasilia, modoAgenda, dentroJanelaChefes, chefeNaJanelaChefes, procurarChefesAgoraEm, dentroFaixasChefes, normalizarFaixasChefes, normalizarChefesPorBoss, nomeChefeNormal, decidirChefesDungeon, JANELA_CHEFE_MS, CHAVE, DIA_KEY, FARM_KEY, DG_KEY, MODOS };
+    return { criarRuntime, normalizarConfig, selecionarMapa, diaBrasilia, minutosBrasilia, modoAgenda, dentroJanelaChefes, chefeNaJanelaChefes, procurarChefesAgoraEm, gerarFaixasChefesDinamicas, dentroFaixasChefes, normalizarFaixasChefes, normalizarChefesPorBoss, nomeChefeNormal, decidirChefesDungeon, JANELA_CHEFE_MS, CHAVE, DIA_KEY, FARM_KEY, DG_KEY, MODOS };
 });
 
 (function(factory) {
@@ -2118,7 +2286,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         usarPocoes: true,
         comprarPocoes: true,
         farmarPocoes: false,
-        farmPocoesMapa: 'portal4',
+        farmPocoesMapa: 'portal71',   // ARC 5.6: Clareira do Alvorecer (portal71)
         farmPocoesSpot: null,
         avisos: true,
         vendaLeilao: true,       // perfil Tradicional ou Tiers, escolhido por personagem em Vendas
@@ -2150,6 +2318,26 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     let cfg = Object.assign({}, PADRAO);
     try { Object.assign(cfg, JSON.parse(localStorage.getItem('vtCfg') || '{}')); } catch (e) {}
     const salvar = () => { try { localStorage.setItem('vtCfg', JSON.stringify(cfg)); } catch (e) {} };
+    // ARC 5.6: 14 mapas novos (portal71..portal84) substituem os antigos; migra preferências salvas.
+    const MAPA14_DE = {
+        portal4: 'portal71', portal6: 'portal71', portal23: 'portal71', portal24: 'portal71',
+        portal25: 'portal72', portal26: 'portal72', portal27: 'portal72', portal28: 'portal72', portal29: 'portal72',
+        portal30: 'portal73', portal31: 'portal73', portal32: 'portal73', portal33: 'portal73', portal34: 'portal73',
+        portal35: 'portal73', portal36: 'portal73', portal38: 'portal73', portal39: 'portal73',
+        portal40: 'portal74', portal41: 'portal74', portal42: 'portal74', portal43: 'portal74', portal44: 'portal74', portal45: 'portal74',
+        portal46: 'portal75', portal47: 'portal75', portal48: 'portal75',
+        portal49: 'portal76', portal50: 'portal76',
+        portal51: 'portal77', portal52: 'portal78', portal53: 'portal79', portal54: 'portal80',
+        portal95: 'portal81', portal96: 'portal81', portal97: 'portal81',
+        portal98: 'portal82', portal99: 'portal82',
+    };
+    if (cfg.farmPocoesMapa && MAPA14_DE[cfg.farmPocoesMapa]) {
+        cfg.farmPocoesMapa = MAPA14_DE[cfg.farmPocoesMapa];
+        if (cfg.farmPocoesSpot && MAPA14_DE[cfg.farmPocoesSpot.mapa]) cfg.farmPocoesSpot = null;
+        salvar();
+    } else if (cfg.farmPocoesSpot && MAPA14_DE[cfg.farmPocoesSpot.mapa]) {
+        cfg.farmPocoesSpot = null; salvar();
+    }
     // Ativa uma vez os cuidados pedidos, inclusive em perfis configurados pelo ensaio antigo.
     if ((cfg.farmVer || 0) < 283) {
         Object.assign(cfg, { ovos: true, cacada: true, usarPocoes: true, farmVer: 283 });
@@ -2234,7 +2422,15 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     const naArena = () => {
         const mini = document.querySelector('.rmp-mini');
         if (mini && /(?:Chefe|Boss)\s*·/i.test(mini.innerText || '')) return true;
-        return visivel(document.querySelector('.wb-hud-exit'));          // HUD antigo, por garantia
+        if (visivel(document.querySelector('#wbPreso'))) return true;     // arena nova antes de libertar o chefe
+        return visivel(document.querySelector('.wb-hud-exit'));
+    };
+    // ARC 5.6: chefe global preso fica esperando a libertação na arena; enquanto isso não
+    // gasta skills nem liga o Automático (não há alvo até o contador zerar).
+    const esperandoLibertacao = () => {
+        const raiz = document.documentElement;
+        return visivel(document.querySelector('#wbPreso')) ||
+            !!(raiz?.classList?.contains('arc-preso') || raiz?.classList?.contains('arc-cena'));
     };
     const janelaChefeAberta = () => visivel(document.querySelector('.wb-abox'));
     // v1.5: a janela do sorteio é ".wbr-in" (só existe durante o sorteio). A busca por texto, que é pesada,
@@ -2280,11 +2476,77 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         if (!chefe) return false;
         try { return RT.chefeNaJanela(chefe.nome) === false; } catch (_) { return false; }
     }
+    // ARC 5.6: o chefe preso aceita entrada antecipada, mas entrar 2 min antes prende o herói na
+    // arena sem alvo. Só clica em "Entrar" quando faltam 10 s (data-ends ou contador mm:ss).
+    const LIBERTA_ENTRADA_MS = 10000;
+    let proximaAberturaChefe = 0;
+    function linhaDoChefePreso(linha) {
+        return !!linha && (linha.classList?.contains('preso') || /liberta[çc][ãa]o em/i.test(txt(linha) || ''));
+    }
+    function fimDoContadorChefe(linha) {
+        const t = linha?.querySelector?.('.wb-t');
+        const fim = Number(t?.getAttribute?.('data-ends') || 0);
+        if (Number.isFinite(fim) && fim > 1000000000000) return fim;
+        const m = String(t?.textContent || t?.innerText || '').match(/(\d{1,2}):(\d{2})(?::(\d{2}))?/);
+        if (m) return Date.now() + ((m[3] ? (+m[1]) * 3600 + (+m[2]) * 60 + (+m[3]) : (+m[1]) * 60 + (+m[2])) * 1000);
+        return 0;
+    }
+    function entradaDoChefeLiberada(b) {
+        const linha = typeof b.closest === 'function' ? b.closest('.wb-row') : null;
+        if (!linha) return true;
+        if (!linhaDoChefePreso(linha)) return true;
+        const fim = fimDoContadorChefe(linha);
+        if (fim) return fim - Date.now() <= LIBERTA_ENTRADA_MS;
+        return true;
+    }
     function botaoEntrar() {
         const jan = janelaChefes();
         if (!jan) return null;
         return todos('button', jan).find((b) => visivel(b) && !b.disabled && /^\W*(?:Entrar|Enter)\W*$/i.test((b.innerText || '').trim()) &&
-            !chefeIgnorado(b) && !chefeForaDoHorario(b)) || null;
+            !chefeIgnorado(b) && !chefeForaDoHorario(b) && entradaDoChefeLiberada(b)) || null;
+    }
+    // ARC 5.6: se o chefe ainda está preso por mais de 10 s (ou ainda vai nascer), o bot fecha
+    // a lista e volta a farmar; guarda o horário para reabrir a lista só perto da entrada.
+    function proximaOportunidadeChefe() {
+        const jan = janelaChefes();
+        if (!jan) return null;
+        let melhor = null;
+        for (const linha of todos('.wb-row', jan)) {
+            if (!visivel(linha) || linha.querySelector('.wb-why')) continue;
+            if (chefeIgnorado(linha) || chefeForaDoHorario(linha)) continue;
+            const botao = linha.querySelector('.wb-join');
+            if (linhaDoChefePreso(linha)) {
+                if (!botao || !visivel(botao) || botao.disabled) continue;
+                const fim = fimDoContadorChefe(linha);
+                if (!fim) continue;
+                const quando = Math.max(Date.now() + 400, fim - LIBERTA_ENTRADA_MS + 250);
+                if (!melhor || quando < melhor.quando) melhor = { quando, fim, preso: true };
+                continue;
+            }
+            if (linha.classList?.contains('alive')) continue;   // vivo sem botão = bloqueado (nível/tier/lotado)
+            const t = linha.querySelector('.wb-t');
+            const fim = Number(t?.getAttribute?.('data-ends') || 0);
+            if (!Number.isFinite(fim) || fim <= 1000000000000) continue;
+            const quando = Math.max(Date.now() + 400, fim + 800);
+            if (!melhor || quando < melhor.quando) melhor = { quando, fim, preso: false };
+        }
+        return melhor;
+    }
+    // ARC 5.6: o chefe global preso aceita entrada antes ("Preso" + botão Entrar); o botão já é
+    // encontrado por botaoEntrar (só nos últimos 10 s). A arena nova ataca clicando no chefe/lacaio.
+    function alvoChefeGlobal() {
+        const vis = (el) => el && visivel(el);
+        if (!vis(document.querySelector('#wbHud')) && !vis(document.querySelector('.pz-boss'))) return null;
+        if (vis(document.getElementById('wbPreso')) || document.documentElement?.classList?.contains('arc-cena') || sorteioAberto()) return null;
+        const lacaio = todos('.pz-mob.wb-mob').map((e) => e.querySelector('.pz-mob-tag') || e.querySelector('img.sp')).find(vis);
+        if (lacaio) return lacaio;
+        return ['.pz-boss .pz-boss-tag', '.pz-boss img.sp'].map((s) => document.querySelector(s)).find(vis) || null;
+    }
+    function atacarChefeGlobal() {
+        if (!cfg.ligado || captchaDesde || comprando) return false;
+        const alvo = alvoChefeGlobal();
+        if (!alvo || !pode('atacar-chefe-global', 1800)) return false;
+        return clicar(alvo);
     }
 
     function mapearHabilidades() {
@@ -2370,7 +2632,11 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             if (!b || b.disabled || b.classList.contains('zero') || b.classList.contains('rcb-recarga')) continue;
             if (Date.now() < (proximaPocao[t.nome] || 0)) continue;
             if (soAutomatico()) return;
-            clicar(b);
+            // 3.43.121: em chefe/dungeon a poção é manual; dispara a tecla física mostrada no slot
+            // (o clique no botão da barra falha/atrasa nesses casos). Clique fica como reserva.
+            const atalho = teclaDaBarra(b.querySelector('.rcb-k')?.textContent || '');
+            if (atalho && typeof globalThis.VTAHK?.tecla === 'function') VTAHK.tecla(atalho.key, atalho.code);
+            else clicar(b);
             proximaPocao[t.nome] = Date.now() + 700 + Math.random() * 500;
         }
     }
@@ -2438,6 +2704,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     }
     let ultimoMapaSkill = '', mapaChegadaSkill = 0;
     function usarHabilidades() {
+        if (esperandoLibertacao()) return;                          // chefe preso: ainda sem alvo
         if (!pode('qualquer-skill', SKILL_GAP_MS)) return;          // uma verificação a cada 100 ms
         try {
             if (usarCartaPronta()) return;
@@ -2688,6 +2955,14 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                 }
                 if (!btn) await espera(300);
             }
+            // ARC 5.6/5.6.x: se o clique físico no Menu falhou (foco/modal), abre a Evolução pela API do jogo.
+            if (!btn) {
+                try { window.ARC_EVO?.abrir?.(); } catch (_) {}
+                for (let i = 0; i < 25 && !btn; i++) {
+                    await espera(150);
+                    btn = todos('button.rev-btn').find(visivel);
+                }
+            }
             if (!btn) throw new Error('a janela de Evolução não abriu');
             const rotulo = (btn.innerText || btn.textContent || '').replace(/\s+/g, ' ').trim();
             if (btn.disabled || !/^Evoluir/i.test(rotulo)) {
@@ -2750,9 +3025,9 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         autoLigadoNestaArena = true;
     }
 
-    // fecha a janela "Combate ao Chefe" se ela ficou aberta por cima da arena
-    function fecharJanelaChefe() {
-        if (janelaChefeAberta() && pode('fechar', 1500)) clicar(document.querySelector('.wb-abox .wb-x'));
+    // fecha a janela "Combate ao Chefe" (lista ou a que ficou aberta por cima da arena)
+    function fecharJanelaChefe(forcar = false) {
+        if (janelaChefeAberta() && (forcar || pode('fechar', 1500))) clicar(document.querySelector('.wb-abox .wb-x'));
     }
 
     const modoGlobal = () => !RT || ['globais', 'chefesXP', 'chefesMineracao', 'chefesPesca', 'evento'].includes(RT.atividadeAtual());
@@ -2820,7 +3095,10 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             estado: 'solicitada', solicitadaEm: Date.now() });
     }
     function nomeArenaChefe() {
-        return txt(document.querySelector('.rmp-mini')).match(/(?:Chefe|Boss)\s*·\s*(.+)$/i)?.[1] || '';
+        const hud = document.querySelector('#wbHud .wb-hud-name, .wb-hud-name');
+        if (hud && visivel(hud) && txt(hud)) return txt(hud).split(',')[0].trim();
+        const m = txt(document.querySelector('.rmp-mini')).match(/(?:Chefe|Boss)\s*·\s*(.+)$/i);
+        return m ? m[1].split(',')[0].trim() : '';
     }
     function confirmarEntradaBaixaVida() {
         const entrada = entradaBaixaVida;
@@ -2899,11 +3177,24 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         // Chefes + Upar fora do horário escolhido: mesmo farm da espera, sem abrir a lista de chefes.
         if (xp && RT.procurarChefesAgora?.() === false) {
             buscaBaixaVida = null;
+            proximaAberturaChefe = 0;
             fecharJanelaChefe();
             status('fora do horário dos chefes: só farm');
             xp.aguardar(() => !naArena() && !sorteioAberto() && !captchaDesde && RT.procurarChefesAgora() === false);
             return;
         }
+        // Lista fechada enquanto o próximo chefe ainda demora: farma até a hora de reabrir.
+        if (proximaAberturaChefe && Date.now() < proximaAberturaChefe) {
+            fecharJanelaChefe(true);
+            xp?.aguardar(() => cfg.entrarChefes && !naArena() && !sorteioAberto() && !captchaDesde &&
+                Date.now() < proximaAberturaChefe);
+            if (pode('status-espera-chefe', 5000)) {
+                const seg = Math.max(1, Math.ceil((proximaAberturaChefe + LIBERTA_ENTRADA_MS - Date.now()) / 1000));
+                status('próximo chefe liberta em ~' + seg + 's · farmando');
+            }
+            return;
+        }
+        if (proximaAberturaChefe && Date.now() >= proximaAberturaChefe) proximaAberturaChefe = 0;
         if (!listaAberta()) {
             if (visivel(document.querySelector('#wbList'))) { status('carregando a lista de chefes'); return; }
             if (xp?.navegando()) return;
@@ -2955,6 +3246,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         const varrendo = buscaBaixaVida;
         const entrar = varrendo ? continuarBuscaBaixaVida() : botaoEntrar();
         if (entrar) {
+            proximaAberturaChefe = 0;
             if (xp) {
                 xp.interromper();
                 entradaXPAte = Date.now() + 7000;
@@ -2968,6 +3260,34 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             } else status('chefe favorito no campo: entrando');
         } else {
             if (!varrendo && iniciarBuscaBaixaVida()) return;
+            // Chefe ainda preso por mais tempo (ou próximo nascimento): fecha a lista, agenda
+            // a reabertura perto da libertação e volta a farmar em vez de reabrir a cada 2 s.
+            if (!varrendo && listaAberta()) {
+                const oportunidade = proximaOportunidadeChefe();
+                if (oportunidade) {
+                    proximaAberturaChefe = oportunidade.preso
+                        ? Math.max(Date.now() + 400, oportunidade.fim - LIBERTA_ENTRADA_MS + 250)
+                        : Math.max(Date.now() + 400, oportunidade.fim + 800);
+                    fecharJanelaChefe(true);
+                    xp?.aguardar(() => cfg.entrarChefes && !naArena() && !sorteioAberto() && !captchaDesde &&
+                        (!listaAberta() || Date.now() < proximaAberturaChefe));
+                    const seg = Math.max(1, Math.ceil((oportunidade.fim - Date.now()) / 1000));
+                    if (pode('log-espera-chefe', 5000)) {
+                        evento('Chefe preso liberta em ~' + seg + 's; volto a abrir a lista 10s antes');
+                    }
+                    status(oportunidade.preso
+                        ? 'próximo chefe liberta em ~' + seg + 's · farmando até lá'
+                        : 'próximo chefe nasce em ~' + seg + 's · farmando até lá');
+                    return;
+                }
+                // Nenhum contador útil na lista: fecha e só confere de novo daqui a 30 s.
+                proximaAberturaChefe = Date.now() + 30000;
+                fecharJanelaChefe(true);
+                xp?.aguardar(() => cfg.entrarChefes && !naArena() && !sorteioAberto() && !captchaDesde &&
+                    (!listaAberta() || Date.now() < proximaAberturaChefe));
+                status('sem chefe com entrada disponível · verifico de novo em ~30s');
+                return;
+            }
             if (xp) {
                 xp.aguardar(() => cfg.entrarChefes && !naArena() && !sorteioAberto() && !captchaDesde && !buscaBaixaVida &&
                     (['chefesMineracao','chefesPesca'].includes(RT?.atividadeAtual()) ? !listaAberta() :
@@ -3021,9 +3341,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         return { pos: +m[1], dano: parseInt(m[2].replace(/\./g, ''), 10), pct: parseFloat(m[3].replace(',', '.')) };
     }
     function acompanharLuta() {
-        const mini = document.querySelector('.rmp-mini');
-        const m = ((mini && mini.innerText) || '').match(/Chefe\s*·\s*(.+)/);
-        const nome = m ? m[1].trim() : '?';
+        const nome = nomeArenaChefe() || '?';
         // v1.5: entrou num chefe novo sem passar pela cidade → fecha a luta anterior e liga o Automático de novo
         if (lutaAtual && nome !== '?' && lutaAtual.nome !== '?' && nome !== lutaAtual.nome) {
             fecharLuta();
@@ -3244,9 +3562,46 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         }, 450);
         return true;
     }
+    // ARC 5.6: aviso de atualização (#patchOverlay) aparece uma vez por versão e cobre o jogo;
+    // o aviso de aba descartada (#arcAbaDescartada) e o perfil (#arcPerfil) também precisam fechar.
+    function dispensarAvisosNovos(doc) {
+        try {
+            const patch = doc.getElementById('patchOverlay');
+            if (patch && !patch.hidden && visivel(patch)) {
+                const ok = patch.querySelector('.patch-ok') || Array.from(patch.querySelectorAll('button')).find((b) => visivel(b));
+                if (ok && visivel(ok)) { clicar(ok); evento('Fechei o aviso de atualização'); return true; }
+            }
+            // ARC 5.6: aviso de teto diário de Presa da Caçada ("Entendi") cobre o centro da tela.
+            const presa = doc.getElementById('presaCapBox');
+            if (presa && visivel(presa)) {
+                const ok = presa.querySelector('#presaCapOk') || Array.from(presa.querySelectorAll('button')).find((b) => visivel(b));
+                if (ok && visivel(ok)) { clicar(ok); evento('Fechei o aviso de teto diário de Presa'); return true; }
+            }
+            // ARC 5.6: avisos de atualização do servidor (contagem/“Atualizando agora”).
+            const upd = doc.querySelector('.vtUpdAvBox');
+            if (upd && visivel(upd)) {
+                const botoes = Array.from(upd.querySelectorAll('button')).filter(visivel);
+                const ok = botoes.find((b) => /Agora n[ãa]o/i.test(b.innerText || b.textContent || '')) ||
+                    botoes.find((b) => /Entendi|mesmo assim|^OK$/i.test((b.innerText || b.textContent || '').trim())) || botoes[0];
+                if (ok) { clicar(ok); evento('Fechei o aviso de atualização do servidor'); return true; }
+            }
+            const desc = doc.getElementById('arcAbaDescartada');
+            if (desc && visivel(desc)) {
+                const ok = Array.from(desc.querySelectorAll('button')).find((b) => visivel(b) && /Ok,\s*entendi/i.test((b.innerText || b.textContent || '').trim()));
+                if (ok) { clicar(ok); evento('Fechei o aviso de aba descartada'); return true; }
+            }
+            const perfil = doc.getElementById('arcPerfil');
+            if (perfil && visivel(perfil)) {
+                const x = perfil.querySelector('.pf-x');
+                if (x && visivel(x)) { clicar(x); evento('Fechei o perfil aberto'); return true; }
+            }
+        } catch (_) {}
+        return false;
+    }
     function fecharPopups() {
         if(!cfg.ligado||captchaDesde||!pode('fechar-cupom',500))return;
         try {
+            if(dispensarAvisosNovos(document))return;
             if(dispensarGrimorio(document))return;
             if(dispensarMercadorSkins(document))return;
             if(dispensarCupom(document))return;
@@ -3380,6 +3735,10 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     // Parada/falhou → liga de novo no continente mais alto liberado, na maior dificuldade liberada.
     // Passou da onda 30 → recomeça na próxima dificuldade (se já liberou).
     const DIFS_CAC = ['Normal', 'Veterano', 'Elite', 'Pesadelo', 'Calamidade', 'Apocalipse'];
+    const metaCacadaNv = () => {
+        try { const m = +window.ARC_CACA_NV?.meta?.(); if (Number.isFinite(m) && m > 0) return m; } catch (_) {}
+        return 30; // ARC 5.6: 30 ondas por mapa/nível para concluir e liberar o próximo
+    };
     const paineisCac = () => ['panelHunt', 'panelMapa'].map((id) => document.getElementById(id)).filter(Boolean);
     const txtC = (e) => (e ? (e.innerText || e.textContent || '').replace(/\s+/g, ' ').trim() : '');
     const cac = { ativa: false, dif: '', onda: 0, semSubir: {}, chefeMarca: '', chefeDesde: 0, falhas: 0, cedo: {}, teto: 6, tetoAte: 0, naoLiberada: {} };
@@ -3398,8 +3757,11 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         const ps = paineisCac().filter((p) => visivel(p) || (!!emJogo && p.id === 'panelHunt'));
         const t = ps.map(txtC).join(' ');
         const bts = ps.flatMap((p) => Array.from(p.querySelectorAll('button')));
-        const parar = bts.find((b) => /Parar caçada/.test(txtC(b)));
-        const desistir = bts.find((b) => /^Desistir$/.test(txtC(b)));
+        // ARC 5.6: a Caçada pode estar na janela flutuante #huntSolto; o botão visível fica lá.
+        const soltos = Array.from(document.querySelectorAll('#huntSolto button, .vlb-ctl .vlb-parar'));
+        const todosBotoes = [...bts, ...soltos];
+        const parar = todosBotoes.find((b) => /Parar caçada/i.test(txtC(b)) && visivel(b)) || bts.find((b) => /Parar caçada/i.test(txtC(b)));
+        const desistir = todosBotoes.find((b) => /^Desistir$/i.test(txtC(b)) && visivel(b)) || bts.find((b) => /^Desistir$/i.test(txtC(b)));
         const m = t.match(/·\s*(Normal|Veterano|Elite|Pesadelo|Calamidade|Apocalipse)\s*·\s*Onda\s*(\d+)/);
         const chefe = /^Chefe\s*—/.test(t) && !!desistir;
         return { ativa: !!m || !!parar || chefe || !!emJogo, chefe, parar, desistir, dif: m ? m[1] : '', onda: m ? +m[2] : 0 };
@@ -3422,7 +3784,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     const emDungeon = () => RT?.atividadeAtual() === 'dungeon' || RT?.config?.modo === 'dungeon' ||
         (RT?.config?.modo === 'rotina' && RT.config.rotinaAtividade === 'dungeon');
     const cacadaHabilitada = () => cfg.cacada && !emDungeon();
-    async function ligarCac() {
+    async function ligarCac(forcarMapa = false) {
         if (!cacadaHabilitada() || !manutencaoPermitida()) return false;
         if (!paineisCac().some(visivel)) {
             // 3.43.61: no HUD atual o item Caçada só fica visível com o Menu de Funções aberto.
@@ -3444,7 +3806,11 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         const novamente = resultadoCac();
         if (novamente && cacadaHabilitada() && manutencaoPermitida()) {
             if (novamente.disabled) return false;
-            if (Date.now() >= cac.tetoAte && (!cfg.cacadaDif || !cac.dif || DIFS_CAC[cfg.cacadaDif - 1] === cac.dif)) {
+            // Ao concluir/trocar de mapa, volta à escolha do mapa em vez de repetir a mesma dificuldade.
+            if (forcarMapa) {
+                const voltar = document.getElementById('btnBackMap');
+                if (voltar && visivel(voltar)) { clicar(voltar); await espera(900); }
+            } else if (Date.now() >= cac.tetoAte && (!cfg.cacadaDif || !cac.dif || DIFS_CAC[cfg.cacadaDif - 1] === cac.dif)) {
                 evento('Caçada encerrada. Tentando retomar a mesma dificuldade.');
                 clicar(novamente);
                 for (let i = 0; i < 8; i++) {
@@ -3523,21 +3889,49 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         cac.ativa = st.ativa; if (st.ativa) { cac.dif = st.dif || cac.dif; cac.onda = st.onda; }
         if (!st.ativa) return await ligarCac();
         const idx = DIFS_CAC.indexOf(st.dif);
+        const pararVisivel = () => {
+            const cands = [st.parar, ...Array.from(document.querySelectorAll('#huntSolto .hs-parar, #panelHunt #btnHuntStop, #panelMapa #btnHuntStop, .vlb-ctl .vlb-parar'))];
+            return cands.find((b) => b && visivel(b)) || st.parar;
+        };
         // v2.2: está numa dificuldade diferente da escolhida no painel → troca
         const escolhida = cfg.cacadaDif ? DIFS_CAC[cfg.cacadaDif - 1] : '';
-        if (escolhida && st.dif && st.dif !== escolhida && !cac.naoLiberada[escolhida] && st.parar) {
-            clicar(st.parar); await espera(1500);
+        if (escolhida && st.dif && st.dif !== escolhida && !cac.naoLiberada[escolhida] && pararVisivel()) {
+            clicar(pararVisivel()); await espera(1500);
             cac.ativa = false;
-            await ligarCac();
+            await ligarCac(true);
             const nova = lerCac().dif;
             if (nova && nova !== escolhida) { cac.naoLiberada[escolhida] = true; evento(`${escolhida} ainda não liberou; fiquei em ${nova}`); }
             return true;
         }
-        if (!cfg.cacadaDif && st.onda > 30 && idx >= 0 && idx < 5 && !cac.semSubir[st.dif] && st.parar && !(Date.now() < cac.tetoAte)) {
-            clicar(st.parar); await espera(1500);
+        // ARC 5.6: cada mapa/nível conclui ao atingir o meta de ondas (30 por padrão) e libera o próximo.
+        // Antes o bot só trocava com >30 ondas, não recarregava os níveis e marcava "semSubir" para
+        // sempre quando o próximo ainda não aparecia; ficava preso no mesmo mapa (ex.: Elite 114 ondas).
+        const meta = metaCacadaNv();
+        let nvAtual = null;
+        try { nvAtual = window.ARC_CACA_NV?.atual?.() || null; } catch (_) {}
+        const concluiu = st.onda >= meta || !!(nvAtual && nvAtual.nome === st.dif && (nvAtual.feito || +nvAtual.onda >= meta));
+        const esperaSubir = Number(cac.semSubir[st.dif] || 0);
+        if (!cfg.cacadaDif && concluiu && idx >= 0 && idx < 5 && Date.now() >= esperaSubir && pararVisivel() && !(Date.now() < cac.tetoAte)) {
+            clicar(pararVisivel());
+            await espera(1200);
+            // Se a janela pedir confirmação para parar, confirma.
+            const cfm = document.getElementById('cfmBox');
+            if (visivel(cfm) && /(parar|encerrar|interromper).*ca[çc]ada/i.test(txtC(cfm))) {
+                const sim = cfm.querySelector('#cfmYes');
+                if (sim && visivel(sim)) { clicar(sim); await espera(500); }
+            }
             cac.ativa = false;
-            await ligarCac();
-            if (lerCac().dif === st.dif) cac.semSubir[st.dif] = true;    // a próxima ainda não liberou
+            // Recarrega os níveis do ARC 5.6 antes de escolher o próximo mapa (o cache pode estar antigo).
+            try { await Promise.race([window.ARC_CACA_NV?.carrega?.(true), espera(1500)]); } catch (_) {}
+            await ligarCac(true);
+            const nova = lerCac().dif;
+            if (nova && nova === st.dif) {
+                cac.semSubir[st.dif] = Date.now() + 60000; // tenta de novo em 1 min; não fica preso para sempre
+                evento(`${st.dif}: mapa concluído, mas o próximo ainda não abriu; tento de novo em 1 min`);
+            } else if (nova) {
+                delete cac.semSubir[st.dif];
+                evento(`Caçada: mapa ${st.dif} concluído; seguindo para ${nova}`);
+            }
             return true;
         }
         return false;
@@ -4007,6 +4401,9 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             captchaDesde = agora;
             evento('CAPTCHA na tela: bot pausado');
             bannerCaptcha(true);
+        } else if (agora - captchaDesde > 600000) {
+            // 3.43.107: OCR automático pode ficar parado por algum motivo; antes o bot esperava para sempre.
+            recarregar('CAPTCHA aberto há mais de 10 min');
         }
         // v2.8.6: sem aviso no celular quando o captcha pausa o bot (só o evento no painel)
         return true;
@@ -4041,6 +4438,18 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             return;
         }
         fecharPopups();
+        // 3.43.127: Caixa de Boss do chefe de mapa (ARC 5.6): aparece na arena com "clique p/ pegar"
+        // e botão "Voltar ao mapa". O bot antigo só caminhava até o ponto do chefe e saía sem clicar.
+        try {
+            const caixa = [...document.querySelectorAll('.cr-boss-box')].find(visivel);
+            if (caixa && !caixa.classList.contains('cbb-got')) {
+                if (pode('caixa-boss-mapa', 700)) { clicar(caixa); status('pegando a Caixa de Boss'); }
+                return;
+            }
+            if (caixa && caixa.classList.contains('cbb-got')) return;
+            const voltar = document.querySelector('#btnMbLootBack');
+            if (visivel(voltar) && pode('caixa-boss-voltar', 900)) { clicar(voltar); status('voltando do chefe de mapa'); return; }
+        } catch (e) {}
         if (RT && modoGlobal() && !RT.prepararModo()) return;
         // 3.43.61: modos combinados (Chefes + Upar/Mineração/Pescaria/Dungeon) também retomam a Caçada
         // na tela "Você caiu!"; antes só upar/globais/mapa clicavam em "Caçar de novo" e o bot ficava parado.
@@ -4062,11 +4471,17 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             if (sorteioAberto()) { campoXP()?.interromper(); status('sorteio em andamento: aguardando'); return; }
             if (concluirProgressaoCampo()) return;
             if (naArena()) {
+                proximaAberturaChefe = 0;
                 campoXP()?.interromper();
                 entradaXPAte = 0;
                 acompanharLuta();
                 fecharJanelaChefe();
+                if (esperandoLibertacao()) {
+                    status('chefe preso: aguardando libertação');
+                    return;
+                }
                 garantirAutomatico();
+                atacarChefeGlobal();
                 // O ciclo de habilidades é independente da navegação.
                 status('lutando');
                 return;
@@ -4098,7 +4513,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     function vigiarSkillsGlobais() {
         if (RT?.atividadeAtual() === 'evento' || !cfg.ligado || !cfg.usarSkills || captchaDesde || comprando) return;
         if (RT && (!modoGlobal() || RT.core.buildAtiva() !== RT.buildNecessaria())) return;
-        if (naArena() && !sorteioAberto()) usarHabilidades();
+        if (naArena() && !sorteioAberto() && !esperandoLibertacao()) usarHabilidades();
     }
     setInterval(vigiarSkillsGlobais, SKILL_GAP_MS);
 
@@ -4505,6 +4920,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         } else eventos.unshift({t, msg: ultimoEvento, n:1});
         if (eventos.length > 300) eventos.pop();
         try { sessionStorage.setItem(chaveLog, JSON.stringify(eventos)); } catch {}
+        try { localStorage.setItem('vtUltLogs', JSON.stringify(eventos.slice(0, 80))); } catch {}
         if (leituraPausada) $('arc-count').textContent = 'Leitura pausada · ' + (++pendentes) + ' novas ocorrências';
         else desenharLog();
     }
@@ -4865,10 +5281,30 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             if (!botoes.length || !botoes.some(visivel)) {
                 const hab = [...document.querySelectorAll('.rtp-hab')].find(visivel);
                 if (!hab) {
+                    // 3.43.126: texto esquecido na busca do Menu de Funções ("Nada encontrado") esconde
+                    // os botões .rtp-hab e travava a confirmação da Build; limpa o campo antes de tudo.
+                    const busca = [...document.querySelectorAll('input')].find(i => visivel(i) &&
+                        /buscar|pesquisar|search/i.test((i.placeholder || '') + ' ' + (i.getAttribute('aria-label') || '')));
+                    if (busca && busca.value) {
+                        busca.value = '';
+                        try { busca.dispatchEvent(new Event('input', { bubbles: true })); } catch (_) {}
+                        buildUiAte = agora + 300;
+                        return false;
+                    }
                     const menu = document.querySelector('.rtp-menu');
                     if (!menu?.classList.contains('is-on')) { clicar(menu); buildUiAte = agora + 800; }
                     return false;
                 }
+                // 3.43.125: overlay em cima do menu (ex.: Monitor de FPS) intercepta o clique físico em
+                // Habilidades; desliga o pointer-events do elemento que cobre por instantes.
+                try {
+                    const r = hab.getBoundingClientRect();
+                    const topo = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+                    if (topo && topo !== hab && !hab.contains(topo)) {
+                        topo.style.pointerEvents = 'none';
+                        setTimeout(() => { if (topo.style.pointerEvents === 'none') topo.style.pointerEvents = ''; }, 450);
+                    }
+                } catch (_) {}
                 clicar(hab); buildUiAte = agora + 800;
                 return false;
             }
@@ -6993,10 +7429,23 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
     function janelaDoFarm(rt) {
         return pontoEmCampoUp(rt) || (rt.canAct('chefesXP') && !rt.emEncontro());
     }
+    let ultimoHabDiag = '';
     function podeDistribuir(rt, modo = rt.config.presetFarm) {
-        return ['farm','skills','joias','pvp'].includes(modo) && rt.config.presetFarm === modo &&
-            campoDePontos(rt) && rt.buildNecessaria() === slot(modo) && rt.core.buildAtiva() === slot(modo) &&
-            !rt.core.bloqueado();
+        const diag = {
+            modo, presetFarm: rt.config.presetFarm,
+            lista: ['farm','skills','joias','pvp'].includes(modo),
+            campo: campoDePontos(rt), atividade: rt.atividadeAtual?.(),
+            canActUp: rt.canAct?.('upar'), emEncontro: rt.emEncontro?.(),
+            buildNec: rt.buildNecessaria?.(), buildAtiva: rt.core?.buildAtiva?.(),
+            bloqueado: rt.core?.bloqueado?.(),
+        };
+        const ok = diag.lista && diag.presetFarm === modo && diag.campo &&
+            diag.buildNec === slot(modo) && diag.buildAtiva === slot(modo) && !diag.bloqueado;
+        try {
+            const s = JSON.stringify({ ok, ...diag });
+            if (s !== ultimoHabDiag) { ultimoHabDiag = s; localStorage.setItem('vtHabDiag', s); }
+        } catch (_) {}
+        return ok;
     }
     function autorizado(rt,modo,t,abas,build){
         return podeDistribuir(rt,modo)&&build===String(slot(modo)-1)&&
@@ -7080,7 +7529,10 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
         const cl=classeFarm(),nv=nivel(),pl=planos[cl];
         const permitido=()=>podeDistribuir(rt,modo)&&classeFarm()===cl&&nivel()===nv&&(fichaFarm()?.buildsOf?.()?.ativo??b-1)===b-1;
         const base=()=>permitido()&&!visivel(q('#cfmBox'));
-        if(!Object.hasOwn(planos,cl)||!pl||!nv||!base()||visivel(q('#rhbOverlay'))||visivel(q('#ricOverlay')))return false;
+        if(!Object.hasOwn(planos,cl)||!pl||!nv||!base()||visivel(q('#rhbOverlay'))||visivel(q('#ricOverlay'))){
+            try{localStorage.setItem('vtHabExec',JSON.stringify({bloqueio:'guard',cl,nv,pl:!!pl,base:base(),rhb:visivel(q('#rhbOverlay')),ric:visivel(q('#ricOverlay'))}));}catch(_){}
+            return false;
+        }
         const aplicou=modo==='farm'&&await atributosFarm(params,base);
         const attr=q('.rav-t[data-k="attr"]'),skill=q('.rav-t[data-k="skill"]');
         if(!base()||!visivel(skill)||visivel(q('#ricOverlay')))return aplicou;
@@ -7504,7 +7956,8 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
         combateCampo: true,
         grupo: true,                  // v0.4: procura grupo do mesmo mapa e aceita convite
         buscarPartyMelhor: true,      // pode sair da party atual para procurar outra melhor
-        ptFixa: false,                // Caio, VIRUS, 3nvull e Unm4ker; progressão conjunta
+        ptFixa: false,                // Grupo Fixo: mesma party/servidor; lista configurável de integrantes
+        ptFixaNomes: ['Caio', 'VIRUS', '3nvull', 'Unm4ker'],
         trocarServidor: true,         // v0.5: troca de servidor se lá tiver um grupo bem melhor
         comprarPocoes: false,         // v0.5.3: desligado — no farm cai muita poção no chão
         cacada: true,                 // v0.6: mantém a Caçada (ondas) sempre ligada, na maior dificuldade
@@ -7525,27 +7978,22 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
     const SEM_XP_MS = 25000;          // sem ganhar XP por 25s → anda pelo mapa procurando monstro
     const POCAO_MIN = 200, POCAO_ALVO = 500, MAX_LOTES = 10;
 
-    // Mapas de up (lidos na Amanda). Ordem crescente de nível.
+    // Mapas de up (ARC 5.6 — 14 mapas de caça, salas portal71 a portal84). Ordem crescente de nível.
     const MAPAS = [
-        ['portal4', 'Clareira do Alvorecer', 1, 10], ['portal6', 'Trilha dos Ventos', 11, 16],
-        ['portal23', 'Bosque das Miragens', 17, 23], ['portal24', 'Vale Sereno', 24, 30],
-        ['portal25', 'Bambuzal Prateado', 31, 35], ['portal26', 'Retiro dos Anciãos', 36, 39],
-        ['portal27', 'Mata dos Sussurros', 40, 43], ['portal28', 'Ruínas de Elbeth', 44, 47],
-        ['portal29', 'Vilarejo Soterrado', 48, 51], ['portal30', 'Enseada de Kazan', 52, 55],
-        ['portal31', 'Ermo Rachado', 56, 60], ['portal32', 'Dunas Silentes', 61, 63],
-        ['portal33', 'Catacumbas de Kazan', 64, 66], ['portal34', 'Areia Esquecida', 67, 69],
-        ['portal35', 'Espinhal Seco', 70, 71], ['portal36', 'Catacumbas Profundas', 72, 74],
-        ['portal38', 'Fossa Cinérea', 75, 77], ['portal39', 'Terra Interdita', 78, 82],
-        ['portal40', 'Oásis de Cinzas', 83, 85], ['portal41', 'Campo dos Caídos', 86, 88],
-        ['portal42', 'Colmeia do Abismo', 89, 91], ['portal43', 'Grutas Fúngicas', 92, 94],
-        ['portal44', 'Templo Profanado', 95, 97], ['portal45', 'Santuário das Trevas', 98, 100],
-        ['portal46', 'Salinas dos Ossos', 101, 120], ['portal47', 'Picos Gelados', 121, 140],
-        ['portal48', 'Ermos Vulcânicos', 141, 160], ['portal49', 'Cidadela Sombria', 161, 180],
-        ['portal50', 'Trono das Cinzas', 181, 200], ['portal51', 'Salinas Malditas', 201, 250],
-        ['portal52', 'Geleira Eterna', 251, 300], ['portal53', 'Forja do Abismo', 301, 350],
-        ['portal54', 'Trono do Caos', 351, 400], ['portal95', 'Jardins Celestes', 401, 420],
-        ['portal96', 'Pântano das Raízes', 421, 440], ['portal97', 'Floresta de Cristal', 441, 460],
-        ['portal98', 'Ossário dos Titãs', 461, 480], ['portal99', 'Fenda do Vazio', 481, 500],
+        ['portal71', 'Clareira do Alvorecer', 1, 30],
+        ['portal72', 'Mata dos Sussurros', 31, 50],
+        ['portal73', 'Catacumbas de Kazan', 51, 80],
+        ['portal74', 'Santuário das Trevas', 81, 100],
+        ['portal75', 'Picos Gelados', 101, 150],
+        ['portal76', 'Cidadela Sombria', 151, 200],
+        ['portal77', 'Salinas Malditas', 201, 250],
+        ['portal78', 'Geleira Eterna', 251, 300],
+        ['portal79', 'Forja do Abismo', 301, 350],
+        ['portal80', 'Trono do Caos', 351, 400],
+        ['portal81', 'Jardins Celestes', 401, 450],
+        ['portal82', 'Floresta de Cristal', 451, 500],
+        ['portal83', 'Ossário dos Titãs', 501, 550],
+        ['portal84', 'Fenda do Vazio', 551, 600],
     ];
 
     // Ordem de pontos de habilidade (Tier 1), baseada no guia da Arqueira.
@@ -7788,10 +8236,33 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
     const rankNo = (el) => { const m = txt(el && el.querySelector('.rhb-lv, .rmm-lv')).match(/(\d+)\s*\/\s*(\d)/); return m ? +m[1] : 0; };
     const custoDoBotao = (b) => { const m = (b && b.title || '').match(/custa\s*(\d+)/); return m ? +m[1] : 1; };
     async function abrirAba(re) {
-        const aba = Array.from(document.querySelectorAll('.rhb-aba')).find((a) => re.test(txt(a)));
-        if (!aba || aba.classList.contains('is-lock')) return false;
-        if (!aba.classList.contains('is-on')) { clicar(aba); await espera(600); }
-        return true;
+        // 3.43.119: as últimas abas de Maestria (Arcanista, Gladiador) ficam abaixo da dobra da lista
+        // lateral; o clique físico não trocava a aba e o bot reservava os pontos para sempre. O jogo
+        // recria os botões a cada troca, então a aba ativa precisa ser relida do DOM depois do clique.
+        const achar = () => Array.from(document.querySelectorAll('.rhb-aba')).find((a) => re.test(txt(a)));
+        const diag = (m) => { try { localStorage.setItem('vtHabAba', String(m).slice(0, 200)); } catch (_) {} };
+        let aba = achar();
+        if (!aba || aba.classList.contains('is-lock')) { diag('sem aba ou lock ' + re); return false; }
+        if (aba.classList.contains('is-on')) { diag('ja ativa ' + re); return true; }
+        try { aba.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch (_) {}
+        await espera(150);
+        clicar(aba);
+        await espera(600);
+        aba = achar();
+        if (aba && !aba.classList.contains('is-on')) {
+            try { aba.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch (_) {}
+            await espera(100);
+            clicar(aba);
+            await espera(500);
+            aba = achar();
+        }
+        if (aba && !aba.classList.contains('is-on')) {
+            try { aba.click(); await espera(400); } catch (_) {}
+            aba = achar();
+        }
+        const ok = !!aba && aba.classList.contains('is-on');
+        diag((ok ? 'ok ' : 'falhou ') + re);
+        return ok;
     }
     // v0.3.1: só abre a janela de habilidades quando algo mudou (pontos, ouro ou nível) desde a última
     // tentativa sem compra. Antes ela abria a cada 15s à toa quando os pontos estavam guardados p/ maestria.
@@ -8095,6 +8566,12 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
         return false;
     }
     const naArenaChefe = () => /^Arena/i.test(mapaAtual()) || /(?:Boss|Chefe)\s*[·—]/i.test(mapaAtual());
+    // ARC 5.6: na arena nova o chefe pode ficar preso esperando a libertação; não solta skill nem liga o Automático antes.
+    const esperandoPreso = () => {
+        const raiz = document.documentElement;
+        return visivel(document.querySelector('#wbPreso')) ||
+            !!(raiz?.classList?.contains('arc-preso') || raiz?.classList?.contains('arc-cena'));
+    };
     function emChefeProgressaoMisto() {
         if (!chefeProgressaoMisto) return false;
         if (naArenaChefe() || naLutaPainel()) { chefeProgressaoMisto.entrou = true; chefeProgressaoMisto.saiuEm = 0; return true; }
@@ -8109,6 +8586,8 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
     }
     let ultimoChefeMapa = null, bauChefeSaiuEm = 0, bauChefeChego = false, bauChefeAberto = false;
     function cuidarBauChefeMapa() {
+        // A Caixa de Boss nova (.cr-boss-box) é clicada pelo laço do Chefes; o Upar só espera.
+        try { if ([...document.querySelectorAll('.cr-boss-box')].some(visivel)) { bauChefeAberto = false; pausaAuto = false; return true; } } catch (e) {}
         let W;
         try {
             const pagina = typeof unsafeWindow !== 'undefined' ? unsafeWindow : globalThis;
@@ -8407,7 +8886,7 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
     // ===================== COMBATE =====================
     const botaoAuto = () => document.querySelector('button.rcb-auto');
     const autoLigado = () => { const b = botaoAuto(); return !!b && b.classList.contains('is-on'); };
-    function ligarAuto() { if (!naCidade() && !RT?.perseguicaoChefes?.aproximando() && !autoLigado() && pode('auto', 2500)) clicar(botaoAuto()); }
+    function ligarAuto() { if (!naCidade() && !esperandoPreso() && !RT?.perseguicaoChefes?.aproximando() && !autoLigado() && pode('auto', 2500)) clicar(botaoAuto()); }
     function usarPocoes() {
         if (RT) return; // vigia compartilhada de 50 ms
         const tipos = [['.rpv-hp', '.rcb-pot.rcb-hp', cfg.hp, 'v'], ['.rpv-mp', '.rcb-pot.rcb-mp', cfg.mp, 'm'], ['.rpv-st', '.rcb-pot.rcb-stp', cfg.res, 'r']];
@@ -8427,6 +8906,7 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
     const falhou = {};
     let ultimoCast = null;
     function usarHabilidades() {
+        if (esperandoPreso()) return;
         if (RT) return RT.atacar();
         // 3.43.66: parado na cidade ou indo pegar o baú do chefe de mapa não solta skill à toa.
         if (naCidade() || bauChefeAberto) return;
@@ -8876,8 +9356,34 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
     const podeGrupo=m=>(!segueGrupo()||ptFixaAtiva())&&opcaoUp('grupo')&&emCampo(m)&&!visivel(document.getElementById('cfmBox'))&&!jogoUp().ARC_PK?.emLuta?.();
     const quadro=()=>document.getElementById('rgpAchar');
     // 3.44.0: Achar grupo abre/fecha por clique fisico nos botoes do jogo (fallback API so sem botao).
-    const abrirAchar=()=>{
-        const b=Array.from(document.querySelectorAll('.rgp-bt-achar')).find(visivel);
+    // 3.44.4: sozinho o painel de grupo nasce recolhido (st.min=true) e o botao visivel e .rgp-a-achar,
+    // nao .rgp-bt-achar (que so aparece para o lider com grupo). No HUD novo (html.pmq) o #rgpBox
+    // tambem fica display:none ate a aba lateral .pmq-vt2 (Grupo) ser clicada (html.pmq-g).
+    // Antes o bot nao abria "Achar grupo" nem achava .rgp-a-criar para convidar.
+    async function expandirPainelGrupo(){
+        const raiz=document.documentElement;
+        const acharVisivel=()=>Array.from(document.querySelectorAll('.rgp-bt-achar, .rgp-a-achar')).find(visivel)||null;
+        const criarVisivel=()=>Array.from(document.querySelectorAll('.rgp-a-criar')).some(visivel);
+        const abrirAbaGrupo=()=>{
+            if(!raiz?.classList?.contains('pmq')||raiz.classList.contains('pmq-g'))return false;
+            const tab=Array.from(document.querySelectorAll('.pmq-vt2, .pmq-vt[title="Grupo"], .pmq-tab-g')).find(visivel);
+            if(!tab)return false;
+            clicar(tab);return true;
+        };
+        if(!acharVisivel()&&!criarVisivel())abrirAbaGrupo();
+        for(let i=0;i<8;i++){
+            if(acharVisivel()||criarVisivel())return true;
+            if((i===0||i===3)&&!abrirAbaGrupo()){
+                const rec=Array.from(document.querySelectorAll('#rgpBox .rgp-rec, #rgpBox .rgp-ico')).find(visivel);
+                if(rec&&!acharVisivel()&&!criarVisivel())clicar(rec);
+            }
+            await espera(160);
+        }
+        return !!(acharVisivel()||criarVisivel());
+    }
+    const abrirAchar=async()=>{
+        await expandirPainelGrupo();
+        const b=Array.from(document.querySelectorAll('.rgp-bt-achar, .rgp-a-achar')).find(visivel);
         if(b){clicar(b);return true;}
         return false;
     };
@@ -8889,8 +9395,33 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
     // 3.44.2: convidar e expulsar pela interface do jogo (clique + digitacao fisica), sem API direta.
     const titBtn=b=>String(b?.title||b?.innerText||'').replace(/\s+/g,' ').trim();
     async function convidarFisico(nick){
+        // No ARC 5.6, com grupo formado a ação "Criar Grupo" fica oculta; o líder convida por "Gerenciar grupo".
+        if(!semGrupo()){
+            let w=document.querySelector('#rgpGerir');
+            if(!visivel(w)){
+                let gerir=Array.from(document.querySelectorAll('.rgp-bt-gerir')).find(visivel);
+                if(!gerir){await expandirPainelGrupo();gerir=Array.from(document.querySelectorAll('.rgp-bt-gerir')).find(visivel);}
+                if(!gerir)return false;
+                clicar(gerir);await espera(600);
+                w=document.querySelector('#rgpGerir');
+            }
+            if(!visivel(w))return false;
+            const inp=Array.from(w.querySelectorAll('input')).find(visivel);
+            if(!inp)return false;
+            clicar(inp);await espera(150);
+            if(typeof globalThis.VTAHK?.digitar==='function')await VTAHK.digitar(nick); else return false;
+            await espera(120);
+            const busca=inp.closest?.('.rgp-busca')||w;
+            const conv=Array.from(busca.querySelectorAll('button')).find(b=>visivel(b)&&/^convidar$/i.test(txt(b)))
+                ||Array.from(w.querySelectorAll('button')).find(b=>visivel(b)&&/^convidar$/i.test(txt(b))&&!b.closest('.rgp-win-lista'));
+            if(!conv)return false;
+            clicar(conv);await espera(500);
+            const x=w.querySelector('.rgp-win-x');if(visivel(x))clicar(x);
+            return true;
+        }
         let w=document.querySelector('#rgpConvite');
         if(!visivel(w)){
+            await expandirPainelGrupo();
             const criar=Array.from(document.querySelectorAll('.rgp-a-criar')).find(visivel);
             if(!criar)return false;
             clicar(criar);await espera(600);
@@ -8902,7 +9433,7 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
         clicar(inp);await espera(150);
         if(typeof globalThis.VTAHK?.digitar==='function')await VTAHK.digitar(nick); else return false;
         await espera(120);
-        const conv=Array.from(w.querySelectorAll('button')).find(b=>visivel(b)&&/^convidar$/i.test(txt(b))&&!b.closest('.rgp-lista'));
+        const conv=Array.from(w.querySelectorAll('button')).find(b=>visivel(b)&&/^convidar$/i.test(txt(b))&&!b.closest('.rgp-lista,.rgp-win-lista'));
         if(!conv)return false;
         clicar(conv);await espera(500);
         const x=w.querySelector('.rgp-win-x');if(visivel(x))clicar(x);
@@ -8931,7 +9462,8 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
     async function expulsarFisico(nick){
         let w=document.querySelector('#rgpGerir');
         if(!visivel(w)){
-            const gerir=Array.from(document.querySelectorAll('.rgp-bt-gerir')).find(visivel);
+            let gerir=Array.from(document.querySelectorAll('.rgp-bt-gerir')).find(visivel);
+            if(!gerir){await expandirPainelGrupo();gerir=Array.from(document.querySelectorAll('.rgp-bt-gerir')).find(visivel);}
             if(!gerir)return false;
             clicar(gerir);await espera(600);
             w=document.querySelector('#rgpGerir');
@@ -8950,7 +9482,8 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
     }
     // 3.44.0: sair do grupo por clique fisico no botao do jogo + confirmacao; null = sem botao (cai na API).
     async function sairDoGrupoFisico(){
-        const b=Array.from(document.querySelectorAll('.rgp-bt-sair,#hudGrupoLeave')).find(visivel);
+        let b=Array.from(document.querySelectorAll('.rgp-bt-sair,#hudGrupoLeave')).find(visivel);
+        if(!b){await expandirPainelGrupo();b=Array.from(document.querySelectorAll('.rgp-bt-sair,#hudGrupoLeave')).find(visivel);}
         if(!b)return null;
         clicar(b);await espera(450);
         const box=document.getElementById('cfmBox');
@@ -8961,44 +9494,89 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
     const membros=()=>G()?.members?.()||[];
     const perto=()=>jogoUp().ARC_PLAZA?.outros?.()||[];
     const chaveUp=()=>G()?.you?.()||document.querySelector('#vtCampo')?.getAttribute('src')?.match(/[?&]heroi=([^&]+)/)?.[1];
-    const GAP_PT=20,PT_FIXA=['Caio','VIRUS','3nvull','Unm4ker'];
+    const GAP_PT=20,PT_FIXA_PADRAO=['Caio','VIRUS','3nvull','Unm4ker'];
+    const PT_FIXA_ESPERA_MS=15*60*1000,PT_TERCEIROS_MS=15*60*1000;
     const nivelValido=n=>Number.isFinite(+n)&&+n>0;
-    const ptFixaAtiva=()=>!!opcaoUp('ptFixa')&&PT_FIXA.includes(chaveUp());
+    function nomesPtFixa(){
+        const valor=opcaoUp('ptFixaNomes');
+        if(valor==null)return PT_FIXA_PADRAO.slice();
+        const lista=Array.isArray(valor)?valor:String(valor).split(/[,;\n]+/);
+        const vistos=new Set(),saida=[];
+        for(const item of lista){
+            const nome=String(item||'').trim().slice(0,24),chave=nome.toLowerCase();
+            if(!nome||vistos.has(chave))continue;
+            vistos.add(chave);saida.push(nome);
+            if(saida.length>=16)break;
+        }
+        return saida;
+    }
+    const ehNomePtFixa=(nick,nomes=nomesPtFixa())=>{
+        const alvo=String(nick||'').trim().toLowerCase();
+        return !!alvo&&nomes.some(n=>String(n).trim().toLowerCase()===alvo);
+    };
+    const ptFixaAtiva=()=>!!opcaoUp('ptFixa')&&ehNomePtFixa(chaveUp());
     function membrosPtFixa(){
         if(!ptFixaAtiva()||semGrupo())return [];
-        const eu=chaveUp();
-        return membros().filter(x=>x.nick!==eu&&PT_FIXA.includes(x.nick));
+        const eu=chaveUp(),nomes=nomesPtFixa();
+        return membros().filter(x=>x.nick&&x.nick!==eu&&ehNomePtFixa(x.nick,nomes));
     }
-    function protegerGrupoFixo(){return membrosPtFixa().length>0;}
-    const terceirosOfflineDesde=new Map();
+    // Grupo Fixo ativo com qualquer grupo formado fica protegido das regras de troca do grupo comum.
+    function protegerGrupoFixo(){return ptFixaAtiva()&&!semGrupo();}
+    let terceirosOfflineDesde=new Map(),terceirosPartyId='';
+    function sincronizarTerceirosMapa(id){
+        if(id===terceirosPartyId)return;
+        terceirosPartyId=id;
+        terceirosOfflineDesde=new Map();
+        try{
+            const salvo=JSON.parse(localStorage.getItem('vtUpPtFixaTerceiros')||'null');
+            if(salvo&&salvo.id===id&&Array.isArray(salvo.t))for(const par of salvo.t)if(par&&par[0]&&Number.isFinite(+par[1]))terceirosOfflineDesde.set(par[0],+par[1]);
+        }catch{}
+    }
+    function salvarTerceirosMapa(){
+        try{localStorage.setItem('vtUpPtFixaTerceiros',JSON.stringify({id:terceirosPartyId,t:[...terceirosOfflineDesde]}));}catch{}
+    }
     async function limparTerceirosOffline(){
-        if(!ptFixaAtiva()||!souLider()||!protegerGrupoFixo()||!document.querySelector('.rgp-bt-gerir')){terceirosOfflineDesde.clear();return false;}
-        const agora=Date.now(),eu=chaveUp(),terceiros=membros().filter(x=>x.nick&&x.nick!==eu&&!PT_FIXA.includes(x.nick));
-        const nomes=new Set(terceiros.map(x=>x.nick));
-        for(const nick of terceirosOfflineDesde.keys())if(!nomes.has(nick))terceirosOfflineDesde.delete(nick);
+        if(!ptFixaAtiva()||!souLider()||semGrupo()){terceirosOfflineDesde.clear();return false;}
+        if(!document.querySelector('.rgp-bt-gerir'))return false;
+        const agora=Date.now(),euNick=chaveUp(),p=G()?.party?.();
+        sincronizarTerceirosMapa(String(p?.id??'-'));
+        const eu=membros().find(x=>x.nick===euNick);
+        const meuServ=servidorMembro(eu?.serv)||servidorAtual();
+        const nomes=nomesPtFixa();
+        const terceiros=membros().filter(x=>x.nick&&x.nick!==euNick&&!ehNomePtFixa(x.nick,nomes));
+        const atuais=new Set(terceiros.map(x=>x.nick));
+        let mudou=false;
+        for(const nick of [...terceirosOfflineDesde.keys()])if(!atuais.has(nick)){terceirosOfflineDesde.delete(nick);mudou=true;}
         for(const x of terceiros){
-            if(x.online!==false){terceirosOfflineDesde.delete(x.nick);continue;}
-            if(!terceirosOfflineDesde.has(x.nick)){terceirosOfflineDesde.set(x.nick,agora);continue;}
-            if(agora-terceirosOfflineDesde.get(x.nick)<30000||!pode('kick-fixa:'+x.nick,60000))continue;
+            const outroServidor=!!(x.serv&&meuServ&&servidorMembro(x.serv)!==meuServ);
+            const ausente=x.online===false||outroServidor;
+            if(!ausente){
+                if(terceirosOfflineDesde.delete(x.nick))mudou=true;
+                continue;
+            }
+            if(!terceirosOfflineDesde.has(x.nick)){terceirosOfflineDesde.set(x.nick,agora);mudou=true;continue;}
+            if(agora-terceirosOfflineDesde.get(x.nick)<PT_TERCEIROS_MS||!pode('kick-fixa:'+x.nick,60000))continue;
             try{
                 const ok=await expulsarFisico(x.nick);
-                if(!ok){log('PT fixa · não consegui remover '+x.nick+' pela interface');return false;}
-                terceirosOfflineDesde.delete(x.nick);log('PT fixa · '+x.nick+' removido após 30 s offline');return true;
-            }catch(e){log('PT fixa · erro ao remover '+x.nick+' · '+e.message);return false;}
+                if(!ok){log('PT fixa · não consegui remover '+x.nick+' pela interface');salvarTerceirosMapa();return false;}
+                terceirosOfflineDesde.delete(x.nick);mudou=true;salvarTerceirosMapa();
+                log('PT fixa · '+x.nick+' removido após 15 min '+(outroServidor?'em outro servidor':'offline'));return true;
+            }catch(e){log('PT fixa · erro ao remover '+x.nick+' · '+e.message);salvarTerceirosMapa();return false;}
         }
+        if(mudou)salvarTerceirosMapa();
         return false;
     }
     let anuncioFixoEmCurso=false,proximoAnuncioFixo=0;
-    async function anunciarPtFixa(nv){
+    async function anunciarPtFixa(nv,m){
         if(anuncioFixoEmCurso)return true;
-        if(!emUp()||!ptFixaAtiva()||!souLider()||!protegerGrupoFixo()||!(document.querySelector('.rgp-bt-achar')||jogoUp().ARC_RGP_ACHAR?.abrir))return false;
+        if(!emUp()||!ptFixaAtiva()||!souLider()||semGrupo()||!(document.querySelector('.rgp-bt-achar, .rgp-a-achar')||jogoUp().ARC_RGP_ACHAR?.abrir))return false;
         const p=G()?.party?.(),max=+p?.max||6;
-        if(!p||membros().length>=max||Date.now()<proximoAnuncioFixo||visivel(quadro()))return false;
-        const id=p.id;
-        const atual=()=>emUp()&&ptFixaAtiva()&&souLider()&&protegerGrupoFixo()&&G()?.party?.()?.id===id&&membros().length<max;
+        if(!p||Date.now()<proximoAnuncioFixo||visivel(quadro()))return false;
+        const id=p?.id;
+        const atual=()=>emUp()&&ptFixaAtiva()&&souLider()&&!semGrupo()&&G()?.party?.()?.id===id;
         anuncioFixoEmCurso=true;proximoAnuncioFixo=Date.now()+60000;
         try{
-            abrirAchar();
+            await abrirAchar();
             let post=null;
             for(let i=0;i<20;i++){
                 await espera(200);post=quadro()?.querySelector('.rgp-post');
@@ -9007,14 +9585,30 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
             if(!visivel(post)||!atual())return false;
             const select=post.querySelector('select'),input=post.querySelector('input');
             const botao=[...post.querySelectorAll('button')].find(b=>/^(Publicar|Atualizar)/.test(txt(b)));
-            if(!select||!botao||botao.disabled||!atual())return false;
-            const alvo=mapaAlvoPtFixa(nv);if(!alvo)return false;
-            const nativo=(jogoUp().MAP_LEVELS||[]).find(x=>x.name===alvo[1]&&+x.min===alvo[2]);
+            if(!select||!botao||!atual())return false;
+            if(botao.disabled){
+                const min=+(txt(botao).match(/\((\d+)\s*min/i)?.[1]||0);
+                proximoAnuncioFixo=Date.now()+Math.max(60000,min*60000);
+                return false;
+            }
+            const alvo=m||campoUp();if(!alvo)return false;
+            const opcoes=Array.from(select.options||[]);
+            const aberto=(jogoUp().ARC_MAPAS_ABERTOS?.()||[]).some(x=>x.key===alvo[0]);
+            const nativo=(jogoUp().MAP_LEVELS||[]).find(x=>(x.key===alvo[0]||x.id===alvo[0])||(x.name===alvo[1]&&+x.min===+alvo[2]));
+            const chaveNativa=(aberto?alvo[0]:null)||nativo?.key||nativo?.id||null;
+            const aceita=valor=>!opcoes.length||opcoes.some(o=>o.value===valor);
+            let valor=null;
+            if(chaveNativa&&aceita('map:'+chaveNativa))valor='map:'+chaveNativa;
+            else if(aceita('map:'+alvo[0]))valor='map:'+alvo[0];
+            else if(aceita('campo'))valor='campo';
+            if(!valor)return false;
             // 3.44.2: anuncio preenchido com selecao/teclado fisicos (sem value/dispatchEvent direto).
-            if(!(await selecionarOpcaoFisica(select,nativo?'map:'+nativo.id:'campo')))return false;
-            if(input && !(await digitarEmFisico(input,'PT fixa')))return false;
+            if(!(await selecionarOpcaoFisica(select,valor)))return false;
+            if(input && !(await digitarEmFisico(input,'Grupo Fixo')))return false;
             if(!atual())return false;
-            clicar(botao);proximoAnuncioFixo=Date.now()+600000;
+            clicar(botao);
+            // 10–25 min aleatórios entre atualizações do anúncio; o mapa anunciado é o mapa atual.
+            proximoAnuncioFixo=Date.now()+600000+Math.floor(Math.random()*900001);
             log('PT fixa · anúncio solicitado para '+alvo[1]+' · '+membros().length+'/'+max);return true;
         }catch(e){log('PT fixa · anúncio não concluído · '+e.message);return false;}
         finally{fecharAchar();anuncioFixoEmCurso=false;}
@@ -9022,7 +9616,7 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
     let convocarFixoChave='',convocarFixoDesde=0;
     function convocarPtFixa(m,nv){
         const limpar=()=>{convocarFixoChave='';convocarFixoDesde=0;};
-        if(!emUp()||!ptFixaAtiva()||!souLider()||!protegerGrupoFixo()||!m||m!==mapaAlvoPtFixa(nv)){limpar();return false;}
+        if(!emUp()||!ptFixaAtiva()||!souLider()||semGrupo()||!m||m!==mapaAlvoPtFixa(nv)){limpar();return false;}
         const p=G()?.party?.(),eu=membros().find(x=>x.nick===chaveUp());
         const ausentes=membrosPtFixa().filter(x=>{
             if(x.online!==true||x.inHunt||eu?.serv&&x.serv&&servidorMembro(x.serv)!==servidorMembro(eu.serv))return false;
@@ -9043,27 +9637,123 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
         const niveis=[nv,...presentes.map(x=>x.level)];
         return niveis.every(nivelValido)?Math.min(...niveis.map(Number)):null;
     }
+    function fracoPtFixa(nv){
+        const lista=[{nick:chaveUp(),level:+nivel(),self:true},...membrosPtFixa().map(x=>({nick:x.nick,level:+x.level}))]
+            .filter(x=>x.nick&&nivelValido(x.level));
+        if(!lista.length)return null;
+        return lista.reduce((a,b)=>+b.level<+a.level?b:a);
+    }
+    function mapaMembroPtFixa(x){
+        if(!x)return null;
+        if(x.self){const c=campoUp();return c?c[0]:null;}
+        const m=membros().find(a=>a.nick===x.nick);
+        if(!m)return null;
+        const r=baseSala(m.room);
+        if(r&&MAPAS.some(a=>a[0]===r))return r;
+        if(perto().some(u=>u.nick===x.nick)){const c=campoUp();return c?c[0]:null;}
+        return null;
+    }
+    function esquecerEsperaPtFixa(){
+        const memo=memoriaUp();
+        if(memo?.v?.ptFixaEspera){delete memo.v.ptFixaEspera;memo.salvar();}
+    }
+    // Se o mais fraco já tem nível para o próximo mapa mas não migrou em 15 min, todos ficam no mapa inferior.
+    function mapaFallbackPtFixa(alvo,nv){
+        if(!alvo||!ptFixaAtiva()||semGrupo())return alvo;
+        const fraco=fracoPtFixa(nv);
+        if(!fraco||!nivelValido(fraco.level)||+fraco.level<+alvo[2]){esquecerEsperaPtFixa();return alvo;}
+        const mapaFraco=mapaMembroPtFixa(fraco);
+        if(mapaFraco===alvo[0]){esquecerEsperaPtFixa();return alvo;}
+        const memo=memoriaUp();if(!memo)return alvo;
+        const agora=Date.now(),chave=[G()?.party?.()?.id||'-',String(fraco.nick).toLowerCase(),alvo[0]].join('|');
+        const espera=memo.v.ptFixaEspera;
+        if(!espera||espera.chave!==chave){
+            memo.v.ptFixaEspera={chave,desde:agora,mapa:mapaFraco||null};memo.salvar();
+            return alvo;
+        }
+        if(mapaFraco&&!espera.mapa){espera.mapa=mapaFraco;memo.salvar();}
+        if(agora-(espera.desde||agora)<PT_FIXA_ESPERA_MS)return alvo;
+        const idxAlvo=MAPAS.indexOf(alvo);
+        let baixo=null;
+        if(mapaFraco){
+            const mf=MAPAS.find(x=>x[0]===mapaFraco);
+            if(mf&&MAPAS.indexOf(mf)>=0&&MAPAS.indexOf(mf)<idxAlvo)baixo=mf;
+        }
+        if(!baixo){const ant=anteriorDe(alvo);if(ant)baixo=ant;}
+        if(!baixo)return alvo;
+        const e=acesso(baixo);
+        if(e?.ok===false&&!exigeChefe(e))return alvo;
+        if(pode('pt-fixa-espera:'+chave,60000))log('PT fixa · '+fraco.nick+' Nv '+fraco.level+' não migrou para '+alvo[1]+' em 15 min · grupo fica em '+baixo[1]);
+        return baixo;
+    }
+    // No grupo comum, prioriza o mapa onde está a maior parte do grupo (mapa manual/fixo continua mandando).
+    function mapaMaioriaGrupo(nv){
+        const eu=chaveUp(),atual=campoUp();
+        if(!eu||semGrupo())return null;
+        if(membros().length<2)return null;
+        const meu=membros().find(x=>x.nick===eu),meuServ=servidorMembro(meu?.serv)||servidorAtual();
+        const contagem=new Map();
+        if(atual)contagem.set(atual[0],1);
+        for(const x of membros()){
+            if(!x?.nick||x.nick===eu||x.online===false||x.inHunt)continue;
+            if(x.serv&&meuServ&&servidorMembro(x.serv)!==meuServ)continue;
+            const r=baseSala(x.room);
+            let local=r?MAPAS.find(a=>a[0]===r):null;
+            if(!local&&atual&&perto().some(u=>u.nick===x.nick))local=atual;
+            if(!local||local[2]>nv)continue;
+            const e=acesso(local);if(e?.ok===false&&!exigeChefe(e))continue;
+            contagem.set(local[0],(contagem.get(local[0])||0)+1);
+        }
+        let melhor=null,qtd=atual?1:0;
+        for(const [id,n] of contagem){
+            if(n<=qtd)continue;
+            const m=MAPAS.find(a=>a[0]===id);
+            if(m&&m[2]<=nv){melhor=m;qtd=n;}
+        }
+        return melhor;
+    }
     function mapaAlvoPtFixa(nv,individual=false){
         const campo=escolhaCampo();
-        if(!individual&&campo.modo==='fixo')return MAPAS.find(m=>m[0]===campo.mapa&&nv>=m[2])||null;
+        if(!individual&&campo.modo==='fixo'){
+            const alvo=MAPAS.find(m=>m[0]===campo.mapa&&nv>=m[2])||null;
+            return alvo&&ptFixaAtiva()?mapaFallbackPtFixa(alvo,nv):alvo;
+        }
+        if(!individual&&!ptFixaAtiva())return mapaMaioriaGrupo(nv)||mapaAlvo(nv);
         const base=!individual&&ptFixaAtiva()?nivelBasePtFixa(nv):nv;
         if(!nivelValido(base))return null;
+        let alvo=null;
         for(let i=MAPAS.indexOf(mapaAlvo(base));i>=0;i--){
             const m=MAPAS[i],e=acesso(m);
-            if(e?.ok!==false||exigeChefe(e))return m;
+            if(e?.ok!==false||exigeChefe(e)){alvo=m;break;}
         }
-        return null;
+        return alvo&&!individual&&ptFixaAtiva()?mapaFallbackPtFixa(alvo,nv):alvo;
     }
     function pendentesPtFixa(dest){
         if(!ptFixaAtiva()||!dest)return [];
-        return membrosPtFixa().filter(x=>!nivelValido(x.level)||+x.level<dest[2]);
+        const lista=[{nick:chaveUp(),level:nivel()},...membrosPtFixa()];
+        return lista.filter(x=>!nivelValido(x.level)||+x.level<dest[2]);
     }
     function podeMudarMapaPtFixa(dest){
         const pendentes=pendentesPtFixa(dest);
-        if(!pendentes.length)return true;
-        const nomes=pendentes.map(x=>x.nick+' '+(nivelValido(x.level)?x.level:'?')+'/'+dest[2]).join(', ');
-        if(pode('pt-fixa:'+dest[0]+':'+nomes,60000))log('PT fixa · aguardando nível para '+dest[1]+' · '+nomes);
-        return false;
+        if(pendentes.length){
+            const nomes=pendentes.map(x=>x.nick+' '+(nivelValido(x.level)?x.level:'?')+'/'+dest[2]).join(', ');
+            if(pode('pt-fixa:'+dest[0]+':'+nomes,60000))log('PT fixa · aguardando nível para '+dest[1]+' · '+nomes);
+            return false;
+        }
+        if(ptFixaAtiva()&&dest){
+            const fraco=fracoPtFixa(nivel());
+            if(fraco&&!fraco.self&&nivelValido(fraco.level)&&+fraco.level>=+dest[2]){
+                const mapaFraco=mapaMembroPtFixa(fraco);
+                if(mapaFraco&&mapaFraco!==dest[0]){
+                    const idxFraco=MAPAS.findIndex(m=>m[0]===mapaFraco),idxDest=MAPAS.indexOf(dest);
+                    if(idxFraco>=0&&idxDest>idxFraco){
+                        if(pode('pt-fixa-migrar:'+fraco.nick+':'+dest[0],60000))log('PT fixa · aguardando '+fraco.nick+' migrar para '+dest[1]);
+                        return false;
+                    }
+                }
+            }
+        }
+        return true;
     }
     function memoriaUp(){
         const id=chaveUp();if(!id)return null;
@@ -9192,23 +9882,28 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
         return {queda:soma[1]<soma[0]*.60,forte:qtd[1]>=4&&soma[1]>=soma[0]*1.10,porMin:Math.round(soma[1]*4/3)};
     }
     function lerGrupos(w,nv,m){
+        const euNick=chaveUp(),nomes=nomesPtFixa(),p=G()?.party?.(),maxGrupo=+p?.max||6;
         return [...w.querySelectorAll('.rgp-ac-row')].map(r=>{
             const q=s=>r.querySelector(s),nome=txt(q('.rgp-ac-l1 b')),linha=txt(q('.rgp-ac-l2'));
             const faixa=linha.match(/^(.+?) · Nv (\d+)(?:[–-](\d+))?/),tam=txt(q('.rgp-ac-n')).match(/^(\d+)\/(\d+)$/);
             if(!faixa||!tam||r.classList.contains('fora'))return null;
-            const lider=faixa[1],prioritario=ptFixaAtiva()&&PT_FIXA.includes(lider)&&lider!==chaveUp();
+            const lider=faixa[1],prioritario=ptFixaAtiva()&&ehNomePtFixa(lider,nomes)&&lider!==euNick;
             if(ptFixaAtiva()&&!prioritario)return null;
-            if(!nome.startsWith('Caçada: ')||(!prioritario&&!nome.startsWith('Caçada: '+m[1]+' (Nv ')))return null;
+            // ARC 5.6: o anúncio de mapa vem como "Nome do Mapa (Nv X–Y)" (sem o prefixo "Caçada: ").
+            const rotulo=nome.replace(/^Caçada:\s*/i,'').trim();
+            const mapaAnuncio=MAPAS.find(x=>rotulo===x[1]||rotulo.startsWith(x[1]+' ')||rotulo.startsWith(x[1]+'('))||null;
+            const generico=/^(Qualquer objetivo|Campo de Up|Chefe de Mundo|Caçada)$/i.test(rotulo);
+            if(!prioritario&&!mapaAnuncio&&!generico)return null;
             const min=+faixa[2],max=+(faixa[3]||min),n=+tam[1],botao=q('button');
             const outroServ=r.classList.contains('outro-serv'),serv=txt(q('.rgp-ac-serv'));
-            if(n<1||n>=+tam[2]||min>max||max-nv>20||nv-min>20||txt(botao)!=='Pedir')return null;
-            if(!prioritario&&(max<m[2]||min>m[3]))return null;
-            if(lider===G()?.you?.()||membros().some(x=>x.nick===lider)||outroServ&&!serv)return null;
+            if(n<1||n>=+(+tam[2]||maxGrupo)||min>max||max-nv>20||nv-min>20||txt(botao)!=='Pedir')return null;
+            if(ptFixaAtiva()&&outroServ)return null; // Grupo Fixo nunca troca de servidor
+            if(lider===euNick||membros().some(x=>x.nick===lider)||outroServ&&!serv)return null;
             if(semGrupo()&&!outroServ&&botao.disabled)return null;
             const afinidade=(min>=m[2]?1:.8)*(max<=m[3]?1:.9);
             const nota=rendimento(n+1)*afinidade*(outroServ?.8:1);
-            return {lider,n,nota,botao,outroServ,serv,prioritario};
-        }).filter(Boolean).sort((a,b)=>Number(b.prioritario)-Number(a.prioritario)||b.nota-a.nota);
+            return {lider,n,nota,botao,outroServ,serv,prioritario,mapa:mapaAnuncio?.[0]||null};
+        }).filter(Boolean).sort((a,b)=>Number(b.prioritario)-Number(a.prioritario)||b.n-a.n||b.nota-a.nota||Number(a.outroServ)-Number(b.outroServ));
     }
     const revisao={};
     const cancelarBuscaParty=()=>{revisao.candidato=revisao.fora=null;revisao.sem=0;return false;};
@@ -9221,7 +9916,7 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
         const lider=convite.from||convite.leader||nomeCartao;
         if(!lider||nomes.some(n=>n!==lider))return false;
         const nv=+convite.level||+(txt(cartao).match(/líder Nv\s*(\d+)/)?.[1]||0);
-        const prioritario=ptFixaAtiva()&&PT_FIXA.includes(lider)&&lider!==chaveUp();
+        const prioritario=ptFixaAtiva()&&ehNomePtFixa(lider)&&lider!==chaveUp();
         if(ptFixaAtiva()&&!prioritario)return false;
         const valido=prioritario?nivelValido(nv)&&Math.abs(nivel()-nv)<=GAP_PT:
             nv>=m[2]&&nv<=m[3]&&Math.abs(nivel()-nv)<=20&&perto().some(x=>x.nick===lider);
@@ -9229,21 +9924,109 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
         clicar(sim);log(prioritario?'PT fixa · convite de '+lider+' aceito · diferença de nível dentro de 20':'Grupo · convite de jogador do campo');
         return true;
     }
-    function aceitarPedidoGrupo(w,m){
-        if(!souLider()||membros().length>=6||!podeGrupo(m))return false;
+    function aceitarPedidoGrupo(w,m,nvAtual){
+        if(!souLider()||!podeGrupo(m)||!w?.querySelectorAll)return false;
+        const p=G()?.party?.(),max=+p?.max||6;
+        if(membros().length>=max)return false;
+        const niveis=[+nivel(),...membros().map(x=>+x.level)].filter(nivelValido);
         for(const r of w.querySelectorAll('.rgp-ped')){
             const nv=+(txt(r.querySelector('.rgp-nv')).match(/\d+/)?.[0]||0);
             const b=r.querySelector('.rgp-btn-ouro');
-            if(nv>=m[2]&&nv<=m[3]&&visivel(b)&&!b.disabled&&txt(b)==='Aceitar'){
+            const naFaixa=nivelValido(nv)&&nv>=m[2]&&nv<=m[3];
+            const noGap=nivelValido(nv)&&niveis.length>0&&niveis.every(l=>Math.abs(l-nv)<=GAP_PT);
+            if((naFaixa||noGap)&&visivel(b)&&!b.disabled&&/^Aceitar$/i.test(txt(b))){
                 clicar(b);log('Grupo · pedido compatível com '+m[1]);return true;
             }
         }
         return false;
     }
+    async function corrigirLiderFixo(){
+        if(!ptFixaAtiva()||semGrupo()||souLider())return false;
+        const p=G()?.party?.(),l=membros().find(x=>x.leader||x.nick===p?.leader),nomes=nomesPtFixa();
+        if(!l||ehNomePtFixa(l.nick,nomes))return false;
+        if(!pode('fixa-lider-fora:'+l.nick,60000))return false;
+        try{
+            const fisico=await sairDoGrupoFisico();
+            if(fisico!==true||!semGrupo())throw new Error('o jogo recusou a saída');
+            revisao.id=null;
+            log('PT fixa · líder '+l.nick+' não está na lista · saí para formar o grupo fixo');
+            return true;
+        }catch(e){log('PT fixa · não consegui sair do líder fora da lista · '+e.message);return false;}
+    }
+    let conviteFixoEmCurso=false;
+    async function convidarMesmoMapaFixo(m,nv){
+        if(conviteFixoEmCurso)return false;
+        if(!emUp()||!ptFixaAtiva()||semGrupo()||!souLider()||!m)return false;
+        const p=G()?.party?.(),max=+p?.max||6;
+        if(membros().length>=max)return false;
+        const noGrupo=new Set(membros().map(x=>String(x.nick||'').toLowerCase()));
+        const niveis=[+nv,...membros().map(x=>+x.level)].filter(nivelValido);
+        const candidatos=perto().filter(u=>u?.nick&&u.nick!==chaveUp()&&!noGrupo.has(String(u.nick).toLowerCase()))
+            .map(u=>({nick:u.nick,level:+(jogoUp().ARC_PLAZA?.unit?.(u.nick)?.p?.level||u.level||0)}))
+            .filter(u=>!u.level||!niveis.length||niveis.every(l=>Math.abs(l-u.level)<=GAP_PT))
+            .filter(u=>pode('convite-fixa:'+u.nick,180000))
+            .sort((a,b)=>Math.abs((a.level||nv)-nv)-Math.abs((b.level||nv)-nv));
+        if(!candidatos.length)return false;
+        conviteFixoEmCurso=true;
+        try{
+            const ok=await convidarFisico(candidatos[0].nick);
+            if(!ok)return false;
+            log('PT fixa · convidei '+candidatos[0].nick+' do mapa '+m[1]);
+            return true;
+        }catch(e){log('PT fixa · convite não concluído · '+e.message);return false;}
+        finally{conviteFixoEmCurso=false;}
+    }
+    async function aceitarPedidosFixos(m){
+        if(!emUp()||!ptFixaAtiva()||semGrupo()||!souLider())return false;
+        const p=G()?.party?.(),max=+p?.max||6;
+        if(membros().length>=max)return false;
+        const botao=Array.from(document.querySelectorAll('.rgp-bt-achar,.rgp-a-achar')).find(visivel);
+        const ponto=botao?.querySelector('.rgp-dot');
+        const tem=(ponto&&!ponto.hidden&&String(ponto.textContent||'').trim()!=='')||false;
+        if(!tem||visivel(quadro()))return false;
+        try{
+            await abrirAchar();
+            for(let i=0;i<20;i++){
+                await espera(250);
+                if(quadro()?.querySelector('.rgp-win-lista')?.firstChild)break;
+            }
+            let aceitou=false;
+            for(let j=0;j<5;j++){
+                const w=quadro();
+                if(!visivel(w)||membros().length>=max)break;
+                if(!aceitarPedidoGrupo(w,m))break;
+                aceitou=true;await espera(700);
+            }
+            return aceitou;
+        }catch(e){if(pode('fixa-pedido-erro',60000))log('PT fixa · pedido não aceito · '+e.message);return false;}
+        finally{fecharAchar();}
+    }
+    async function iniciarGrupoFixo(m,nv,agora){
+        const euNick=chaveUp(),nomes=nomesPtFixa();
+        const euIdx=Math.max(0,nomes.findIndex(n=>String(n).toLowerCase()===String(euNick).toLowerCase()));
+        const chaveSolo=[euNick,m[0],G()?.party?.()?.id||'-'].join('/');
+        if(revisao.fixaSoloId!==chaveSolo){revisao.fixaSoloId=chaveSolo;revisao.fixaSoloDesde=agora;}
+        // Evita que todos os integrantes criem grupos ao mesmo tempo: o primeiro nome da lista tenta primeiro.
+        if(agora-(revisao.fixaSoloDesde||agora)<euIdx*15000)return false;
+        if(!pode('fixa-criar',20000))return false;
+        const noGrupo=new Set([String(euNick).toLowerCase()]);
+        const pertoCandidatos=perto().map(u=>({nick:u.nick,level:+(jogoUp().ARC_PLAZA?.unit?.(u.nick)?.p?.level||u.level||0)}))
+            .filter(u=>u.nick&&!noGrupo.has(String(u.nick).toLowerCase()))
+            .filter(u=>!u.level||Math.abs(nv-u.level)<=GAP_PT)
+            .sort((a,b)=>Math.abs((a.level||nv)-nv)-Math.abs((b.level||nv)-nv));
+        const listaCandidatos=nomes.slice().sort((a,b)=>nomes.indexOf(a)-nomes.indexOf(b))
+            .filter(n=>!noGrupo.has(String(n).toLowerCase())).map(n=>({nick:n,level:0}));
+        const alvo=[...pertoCandidatos,...listaCandidatos].find(u=>pode('fixa-semente:'+u.nick,60000));
+        if(!alvo)return false;
+        const ok=await convidarFisico(alvo.nick);
+        if(ok)log('PT fixa · convite inicial para '+alvo.nick);
+        return ok;
+    }
     async function revisarGrupo(m,nv,ms){
-        if(!podeGrupo(m)||!G()?.you?.()||!(document.querySelector('.rgp-bt-achar')||jogoUp().ARC_RGP_ACHAR?.abrir)||!document.querySelector('.rgp-box'))return false;
+        if(!podeGrupo(m)||!G()?.you?.()||!(document.querySelector('.rgp-bt-achar, .rgp-a-achar')||jogoUp().ARC_RGP_ACHAR?.abrir)||!document.querySelector('.rgp-box'))return false;
         if(protegerGrupoFixo())return false;
         const agora=Date.now(),solo=semGrupo(),atuais=ms.filter(x=>x.aqui),n=1+atuais.length;
+        if(!solo){revisao.fixaSoloDesde=0;revisao.fixaSoloId=null;}
         if(!solo && !buscarPartyMelhor()){
             cancelarBuscaParty();
             if(!souLider())return false;
@@ -9267,20 +10050,25 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
         let melhor=null;
         try{
             const antiga=quadro()?.querySelector('.rgp-win-lista')?.firstChild;
-            abrirAchar();
+            await abrirAchar();
             for(let i=0;i<15;i++){
                 await espera(160);
                 const lista=quadro()?.querySelector('.rgp-win-lista');
                 if(lista?.firstChild&&lista.firstChild!==antiga)break;
+                // Se o painel acabou de expandir, o clique em "Achar grupo" só foi possível no 1º passo.
+                if(i===2&&!visivel(quadro()))await abrirAchar();
             }
             const w=quadro(),nova=w?.querySelector('.rgp-win-lista')?.firstChild;
             if(!visivel(w)||!nova||nova===antiga||!valido()){revisao.fora=revisao.candidato=null;return false;}
-            if(!solo&&aceitarPedidoGrupo(w,m))return true;
+            if(!solo&&aceitarPedidoGrupo(w,m,nv))return true;
             if(!podeBuscar())return false;
             const grupos=lerGrupos(w,nv,m);
             const local=grupos.find(g=>!g.outroServ);
-            const fora=grupos.find(g=>g.outroServ&&(g.prioritario||g.n>=3));
-            const trocar=opcaoUp('trocarServidor')&&fora&&(fora.prioritario||fora.n>=(local?.n||0)+1&&fora.nota>(local?.nota||0))&&agora-Number(localStorage.getItem('vtUpTrocaSrv')||0)>1200000;
+            const fora=grupos.find(g=>g.outroServ&&(g.prioritario||g.n>=1));
+            // Grupo comum: escolhe primeiro o anúncio com mais jogadores; outro servidor só se compensar e a troca estiver liberada.
+            const trocar=!ptFixaAtiva()&&opcaoUp('trocarServidor')&&fora&&
+                (fora.prioritario||fora.n>(local?.n||0)||(fora.n===(local?.n||0)&&fora.nota>(local?.nota||0)))&&
+                agora-Number(localStorage.getItem('vtUpTrocaSrv')||0)>1200000;
             if(fora?.prioritario&&!trocar&&!local?.prioritario)return false;
             melhor=trocar?fora:local;
             const chave=trocar?[fora.serv,fora.lider].join('/'):null;
@@ -9299,7 +10087,10 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
         if(!valido()||!podeBuscar())return false;
         if(solo&&melhor?.outroServ)return trocarServidor(melhor,valido);
         if(solo){
-            if(ptFixaAtiva())return false;
+            if(ptFixaAtiva()){
+                if(!valido())return false;
+                return iniciarGrupoFixo(m,nv,agora);
+            }
             if(!opcaoUp('criarGrupo')||!pode('convites-perto',180000)||!document.querySelector('.rgp-a-criar'))return false;
             const x=perto().map(u=>({nick:u.nick,level:jogoUp().ARC_PLAZA.unit?.(u.nick)?.p?.level||u.level})).filter(u=>u.nick&&u.nick!==G().you()&&u.level>=m[2]&&u.level<=m[3]&&Math.abs(nv-u.level)<=20)
                 .sort((a,b)=>Math.abs(nv-a.level)-Math.abs(nv-b.level)).find(u=>pode('convidado:'+u.nick,1200000));
@@ -9312,9 +10103,14 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
         }
         const vazio=revisao.sem&&agora-revisao.sem>=120000;
         const margem=ritmo?.forte?1.8:ritmo?.queda?1.25:1.4;
-        const vantagem=melhor&&(melhor.prioritario||melhor.nota>=rendimento(n)*margem&&melhor.n+1>=n+(ritmo?.queda&&!melhor.outroServ?1:2));
+        const totalAtual=Math.max(1,membros().length),tamanhoMelhor=melhor?(melhor.n+1):0;
+        const vantagem=melhor&&(melhor.prioritario||tamanhoMelhor>totalAtual||
+            (tamanhoMelhor===totalAtual&&melhor.nota>=rendimento(n)*margem));
         const repetido=vantagem&&(melhor.outroServ||revisao.candidato===melhor.lider);
         revisao.candidato=vantagem?melhor.lider:null;
+        // Sem candidato melhor, só procura outra party de novo em 20 min; com candidato novo, confirma na leitura seguinte.
+        if(!vantagem||repetido)revisao.proxima=agora+20*60*1000;
+        else revisao.proxima=agora+45000;
         if((souLider()&&!vazio&&!melhor?.prioritario)||!valido()||(!vazio&&!repetido)||agora-(revisao.saida||0)<300000)return false;
         const atual=lerMembros(m);
         if(!melhor?.prioritario&&(atual.some(x=>x.online&&x.local===seguinteDe(m))||atual.filter(x=>x.aqui).length!==n-1))return false;
@@ -9499,7 +10295,7 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
             return true;
         }
         if(serv!==origem){
-            if(!f.convocacao&&protegerGrupoFixo())return true;
+            if(ptFixaAtiva())return true; // Grupo Fixo nunca troca de servidor, nem em @vem
             // A sala pode estar ausente fora do servidor. Só resolvê-la após a convocação.
             if(!f.convocacao&&!mapaLider(l))return true;
             if(!pode('follow-servidor:'+serv,30000))return true;
@@ -9611,9 +10407,14 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
         let ajudar=false;
         if(!temporario&&m&&podeGrupo(m)){
             try{
+                if(ptFixaAtiva()){
+                    if(await corrigirLiderFixo())return true;
+                    if(await limparTerceirosOffline())return true;
+                    if(await aceitarPedidosFixos(m))return true;
+                    if(await convidarMesmoMapaFixo(m,nv))return true;
+                }
                 if(convocarPtFixa(m,nv))return true;
-                if(await limparTerceirosOffline())return true;
-                if(await anunciarPtFixa(nv))return true;
+                if(await anunciarPtFixa(nv,m))return true;
                 const ms=lerMembros(m),pen=punicao(m,nv);
                 const decisao=fixo||protegerGrupoFixo()?null:compararFaixas(m,alvo,nv,ms,pen);
                 if(decisao==='voltar'&&!pausaAuto&&podeGrupo(m)&&nivel()===nv){
@@ -9892,6 +10693,13 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
     let coletandoRara=false;
     async function tick() {
         if (!cfg.ligado || ocupado) return;
+        // 3.43.119: "Pausar caçada e enfrentar?" também aparece no Upar (chefe de mapa com Caçada ligada).
+        // Antes só o laço global do Chefes confirmava; no Upar o bot ficava preso no modal.
+        { const box = document.getElementById('cfmBox');
+          if (visivel(box) && /Pausar caçada e enfrentar|caçada será pausada/i.test(txt(box))) {
+            const sim = document.getElementById('cfmYes');
+            if (sim && visivel(sim)) { clicar(sim); status('entrando (pausei a Caçada)'); return; }
+          } }
         const cicloGeracao = geracaoCampo;
         if (RT && !RT.prepararModo()) return;
         try{observarQueda();}catch(e){if(pode('erro-pk',60000))log('Combate · '+e.message);}
@@ -9974,10 +10782,10 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
             // deixando-as só no laço de 300 ms do Upar — a skill saía bem depois do fim da recarga.
             if (!pausaAuto && !['#rhbOverlay', '#lvmOv', '#rmpOverlay'].some(s => visivel(document.querySelector(s))) &&
                 Date.now() - ultimoXpEm < SEM_XP_MS) usarHabilidades();
-            if (!pausaAuto && !RT?.perseguicaoChefes?.aproximando() && !naCidade() && !autoLigado() && pode('auto-vigia', 1500)) {
+            if (!pausaAuto && !esperandoPreso() && !RT?.perseguicaoChefes?.aproximando() && !naCidade() && !autoLigado() && pode('auto-vigia', 1500)) {
                 clicar(botaoAuto());
                 if (pode('log-auto', 60000)) log('o Automático tinha desligado; liguei de novo');
-            } else if (!pausaAuto && naCidade() && autoLigado() && pode('auto-cidade', 2000)) {
+            } else if (!pausaAuto && !esperandoPreso() && naCidade() && autoLigado() && pode('auto-cidade', 2000)) {
                 clicar(botaoAuto());   // 3.43.20: na Praça o Automático fica desligado (sem bater nos bonecos de treino)
             }
         } catch (e) {}
@@ -10149,7 +10957,9 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
         cfg.res = n('Poção de RESISTÊNCIA abaixo de quantos %?', cfg.res);
         cfg.grupo = confirm('Procurar grupo sozinho (mesmo mapa)?\nOK = sim · Cancelar = não');
         cfg.buscarPartyMelhor = cfg.grupo && confirm('Trocar automaticamente para uma party melhor quando já estiver em grupo?\nCancelar = manter a party atual.');
-        cfg.ptFixa = cfg.grupo && confirm('PT fixa com Caio, VIRUS, 3nvull e Unm4ker?\nOK = grupos somente com esses integrantes e mapa comum pelo menor nível');
+        const fixos = prompt('Nomes do Grupo Fixo (separados por vírgula):', Array.isArray(cfg.ptFixaNomes) ? cfg.ptFixaNomes.join(', ') : 'Caio, VIRUS, 3nvull, Unm4ker');
+        if (fixos !== null) cfg.ptFixaNomes = fixos.split(/[,;\n]+/).map(x => x.trim()).filter(Boolean);
+        cfg.ptFixa = cfg.grupo && confirm('Ativar Grupo Fixo?\nOK = mesma party e servidor, mapa comum pelo menor nível, sem expulsar integrantes da lista');
         cfg.ovos = confirm('Chocar ovos sozinho a cada 5 min (V → Fox → Chocar)?\nOK = sim · Cancelar = não');
         cfg.combateCampo = confirm('Ativar Modo Combate nos campos a partir do Nv 50? Outros jogadores poderão atacar.');
         cfg.trocarServidor = cfg.grupo && confirm('Pode trocar de SERVIDOR se lá tiver um grupo bem melhor (3+ pessoas)?\nOK = sim · Cancelar = não');
@@ -10801,8 +11611,20 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
           L.push({ k: 'secreta:' + id, id, t: 'secreta', x, y, raio: r, pri: 1 });
       }
     }
-    for (const q of quebras) if (!q.confirmado && !ig('quebra:'+q.id))
+    // Vasos canopo (Q6–Q9 na Tumba) também aparecem em dg.quebras, mas não entram no contador
+    // "Falta: N quebráveis" do HUD e ficam dentro da câmara do chefe: persegui-los abria a luta
+    // do chefe antes da hora e com pouca vida. Só paredes (que bloqueiam passagem) contam enquanto
+    // houver paredes; se o HUD ainda pedir quebráveis sem paredes restantes, vale o quebrável avulso.
+    const paredeDe = q => C.base.blocks.some(b => b.grupo === q.id);
+    const paredesRestantes = quebras.filter(q => !q.confirmado && paredeDe(q)).length;
+    const nQuebra = +((falta().match(/(\d+)\s+quebr[aá]ve/i) || [])[1] || 0);
+    for (const q of quebras) {
+      if (q.confirmado || ig('quebra:'+q.id)) continue;
+      const parede = paredeDe(q);
+      if (!parede && paredesRestantes > 0) continue;
+      if (!parede && paredesRestantes === 0 && nQuebra === 0) continue;
       L.push({ k:'quebra:'+q.id, id:q.id, t:'quebra', x:q.x, y:q.y, pri:0 });
+    }
     return L;
   }
 
@@ -10833,8 +11655,9 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
       const xx = Math.floor((x+dx)/S), yy = Math.floor((y+dy)/S);
       return xx >= 0 && yy >= 0 && xx < W && yy < H && !g[yy*W+xx];
     });
-    // O ponto livre e alcançável mais perto do quebrável vence; cada nova tentativa fica a 20 px ou mais das anteriores.
-    const candidatos = apoiosQuebra(C, alvo).filter(p => !usados.some(u => Math.hypot(u.x-p.x,u.y-p.y) < 20) &&
+    // O ponto livre e alcançável mais perto do quebrável vence; cada nova tentativa fica a 12 px ou mais das anteriores.
+    // 12 px: apoios da Q1 ficam num bloco de ~32 px; excluir tudo em 20 px deixava uma única posição.
+    const candidatos = apoiosQuebra(C, alvo).filter(p => !usados.some(u => Math.hypot(u.x-p.x,u.y-p.y) < 12) &&
       livre(p.x,p.y) && G.zonas[Math.floor(p.y/S)*W+Math.floor(p.x/S)] === zona);
     candidatos.sort((a,b) => (b.dica ? 1 : 0)-(a.dica ? 1 : 0) || a.d-b.d || Math.hypot(a.x-C.px,a.y-C.py)-Math.hypot(b.x-C.px,b.y-C.py));
     let testados = 0;
@@ -10852,6 +11675,10 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
   // ~96 px dela; ali o personagem a destruiu. Pontos fixos (eixos a 24–80 px, anel diagonal) não
   // achavam esse lugar. Antes de tudo vem a posição gravada, quando a rota tem a quebra registrada.
   const ALCANCE_QUEBRA = 112;
+  // Build 1 (Farm/Upar) tem recarga de ~12-13 s nas skills da barra; 7 s sem dano trocava de
+  // posição antes da próxima skill ficar pronta e o quebrável nunca terminava. 16 s cobre a recarga.
+  const ESPERA_DANO_MS = 16000;
+  const TENTATIVAS_QUEBRA = 4; // blocos de posições antes de sair da fila; alavanca nova reinicia
   function apoiosQuebra(C, q) {
     const lista = [];
     const dica = dicaModelo(C, 'quebra', q.id);
@@ -10896,8 +11723,8 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
       const dist = Math.hypot(C.px-P.apoio.x,C.py-P.apoio.y);
       if (dist > 8 && dist < (P.melhor ?? Infinity)-4) { P.melhor = dist; P.progresso = agora(); }
     }
-    // 7 s sem dano e sem se aproximar: troca de posição. Checado antes de mirar/atacar para nunca ser pulado.
-    if (agora()-P.progresso > 7000 && P.apoio) {
+    // Sem dano e sem se aproximar por ESPERA_DANO_MS: troca de posição. Checado antes de mirar/atacar para nunca ser pulado.
+    if (agora()-P.progresso >= ESPERA_DANO_MS && P.apoio) {
       segura([]); if (C.d.auto) autoJogo(C.V, false); P.tentativa++; P.melhor = Infinity; P.usados.push(P.apoio); P.apoio = null; D.rota = null; D.ultPos = null; P.progresso = agora();
       if (P.tentativa >= LIMITE.tentativasQuebra) return desistirObjetivo(alvo, 'Quebrável '+q.id+' continua intacto após '+P.tentativa+' posições; não foi considerado concluído');
       log('quebrável '+q.id+' ainda vivo — reposicionando para tentar novamente');
@@ -10909,7 +11736,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     }
     if (!P.apoio) {
       segura([]); if (C.d.auto) autoJogo(C.V, false); status = 'buscando acesso ao quebrável '+q.id;
-      if (agora()-P.progresso > 7000) return desistirObjetivo(alvo, 'Sem acesso para destruir '+q.id);
+      if (agora()-P.progresso >= ESPERA_DANO_MS) return desistirObjetivo(alvo, 'Sem acesso para destruir '+q.id);
       return true;
     }
     const distancia = Math.hypot(C.px-P.apoio.x,C.py-P.apoio.y);
@@ -10947,6 +11774,45 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     }
     return melhor && melhor.distancia <= 80 ? melhor.i : null;
   }
+  // Estátua deixada fora do trajeto (ex.: uma partida anterior incompleta). Em vez de desistir
+  // da placa para sempre, entra no trecho mapeado mais próximo por uma linha livre e segue a rota.
+  function rotaPesoAjustada(C, objeto, plano) {
+    const R = plano.rota, { W, H, g } = grade(C.M, gruposAbertos(C));
+    const livre = (x,y) => [[0,0],[-10,0],[10,0],[0,-6],[0,6]].every(([ox,oy]) => {
+      const xx = Math.floor((x+ox)/S), yy = Math.floor((y+oy)/S);
+      return xx >= 0 && yy >= 0 && xx < W && yy < H && !g[yy*W+xx];
+    });
+    const linhaLivre = (x0,y0,x1,y1) => {
+      const n = Math.max(1, Math.ceil(Math.hypot(x1-x0,y1-y0)/8));
+      for (let t = 0; t <= n; t++) {
+        const x = x0+(x1-x0)*t/n, y = y0+(y1-y0)*t/n;
+        if (!livre(x,y)) return false;
+      }
+      return true;
+    };
+    let melhor = null;
+    for (let k = 0; k < R.length - 1; k++) {
+      const a = R[k], b = R[k+1], dx = b[0]-a[0], dy = b[1]-a[1];
+      let entrada = null;
+      if (dx === 0) { // trecho vertical: entra empurrando na horizontal até a linha x=a[0]
+        const y0 = Math.min(a[1],b[1])-6, y1 = Math.max(a[1],b[1])+6;
+        if (objeto.y >= y0 && objeto.y <= y1 && Math.abs(objeto.x-a[0]) >= 1) entrada = [a[0], objeto.y];
+      } else if (dy === 0) { // trecho horizontal: entra empurrando na vertical até a linha y=a[1]
+        const x0 = Math.min(a[0],b[0])-6, x1 = Math.max(a[0],b[0])+6;
+        if (objeto.x >= x0 && objeto.x <= x1 && Math.abs(objeto.y-a[1]) >= 1) entrada = [objeto.x, a[1]];
+      }
+      if (!entrada || !linhaLivre(objeto.x, objeto.y, entrada[0], entrada[1])) continue;
+      const rota = [[objeto.x, objeto.y], entrada, ...R.slice(k+1)];
+      let dist = Math.abs(entrada[0]-objeto.x)+Math.abs(entrada[1]-objeto.y)+
+        Math.abs(R[k+1][0]-entrada[0])+Math.abs(R[k+1][1]-entrada[1]);
+      for (let j = k+2; j < R.length; j++) dist += Math.abs(R[j][0]-R[j-1][0])+Math.abs(R[j][1]-R[j-1][1]);
+      if (!melhor || dist < melhor.dist) {
+        const laterais = rota.map((_, j) => j === 0 ? 0 : plano.laterais?.[k+j-1]);
+        melhor = { dist, rota, laterais };
+      }
+    }
+    return melhor;
+  }
   function pulsoPeso(P, teclaDirecao, ms) {
     const token = {}; P.pulso = token;
     segura([teclaDirecao]);
@@ -10972,25 +11838,30 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     if (!objeto || !placa) { desistirObjetivo(alvo, 'Tumba: placa ou estátua indisponível'); return true; }
     if (C.d.auto) autoJogo(C.V, false);
     if (!D.peso || D.peso.id !== plano.id) {
-      const i = segmentoPeso(objeto, plano.rota);
-      if (i == null) { desistirObjetivo(alvo, 'Tumba: estátua ' + plano.objeto + ' fora do trajeto mapeado; confira sua posição'); return true; }
-      D.peso = { id: plano.id, i, fase: 'aproximar', x: objeto.x, y: objeto.y, mudou: agora(), velocidade: .325,
+      let i = segmentoPeso(objeto, plano.rota), rota = plano.rota, laterais = plano.laterais;
+      if (i == null) {
+        const ajuste = rotaPesoAjustada(C, objeto, plano);
+        if (!ajuste) { desistirObjetivo(alvo, 'Tumba: estátua ' + plano.objeto + ' fora do trajeto mapeado; confira sua posição'); return true; }
+        i = 0; rota = ajuste.rota; laterais = ajuste.laterais;
+        log('Tumba: estátua ' + plano.objeto + ' fora do trajeto; entrando no trecho mapeado para a placa ' + plano.id);
+      }
+      D.peso = { id: plano.id, i, rota, laterais, fase: 'aproximar', x: objeto.x, y: objeto.y, mudou: agora(), velocidade: .325,
         hx: C.px, hy: C.py, andou: agora() };
     }
     const P = D.peso, mov = Math.hypot(objeto.x-P.x, objeto.y-P.y), dt = agora()-(P.em || agora());
     if (Math.hypot(C.px-P.hx, C.py-P.hy) > 3) { P.hx = C.px; P.hy = C.py; P.andou = agora(); }
     if (mov > 2) { P.mudou = agora(); if (dt > 0) P.velocidade = Math.max(.05, Math.min(1, mov/dt)); }
     P.x = objeto.x; P.y = objeto.y; P.em = agora();
-    if (P.i >= plano.rota.length - 1) {
+    if (P.i >= P.rota.length - 1) {
       segura([]); status = 'Tumba: aguardando a placa ' + plano.id;
       if (agora()-P.mudou > 5000) desistirObjetivo(alvo, 'Tumba: a placa ' + plano.id + ' ainda não confirmou o peso');
       return true;
     }
-    const a = plano.rota[P.i], b = plano.rota[P.i+1], dx = Math.sign(b[0]-a[0]), dy = Math.sign(b[1]-a[1]);
+    const a = P.rota[P.i], b = P.rota[P.i+1], dx = Math.sign(b[0]-a[0]), dy = Math.sign(b[1]-a[1]);
     const falta = dx ? (b[0]-objeto.x)*dx : (b[1]-objeto.y)*dy;
-    const tolerancia = P.i === plano.rota.length - 2 || Math.hypot(b[0]-a[0], b[1]-a[1]) < 24 ? 3 : 10;
+    const tolerancia = P.i === P.rota.length - 2 || Math.hypot(b[0]-a[0], b[1]-a[1]) < 24 ? 3 : 10;
     if (falta <= tolerancia) { segura([]); P.i++; P.fase = 'aproximar'; P.mudou = agora(); D.rota = null; return true; }
-    const deslocamento = plano.laterais?.[P.i] || 0;
+    const deslocamento = P.laterais?.[P.i] || 0;
     const atras = apoioPeso(C, objeto, dx, dy, deslocamento);
     if (!atras) { desistirObjetivo(alvo, 'Tumba: sem espaço atrás da estátua ' + plano.objeto); return true; }
     const lateral = dx ? C.py-objeto.y-deslocamento : C.px-objeto.x-deslocamento;
@@ -11223,9 +12094,18 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     return true;
   }
   // Quebrável ou estátua que não responde sai da fila; o resto da partida continua.
+  // Na Tumba um quebrável volta após uma pausa curta antes de sair de vez: build com skill
+  // em recarga perdia a parede de vez quando não havia mais alavanca para reiniciar a fila.
   function desistirObjetivo(alvo, motivo) {
     segura([]);
-    (D.desistidos ||= new Set()).add(alvo.k || (alvo.t+':'+alvo.id));
+    const k = alvo.k || (alvo.t+':'+alvo.id);
+    if (alvo.t === 'quebra') {
+      const tent = (D.tentativas ||= new Map());
+      const n = (tent.get(k) || 0) + 1;
+      tent.set(k, n);
+      if (n >= TENTATIVAS_QUEBRA) (D.desistidos ||= new Set()).add(k);
+      else D.ignora.set(k, agora() + 15000);
+    } else (D.desistidos ||= new Set()).add(k);
     if (D.alvo?.k === alvo.k || D.alvo?.id === alvo.id) D.alvo = null;
     if (alvo.t === 'quebra') D.quebra = null;
     if (alvo.t === 'peso') D.peso = null;
@@ -11405,8 +12285,12 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
       const ab = gruposAbertos(C); let best = null, bc = Infinity;
       const exigeQuebra = /quebráve/i.test(falta());
       for (const a of L) { const r = a.t === 'quebra' ? rotaQuebra(C,a) : caminho(C.M, ab, C.px, C.py, a.x, a.y, perigos(C, a.id)); if (!r) continue; const c = r.custo + (exigeQuebra && a.pri>0 ? 100000 : r.custo < PERTO_CUSTO ? 0 : a.pri * 300); if (c < bc) { bc = c; best = a; } }
-      if (!best && !D.reproApoioAte && (/chefe/.test(falta()) || chefe)) {
-        const cp = C.M.chefePos || [0, 0]; const ch = chefe;
+      // Na Tumba o chefe só nasce ao entrar na câmara: quando só falta ele (chefe ainda fora de
+      // _inim), caminhar até chefePos; ao pisar na câmara ele aparece e entrarCamaraChefe assume.
+      // Objetivos em pausa curta (D.ignora) ainda estão na fila: não antecipa o chefe por causa deles.
+      const emEspera = [...(D.ignora?.values() || [])].some(t => t > agora());
+      if (!best && !D.reproApoioAte && !emEspera && (/chefe/.test(falta()) || chefe || (DUNGEONS[cfg.dungeon]?.objetos && Array.isArray(C.M.chefePos)))) {
+        const ch = chefe, cp = C.M.chefePos || [0, 0];
         const x = ch ? ch.x * C.k : cp[0], y = ch ? ch.y * C.k : cp[1];
         if (caminho(C.M, ab, C.px, C.py, x, y, [])) best = { k: 'chefe', id: 'chefe', t: 'chefe', x, y };
       }
@@ -11652,7 +12536,8 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     if (RT) {
       est.ligado = RT.canAct('dungeon');
       // Pausado (você, CAPTCHA): ao retomar, a vigia e o limite da partida recomeçam do zero.
-      if (!est.ligado) { if (D) { D.ultPos = null; D.controle = null; D.entrouT = agora(); } segura([]); return; }
+      // Também zera as falhas de entrada: depois de um FIM manual, ligar de novo recupera as 4 tentativas.
+      if (!est.ligado) { if (D) { D.ultPos = null; D.controle = null; D.entrouT = agora(); } segura([]); errosSeguidos = 0; return; }
       if (!naDungeon() && (!RT.prepararColeta() || !RT.prepararModo())) { est.ligado = false; return; }
       if (!est.inicio) { est.inicio = agora(); salvaEst(); }
       if (!naDungeon() && !ocupado && RT.manutencao()) return;
@@ -11709,7 +12594,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
       if (semChaves) ntfy('ARC: acabaram as chaves', 'Chefes + Dungeon: ' + est.ok + ' Dungeons concluídas hoje. Seguindo só nos chefes globais.', 'key');
       return;
     }
-    est.ligado = false; salvaEst(); segura([]); fase = 'parado';
+    est.ligado = false; salvaEst(); segura([]); fase = 'parado'; errosSeguidos = 0;
     if (RT) RT.pausar(motivo);
     const nome = (listaDgs()[cfg.dungeon] || {}).nome || cfg.dungeon; const f = podeForjar();
     const msg = motivo + '\n' + nome + ': ' + est.ok + ' concluídas, ' + est.falhas + ' incompletas.' + (f.e >= 0 ? '\nMochila: ' + f.e + '/6 essências, ' + f.r + '/1 receita (abra as Caixas da Dungeon para contar).' : '');
@@ -11848,8 +12733,10 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     const ESTADOS_ATIVOS = ['rodando', 'captcha_detectado', 'ocr_em_andamento', 'resposta_enviada', 'aguardando_resultado', 'aguardando_novo_captcha', 'cancelando_chefe'];
     const FALHAS_CAPTCHA = ['imagem_indisponivel', 'token_local_ausente', 'desafio_repetido', 'erro_no_servico_ocr',
         'ocr_absteve', 'desafio_mudou', 'erro_ao_enviar_resposta', 'servico_ocr_indisponivel', 'timeout_ocr',
-        'resposta_sem_entrada_observada', 'fechado_sem_entrada_observada', 'imagem_renovada_apos_resposta'];
-    const atrasoRespostaCaptcha = (sortear = Math.random) => 200 + Math.floor(sortear() * 801);
+        'resposta_sem_entrada_observada', 'fechado_sem_entrada_observada', 'imagem_renovada_apos_resposta',
+        'ponte_ahk_indisponivel', 'falha_ponte_captcha'];
+    // ARC 5.6 (hardening): resposta humana leva ~0,7–2,3 s depois de o OCR devolver a leitura.
+    const atrasoRespostaCaptcha = (sortear = Math.random) => 700 + Math.floor(sortear() * 1601);
     const normalizar = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
     const texto = (el) => String(el && (el.innerText || el.textContent) || '').replace(/\s+/g, ' ').trim();
     function visivel(el, doc) {
@@ -11964,7 +12851,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         if (run.pausado) return null;
         if (run.estado === 'cancelando_chefe') return null;
         if (['captcha_detectado', 'ocr_em_andamento', 'resposta_enviada', 'aguardando_resultado', 'aguardando_novo_captcha'].includes(run.estado) && !observacao.captcha) {
-            if (['upar', 'pesca', 'pocoes'].includes(run.atividade)) return 'desafio_concluido';
+            if (['upar', 'pesca', 'pocoes', 'chefesXP', 'globais', 'chefesMineracao', 'chefesPesca', 'evento', 'mapa'].includes(run.atividade)) return 'desafio_concluido';
             if (observacao.arena) return 'entrada_observada';
         }
         // Com o desafio ainda aberto, dá mais tempo para a validação do jogo antes de concluir que a resposta não entrou.
@@ -12188,7 +13075,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         if ((run.tentativasChefe || 0) >= LIMITE_TENTATIVAS_CAPTCHA) { desistirDoChefe('limite_de_tentativas_captcha'); return; }
         if (!challenge) {
             RT?.core.liberarCaptcha?.();
-            if (['upar', 'pesca', 'pocoes'].includes(run.atividade)) return;
+            if (['upar', 'pesca', 'pocoes', 'chefesXP', 'globais', 'chefesMineracao', 'chefesPesca', 'evento', 'mapa'].includes(run.atividade)) return;
             if (!arena && Date.now() - run.transicaoEm >= 3000) desistirDoChefe('desafio_fechado_sem_entrada');
             return;
         }
@@ -12305,7 +13192,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                         falharSolver('ponte_ahk_indisponivel'); return;
                     }
                     const okClique = await A.clique(atual.input);
-                    await new Promise((r) => setTimeout(r, 120));
+                    await new Promise((r) => setTimeout(r, 90 + Math.floor(Math.random() * 180)));
                     const okTipo = okClique ? await A.digitar(leitura.candidate) : false;
                     if (!okTipo || String(atual.input.value || '') !== leitura.candidate) {
                         falharSolver('falha_ponte_captcha'); return;
@@ -12353,6 +13240,13 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         if (RT) Object.assign(RT.core.cfg, cfg);
         else location.reload();
     }
+    // ARC 5.6 (hardening): permite iniciar o automático sem botão.click() sintético
+    // (isTrusted=false, que o acoes_log.js do jogo registra como real:0).
+    try {
+        Object.defineProperty(globalThis, 'arcCaptchaIniciarAuto', {
+            value: () => iniciar(true), configurable: true,
+        });
+    } catch (_) {}
     async function encerrar() {
         if (!run) { mostrar('Nenhuma demonstração iniciada.'); return; }
         const confirmado = await pararBot();
@@ -15426,15 +16320,26 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
               <p id="arc-chefesxp-baixa-vida-resultado"></p>
             </div>
             <div id="arc-chefesxp-janela-op">
-              <div class="sec">Horário dos chefes (Brasília)</div>
-              <p>Faixas gerais: usadas quando não há horário por nome de chefe abaixo. Nelas o bot procura os favoritos; fora delas, só farm, sem abrir a lista. Pode haver várias faixas por dia; todas vazias = chefes o dia todo. Aceita virar a meia-noite (22:00 às 02:00). Digite no formato HH:MM — “2” vira 02:00 e “5:30” vira 05:30.</p>
-              <div id="arc-chefesxp-faixas"></div>
-              <button class="bt sec" id="arc-chefesxp-add-faixa" type="button">Adicionar faixa</button>
-              <div class="sec">Horário por nome do chefe</div>
-              <p>Se houver qualquer chefe aqui, <b>só os assinalados</b> são procurados, cada um dentro das suas faixas: na faixa de um chefe, o bot entra só nos chefes assinalados que estiverem na hora; fora de todas as faixas, só farma sem abrir a lista (as faixas gerais acima não são usadas). Chefes favoritos não listados ficam de fora. Para mais de uma faixa do mesmo chefe, adicione uma linha para cada uma.</p>
-              <div id="arc-chefesxp-boss-lista"></div>
-              <button class="bt sec" id="arc-chefesxp-add-boss" type="button">Adicionar horário por chefe</button>
-              <datalist id="arc-chefesxp-boss-nomes"></datalist>
+              <div class="sec">Agenda dos chefes (Brasília)</div>
+              <label class="lin"><span>Agenda dinâmica de chefes (sortear blocos de tempo)</span><input type="checkbox" id="arc-chefesxp-dinamico"></label>
+              <p>Ligada: o bot sorteia os blocos de chefe do dia e ignora as faixas manuais abaixo (elas ficam cinza). Fora dos blocos, só farma.</p>
+              <label class="lin">Tempo total por dia nos chefes (horas) <input type="number" id="arc-chefesxp-dinamico-horas" min="1" max="15" step="0.5" style="width:70px"></label>
+              <p>Blocos de 1h a 3h (múltiplos de 30 min), sempre separados por pausas de 30 min a 3h. Pode usar meias horas (ex.: 10 ou 10.5); máximo 15h.</p>
+              <label class="lin"><span>Não realizar pela madrugada (100% entre 05:00 e 00:00)</span><input type="checkbox" id="arc-chefesxp-dinamico-sem-madrugada"></label>
+              <label class="lin"><span>Sortear aleatoriamente durante todo o dia</span><input type="checkbox" id="arc-chefesxp-dinamico-aleatorio"></label>
+              <p id="arc-chefesxp-dinamico-regra"></p>
+              <p id="arc-chefesxp-dinamico-resumo"></p>
+              <div id="arc-chefesxp-manual">
+                <div class="sec">Horário dos chefes (manual)</div>
+                <p>Faixas gerais: usadas quando a agenda dinâmica está desligada e não há horário por nome de chefe abaixo. Nelas o bot procura os favoritos; fora delas, só farm, sem abrir a lista. Pode haver várias faixas por dia; todas vazias = chefes o dia todo. Aceita virar a meia-noite (22:00 às 02:00). Digite no formato HH:MM — “2” vira 02:00 e “5:30” vira 05:30.</p>
+                <div id="arc-chefesxp-faixas"></div>
+                <button class="bt sec" id="arc-chefesxp-add-faixa" type="button">Adicionar faixa</button>
+                <div class="sec">Horário por nome do chefe</div>
+                <p>Se houver qualquer chefe aqui, <b>só os assinalados</b> são procurados, cada um dentro das suas faixas: na faixa de um chefe, o bot entra só nos chefes assinalados que estiverem na hora; fora de todas as faixas, só farma sem abrir a lista (as faixas gerais acima não são usadas). Chefes favoritos não listados ficam de fora. Para mais de uma faixa do mesmo chefe, adicione uma linha para cada uma.</p>
+                <div id="arc-chefesxp-boss-lista"></div>
+                <button class="bt sec" id="arc-chefesxp-add-boss" type="button">Adicionar horário por chefe</button>
+                <datalist id="arc-chefesxp-boss-nomes"></datalist>
+              </div>
               <input type="hidden" id="arc-chefesxp-faixas-json" value="[]">
               <input type="hidden" id="arc-chefesxp-boss-json" value="[]">
             </div>
@@ -15445,11 +16350,12 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             <p id="arc-campo-aviso"></p>
             <details><summary>Grupo e combate em campo</summary>
             <label class="lin"><span>Gerenciar grupo no campo</span><input type="checkbox" id="arc-up-grupo"></label>
-            <label class="lin"><span>PT fixa · Caio, VIRUS, 3nvull e Unm4ker</span><input type="checkbox" id="arc-up-ptFixa"></label>
+            <label class="lin"><span>Grupo Fixo (mesma party e servidor, sem expulsar a lista)</span><input type="checkbox" id="arc-up-ptFixa"></label>
+            <label class="lin" id="arc-up-ptFixaNomes-linha"><span>Jogadores do Grupo Fixo</span><input type="text" id="arc-up-ptFixaNomes" placeholder="Caio, VIRUS, 3nvull, Unm4ker" maxlength="240" style="max-width:220px"></label>
             <label class="lin"><span>Convidar jogadores do campo se estiver solo</span><input type="checkbox" id="arc-up-criarGrupo"></label>
-            <label class="lin"><span>Comparar servidores e trocar se compensar</span><input type="checkbox" id="arc-up-trocarServidor"></label>
+            <label class="lin" id="arc-up-trocarServidor-linha"><span>Comparar servidores e trocar se compensar</span><input type="checkbox" id="arc-up-trocarServidor"></label>
             <label class="lin"><span>Modo Combate automático no Nv 50+ (risco de PvP)</span><input type="checkbox" id="arc-up-combateCampo"></label>
-            <p>PT fixa é exclusiva para Caio, VIRUS, 3nvull e Unm4ker: não entra em grupos comuns. No automático, usa o melhor mapa liberado pelo menor nível presente; no fixo, aguarda o nível necessário dos integrantes. O líder remove terceiros após 30 s offline, convoca após 15 s de divergência de mapa e renova o anúncio nativo a cada 10 min enquanto houver vaga. Integrantes fixos nunca são removidos. Em outros personagens, a opção não altera o comportamento.</p>
+            <p><b>Grupo Fixo:</b> inclua os nomes separados por vírgula. Com a opção marcada, o bot fica sempre nessa party e nunca troca de servidor nem expulsa integrantes da lista. Todos farmam no mesmo mapa até o integrante mais fraco da lista ter nível para o próximo mapa; se ele ganhar o nível mas não migrar em 15 min, todos ficam no mapa inferior (mapa comum pelo menor nível). O líder (sempre um nome da lista) anuncia o mapa atual a cada 10–25 min, convida jogadores do mesmo mapa e remove terceiros offline ou em outro servidor após 15 min. Sem Grupo Fixo, procura o grupo com mais jogadores (mesmo em outro servidor), prioriza o mapa com mais integrantes do grupo e revisa a cada 20 min.</p>
             <p>Duas quedas em 5 min suspendem o Combate por 30 min. Desmarcar a automação deixa o controle do PvP com você.</p>
             </details>
           </div>
@@ -15663,9 +16569,17 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         $('arc-min-nivel').value = String(cfg.nivelMaxMinerio || 0);
         $('arc-up-grupo').checked = !!cfg.grupo;
         $('arc-up-ptFixa').checked = !!cfg.ptFixa;
+        if ($('arc-up-ptFixaNomes')) $('arc-up-ptFixaNomes').value = (Array.isArray(cfg.ptFixaNomes) && cfg.ptFixaNomes.length ? cfg.ptFixaNomes : ['Caio', 'VIRUS', '3nvull', 'Unm4ker']).join(', ');
         $('arc-up-criarGrupo').checked = !!cfg.criarGrupo;
         $('arc-up-trocarServidor').checked = !!cfg.trocarServidor;
         $('arc-up-combateCampo').checked = !!cfg.combateCampo;
+        // Grupo Fixo nunca troca de servidor: a opção de comparar/trocar servidor fica cinza e bloqueada.
+        {
+            const troca = $('arc-up-trocarServidor'), linhaTroca = $('arc-up-trocarServidor-linha');
+            const fixo = !!$('arc-up-ptFixa')?.checked;
+            if (troca) troca.disabled = fixo;
+            if (linhaTroca?.style) linhaTroca.style.opacity = fixo ? '.45' : '';
+        }
         if ($('arc-up-evoluirTier')) $('arc-up-evoluirTier').checked = runtime.core?.cfg?.evoluirTier !== false;
         $('arc-chefesxp-baixa-vida').checked = !!runtime.core?.cfg?.entrarBaixaVida;
         // 3.43.36: várias faixas de horário para os chefes e horário próprio por nome de chefe.
@@ -15771,14 +16685,17 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             });
             atualizarHiddenChefe();
         }
-        function coletarFaixasChefe() {
+        function coletarFaixasChefe(ignorarInvalida = false) {
             sincronizarFaixasDoDom();
             const out = [];
             for (const f of faixasChefe) {
                 const brutoIni = (f.inicio || '').trim(), brutoFim = (f.fim || '').trim();
                 if (!brutoIni && !brutoFim) continue;
                 const inicio = horaTexto(brutoIni), fim = horaTexto(brutoFim);
-                if (!horaOk(inicio) || !horaOk(fim)) throw new Error('Preencha início e fim de cada faixa de horário dos chefes no formato HH:MM (ex.: 02:00 às 05:00), ou apague a linha vazia.');
+                if (!horaOk(inicio) || !horaOk(fim)) {
+                    if (ignorarInvalida) continue;
+                    throw new Error('Preencha início e fim de cada faixa de horário dos chefes no formato HH:MM (ex.: 02:00 às 05:00), ou apague a linha vazia.');
+                }
                 out.push({ inicio, fim });
             }
             return out;
@@ -15820,13 +16737,68 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         desenharFaixasChefe();
         desenharBossChefe();
 
+        // 3.43.108: agenda dinâmica de chefes (blocos sorteados por dia).
+        $('arc-chefesxp-dinamico').checked = !!cfg.chefesDinamico;
+        $('arc-chefesxp-dinamico-horas').value = String((cfg.chefesDinamicoMin || 240) / 60);
+        $('arc-chefesxp-dinamico-sem-madrugada').checked = cfg.chefesDinamicoDistribuicao === 'semMadrugada';
+        $('arc-chefesxp-dinamico-aleatorio').checked = cfg.chefesDinamicoDistribuicao === 'aleatorio';
+        function lerDinamico() {
+            const horas = Number(String($('arc-chefesxp-dinamico-horas').value || '').replace(',', '.'));
+            const unidades = Number.isFinite(horas) ? Math.round(horas * 2) : 0;
+            const distribuicao = $('arc-chefesxp-dinamico-aleatorio').checked ? 'aleatorio'
+                : $('arc-chefesxp-dinamico-sem-madrugada').checked ? 'semMadrugada' : 'padrao';
+            return { ativo: !!$('arc-chefesxp-dinamico').checked, horas, unidades, min: unidades * 30, distribuicao };
+        }
+        function textoDuracaoChefe(f) {
+            const [hi, mi] = f.inicio.split(':').map(Number), [hf, mf] = f.fim.split(':').map(Number);
+            let ini = hi * 60 + mi, fim = hf * 60 + mf;
+            if (fim <= ini) fim += 1440;
+            const total = fim - ini, h = Math.floor(total / 60), m = total % 60;
+            return (h ? h + 'h' : '') + (m ? (h ? ' ' : '') + m + 'min' : (h ? '' : '0min'));
+        }
+        function atualizarDinamico() {
+            const d = lerDinamico();
+            const sem = $('arc-chefesxp-dinamico-sem-madrugada'), ale = $('arc-chefesxp-dinamico-aleatorio');
+            sem.disabled = ale.checked;
+            ale.disabled = sem.checked;
+            for (const el of [sem, ale]) {
+                el.style.opacity = el.disabled ? '.45' : '';
+                el.style.cursor = el.disabled ? 'not-allowed' : '';
+            }
+            $('arc-chefesxp-dinamico-regra').textContent = ale.checked
+                ? 'Sorteio livre: os blocos podem cair em qualquer horário do dia.'
+                : sem.checked
+                    ? '100% dos chefes entre 05:00 e 00:00; nenhum bloco na madrugada.'
+                    : 'Padrão: 70% do tempo entre 05:00 e 00:00 e 30% na madrugada (00:00–05:00).';
+            const manual = $('arc-chefesxp-manual');
+            manual.style.opacity = d.ativo ? '.45' : '';
+            manual.style.pointerEvents = d.ativo ? 'none' : '';
+            if (manual.setAttribute) manual.setAttribute('aria-disabled', d.ativo ? 'true' : 'false');
+            if (manual.querySelectorAll) {
+                for (const el of manual.querySelectorAll('input, button')) el.disabled = d.ativo;
+            }
+            const resumo = $('arc-chefesxp-dinamico-resumo');
+            if (!d.ativo) { resumo.textContent = ''; return; }
+            if (!(d.horas >= 1 && d.horas <= 15) || Math.abs(d.horas * 2 - d.unidades) > 1e-9) {
+                resumo.textContent = 'Informe um total entre 1 e 15 horas, em múltiplos de 30 min (ex.: 10 ou 10.5).';
+                return;
+            }
+            try {
+                const faixas = runtime.gerarFaixasChefesDinamicas?.({ chefesDinamico: true, chefesDinamicoMin: d.min, chefesDinamicoDistribuicao: d.distribuicao }, new Date()) || [];
+                resumo.textContent = faixas.length
+                    ? 'Hoje: ' + faixas.map(f => f.inicio + '–' + f.fim + ' (' + textoDuracaoChefe(f) + ')').join(' · ')
+                    : '';
+            } catch (_) { resumo.textContent = ''; }
+        }
+        atualizarDinamico();
+
         const descricoes = {
             mineracao: 'Menu → Profissões → Minas Profundas. Varre as regiões compatíveis do 1º andar. Confere nível, XP e durabilidade. Conserto opcional com Osric e troca de servidor após examinar a região.',
             pepita: 'Minera para ganhar pepitas de ouro (8, 11, 14 ou 25 mil cada). Fica na entrada da mina, perto do Osric, minerando só o Ferro Nv 1 da tela: é a jazida mais rápida, e cada jazida terminada é uma chance de pepita. Quando o Ferro da tela acaba, troca de servidor e recomeça, em loop. Conta as pepitas do dia pelo ouro que entra na carteira, prioriza a pepita que nasce no chão e desliga o bot ao completar as 10 pepitas do dia (limite do jogo), com aviso no celular. Sem ouro para consertar a picareta, pesca se houver mais de 100 minhocas e volta a minerar quando elas acabam; sem minhocas, ou ainda sem ouro depois, desliga e avisa no celular. A contagem volta a zero à meia-noite de Brasília. Mesmas opções de conserto, servidor e nível da Mineração.',
             chefesMineracao: 'Memoriza o horário de cada favorito e interrompe a mineração 10 s antes do próximo. Varre a mina até 185,116. Só troca de servidor se faltar mais de 1 minuto para o próximo favorito. Eventos aleatórios e horários desconhecidos recebem nova consulta. Uma falha suspende somente a mineração e continua buscando chefes; a mineração tenta de novo após 10 min. Usa a mesma build nas duas atividades e não distribui pontos.',
             chefesDungeon: 'Confere os chefes favoritos. Se algum estiver vivo ou nascer em até 3 min, espera e entra. Se não, faz uma Dungeon inteira da lista abaixo e, ao sair, confere os favoritos de novo. Sem chaves, fica só nos chefes globais até o dia seguinte. A build vale para chefes e Dungeon.',
             chefesPesca: 'Prioriza os favoritos. Pesca nas folgas com a build deste modo e para 10 s antes do próximo chefe. Ao acabar a isca, segue só nos chefes. Início e fim pelo ntfy se os avisos estiverem ligados.',
-            chefesXP: 'Prioriza os chefes globais favoritos dentro das faixas de horário escolhidas (e do horário por nome de chefe, se houver). Na espera, usa o mesmo motor de Upar: mapa automático ou fixo, progressão, grupo e spots. No farm, skills e poções ficam só com o Automático do jogo (F); na luta com chefe, o bot usa skills, buffs e poções. Distribui pontos pelo plano do Upar na mesma build, fora da luta com o chefe.',
+            chefesXP: 'Prioriza os chefes globais favoritos dentro das faixas de horário escolhidas (e do horário por nome de chefe, se houver) ou dos blocos sorteados pela agenda dinâmica. Na espera, usa o mesmo motor de Upar: mapa automático ou fixo, progressão, grupo e spots. No farm, skills e poções ficam só com o Automático do jogo (F); na luta com chefe, o bot usa skills, buffs e poções. Distribui pontos pelo plano do Upar na mesma build, fora da luta com o chefe.',
             globais: 'Entra nos favoritos dos chefes globais, com o fluxo já existente.',
             sobrevivencia: 'Usa poções e, se ativados, compra no Magnus e choca ovos na Fox. Ative Tomar poções em Funções e defina os limites em Ajustes → Poções. Zero desativa o recurso. O automático do jogo continua sob seu controle.',
             upar: 'Caça e troca de mapa pelo nível. No farm, skills e poções ficam só com o Automático do jogo (F): ajuste as poções no Robô do jogo. Em chefe de mapa, o bot usa os atalhos de Ajustes. Mantém a build salva e tenta minerar jazidas visíveis de nível compatível com vida ≥ 85%.',
@@ -15873,9 +16845,27 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         pagina.addEventListener('change', e => { if (e.target.id === 'arc-modo-escolha') atualizarEscolha();
             if (e.target.id === 'arc-modo-dg') desenharModelo();
             if(e.target.id==='arc-campo-modo'||e.target.id==='arc-campo-fixo'){guardarCampo();mostrarCampo($('arc-modo-escolha').value);}
-            if(e.target.id==='arc-up-ptFixa'&&e.target.checked)$('arc-up-grupo').checked=true;
+            if(e.target.id==='arc-up-ptFixa'&&e.target.checked){
+                $('arc-up-grupo').checked=true;
+                const nomes=$('arc-up-ptFixaNomes');
+                if(nomes&&!nomes.value.trim())nomes.value='Caio, VIRUS, 3nvull, Unm4ker';
+            }
             if(e.target.id==='arc-up-grupo'&&!e.target.checked)$('arc-up-ptFixa').checked=false;
-            if(e.target.id==='arc-modo-build'&&['upar','chefesXP'].includes($('arc-modo-escolha').value))preencherPontos(); });
+            if(e.target.id==='arc-up-ptFixa'||e.target.id==='arc-up-grupo'){
+                const troca=$('arc-up-trocarServidor'),linha=$('arc-up-trocarServidor-linha');
+                const fixo=!!$('arc-up-ptFixa')?.checked;
+                if(troca)troca.disabled=fixo;
+                if(linha?.style)linha.style.opacity=fixo?'.45':'';
+            }
+            if(e.target.id==='arc-modo-build'&&['upar','chefesXP'].includes($('arc-modo-escolha').value))preencherPontos();
+            const dinId = ['arc-chefesxp-dinamico','arc-chefesxp-dinamico-horas','arc-chefesxp-dinamico-sem-madrugada','arc-chefesxp-dinamico-aleatorio'];
+            if (dinId.includes(e.target.id)) {
+                if (e.target.id === 'arc-chefesxp-dinamico-sem-madrugada' && e.target.checked) $('arc-chefesxp-dinamico-aleatorio').checked = false;
+                if (e.target.id === 'arc-chefesxp-dinamico-aleatorio' && e.target.checked) $('arc-chefesxp-dinamico-sem-madrugada').checked = false;
+                atualizarDinamico();
+            }
+        });
+        pagina.addEventListener('input', e => { if (e.target.id === 'arc-chefesxp-dinamico-horas') atualizarDinamico(); });
         $('arc-up-evoluirTier')?.addEventListener('change', e => {
             const c = runtime.core?.cfg;
             if (!c) return;
@@ -15918,8 +16908,15 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                 const nivel = runtime.motores.mapa?.nivel() || 0;
                 if ($('arc-modo-escolha').value === 'mapa' && mapa && !mapas.some(m => m[0] === mapa && m[2] <= nivel)) throw new Error('Esse mapa exige um nível maior.');
                 if (campos[modo]?.modo === 'fixo' && !mapas.some(m => m[0] === campos[modo].mapa && m[2] <= nivel)) throw new Error('Escolha um mapa fixo válido e liberado para o nível do personagem.');
+                const dim = lerDinamico();
+                if (modo === 'chefesXP' && dim.ativo && (!(dim.horas >= 1 && dim.horas <= 15) || Math.abs(dim.horas * 2 - dim.unidades) > 1e-9)) {
+                    throw new Error('Informe o tempo total diário de chefes entre 1 e 15 horas, em múltiplos de 30 min (ex.: 10 ou 10.5).');
+                }
                 let faixasNovas = null, bossNovos = null;
-                if (modo === 'chefesXP') { faixasNovas = coletarFaixasChefe(); bossNovos = coletarBossChefe(); }
+                if (modo === 'chefesXP') {
+                    faixasNovas = coletarFaixasChefe(dim.ativo);
+                    bossNovos = dim.ativo ? (cfg.chefesPorBoss || []) : coletarBossChefe();
+                }
                 runtime.core.cfg.entrarBaixaVida = $('arc-chefesxp-baixa-vida').checked;
                 if ($('arc-up-evoluirTier')) runtime.core.cfg.evoluirTier = $('arc-up-evoluirTier').checked;
                 runtime.core.salvarConfig?.();
@@ -15929,6 +16926,18 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                     campos,
                     grupo: $('arc-up-grupo').checked,
                     ptFixa: $('arc-up-ptFixa').checked,
+                    ptFixaNomes: (() => {
+                        const el = $('arc-up-ptFixaNomes');
+                        if (!el) return Array.isArray(cfg.ptFixaNomes) && cfg.ptFixaNomes.length ? cfg.ptFixaNomes : ['Caio', 'VIRUS', '3nvull', 'Unm4ker'];
+                        const vistos = new Set(), nomes = [];
+                        for (const item of String(el.value || '').split(/[,;\n]+/)) {
+                            const nome = item.trim().slice(0, 24), chave = nome.toLowerCase();
+                            if (!nome || vistos.has(chave)) continue;
+                            vistos.add(chave); nomes.push(nome);
+                            if (nomes.length >= 16) break;
+                        }
+                        return nomes;
+                    })(),
                     criarGrupo: $('arc-up-criarGrupo').checked,
                     trocarServidor: $('arc-up-trocarServidor').checked,
                     combateCampo: $('arc-up-combateCampo').checked,
@@ -15938,6 +16947,8 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                     ...(modo === 'chefesXP' ? {
                         chefesFaixas: faixasNovas, chefesPorBoss: bossNovos,
                         chefesInicio: faixasNovas[0]?.inicio || '', chefesFim: faixasNovas[0]?.fim || '',
+                        chefesDinamico: dim.ativo, chefesDinamicoMin: dim.unidades * 30,
+                        chefesDinamicoDistribuicao: dim.distribuicao,
                     } : {}),
                     agendaAtiva: $('arc-agenda-ativa').checked,
                     agendaInicio: $('arc-agenda-inicio').value, agendaFim: $('arc-agenda-fim').value,
@@ -16056,12 +17067,21 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.43.106';
+    const VERSAO = '3.43.132';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',
         'Exportar JSON', 'Exportar imagem', 'Restaurar configuração anterior',
     ]);
+    try { localStorage.setItem('vtVersaoLive', VERSAO); } catch (_) {}
+    // 3.43.124: o bot lê textos em português (Nv, Pts. rest., mapas); se o jogo abrir em outro
+    // idioma (ex.: tela de seleção de servidor em inglês), força pt e recarrega uma única vez.
+    try {
+        if ((localStorage.getItem('arc_lang_jogo') || 'pt') !== 'pt') {
+            localStorage.setItem('arc_lang_jogo', 'pt');
+            setTimeout(() => { try { location.reload(); } catch (_) {} }, 600);
+        }
+    } catch (_) {}
 
     function atualizarSaude(doc, pronto, mensagem) {
         const el = doc.querySelector('#arc-ocr-saude-valor');
@@ -16205,6 +17225,8 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         };
         const numero = (el) => Number(el.value);
         const marcado = (el) => el.checked;
+        const nomesFixa = (v) => (Array.isArray(v) ? v : String(v || '').split(/[,;\n]+/))
+            .map(s => String(s || '').trim().toLowerCase()).filter(Boolean).join('|');
         const alvo = doc.querySelector('#arc-modo-alvo')?.value;
         const mapa = alvo === 'fixo' ? doc.querySelector('#arc-modo-fixo')?.value || '' : '';
         const campo = cfg.campos?.[selecionado] || {modo:'automatico',mapa:''};
@@ -16220,11 +17242,20 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             for (const f of (b.faixas || [])) bossCfg.push({ nome: b.nome, inicio: f.inicio, fim: f.fim });
         const elFaixas = doc.querySelector('#arc-chefesxp-faixas-json');
         const elBoss = doc.querySelector('#arc-chefesxp-boss-json');
+        const elDinHoras = doc.querySelector('#arc-chefesxp-dinamico-horas');
+        const dinHoras = (() => {
+            if (!elDinHoras) return null;
+            const n = Math.round(Number(String(elDinHoras.value || '').replace(',', '.')) * 2);
+            return Number.isFinite(n) ? n * 30 : null;
+        })();
+        const dinDist = ['padrao', 'semMadrugada', 'aleatorio'].includes(cfg.chefesDinamicoDistribuicao)
+            ? cfg.chefesDinamicoDistribuicao : 'padrao';
         const pendente = selecionado !== cfg.modo || (selecionado === 'mapa' && mapa !== (cfg.mapa || ''))
             || (usaCampo && (mudou('arc-campo-modo',campo.modo) || (campoFixo && mudou('arc-campo-fixo',campo.mapa))))
             || (usaCampo && !doc.querySelector('#arc-farm-plano')?.disabled && mudou('arc-farm-plano', cfg.presetFarm))
             || (usaCampo && (mudou('arc-up-grupo', !!cfg.grupo, marcado)
                 || mudou('arc-up-ptFixa', !!cfg.ptFixa, marcado)
+                || mudou('arc-up-ptFixaNomes', nomesFixa(cfg.ptFixaNomes), el => nomesFixa(el.value))
                 || mudou('arc-up-criarGrupo', !!cfg.criarGrupo, marcado)
                 || mudou('arc-up-trocarServidor', !!cfg.trocarServidor, marcado)
                 || mudou('arc-up-combateCampo', !!cfg.combateCampo, marcado)))
@@ -16232,7 +17263,11 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                 || mudou('arc-reparo', !!cfg.consertarPicareta, marcado)))
             || (selecionado === 'chefesXP' && mudou('arc-chefesxp-baixa-vida', !!runtime.core?.cfg?.entrarBaixaVida, marcado))
             || (selecionado === 'chefesXP' && (
-                (elFaixas ? ((elFaixas.value || '') !== JSON.stringify(faixasCfg))
+                mudou('arc-chefesxp-dinamico', !!cfg.chefesDinamico, marcado)
+                || (elDinHoras && dinHoras !== (cfg.chefesDinamicoMin || 240))
+                || mudou('arc-chefesxp-dinamico-sem-madrugada', dinDist === 'semMadrugada', marcado)
+                || mudou('arc-chefesxp-dinamico-aleatorio', dinDist === 'aleatorio', marcado)
+                || (elFaixas ? ((elFaixas.value || '') !== JSON.stringify(faixasCfg))
                           : (mudou('arc-chefesxp-inicio', cfg.chefesInicio || '') || mudou('arc-chefesxp-fim', cfg.chefesFim || '')))
                 || (elBoss ? ((elBoss.value || '') !== JSON.stringify(bossCfg)) : false)))
             || mudou('arc-min-ferro', !!cfg.comprarFerro, marcado)
@@ -16269,7 +17304,13 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         if (run && estadosAtivos.includes(run.estado)) return false;
         const botao = [...doc.querySelectorAll('#arc-captcha-unificado button')].find((el) => el.textContent === 'Iniciar automático');
         if (!botao) return false;
-        VTAHK.clique(botao);
+        // O botão fica oculto na aba CAPTCHA (display:none); sem retângulo, o clique físico do AHK
+        // não acontecia e a sessão automática continuava encerrada. Chama o início direto para
+        // não gerar click sintético (isTrusted=false = real:0 no acoes_log.js do jogo).
+        const iniciarDireto = globalThis.arcCaptchaIniciarAuto;
+        if (typeof iniciarDireto === 'function') iniciarDireto();
+        else if (typeof botao.click === 'function') botao.click();
+        else VTAHK.clique(botao);
         return true;
     }
 

@@ -2060,10 +2060,23 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
     function janelaDoFarm(rt) {
         return pontoEmCampoUp(rt) || (rt.canAct('chefesXP') && !rt.emEncontro());
     }
+    let ultimoHabDiag = '';
     function podeDistribuir(rt, modo = rt.config.presetFarm) {
-        return ['farm','skills','joias','pvp'].includes(modo) && rt.config.presetFarm === modo &&
-            campoDePontos(rt) && rt.buildNecessaria() === slot(modo) && rt.core.buildAtiva() === slot(modo) &&
-            !rt.core.bloqueado();
+        const diag = {
+            modo, presetFarm: rt.config.presetFarm,
+            lista: ['farm','skills','joias','pvp'].includes(modo),
+            campo: campoDePontos(rt), atividade: rt.atividadeAtual?.(),
+            canActUp: rt.canAct?.('upar'), emEncontro: rt.emEncontro?.(),
+            buildNec: rt.buildNecessaria?.(), buildAtiva: rt.core?.buildAtiva?.(),
+            bloqueado: rt.core?.bloqueado?.(),
+        };
+        const ok = diag.lista && diag.presetFarm === modo && diag.campo &&
+            diag.buildNec === slot(modo) && diag.buildAtiva === slot(modo) && !diag.bloqueado;
+        try {
+            const s = JSON.stringify({ ok, ...diag });
+            if (s !== ultimoHabDiag) { ultimoHabDiag = s; localStorage.setItem('vtHabDiag', s); }
+        } catch (_) {}
+        return ok;
     }
     function autorizado(rt,modo,t,abas,build){
         return podeDistribuir(rt,modo)&&build===String(slot(modo)-1)&&
@@ -2147,7 +2160,10 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
         const cl=classeFarm(),nv=nivel(),pl=planos[cl];
         const permitido=()=>podeDistribuir(rt,modo)&&classeFarm()===cl&&nivel()===nv&&(fichaFarm()?.buildsOf?.()?.ativo??b-1)===b-1;
         const base=()=>permitido()&&!visivel(q('#cfmBox'));
-        if(!Object.hasOwn(planos,cl)||!pl||!nv||!base()||visivel(q('#rhbOverlay'))||visivel(q('#ricOverlay')))return false;
+        if(!Object.hasOwn(planos,cl)||!pl||!nv||!base()||visivel(q('#rhbOverlay'))||visivel(q('#ricOverlay'))){
+            try{localStorage.setItem('vtHabExec',JSON.stringify({bloqueio:'guard',cl,nv,pl:!!pl,base:base(),rhb:visivel(q('#rhbOverlay')),ric:visivel(q('#ricOverlay'))}));}catch(_){}
+            return false;
+        }
         const aplicou=modo==='farm'&&await atributosFarm(params,base);
         const attr=q('.rav-t[data-k="attr"]'),skill=q('.rav-t[data-k="skill"]');
         if(!base()||!visivel(skill)||visivel(q('#ricOverlay')))return aplicou;

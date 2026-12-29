@@ -236,15 +236,26 @@
               <p id="arc-chefesxp-baixa-vida-resultado"></p>
             </div>
             <div id="arc-chefesxp-janela-op">
-              <div class="sec">Horário dos chefes (Brasília)</div>
-              <p>Faixas gerais: usadas quando não há horário por nome de chefe abaixo. Nelas o bot procura os favoritos; fora delas, só farm, sem abrir a lista. Pode haver várias faixas por dia; todas vazias = chefes o dia todo. Aceita virar a meia-noite (22:00 às 02:00). Digite no formato HH:MM — “2” vira 02:00 e “5:30” vira 05:30.</p>
-              <div id="arc-chefesxp-faixas"></div>
-              <button class="bt sec" id="arc-chefesxp-add-faixa" type="button">Adicionar faixa</button>
-              <div class="sec">Horário por nome do chefe</div>
-              <p>Se houver qualquer chefe aqui, <b>só os assinalados</b> são procurados, cada um dentro das suas faixas: na faixa de um chefe, o bot entra só nos chefes assinalados que estiverem na hora; fora de todas as faixas, só farma sem abrir a lista (as faixas gerais acima não são usadas). Chefes favoritos não listados ficam de fora. Para mais de uma faixa do mesmo chefe, adicione uma linha para cada uma.</p>
-              <div id="arc-chefesxp-boss-lista"></div>
-              <button class="bt sec" id="arc-chefesxp-add-boss" type="button">Adicionar horário por chefe</button>
-              <datalist id="arc-chefesxp-boss-nomes"></datalist>
+              <div class="sec">Agenda dos chefes (Brasília)</div>
+              <label class="lin"><span>Agenda dinâmica de chefes (sortear blocos de tempo)</span><input type="checkbox" id="arc-chefesxp-dinamico"></label>
+              <p>Ligada: o bot sorteia os blocos de chefe do dia e ignora as faixas manuais abaixo (elas ficam cinza). Fora dos blocos, só farma.</p>
+              <label class="lin">Tempo total por dia nos chefes (horas) <input type="number" id="arc-chefesxp-dinamico-horas" min="1" max="15" step="0.5" style="width:70px"></label>
+              <p>Blocos de 1h a 3h (múltiplos de 30 min), sempre separados por pausas de 30 min a 3h. Pode usar meias horas (ex.: 10 ou 10.5); máximo 15h.</p>
+              <label class="lin"><span>Não realizar pela madrugada (100% entre 05:00 e 00:00)</span><input type="checkbox" id="arc-chefesxp-dinamico-sem-madrugada"></label>
+              <label class="lin"><span>Sortear aleatoriamente durante todo o dia</span><input type="checkbox" id="arc-chefesxp-dinamico-aleatorio"></label>
+              <p id="arc-chefesxp-dinamico-regra"></p>
+              <p id="arc-chefesxp-dinamico-resumo"></p>
+              <div id="arc-chefesxp-manual">
+                <div class="sec">Horário dos chefes (manual)</div>
+                <p>Faixas gerais: usadas quando a agenda dinâmica está desligada e não há horário por nome de chefe abaixo. Nelas o bot procura os favoritos; fora delas, só farm, sem abrir a lista. Pode haver várias faixas por dia; todas vazias = chefes o dia todo. Aceita virar a meia-noite (22:00 às 02:00). Digite no formato HH:MM — “2” vira 02:00 e “5:30” vira 05:30.</p>
+                <div id="arc-chefesxp-faixas"></div>
+                <button class="bt sec" id="arc-chefesxp-add-faixa" type="button">Adicionar faixa</button>
+                <div class="sec">Horário por nome do chefe</div>
+                <p>Se houver qualquer chefe aqui, <b>só os assinalados</b> são procurados, cada um dentro das suas faixas: na faixa de um chefe, o bot entra só nos chefes assinalados que estiverem na hora; fora de todas as faixas, só farma sem abrir a lista (as faixas gerais acima não são usadas). Chefes favoritos não listados ficam de fora. Para mais de uma faixa do mesmo chefe, adicione uma linha para cada uma.</p>
+                <div id="arc-chefesxp-boss-lista"></div>
+                <button class="bt sec" id="arc-chefesxp-add-boss" type="button">Adicionar horário por chefe</button>
+                <datalist id="arc-chefesxp-boss-nomes"></datalist>
+              </div>
               <input type="hidden" id="arc-chefesxp-faixas-json" value="[]">
               <input type="hidden" id="arc-chefesxp-boss-json" value="[]">
             </div>
@@ -255,11 +266,12 @@
             <p id="arc-campo-aviso"></p>
             <details><summary>Grupo e combate em campo</summary>
             <label class="lin"><span>Gerenciar grupo no campo</span><input type="checkbox" id="arc-up-grupo"></label>
-            <label class="lin"><span>PT fixa · Caio, VIRUS, 3nvull e Unm4ker</span><input type="checkbox" id="arc-up-ptFixa"></label>
+            <label class="lin"><span>Grupo Fixo (mesma party e servidor, sem expulsar a lista)</span><input type="checkbox" id="arc-up-ptFixa"></label>
+            <label class="lin" id="arc-up-ptFixaNomes-linha"><span>Jogadores do Grupo Fixo</span><input type="text" id="arc-up-ptFixaNomes" placeholder="Caio, VIRUS, 3nvull, Unm4ker" maxlength="240" style="max-width:220px"></label>
             <label class="lin"><span>Convidar jogadores do campo se estiver solo</span><input type="checkbox" id="arc-up-criarGrupo"></label>
-            <label class="lin"><span>Comparar servidores e trocar se compensar</span><input type="checkbox" id="arc-up-trocarServidor"></label>
+            <label class="lin" id="arc-up-trocarServidor-linha"><span>Comparar servidores e trocar se compensar</span><input type="checkbox" id="arc-up-trocarServidor"></label>
             <label class="lin"><span>Modo Combate automático no Nv 50+ (risco de PvP)</span><input type="checkbox" id="arc-up-combateCampo"></label>
-            <p>PT fixa é exclusiva para Caio, VIRUS, 3nvull e Unm4ker: não entra em grupos comuns. No automático, usa o melhor mapa liberado pelo menor nível presente; no fixo, aguarda o nível necessário dos integrantes. O líder remove terceiros após 30 s offline, convoca após 15 s de divergência de mapa e renova o anúncio nativo a cada 10 min enquanto houver vaga. Integrantes fixos nunca são removidos. Em outros personagens, a opção não altera o comportamento.</p>
+            <p><b>Grupo Fixo:</b> inclua os nomes separados por vírgula. Com a opção marcada, o bot fica sempre nessa party e nunca troca de servidor nem expulsa integrantes da lista. Todos farmam no mesmo mapa até o integrante mais fraco da lista ter nível para o próximo mapa; se ele ganhar o nível mas não migrar em 15 min, todos ficam no mapa inferior (mapa comum pelo menor nível). O líder (sempre um nome da lista) anuncia o mapa atual a cada 10–25 min, convida jogadores do mesmo mapa e remove terceiros offline ou em outro servidor após 15 min. Sem Grupo Fixo, procura o grupo com mais jogadores (mesmo em outro servidor), prioriza o mapa com mais integrantes do grupo e revisa a cada 20 min.</p>
             <p>Duas quedas em 5 min suspendem o Combate por 30 min. Desmarcar a automação deixa o controle do PvP com você.</p>
             </details>
           </div>
@@ -473,9 +485,17 @@
         $('arc-min-nivel').value = String(cfg.nivelMaxMinerio || 0);
         $('arc-up-grupo').checked = !!cfg.grupo;
         $('arc-up-ptFixa').checked = !!cfg.ptFixa;
+        if ($('arc-up-ptFixaNomes')) $('arc-up-ptFixaNomes').value = (Array.isArray(cfg.ptFixaNomes) && cfg.ptFixaNomes.length ? cfg.ptFixaNomes : ['Caio', 'VIRUS', '3nvull', 'Unm4ker']).join(', ');
         $('arc-up-criarGrupo').checked = !!cfg.criarGrupo;
         $('arc-up-trocarServidor').checked = !!cfg.trocarServidor;
         $('arc-up-combateCampo').checked = !!cfg.combateCampo;
+        // Grupo Fixo nunca troca de servidor: a opção de comparar/trocar servidor fica cinza e bloqueada.
+        {
+            const troca = $('arc-up-trocarServidor'), linhaTroca = $('arc-up-trocarServidor-linha');
+            const fixo = !!$('arc-up-ptFixa')?.checked;
+            if (troca) troca.disabled = fixo;
+            if (linhaTroca?.style) linhaTroca.style.opacity = fixo ? '.45' : '';
+        }
         if ($('arc-up-evoluirTier')) $('arc-up-evoluirTier').checked = runtime.core?.cfg?.evoluirTier !== false;
         $('arc-chefesxp-baixa-vida').checked = !!runtime.core?.cfg?.entrarBaixaVida;
         // 3.43.36: várias faixas de horário para os chefes e horário próprio por nome de chefe.
@@ -581,14 +601,17 @@
             });
             atualizarHiddenChefe();
         }
-        function coletarFaixasChefe() {
+        function coletarFaixasChefe(ignorarInvalida = false) {
             sincronizarFaixasDoDom();
             const out = [];
             for (const f of faixasChefe) {
                 const brutoIni = (f.inicio || '').trim(), brutoFim = (f.fim || '').trim();
                 if (!brutoIni && !brutoFim) continue;
                 const inicio = horaTexto(brutoIni), fim = horaTexto(brutoFim);
-                if (!horaOk(inicio) || !horaOk(fim)) throw new Error('Preencha início e fim de cada faixa de horário dos chefes no formato HH:MM (ex.: 02:00 às 05:00), ou apague a linha vazia.');
+                if (!horaOk(inicio) || !horaOk(fim)) {
+                    if (ignorarInvalida) continue;
+                    throw new Error('Preencha início e fim de cada faixa de horário dos chefes no formato HH:MM (ex.: 02:00 às 05:00), ou apague a linha vazia.');
+                }
                 out.push({ inicio, fim });
             }
             return out;
@@ -630,13 +653,68 @@
         desenharFaixasChefe();
         desenharBossChefe();
 
+        // 3.43.108: agenda dinâmica de chefes (blocos sorteados por dia).
+        $('arc-chefesxp-dinamico').checked = !!cfg.chefesDinamico;
+        $('arc-chefesxp-dinamico-horas').value = String((cfg.chefesDinamicoMin || 240) / 60);
+        $('arc-chefesxp-dinamico-sem-madrugada').checked = cfg.chefesDinamicoDistribuicao === 'semMadrugada';
+        $('arc-chefesxp-dinamico-aleatorio').checked = cfg.chefesDinamicoDistribuicao === 'aleatorio';
+        function lerDinamico() {
+            const horas = Number(String($('arc-chefesxp-dinamico-horas').value || '').replace(',', '.'));
+            const unidades = Number.isFinite(horas) ? Math.round(horas * 2) : 0;
+            const distribuicao = $('arc-chefesxp-dinamico-aleatorio').checked ? 'aleatorio'
+                : $('arc-chefesxp-dinamico-sem-madrugada').checked ? 'semMadrugada' : 'padrao';
+            return { ativo: !!$('arc-chefesxp-dinamico').checked, horas, unidades, min: unidades * 30, distribuicao };
+        }
+        function textoDuracaoChefe(f) {
+            const [hi, mi] = f.inicio.split(':').map(Number), [hf, mf] = f.fim.split(':').map(Number);
+            let ini = hi * 60 + mi, fim = hf * 60 + mf;
+            if (fim <= ini) fim += 1440;
+            const total = fim - ini, h = Math.floor(total / 60), m = total % 60;
+            return (h ? h + 'h' : '') + (m ? (h ? ' ' : '') + m + 'min' : (h ? '' : '0min'));
+        }
+        function atualizarDinamico() {
+            const d = lerDinamico();
+            const sem = $('arc-chefesxp-dinamico-sem-madrugada'), ale = $('arc-chefesxp-dinamico-aleatorio');
+            sem.disabled = ale.checked;
+            ale.disabled = sem.checked;
+            for (const el of [sem, ale]) {
+                el.style.opacity = el.disabled ? '.45' : '';
+                el.style.cursor = el.disabled ? 'not-allowed' : '';
+            }
+            $('arc-chefesxp-dinamico-regra').textContent = ale.checked
+                ? 'Sorteio livre: os blocos podem cair em qualquer horário do dia.'
+                : sem.checked
+                    ? '100% dos chefes entre 05:00 e 00:00; nenhum bloco na madrugada.'
+                    : 'Padrão: 70% do tempo entre 05:00 e 00:00 e 30% na madrugada (00:00–05:00).';
+            const manual = $('arc-chefesxp-manual');
+            manual.style.opacity = d.ativo ? '.45' : '';
+            manual.style.pointerEvents = d.ativo ? 'none' : '';
+            if (manual.setAttribute) manual.setAttribute('aria-disabled', d.ativo ? 'true' : 'false');
+            if (manual.querySelectorAll) {
+                for (const el of manual.querySelectorAll('input, button')) el.disabled = d.ativo;
+            }
+            const resumo = $('arc-chefesxp-dinamico-resumo');
+            if (!d.ativo) { resumo.textContent = ''; return; }
+            if (!(d.horas >= 1 && d.horas <= 15) || Math.abs(d.horas * 2 - d.unidades) > 1e-9) {
+                resumo.textContent = 'Informe um total entre 1 e 15 horas, em múltiplos de 30 min (ex.: 10 ou 10.5).';
+                return;
+            }
+            try {
+                const faixas = runtime.gerarFaixasChefesDinamicas?.({ chefesDinamico: true, chefesDinamicoMin: d.min, chefesDinamicoDistribuicao: d.distribuicao }, new Date()) || [];
+                resumo.textContent = faixas.length
+                    ? 'Hoje: ' + faixas.map(f => f.inicio + '–' + f.fim + ' (' + textoDuracaoChefe(f) + ')').join(' · ')
+                    : '';
+            } catch (_) { resumo.textContent = ''; }
+        }
+        atualizarDinamico();
+
         const descricoes = {
             mineracao: 'Menu → Profissões → Minas Profundas. Varre as regiões compatíveis do 1º andar. Confere nível, XP e durabilidade. Conserto opcional com Osric e troca de servidor após examinar a região.',
             pepita: 'Minera para ganhar pepitas de ouro (8, 11, 14 ou 25 mil cada). Fica na entrada da mina, perto do Osric, minerando só o Ferro Nv 1 da tela: é a jazida mais rápida, e cada jazida terminada é uma chance de pepita. Quando o Ferro da tela acaba, troca de servidor e recomeça, em loop. Conta as pepitas do dia pelo ouro que entra na carteira, prioriza a pepita que nasce no chão e desliga o bot ao completar as 10 pepitas do dia (limite do jogo), com aviso no celular. Sem ouro para consertar a picareta, pesca se houver mais de 100 minhocas e volta a minerar quando elas acabam; sem minhocas, ou ainda sem ouro depois, desliga e avisa no celular. A contagem volta a zero à meia-noite de Brasília. Mesmas opções de conserto, servidor e nível da Mineração.',
             chefesMineracao: 'Memoriza o horário de cada favorito e interrompe a mineração 10 s antes do próximo. Varre a mina até 185,116. Só troca de servidor se faltar mais de 1 minuto para o próximo favorito. Eventos aleatórios e horários desconhecidos recebem nova consulta. Uma falha suspende somente a mineração e continua buscando chefes; a mineração tenta de novo após 10 min. Usa a mesma build nas duas atividades e não distribui pontos.',
             chefesDungeon: 'Confere os chefes favoritos. Se algum estiver vivo ou nascer em até 3 min, espera e entra. Se não, faz uma Dungeon inteira da lista abaixo e, ao sair, confere os favoritos de novo. Sem chaves, fica só nos chefes globais até o dia seguinte. A build vale para chefes e Dungeon.',
             chefesPesca: 'Prioriza os favoritos. Pesca nas folgas com a build deste modo e para 10 s antes do próximo chefe. Ao acabar a isca, segue só nos chefes. Início e fim pelo ntfy se os avisos estiverem ligados.',
-            chefesXP: 'Prioriza os chefes globais favoritos dentro das faixas de horário escolhidas (e do horário por nome de chefe, se houver). Na espera, usa o mesmo motor de Upar: mapa automático ou fixo, progressão, grupo e spots. No farm, skills e poções ficam só com o Automático do jogo (F); na luta com chefe, o bot usa skills, buffs e poções. Distribui pontos pelo plano do Upar na mesma build, fora da luta com o chefe.',
+            chefesXP: 'Prioriza os chefes globais favoritos dentro das faixas de horário escolhidas (e do horário por nome de chefe, se houver) ou dos blocos sorteados pela agenda dinâmica. Na espera, usa o mesmo motor de Upar: mapa automático ou fixo, progressão, grupo e spots. No farm, skills e poções ficam só com o Automático do jogo (F); na luta com chefe, o bot usa skills, buffs e poções. Distribui pontos pelo plano do Upar na mesma build, fora da luta com o chefe.',
             globais: 'Entra nos favoritos dos chefes globais, com o fluxo já existente.',
             sobrevivencia: 'Usa poções e, se ativados, compra no Magnus e choca ovos na Fox. Ative Tomar poções em Funções e defina os limites em Ajustes → Poções. Zero desativa o recurso. O automático do jogo continua sob seu controle.',
             upar: 'Caça e troca de mapa pelo nível. No farm, skills e poções ficam só com o Automático do jogo (F): ajuste as poções no Robô do jogo. Em chefe de mapa, o bot usa os atalhos de Ajustes. Mantém a build salva e tenta minerar jazidas visíveis de nível compatível com vida ≥ 85%.',
@@ -683,9 +761,27 @@
         pagina.addEventListener('change', e => { if (e.target.id === 'arc-modo-escolha') atualizarEscolha();
             if (e.target.id === 'arc-modo-dg') desenharModelo();
             if(e.target.id==='arc-campo-modo'||e.target.id==='arc-campo-fixo'){guardarCampo();mostrarCampo($('arc-modo-escolha').value);}
-            if(e.target.id==='arc-up-ptFixa'&&e.target.checked)$('arc-up-grupo').checked=true;
+            if(e.target.id==='arc-up-ptFixa'&&e.target.checked){
+                $('arc-up-grupo').checked=true;
+                const nomes=$('arc-up-ptFixaNomes');
+                if(nomes&&!nomes.value.trim())nomes.value='Caio, VIRUS, 3nvull, Unm4ker';
+            }
             if(e.target.id==='arc-up-grupo'&&!e.target.checked)$('arc-up-ptFixa').checked=false;
-            if(e.target.id==='arc-modo-build'&&['upar','chefesXP'].includes($('arc-modo-escolha').value))preencherPontos(); });
+            if(e.target.id==='arc-up-ptFixa'||e.target.id==='arc-up-grupo'){
+                const troca=$('arc-up-trocarServidor'),linha=$('arc-up-trocarServidor-linha');
+                const fixo=!!$('arc-up-ptFixa')?.checked;
+                if(troca)troca.disabled=fixo;
+                if(linha?.style)linha.style.opacity=fixo?'.45':'';
+            }
+            if(e.target.id==='arc-modo-build'&&['upar','chefesXP'].includes($('arc-modo-escolha').value))preencherPontos();
+            const dinId = ['arc-chefesxp-dinamico','arc-chefesxp-dinamico-horas','arc-chefesxp-dinamico-sem-madrugada','arc-chefesxp-dinamico-aleatorio'];
+            if (dinId.includes(e.target.id)) {
+                if (e.target.id === 'arc-chefesxp-dinamico-sem-madrugada' && e.target.checked) $('arc-chefesxp-dinamico-aleatorio').checked = false;
+                if (e.target.id === 'arc-chefesxp-dinamico-aleatorio' && e.target.checked) $('arc-chefesxp-dinamico-sem-madrugada').checked = false;
+                atualizarDinamico();
+            }
+        });
+        pagina.addEventListener('input', e => { if (e.target.id === 'arc-chefesxp-dinamico-horas') atualizarDinamico(); });
         $('arc-up-evoluirTier')?.addEventListener('change', e => {
             const c = runtime.core?.cfg;
             if (!c) return;
@@ -728,8 +824,15 @@
                 const nivel = runtime.motores.mapa?.nivel() || 0;
                 if ($('arc-modo-escolha').value === 'mapa' && mapa && !mapas.some(m => m[0] === mapa && m[2] <= nivel)) throw new Error('Esse mapa exige um nível maior.');
                 if (campos[modo]?.modo === 'fixo' && !mapas.some(m => m[0] === campos[modo].mapa && m[2] <= nivel)) throw new Error('Escolha um mapa fixo válido e liberado para o nível do personagem.');
+                const dim = lerDinamico();
+                if (modo === 'chefesXP' && dim.ativo && (!(dim.horas >= 1 && dim.horas <= 15) || Math.abs(dim.horas * 2 - dim.unidades) > 1e-9)) {
+                    throw new Error('Informe o tempo total diário de chefes entre 1 e 15 horas, em múltiplos de 30 min (ex.: 10 ou 10.5).');
+                }
                 let faixasNovas = null, bossNovos = null;
-                if (modo === 'chefesXP') { faixasNovas = coletarFaixasChefe(); bossNovos = coletarBossChefe(); }
+                if (modo === 'chefesXP') {
+                    faixasNovas = coletarFaixasChefe(dim.ativo);
+                    bossNovos = dim.ativo ? (cfg.chefesPorBoss || []) : coletarBossChefe();
+                }
                 runtime.core.cfg.entrarBaixaVida = $('arc-chefesxp-baixa-vida').checked;
                 if ($('arc-up-evoluirTier')) runtime.core.cfg.evoluirTier = $('arc-up-evoluirTier').checked;
                 runtime.core.salvarConfig?.();
@@ -739,6 +842,18 @@
                     campos,
                     grupo: $('arc-up-grupo').checked,
                     ptFixa: $('arc-up-ptFixa').checked,
+                    ptFixaNomes: (() => {
+                        const el = $('arc-up-ptFixaNomes');
+                        if (!el) return Array.isArray(cfg.ptFixaNomes) && cfg.ptFixaNomes.length ? cfg.ptFixaNomes : ['Caio', 'VIRUS', '3nvull', 'Unm4ker'];
+                        const vistos = new Set(), nomes = [];
+                        for (const item of String(el.value || '').split(/[,;\n]+/)) {
+                            const nome = item.trim().slice(0, 24), chave = nome.toLowerCase();
+                            if (!nome || vistos.has(chave)) continue;
+                            vistos.add(chave); nomes.push(nome);
+                            if (nomes.length >= 16) break;
+                        }
+                        return nomes;
+                    })(),
                     criarGrupo: $('arc-up-criarGrupo').checked,
                     trocarServidor: $('arc-up-trocarServidor').checked,
                     combateCampo: $('arc-up-combateCampo').checked,
@@ -748,6 +863,8 @@
                     ...(modo === 'chefesXP' ? {
                         chefesFaixas: faixasNovas, chefesPorBoss: bossNovos,
                         chefesInicio: faixasNovas[0]?.inicio || '', chefesFim: faixasNovas[0]?.fim || '',
+                        chefesDinamico: dim.ativo, chefesDinamicoMin: dim.unidades * 30,
+                        chefesDinamicoDistribuicao: dim.distribuicao,
                     } : {}),
                     agendaAtiva: $('arc-agenda-ativa').checked,
                     agendaInicio: $('arc-agenda-inicio').value, agendaFim: $('arc-agenda-fim').value,

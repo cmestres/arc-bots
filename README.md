@@ -1,5 +1,33 @@
 # ARC Bot Completo
 
+## Evolução de Tier · 3.43.132
+
+Com **Evoluir de Tier automaticamente** ligado e o bot **ligado**, ao chegar ao nível máximo do Tier o bot abre **Menu → Evolução**; se o clique físico falhar, usa `ARC_EVO.abrir()` como reserva, confere os requisitos e clica em **Evoluir**. Depois de evoluir, o herói recomeça no Nv 1 do próximo Tier. Sem requisitos (ex.: **Mapas da Caçada** pendentes) o bot registra o que falta e tenta de novo a cada minuto.
+
+Para atualizar, recarregue `arc-hardening/vtbox.js` (3.43.132) em `chrome://extensions`, dê F5 no jogo e deixe o bot **LIGADO**. Sem mudanças em builds, pontos, ouro, AHK ou OCR.
+
+## Caçada e evolução de Tier · 3.43.131
+
+No ARC 5.6 cada mapa/nível da Caçada (Normal, Veterano, Elite, Pesadelo, Calamidade, Apocalipse) precisa de `ARC_CACA_NV.meta()` ondas — 30 por padrão — para ser concluído e abrir o próximo. O bot agora detecta a conclusão, para a Caçada, recarrega os níveis do jogo, volta ao mapa-múndi e entra no próximo nível aberto, registrando o mapa para **Mapas da Caçada** da evolução de Tier. Se o próximo ainda não estiver liberado, tenta de novo em 1 minuto em vez de ficar preso no mesmo mapa. Quando a Caçada está na janela flutuante, o bot usa o botão **Parar caçada** de `#huntSolto`.
+
+Para atualizar, recarregue `arc-hardening/vtbox.js` (3.43.131) em `chrome://extensions`, dê F5 no jogo e ligue o bot. Sem mudanças em builds, pontos, ouro, AHK ou OCR.
+
+## Avisos do ARC 5.6 · 3.43.129
+
+Com o bot ligado, o aviso **Teto diário de Presa** (`#presaCapBox`) é fechado sozinho pelo botão **Entendi**, assim como os avisos de atualização do servidor `.arcUpdAvBox` (**Atualização em 10 minutos** e **Atualizando agora** — o bot prefere **Agora não**). Eles cobriam o centro da tela e podiam prender a confirmação da build ou a lista de chefes. No modo **Chefes globais**, com a aba do jogo em foco, o bot abre **Combate ao Chefe**, entra no favorito vivo e luta; confira também que o bot está **LIGADO** (painel/F8) e que a Build configurada já foi confirmada.
+
+Para atualizar, recarregue `arc-hardening/vtbox.js` (3.43.129) em `chrome://extensions` e recarregue o jogo com F5. Sem mudanças em builds, pontos, ouro, AHK ou OCR.
+
+## Grupo Fixo e escolha de party · 3.43.128
+
+Em **Modo → Upar** ou **Modo → Chefes + Upar**, abra **Grupo e combate em campo**. A opção **Grupo Fixo** tem um campo com os nomes dos participantes separados por vírgula (padrão `Caio, VIRUS, 3nvull, Unm4ker`). Ela vale para os personagens cujo nome está na lista.
+
+Com **Grupo Fixo** marcado, o bot permanece no mesmo grupo e servidor: não troca de servidor, não remove ninguém da lista e abandona um líder que não esteja nela para formar o grupo fixo. O mapa é escolhido pelo menor nível entre os integrantes da lista presentes: todos farmam juntos até o mais fraco liberar o próximo mapa. Se ele ganhar o nível mas não migrar em 15 minutos, todos ficam no mapa inferior (ou voltam para ele) em vez de se separar. O líder, sempre um nome da lista, anuncia o mapa atual em intervalos aleatórios de 10–25 minutos, aceita pedidos compatíveis e convida jogadores do mesmo mapa (inclusive com o grupo já formado, pelo **Gerenciar grupo**). Jogadores fora da lista que ficarem 15 minutos seguidos offline ou em outro servidor são removidos; quem está apenas em outro mapa continua no grupo.
+
+Sem **Grupo Fixo**, o bot procura o anúncio com o maior número de jogadores que consegue entrar, inclusive em outro servidor, e revê a procura a cada 20 minutos. Quando já está em grupo, prioriza farmar no mapa onde está a maior parte dos integrantes (salvo mapa manual/fixo escolhido em Modo); o limite de seis vagas segue o valor informado pelo jogo. As opções de **Convidar jogadores**, **Comparar servidores** e **Modo Combate** continuam valendo no grupo comum. Com **Grupo Fixo** marcado, **Comparar servidores e trocar se compensar** fica cinza e bloqueada, porque são incompatíveis: o Grupo Fixo nunca troca de servidor.
+
+Para atualizar, recarregue `arc-hardening/vtbox.js` (3.43.130) em `chrome://extensions` e recarregue a aba do jogo; depois confira a lista em **Modo → Upar**. Sem mudanças em builds, pontos, ouro, AHK ou OCR.
+
 ## Evento · 3.43.0
 
 Escolha **Modo → Evento**, confira a build e clique em **Aplicar modo e recarregar**. Depois ligue o bot. Ele upa no campo pelo mesmo motor do Upar e mantém o **Automático nativo**; o bot usa as **skills e buffs da barra** (todos os atalhos com skill alocada, por tecla física), mas não usa poções, cartas, vendas, ovos nem distribuição de pontos pelo bot, mesmo se essas opções estiverem ligadas nos outros modos.
@@ -253,7 +281,11 @@ Quando nenhum favorito está disponível, o bot caça no campo. Desde a 3.17.0, 
 
 **Horário por nome do chefe:** em **Horário por nome do chefe**, use **Adicionar horário por chefe** e informe o nome do chefe (como aparece no jogo) e a faixa dele. A partir da 3.43.37, quando existe qualquer chefe nessa lista, **só os chefes assinalados** são procurados, cada um dentro das suas faixas: na faixa de um chefe o bot entra só nos assinalados que estão na hora; fora de todas as faixas deles, só farma e não abre a lista (as faixas gerais não são usadas). Favoritos não assinalados ficam de fora. Para o mesmo chefe ter mais de uma faixa, adicione uma linha para cada uma (o bot junta as faixas pelo nome, ignorando acentos, maiúsculas e ★). Sem horário por nome de chefe, valem as faixas gerais (vazio = dia todo). Essas regras também valem quando a Rotina executa Chefes + Upar e seguem o relógio do computador. Configurações antigas com início/fim simples continuam válidas e são migradas para uma faixa. Ao clicar em **LIGADO/F8** com uma alteração pendente, o bot aplica, recarrega e retoma ligado sozinho (3.43.38); se a alteração for inválida, o erro aparece no painel e no log.
 
-**Pop-ups que atrapalham:** o bot fecha sozinho o **Cupom Relâmpago** e o **Mercador de Skins · Roleta** (`#rskBox`) que aparecem por cima do jogo, em qualquer modo; se a roleta ainda estiver girando, tenta de novo no próximo ciclo.
+**Agenda dinâmica de chefes (3.43.108):** em **Agenda dos chefes**, marque **Agenda dinâmica de chefes (sortear blocos de tempo)** e informe o **tempo total por dia nos chefes (horas)** entre 1h e 15h, em múltiplos de 30 min. O bot sorteia por dia blocos de 1h a 3h separados por pausas de 30 min a 3h; a soma diária é o total escolhido. O sorteio é guardado pelo dia e pela configuração (recarregar não muda os horários) e aparece em **Hoje: …**. As faixas manuais e o horário por nome do chefe ficam cinza e desligados enquanto a agenda dinâmica estiver ligada. Por padrão, 70% do tempo fica entre 05:00 e 00:00 e 30% na madrugada (00:00–05:00). Marque **Não realizar pela madrugada** para 100% entre 05:00 e 00:00, ou **Sortear aleatoriamente durante todo o dia** para blocos em qualquer horário; marcar uma dessas opções deixa a outra cinza. Fora dos blocos, o bot só farma.
+
+**Pop-ups que atrapalham:** o bot fecha sozinho o **Cupom Relâmpago**, o **Mercador de Skins · Roleta** (`#rskBox`), o aviso de atualização da versão (**Entendi**, `#patchOverlay`), o aviso de aba descartada (`#arcAbaDescartada`) e o painel de perfil (`#arcPerfil`) que aparecem por cima do jogo; se a roleta ou um aviso ainda estiver animando, tenta de novo no próximo ciclo.
+
+**Mapas de caça (ARC 5.6):** o Upar e os modos de campo usam as 14 salas novas (`portal71`–`portal84`), com faixas de nível de 30 a 50 níveis por mapa: Clareira do Alvorecer 1–30, Mata dos Sussurros 31–50, Catacumbas de Kazan 51–80, Santuário das Trevas 81–100, Picos Gelados 101–150, Cidadela Sombria 151–200, Salinas Malditas 201–250, Geleira Eterna 251–300, Forja do Abismo 301–350, Trono do Caos 351–400, Jardins Celestes 401–450, Floresta de Cristal 451–500, Ossário dos Titãs 501–550 e Fenda do Vazio 551–600. Mapas fixos, mapa do farm de poções e spot salvos com IDs antigos são migrados automaticamente para a sala nova. Os mapas 75–76 exigem Tier 2, 77–80 Tier 3 e 81–84 Tier 4 (o jogo valida). No chefe global da arena nova (`worldboss.js`), o bot clica no chefe para atacar, ataca primeiro os lacaios enquanto o chefe está imune, espera o chefe preso ser solto e só usa o botão **Entrar** antecipado quando faltam 10 s ou menos para a libertação (sem gastar skills nem ligar o Automático enquanto está preso).
 
 A Sobrevivência fica ativa neste modo mesmo se **Tomar poções** estiver desligado nos outros modos. Em **Ajustes → Poções**, zero desativa o consumo do recurso correspondente. Caçada em ondas, vendas e farm de reposição de poções continuam fora desse modo. A distribuição de pontos segue o Upar na mesma build. Grupo e manutenção seguem as opções salvas. Confira o estoque e as preferências antes de ligar.
 

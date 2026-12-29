@@ -158,6 +158,51 @@ test('PT fixa fica desligada por padrão, exige gerenciar grupo e é salva ao ap
         assert.equal(salvo.ptFixa, true); assert.equal(salvo.grupo, true); assert.equal(recargas, 1);
     } finally { global.location = anterior; }
 });
+test('3.43.108: agenda dinâmica desativa faixas manuais e opções de madrugada são exclusivas', () => {
+    let h = painel(), recargas = 0;
+    const anterior = global.location; global.location = { reload() { recargas++; } };
+    const trocar = modo => { h.$('arc-modo-escolha').value = modo; h.$('arc-modos').listeners.change({ target: h.$('arc-modo-escolha') }); };
+    const mudar = el => h.$('arc-modos').listeners.change({ target: el });
+    try {
+        trocar('chefesXP');
+        const din = h.$('arc-chefesxp-dinamico'), horas = h.$('arc-chefesxp-dinamico-horas');
+        const sem = h.$('arc-chefesxp-dinamico-sem-madrugada'), ale = h.$('arc-chefesxp-dinamico-aleatorio');
+        const manual = h.$('arc-chefesxp-manual');
+        assert.equal(din.checked, false);
+        assert.equal(horas.value, '4');
+        assert.equal(sem.disabled, false); assert.equal(ale.disabled, false);
+        din.checked = true; mudar(din);
+        assert.equal(manual.style.opacity, '.45');
+        assert.equal(manual.style.pointerEvents, 'none');
+        assert.match(h.$('arc-chefesxp-dinamico-resumo').textContent, /^Hoje: /);
+        sem.checked = true; mudar(sem);
+        assert.equal(ale.checked, false); assert.equal(ale.disabled, true);
+        assert.equal(ale.style.opacity, '.45');
+        ale.checked = true; mudar(ale);
+        assert.equal(sem.checked, false); assert.equal(sem.disabled, true);
+        sem.checked = true; mudar(sem);
+        assert.equal(ale.checked, false); assert.equal(ale.disabled, true);
+        horas.value = '10';
+        h.$('arc-modo-aplicar').click();
+        assert.equal(recargas, 1);
+        const salvo = JSON.parse(h.valores.get(CHAVE));
+        assert.equal(salvo.chefesDinamico, true);
+        assert.equal(salvo.chefesDinamicoMin, 600);
+        assert.equal(salvo.chefesDinamicoDistribuicao, 'semMadrugada');
+        h = painel(h.valores);
+        trocar('chefesXP');
+        assert.equal(h.$('arc-chefesxp-dinamico').checked, true);
+        assert.equal(h.$('arc-chefesxp-dinamico-horas').value, '10');
+        assert.equal(h.$('arc-chefesxp-dinamico-sem-madrugada').checked, true);
+        assert.equal(h.$('arc-chefesxp-dinamico-aleatorio').disabled, true);
+        // total inválido não aplica
+        h.$('arc-chefesxp-dinamico-horas').value = '0.25';
+        h.$('arc-modo-aplicar').click();
+        assert.match(h.$('arc-modo-mensagem').textContent, /entre 1 e 15 horas/);
+        assert.equal(recargas, 1);
+    } finally { global.location = anterior; }
+});
+
 test('T3/Evento no Chefes + Upar fica oculto nos outros modos e salva desligado por padrão', () => {
     const h = painel(); let recargas = 0, salvamentos = 0;
     const anterior = global.location; global.location = { reload() { recargas++; } };

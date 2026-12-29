@@ -47,7 +47,7 @@
         usarPocoes: true,
         comprarPocoes: true,
         farmarPocoes: false,
-        farmPocoesMapa: 'portal4',
+        farmPocoesMapa: 'portal71',   // ARC 5.6: Clareira do Alvorecer (portal71)
         farmPocoesSpot: null,
         avisos: true,
         vendaLeilao: true,       // perfil Tradicional ou Tiers, escolhido por personagem em Vendas
@@ -79,6 +79,26 @@
     let cfg = Object.assign({}, PADRAO);
     try { Object.assign(cfg, JSON.parse(localStorage.getItem('arcBotCfg') || '{}')); } catch (e) {}
     const salvar = () => { try { localStorage.setItem('arcBotCfg', JSON.stringify(cfg)); } catch (e) {} };
+    // ARC 5.6: 14 mapas novos (portal71..portal84) substituem os antigos; migra preferências salvas.
+    const MAPA14_DE = {
+        portal4: 'portal71', portal6: 'portal71', portal23: 'portal71', portal24: 'portal71',
+        portal25: 'portal72', portal26: 'portal72', portal27: 'portal72', portal28: 'portal72', portal29: 'portal72',
+        portal30: 'portal73', portal31: 'portal73', portal32: 'portal73', portal33: 'portal73', portal34: 'portal73',
+        portal35: 'portal73', portal36: 'portal73', portal38: 'portal73', portal39: 'portal73',
+        portal40: 'portal74', portal41: 'portal74', portal42: 'portal74', portal43: 'portal74', portal44: 'portal74', portal45: 'portal74',
+        portal46: 'portal75', portal47: 'portal75', portal48: 'portal75',
+        portal49: 'portal76', portal50: 'portal76',
+        portal51: 'portal77', portal52: 'portal78', portal53: 'portal79', portal54: 'portal80',
+        portal95: 'portal81', portal96: 'portal81', portal97: 'portal81',
+        portal98: 'portal82', portal99: 'portal82',
+    };
+    if (cfg.farmPocoesMapa && MAPA14_DE[cfg.farmPocoesMapa]) {
+        cfg.farmPocoesMapa = MAPA14_DE[cfg.farmPocoesMapa];
+        if (cfg.farmPocoesSpot && MAPA14_DE[cfg.farmPocoesSpot.mapa]) cfg.farmPocoesSpot = null;
+        salvar();
+    } else if (cfg.farmPocoesSpot && MAPA14_DE[cfg.farmPocoesSpot.mapa]) {
+        cfg.farmPocoesSpot = null; salvar();
+    }
     // Ativa uma vez os cuidados pedidos, inclusive em perfis configurados pelo ensaio antigo.
     if ((cfg.farmVer || 0) < 283) {
         Object.assign(cfg, { ovos: true, cacada: true, usarPocoes: true, farmVer: 283 });
@@ -163,7 +183,15 @@
     const naArena = () => {
         const mini = document.querySelector('.rmp-mini');
         if (mini && /(?:Chefe|Boss)\s*·/i.test(mini.innerText || '')) return true;
-        return visivel(document.querySelector('.wb-hud-exit'));          // HUD antigo, por garantia
+        if (visivel(document.querySelector('#wbPreso'))) return true;     // arena nova antes de libertar o chefe
+        return visivel(document.querySelector('.wb-hud-exit'));
+    };
+    // ARC 5.6: chefe global preso fica esperando a libertação na arena; enquanto isso não
+    // gasta skills nem liga o Automático (não há alvo até o contador zerar).
+    const esperandoLibertacao = () => {
+        const raiz = document.documentElement;
+        return visivel(document.querySelector('#wbPreso')) ||
+            !!(raiz?.classList?.contains('arc-preso') || raiz?.classList?.contains('arc-cena'));
     };
     const janelaChefeAberta = () => visivel(document.querySelector('.wb-abox'));
     // v1.5: a janela do sorteio é ".wbr-in" (só existe durante o sorteio). A busca por texto, que é pesada,
@@ -209,11 +237,77 @@
         if (!chefe) return false;
         try { return RT.chefeNaJanela(chefe.nome) === false; } catch (_) { return false; }
     }
+    // ARC 5.6: o chefe preso aceita entrada antecipada, mas entrar 2 min antes prende o herói na
+    // arena sem alvo. Só clica em "Entrar" quando faltam 10 s (data-ends ou contador mm:ss).
+    const LIBERTA_ENTRADA_MS = 10000;
+    let proximaAberturaChefe = 0;
+    function linhaDoChefePreso(linha) {
+        return !!linha && (linha.classList?.contains('preso') || /liberta[çc][ãa]o em/i.test(txt(linha) || ''));
+    }
+    function fimDoContadorChefe(linha) {
+        const t = linha?.querySelector?.('.wb-t');
+        const fim = Number(t?.getAttribute?.('data-ends') || 0);
+        if (Number.isFinite(fim) && fim > 1000000000000) return fim;
+        const m = String(t?.textContent || t?.innerText || '').match(/(\d{1,2}):(\d{2})(?::(\d{2}))?/);
+        if (m) return Date.now() + ((m[3] ? (+m[1]) * 3600 + (+m[2]) * 60 + (+m[3]) : (+m[1]) * 60 + (+m[2])) * 1000);
+        return 0;
+    }
+    function entradaDoChefeLiberada(b) {
+        const linha = typeof b.closest === 'function' ? b.closest('.wb-row') : null;
+        if (!linha) return true;
+        if (!linhaDoChefePreso(linha)) return true;
+        const fim = fimDoContadorChefe(linha);
+        if (fim) return fim - Date.now() <= LIBERTA_ENTRADA_MS;
+        return true;
+    }
     function botaoEntrar() {
         const jan = janelaChefes();
         if (!jan) return null;
         return todos('button', jan).find((b) => visivel(b) && !b.disabled && /^\W*(?:Entrar|Enter)\W*$/i.test((b.innerText || '').trim()) &&
-            !chefeIgnorado(b) && !chefeForaDoHorario(b)) || null;
+            !chefeIgnorado(b) && !chefeForaDoHorario(b) && entradaDoChefeLiberada(b)) || null;
+    }
+    // ARC 5.6: se o chefe ainda está preso por mais de 10 s (ou ainda vai nascer), o bot fecha
+    // a lista e volta a farmar; guarda o horário para reabrir a lista só perto da entrada.
+    function proximaOportunidadeChefe() {
+        const jan = janelaChefes();
+        if (!jan) return null;
+        let melhor = null;
+        for (const linha of todos('.wb-row', jan)) {
+            if (!visivel(linha) || linha.querySelector('.wb-why')) continue;
+            if (chefeIgnorado(linha) || chefeForaDoHorario(linha)) continue;
+            const botao = linha.querySelector('.wb-join');
+            if (linhaDoChefePreso(linha)) {
+                if (!botao || !visivel(botao) || botao.disabled) continue;
+                const fim = fimDoContadorChefe(linha);
+                if (!fim) continue;
+                const quando = Math.max(Date.now() + 400, fim - LIBERTA_ENTRADA_MS + 250);
+                if (!melhor || quando < melhor.quando) melhor = { quando, fim, preso: true };
+                continue;
+            }
+            if (linha.classList?.contains('alive')) continue;   // vivo sem botão = bloqueado (nível/tier/lotado)
+            const t = linha.querySelector('.wb-t');
+            const fim = Number(t?.getAttribute?.('data-ends') || 0);
+            if (!Number.isFinite(fim) || fim <= 1000000000000) continue;
+            const quando = Math.max(Date.now() + 400, fim + 800);
+            if (!melhor || quando < melhor.quando) melhor = { quando, fim, preso: false };
+        }
+        return melhor;
+    }
+    // ARC 5.6: o chefe global preso aceita entrada antes ("Preso" + botão Entrar); o botão já é
+    // encontrado por botaoEntrar (só nos últimos 10 s). A arena nova ataca clicando no chefe/lacaio.
+    function alvoChefeGlobal() {
+        const vis = (el) => el && visivel(el);
+        if (!vis(document.querySelector('#wbHud')) && !vis(document.querySelector('.pz-boss'))) return null;
+        if (vis(document.getElementById('wbPreso')) || document.documentElement?.classList?.contains('arc-cena') || sorteioAberto()) return null;
+        const lacaio = todos('.pz-mob.wb-mob').map((e) => e.querySelector('.pz-mob-tag') || e.querySelector('img.sp')).find(vis);
+        if (lacaio) return lacaio;
+        return ['.pz-boss .pz-boss-tag', '.pz-boss img.sp'].map((s) => document.querySelector(s)).find(vis) || null;
+    }
+    function atacarChefeGlobal() {
+        if (!cfg.ligado || captchaDesde || comprando) return false;
+        const alvo = alvoChefeGlobal();
+        if (!alvo || !pode('atacar-chefe-global', 1800)) return false;
+        return clicar(alvo);
     }
 
     function mapearHabilidades() {
@@ -299,7 +393,11 @@
             if (!b || b.disabled || b.classList.contains('zero') || b.classList.contains('rcb-recarga')) continue;
             if (Date.now() < (proximaPocao[t.nome] || 0)) continue;
             if (soAutomatico()) return;
-            clicar(b);
+            // 3.43.121: em chefe/dungeon a poção é manual; dispara a tecla física mostrada no slot
+            // (o clique no botão da barra falha/atrasa nesses casos). Clique fica como reserva.
+            const atalho = teclaDaBarra(b.querySelector('.rcb-k')?.textContent || '');
+            if (atalho && typeof globalThis.VTAHK?.tecla === 'function') VTAHK.tecla(atalho.key, atalho.code);
+            else clicar(b);
             proximaPocao[t.nome] = Date.now() + 700 + Math.random() * 500;
         }
     }
@@ -367,6 +465,7 @@
     }
     let ultimoMapaSkill = '', mapaChegadaSkill = 0;
     function usarHabilidades() {
+        if (esperandoLibertacao()) return;                          // chefe preso: ainda sem alvo
         if (!pode('qualquer-skill', SKILL_GAP_MS)) return;          // uma verificação a cada 100 ms
         try {
             if (usarCartaPronta()) return;
@@ -617,6 +716,14 @@
                 }
                 if (!btn) await espera(300);
             }
+            // ARC 5.6/5.6.x: se o clique físico no Menu falhou (foco/modal), abre a Evolução pela API do jogo.
+            if (!btn) {
+                try { window.ARC_EVO?.abrir?.(); } catch (_) {}
+                for (let i = 0; i < 25 && !btn; i++) {
+                    await espera(150);
+                    btn = todos('button.rev-btn').find(visivel);
+                }
+            }
             if (!btn) throw new Error('a janela de Evolução não abriu');
             const rotulo = (btn.innerText || btn.textContent || '').replace(/\s+/g, ' ').trim();
             if (btn.disabled || !/^Evoluir/i.test(rotulo)) {
@@ -679,9 +786,9 @@
         autoLigadoNestaArena = true;
     }
 
-    // fecha a janela "Combate ao Chefe" se ela ficou aberta por cima da arena
-    function fecharJanelaChefe() {
-        if (janelaChefeAberta() && pode('fechar', 1500)) clicar(document.querySelector('.wb-abox .wb-x'));
+    // fecha a janela "Combate ao Chefe" (lista ou a que ficou aberta por cima da arena)
+    function fecharJanelaChefe(forcar = false) {
+        if (janelaChefeAberta() && (forcar || pode('fechar', 1500))) clicar(document.querySelector('.wb-abox .wb-x'));
     }
 
     const modoGlobal = () => !RT || ['globais', 'chefesXP', 'chefesMineracao', 'chefesPesca', 'evento'].includes(RT.atividadeAtual());
@@ -749,7 +856,10 @@
             estado: 'solicitada', solicitadaEm: Date.now() });
     }
     function nomeArenaChefe() {
-        return txt(document.querySelector('.rmp-mini')).match(/(?:Chefe|Boss)\s*·\s*(.+)$/i)?.[1] || '';
+        const hud = document.querySelector('#wbHud .wb-hud-name, .wb-hud-name');
+        if (hud && visivel(hud) && txt(hud)) return txt(hud).split(',')[0].trim();
+        const m = txt(document.querySelector('.rmp-mini')).match(/(?:Chefe|Boss)\s*·\s*(.+)$/i);
+        return m ? m[1].split(',')[0].trim() : '';
     }
     function confirmarEntradaBaixaVida() {
         const entrada = entradaBaixaVida;
@@ -828,11 +938,24 @@
         // Chefes + Upar fora do horário escolhido: mesmo farm da espera, sem abrir a lista de chefes.
         if (xp && RT.procurarChefesAgora?.() === false) {
             buscaBaixaVida = null;
+            proximaAberturaChefe = 0;
             fecharJanelaChefe();
             status('fora do horário dos chefes: só farm');
             xp.aguardar(() => !naArena() && !sorteioAberto() && !captchaDesde && RT.procurarChefesAgora() === false);
             return;
         }
+        // Lista fechada enquanto o próximo chefe ainda demora: farma até a hora de reabrir.
+        if (proximaAberturaChefe && Date.now() < proximaAberturaChefe) {
+            fecharJanelaChefe(true);
+            xp?.aguardar(() => cfg.entrarChefes && !naArena() && !sorteioAberto() && !captchaDesde &&
+                Date.now() < proximaAberturaChefe);
+            if (pode('status-espera-chefe', 5000)) {
+                const seg = Math.max(1, Math.ceil((proximaAberturaChefe + LIBERTA_ENTRADA_MS - Date.now()) / 1000));
+                status('próximo chefe liberta em ~' + seg + 's · farmando');
+            }
+            return;
+        }
+        if (proximaAberturaChefe && Date.now() >= proximaAberturaChefe) proximaAberturaChefe = 0;
         if (!listaAberta()) {
             if (visivel(document.querySelector('#wbList'))) { status('carregando a lista de chefes'); return; }
             if (xp?.navegando()) return;
@@ -884,6 +1007,7 @@
         const varrendo = buscaBaixaVida;
         const entrar = varrendo ? continuarBuscaBaixaVida() : botaoEntrar();
         if (entrar) {
+            proximaAberturaChefe = 0;
             if (xp) {
                 xp.interromper();
                 entradaXPAte = Date.now() + 7000;
@@ -897,6 +1021,34 @@
             } else status('chefe favorito no campo: entrando');
         } else {
             if (!varrendo && iniciarBuscaBaixaVida()) return;
+            // Chefe ainda preso por mais tempo (ou próximo nascimento): fecha a lista, agenda
+            // a reabertura perto da libertação e volta a farmar em vez de reabrir a cada 2 s.
+            if (!varrendo && listaAberta()) {
+                const oportunidade = proximaOportunidadeChefe();
+                if (oportunidade) {
+                    proximaAberturaChefe = oportunidade.preso
+                        ? Math.max(Date.now() + 400, oportunidade.fim - LIBERTA_ENTRADA_MS + 250)
+                        : Math.max(Date.now() + 400, oportunidade.fim + 800);
+                    fecharJanelaChefe(true);
+                    xp?.aguardar(() => cfg.entrarChefes && !naArena() && !sorteioAberto() && !captchaDesde &&
+                        (!listaAberta() || Date.now() < proximaAberturaChefe));
+                    const seg = Math.max(1, Math.ceil((oportunidade.fim - Date.now()) / 1000));
+                    if (pode('log-espera-chefe', 5000)) {
+                        evento('Chefe preso liberta em ~' + seg + 's; volto a abrir a lista 10s antes');
+                    }
+                    status(oportunidade.preso
+                        ? 'próximo chefe liberta em ~' + seg + 's · farmando até lá'
+                        : 'próximo chefe nasce em ~' + seg + 's · farmando até lá');
+                    return;
+                }
+                // Nenhum contador útil na lista: fecha e só confere de novo daqui a 30 s.
+                proximaAberturaChefe = Date.now() + 30000;
+                fecharJanelaChefe(true);
+                xp?.aguardar(() => cfg.entrarChefes && !naArena() && !sorteioAberto() && !captchaDesde &&
+                    (!listaAberta() || Date.now() < proximaAberturaChefe));
+                status('sem chefe com entrada disponível · verifico de novo em ~30s');
+                return;
+            }
             if (xp) {
                 xp.aguardar(() => cfg.entrarChefes && !naArena() && !sorteioAberto() && !captchaDesde && !buscaBaixaVida &&
                     (['chefesMineracao','chefesPesca'].includes(RT?.atividadeAtual()) ? !listaAberta() :
@@ -950,9 +1102,7 @@
         return { pos: +m[1], dano: parseInt(m[2].replace(/\./g, ''), 10), pct: parseFloat(m[3].replace(',', '.')) };
     }
     function acompanharLuta() {
-        const mini = document.querySelector('.rmp-mini');
-        const m = ((mini && mini.innerText) || '').match(/Chefe\s*·\s*(.+)/);
-        const nome = m ? m[1].trim() : '?';
+        const nome = nomeArenaChefe() || '?';
         // v1.5: entrou num chefe novo sem passar pela cidade → fecha a luta anterior e liga o Automático de novo
         if (lutaAtual && nome !== '?' && lutaAtual.nome !== '?' && nome !== lutaAtual.nome) {
             fecharLuta();
@@ -1173,9 +1323,46 @@
         }, 450);
         return true;
     }
+    // ARC 5.6: aviso de atualização (#patchOverlay) aparece uma vez por versão e cobre o jogo;
+    // o aviso de aba descartada (#arcAbaDescartada) e o perfil (#arcPerfil) também precisam fechar.
+    function dispensarAvisosNovos(doc) {
+        try {
+            const patch = doc.getElementById('patchOverlay');
+            if (patch && !patch.hidden && visivel(patch)) {
+                const ok = patch.querySelector('.patch-ok') || Array.from(patch.querySelectorAll('button')).find((b) => visivel(b));
+                if (ok && visivel(ok)) { clicar(ok); evento('Fechei o aviso de atualização'); return true; }
+            }
+            // ARC 5.6: aviso de teto diário de Presa da Caçada ("Entendi") cobre o centro da tela.
+            const presa = doc.getElementById('presaCapBox');
+            if (presa && visivel(presa)) {
+                const ok = presa.querySelector('#presaCapOk') || Array.from(presa.querySelectorAll('button')).find((b) => visivel(b));
+                if (ok && visivel(ok)) { clicar(ok); evento('Fechei o aviso de teto diário de Presa'); return true; }
+            }
+            // ARC 5.6: avisos de atualização do servidor (contagem/“Atualizando agora”).
+            const upd = doc.querySelector('.arcUpdAvBox');
+            if (upd && visivel(upd)) {
+                const botoes = Array.from(upd.querySelectorAll('button')).filter(visivel);
+                const ok = botoes.find((b) => /Agora n[ãa]o/i.test(b.innerText || b.textContent || '')) ||
+                    botoes.find((b) => /Entendi|mesmo assim|^OK$/i.test((b.innerText || b.textContent || '').trim())) || botoes[0];
+                if (ok) { clicar(ok); evento('Fechei o aviso de atualização do servidor'); return true; }
+            }
+            const desc = doc.getElementById('arcAbaDescartada');
+            if (desc && visivel(desc)) {
+                const ok = Array.from(desc.querySelectorAll('button')).find((b) => visivel(b) && /Ok,\s*entendi/i.test((b.innerText || b.textContent || '').trim()));
+                if (ok) { clicar(ok); evento('Fechei o aviso de aba descartada'); return true; }
+            }
+            const perfil = doc.getElementById('arcPerfil');
+            if (perfil && visivel(perfil)) {
+                const x = perfil.querySelector('.pf-x');
+                if (x && visivel(x)) { clicar(x); evento('Fechei o perfil aberto'); return true; }
+            }
+        } catch (_) {}
+        return false;
+    }
     function fecharPopups() {
         if(!cfg.ligado||captchaDesde||!pode('fechar-cupom',500))return;
         try {
+            if(dispensarAvisosNovos(document))return;
             if(dispensarGrimorio(document))return;
             if(dispensarMercadorSkins(document))return;
             if(dispensarCupom(document))return;
@@ -1309,6 +1496,10 @@
     // Parada/falhou → liga de novo no continente mais alto liberado, na maior dificuldade liberada.
     // Passou da onda 30 → recomeça na próxima dificuldade (se já liberou).
     const DIFS_CAC = ['Normal', 'Veterano', 'Elite', 'Pesadelo', 'Calamidade', 'Apocalipse'];
+    const metaCacadaNv = () => {
+        try { const m = +window.ARC_CACA_NV?.meta?.(); if (Number.isFinite(m) && m > 0) return m; } catch (_) {}
+        return 30; // ARC 5.6: 30 ondas por mapa/nível para concluir e liberar o próximo
+    };
     const paineisCac = () => ['panelHunt', 'panelMapa'].map((id) => document.getElementById(id)).filter(Boolean);
     const txtC = (e) => (e ? (e.innerText || e.textContent || '').replace(/\s+/g, ' ').trim() : '');
     const cac = { ativa: false, dif: '', onda: 0, semSubir: {}, chefeMarca: '', chefeDesde: 0, falhas: 0, cedo: {}, teto: 6, tetoAte: 0, naoLiberada: {} };
@@ -1327,8 +1518,11 @@
         const ps = paineisCac().filter((p) => visivel(p) || (!!emJogo && p.id === 'panelHunt'));
         const t = ps.map(txtC).join(' ');
         const bts = ps.flatMap((p) => Array.from(p.querySelectorAll('button')));
-        const parar = bts.find((b) => /Parar caçada/.test(txtC(b)));
-        const desistir = bts.find((b) => /^Desistir$/.test(txtC(b)));
+        // ARC 5.6: a Caçada pode estar na janela flutuante #huntSolto; o botão visível fica lá.
+        const soltos = Array.from(document.querySelectorAll('#huntSolto button, .vlb-ctl .vlb-parar'));
+        const todosBotoes = [...bts, ...soltos];
+        const parar = todosBotoes.find((b) => /Parar caçada/i.test(txtC(b)) && visivel(b)) || bts.find((b) => /Parar caçada/i.test(txtC(b)));
+        const desistir = todosBotoes.find((b) => /^Desistir$/i.test(txtC(b)) && visivel(b)) || bts.find((b) => /^Desistir$/i.test(txtC(b)));
         const m = t.match(/·\s*(Normal|Veterano|Elite|Pesadelo|Calamidade|Apocalipse)\s*·\s*Onda\s*(\d+)/);
         const chefe = /^Chefe\s*—/.test(t) && !!desistir;
         return { ativa: !!m || !!parar || chefe || !!emJogo, chefe, parar, desistir, dif: m ? m[1] : '', onda: m ? +m[2] : 0 };
@@ -1351,7 +1545,7 @@
     const emDungeon = () => RT?.atividadeAtual() === 'dungeon' || RT?.config?.modo === 'dungeon' ||
         (RT?.config?.modo === 'rotina' && RT.config.rotinaAtividade === 'dungeon');
     const cacadaHabilitada = () => cfg.cacada && !emDungeon();
-    async function ligarCac() {
+    async function ligarCac(forcarMapa = false) {
         if (!cacadaHabilitada() || !manutencaoPermitida()) return false;
         if (!paineisCac().some(visivel)) {
             // 3.43.61: no HUD atual o item Caçada só fica visível com o Menu de Funções aberto.
@@ -1373,7 +1567,11 @@
         const novamente = resultadoCac();
         if (novamente && cacadaHabilitada() && manutencaoPermitida()) {
             if (novamente.disabled) return false;
-            if (Date.now() >= cac.tetoAte && (!cfg.cacadaDif || !cac.dif || DIFS_CAC[cfg.cacadaDif - 1] === cac.dif)) {
+            // Ao concluir/trocar de mapa, volta à escolha do mapa em vez de repetir a mesma dificuldade.
+            if (forcarMapa) {
+                const voltar = document.getElementById('btnBackMap');
+                if (voltar && visivel(voltar)) { clicar(voltar); await espera(900); }
+            } else if (Date.now() >= cac.tetoAte && (!cfg.cacadaDif || !cac.dif || DIFS_CAC[cfg.cacadaDif - 1] === cac.dif)) {
                 evento('Caçada encerrada. Tentando retomar a mesma dificuldade.');
                 clicar(novamente);
                 for (let i = 0; i < 8; i++) {
@@ -1452,21 +1650,49 @@
         cac.ativa = st.ativa; if (st.ativa) { cac.dif = st.dif || cac.dif; cac.onda = st.onda; }
         if (!st.ativa) return await ligarCac();
         const idx = DIFS_CAC.indexOf(st.dif);
+        const pararVisivel = () => {
+            const cands = [st.parar, ...Array.from(document.querySelectorAll('#huntSolto .hs-parar, #panelHunt #btnHuntStop, #panelMapa #btnHuntStop, .vlb-ctl .vlb-parar'))];
+            return cands.find((b) => b && visivel(b)) || st.parar;
+        };
         // v2.2: está numa dificuldade diferente da escolhida no painel → troca
         const escolhida = cfg.cacadaDif ? DIFS_CAC[cfg.cacadaDif - 1] : '';
-        if (escolhida && st.dif && st.dif !== escolhida && !cac.naoLiberada[escolhida] && st.parar) {
-            clicar(st.parar); await espera(1500);
+        if (escolhida && st.dif && st.dif !== escolhida && !cac.naoLiberada[escolhida] && pararVisivel()) {
+            clicar(pararVisivel()); await espera(1500);
             cac.ativa = false;
-            await ligarCac();
+            await ligarCac(true);
             const nova = lerCac().dif;
             if (nova && nova !== escolhida) { cac.naoLiberada[escolhida] = true; evento(`${escolhida} ainda não liberou; fiquei em ${nova}`); }
             return true;
         }
-        if (!cfg.cacadaDif && st.onda > 30 && idx >= 0 && idx < 5 && !cac.semSubir[st.dif] && st.parar && !(Date.now() < cac.tetoAte)) {
-            clicar(st.parar); await espera(1500);
+        // ARC 5.6: cada mapa/nível conclui ao atingir o meta de ondas (30 por padrão) e libera o próximo.
+        // Antes o bot só trocava com >30 ondas, não recarregava os níveis e marcava "semSubir" para
+        // sempre quando o próximo ainda não aparecia; ficava preso no mesmo mapa (ex.: Elite 114 ondas).
+        const meta = metaCacadaNv();
+        let nvAtual = null;
+        try { nvAtual = window.ARC_CACA_NV?.atual?.() || null; } catch (_) {}
+        const concluiu = st.onda >= meta || !!(nvAtual && nvAtual.nome === st.dif && (nvAtual.feito || +nvAtual.onda >= meta));
+        const esperaSubir = Number(cac.semSubir[st.dif] || 0);
+        if (!cfg.cacadaDif && concluiu && idx >= 0 && idx < 5 && Date.now() >= esperaSubir && pararVisivel() && !(Date.now() < cac.tetoAte)) {
+            clicar(pararVisivel());
+            await espera(1200);
+            // Se a janela pedir confirmação para parar, confirma.
+            const cfm = document.getElementById('cfmBox');
+            if (visivel(cfm) && /(parar|encerrar|interromper).*ca[çc]ada/i.test(txtC(cfm))) {
+                const sim = cfm.querySelector('#cfmYes');
+                if (sim && visivel(sim)) { clicar(sim); await espera(500); }
+            }
             cac.ativa = false;
-            await ligarCac();
-            if (lerCac().dif === st.dif) cac.semSubir[st.dif] = true;    // a próxima ainda não liberou
+            // Recarrega os níveis do ARC 5.6 antes de escolher o próximo mapa (o cache pode estar antigo).
+            try { await Promise.race([window.ARC_CACA_NV?.carrega?.(true), espera(1500)]); } catch (_) {}
+            await ligarCac(true);
+            const nova = lerCac().dif;
+            if (nova && nova === st.dif) {
+                cac.semSubir[st.dif] = Date.now() + 60000; // tenta de novo em 1 min; não fica preso para sempre
+                evento(`${st.dif}: mapa concluído, mas o próximo ainda não abriu; tento de novo em 1 min`);
+            } else if (nova) {
+                delete cac.semSubir[st.dif];
+                evento(`Caçada: mapa ${st.dif} concluído; seguindo para ${nova}`);
+            }
             return true;
         }
         return false;
@@ -1936,6 +2162,9 @@
             captchaDesde = agora;
             evento('CAPTCHA na tela: bot pausado');
             bannerCaptcha(true);
+        } else if (agora - captchaDesde > 600000) {
+            // 3.43.107: OCR automático pode ficar parado por algum motivo; antes o bot esperava para sempre.
+            recarregar('CAPTCHA aberto há mais de 10 min');
         }
         // v2.8.6: sem aviso no celular quando o captcha pausa o bot (só o evento no painel)
         return true;
@@ -1970,6 +2199,18 @@
             return;
         }
         fecharPopups();
+        // 3.43.127: Caixa de Boss do chefe de mapa (ARC 5.6): aparece na arena com "clique p/ pegar"
+        // e botão "Voltar ao mapa". O bot antigo só caminhava até o ponto do chefe e saía sem clicar.
+        try {
+            const caixa = [...document.querySelectorAll('.cr-boss-box')].find(visivel);
+            if (caixa && !caixa.classList.contains('cbb-got')) {
+                if (pode('caixa-boss-mapa', 700)) { clicar(caixa); status('pegando a Caixa de Boss'); }
+                return;
+            }
+            if (caixa && caixa.classList.contains('cbb-got')) return;
+            const voltar = document.querySelector('#btnMbLootBack');
+            if (visivel(voltar) && pode('caixa-boss-voltar', 900)) { clicar(voltar); status('voltando do chefe de mapa'); return; }
+        } catch (e) {}
         if (RT && modoGlobal() && !RT.prepararModo()) return;
         // 3.43.61: modos combinados (Chefes + Upar/Mineração/Pescaria/Dungeon) também retomam a Caçada
         // na tela "Você caiu!"; antes só upar/globais/mapa clicavam em "Caçar de novo" e o bot ficava parado.
@@ -1991,11 +2232,17 @@
             if (sorteioAberto()) { campoXP()?.interromper(); status('sorteio em andamento: aguardando'); return; }
             if (concluirProgressaoCampo()) return;
             if (naArena()) {
+                proximaAberturaChefe = 0;
                 campoXP()?.interromper();
                 entradaXPAte = 0;
                 acompanharLuta();
                 fecharJanelaChefe();
+                if (esperandoLibertacao()) {
+                    status('chefe preso: aguardando libertação');
+                    return;
+                }
                 garantirAutomatico();
+                atacarChefeGlobal();
                 // O ciclo de habilidades é independente da navegação.
                 status('lutando');
                 return;
@@ -2027,7 +2274,7 @@
     function vigiarSkillsGlobais() {
         if (RT?.atividadeAtual() === 'evento' || !cfg.ligado || !cfg.usarSkills || captchaDesde || comprando) return;
         if (RT && (!modoGlobal() || RT.core.buildAtiva() !== RT.buildNecessaria())) return;
-        if (naArena() && !sorteioAberto()) usarHabilidades();
+        if (naArena() && !sorteioAberto() && !esperandoLibertacao()) usarHabilidades();
     }
     setInterval(vigiarSkillsGlobais, SKILL_GAP_MS);
 
@@ -2434,6 +2681,7 @@
         } else eventos.unshift({t, msg: ultimoEvento, n:1});
         if (eventos.length > 300) eventos.pop();
         try { sessionStorage.setItem(chaveLog, JSON.stringify(eventos)); } catch {}
+        try { localStorage.setItem('vtUltLogs', JSON.stringify(eventos.slice(0, 80))); } catch {}
         if (leituraPausada) $('arc-count').textContent = 'Leitura pausada · ' + (++pendentes) + ' novas ocorrências';
         else desenharLog();
     }
@@ -2794,10 +3042,30 @@
             if (!botoes.length || !botoes.some(visivel)) {
                 const hab = [...document.querySelectorAll('.rtp-hab')].find(visivel);
                 if (!hab) {
+                    // 3.43.126: texto esquecido na busca do Menu de Funções ("Nada encontrado") esconde
+                    // os botões .rtp-hab e travava a confirmação da Build; limpa o campo antes de tudo.
+                    const busca = [...document.querySelectorAll('input')].find(i => visivel(i) &&
+                        /buscar|pesquisar|search/i.test((i.placeholder || '') + ' ' + (i.getAttribute('aria-label') || '')));
+                    if (busca && busca.value) {
+                        busca.value = '';
+                        try { busca.dispatchEvent(new Event('input', { bubbles: true })); } catch (_) {}
+                        buildUiAte = agora + 300;
+                        return false;
+                    }
                     const menu = document.querySelector('.rtp-menu');
                     if (!menu?.classList.contains('is-on')) { clicar(menu); buildUiAte = agora + 800; }
                     return false;
                 }
+                // 3.43.125: overlay em cima do menu (ex.: Monitor de FPS) intercepta o clique físico em
+                // Habilidades; desliga o pointer-events do elemento que cobre por instantes.
+                try {
+                    const r = hab.getBoundingClientRect();
+                    const topo = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+                    if (topo && topo !== hab && !hab.contains(topo)) {
+                        topo.style.pointerEvents = 'none';
+                        setTimeout(() => { if (topo.style.pointerEvents === 'none') topo.style.pointerEvents = ''; }, 450);
+                    }
+                } catch (_) {}
                 clicar(hab); buildUiAte = agora + 800;
                 return false;
             }

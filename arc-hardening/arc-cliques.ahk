@@ -290,10 +290,11 @@ CliqueFisico(x, y, cmd) {
     up := (cmd = "R") ? 0x0010 : 0x0004
     if (!EnviarMouse(nx, ny, mover))
         return false
-    Sleep(4)
+    ; 3.44.3 (hardening): pausa e duracao do clique variam como um clique humano, em vez de 4/8 ms fixos.
+    Sleep(Random(4, 18))
     if (!EnviarMouse(nx, ny, mover | down))
         return false
-    Sleep(8)
+    Sleep(Random(45, 115))
     return EnviarMouse(nx, ny, mover | up)
 }
 
