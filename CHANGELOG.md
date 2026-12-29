@@ -2,6 +2,11 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.138
+
+- **Mineração/Pepitas — leitura do XP no ARC 5.6:** o jogo esconde a linha de XP da profissão em `.xp-t` (`display:none`), então `innerText` não trazia “60 / 300 XP” e o bot pausava em “Sem resposta em conferindo nível da Mineração, ferramenta e XP”. Agora a ficha inclui o XP oculto ao lado do cabeçalho de Mineração; vale para Mineração, Chefes + Mineração, Pepita e Diárias.
+- **Para atualizar:** recarregue `arc-hardening/vtbox.js` (3.43.138) em `chrome://extensions` e dê F5 no jogo. Sem mudanças em builds, pontos, ouro, AHK ou OCR.
+
 ## vtbox.js 3.43.137
 
 - **Diárias — saída da Dungeon:** no ARC 5.6 o botão **Sair da fornalha** abre a janela `#dgSairBox` (Ficar/Sair), que o motor de Dungeon não reconhecia; por isso a rotina ficava parada em “Diárias · indo para a Praça” quando precisava sair da Dungeon. Agora o bot confirma em `.dgs-sim` (e também aceita `#cfmBox`), e nas Diárias clica em sair da Dungeon antes de tentar viajar para a Praça. Os cliques em janelas fixas (como `#cfmBox`) passaram a usar `getClientRects`.

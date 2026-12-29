@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.43.137
+// @version      3.43.138
 // @updateURL    https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @downloadURL  https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
@@ -130,7 +130,7 @@
     };
   }
   if (typeof GM_info === 'undefined') {
-    window.GM_info = { script: { name: 'vtbox', version: '3.43.137' }, scriptHandler: 'extension' };
+    window.GM_info = { script: { name: 'vtbox', version: '3.43.138' }, scriptHandler: 'extension' };
   }
   if (typeof unsafeWindow === 'undefined') {
     window.unsafeWindow = window;
@@ -14828,6 +14828,17 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     }
     function interfaceJogo(doc,jogo=doc.defaultView,agora=Date.now) {
         const texto = e => norm(e?.innerText || e?.textContent);
+        // ARC 5.6: o XP da profissão fica em .xp-t com display:none (fora do innerText).
+        // Insere o XP lido do DOM logo após o último cabeçalho "Mineração Nv N" da ficha.
+        function textoPainel(el) {
+            let t = texto(el);
+            if (!el || /\bXP\b/i.test(t)) return t;
+            const xp = norm((el.querySelector('.fx-meio .xp-t') || el.querySelector('.xp-t'))?.textContent);
+            if (!xp) return t;
+            const cab = [...t.matchAll(/Mineração\s*[·:-]?\s*Nv\.?\s*\d+/gi)].pop();
+            const pos = cab ? cab.index + cab[0].length : 0;
+            return norm(t.slice(0, pos) + ' ' + xp + ' ' + t.slice(pos));
+        }
         const vis = e => !!e && !e.hidden && e.getClientRects().length && e.ownerDocument.defaultView.getComputedStyle(e).visibility!=='hidden';
         // 3.43.104: o Menu de Funções novo mantém os itens fora da tela no DOM (ex.: Profissões em x>innerWidth
         // ou abaixo da dobra); getClientRects existe, mas o clique físico cairia fora do viewport.
@@ -15047,7 +15058,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             },
             ler(emRota=false){
                 const m=texto(doc.querySelector('.rmp-mini')), xy=m.match(/(\d+)\s*,\s*(\d+)/);
-                const el=emRota?null:painel(), t=texto(el);
+                const el=emRota?null:painel(), t=textoPainel(el);
                 const avisosTela=[...doc.querySelectorAll('[role="alert"],.toast,.rmp-toast,.mkt-confirm-txt,#cfmBox,[class*="toast"]')].filter(vis);
                 const avisos=avisosTela.map(texto).join(' ');
                 const premio=avisosTela.find(e=>/\+\d+\s+Minério .{1,45}\+\d+ de experiência/i.test(texto(e)));
@@ -17201,7 +17212,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.43.137';
+    const VERSAO = '3.43.138';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',
