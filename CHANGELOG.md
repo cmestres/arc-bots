@@ -2,6 +2,12 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.134
+
+- **Janela do Morvo (Montarias/Skins) fechada automaticamente:** o painel `#panelSkins` aberto no modal da cidade (Morvo, o Mascarado, aba Montarias) ficava sobre o campo e prendia os cliques. Agora `fecharPopups` clica no `.up-city-close` do slot `panelSkins` e registra “Fechei o Morvo (montaria/skins)”.
+- **Aviso de montaria:** o diálogo “Escolha a sua montaria” / “Você precisa ter uma montaria” é cancelado em **Agora não** para não abrir o Morvo no meio do farm.
+- **Para atualizar:** recarregue `arc-hardening/vtbox.js` (3.43.134) em `chrome://extensions` e dê F5 no jogo. Sem mudanças em builds, pontos, ouro, AHK ou OCR.
+
 ## vtbox.js 3.43.133
 
 - **Janela Sobrevivência fechada automaticamente:** o painel `#sobWin` da Sobrevivência (Rhea) podia ficar aberto sobre o campo e prender os cliques do bot. Agora `fecharPopups` clica em `.sob-x` e registra “Fechei a janela Sobrevivência”. Vale para Upar, Chefes e demais modos; em Sobrevivência a janela do evento também pode ser fechada sem sair da partida.

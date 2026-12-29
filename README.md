@@ -1,5 +1,9 @@
 # ARC Bot Completo
 
+## Morvo / montarias · 3.43.134
+
+Com o bot ligado, a janela do **Morvo, o Mascarado** (aba Montarias, `#panelSkins` no modal da cidade) é fechada sozinha pelo X do slot, e o aviso “Escolha a sua montaria / Você precisa ter uma montaria” é cancelado em **Agora não**. Para atualizar, recarregue `arc-hardening/vtbox.js` (3.43.134) em `chrome://extensions` e dê F5.
+
 ## Janela Sobrevivência · 3.43.133
 
 O painel **Sobrevivência** (`#sobWin`, aberto pela Rhea) pode ficar sobre o campo e bloquear os cliques; com o bot ligado ele é fechado automaticamente pelo `.sob-x`. Para atualizar, recarregue `arc-hardening/vtbox.js` (3.43.133) em `chrome://extensions` e dê F5.

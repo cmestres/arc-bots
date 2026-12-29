@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.43.133
+// @version      3.43.134
 // @updateURL    https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @downloadURL  https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
@@ -130,7 +130,7 @@
     };
   }
   if (typeof GM_info === 'undefined') {
-    window.GM_info = { script: { name: 'vtbox', version: '3.43.133' }, scriptHandler: 'extension' };
+    window.GM_info = { script: { name: 'vtbox', version: '3.43.134' }, scriptHandler: 'extension' };
   }
   if (typeof unsafeWindow === 'undefined') {
     window.unsafeWindow = window;
@@ -3549,6 +3549,22 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         }, 450);
         return true;
     }
+    // ARC 5.6: janela do Morvo (máscaras/montarias/skins, #panelSkins dentro do city modal) fica por
+    // cima do campo e prende os cliques. Fecha pelo X do slot.
+    function dispensarMorvo(doc) {
+        try {
+            const box = doc.querySelector?.('#panelSkins');
+            if (!box || !visivel(box)) return false;
+            const slot = (box.closest && box.closest('.city-slot')) || doc.querySelector('.city-slot[data-panel="panelSkins"]');
+            const x = (slot && slot.querySelector('.up-city-close')) || doc.querySelector('.city-slot[data-panel="panelSkins"] .up-city-close');
+            if (!x || !visivel(x)) return false;
+            clicar(x);
+            setTimeout(() => {
+                if ((!box.isConnected || !visivel(box)) && pode('log-morvo', 8000)) evento('Fechei o Morvo (montaria/skins)');
+            }, 450);
+            return true;
+        } catch (_) { return false; }
+    }
     // 3.44.5: o Grimório (#grimTela) aberto cobre o jogo inteiro ( inclusive o Menu e o painel do bot)
     // e travava a Evolução de Tier, o teleporte e o farm. Fecha pelo ✕ (.gr-x).
     function dispensarGrimorio(doc) {
@@ -3609,6 +3625,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         try {
             if(dispensarAvisosNovos(document))return;
             if(dispensarGrimorio(document))return;
+            if(dispensarMorvo(document))return;
             if(dispensarMercadorSkins(document))return;
             if(dispensarCupom(document))return;
             // 3.43.67: "Próximo mapa liberado: ..." (Ir agora / Agora não) ficava por cima do mapa e travava o spot.
@@ -3616,6 +3633,12 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             if (visivel(cfm) && /(?:pr[óo]ximo\s+)?mapa\s+liberado/i.test((cfm.innerText || cfm.textContent || '').replace(/\s+/g, ' '))) {
                 const nao = cfm.querySelector('#cfmNo') || Array.from(cfm.querySelectorAll('button')).find((b) => visivel(b) && /Agora n[ãa]o/i.test(b.innerText || b.textContent || ''));
                 if (nao && visivel(nao)) { clicar(nao); evento('próximo mapa liberado: cliquei em Agora não'); return; }
+            }
+            // Aviso de montaria ("Escolha a sua montaria" / "Você precisa ter uma montaria"): cancela
+            // em "Agora não" para não abrir o Morvo no meio do farm.
+            if (visivel(cfm) && /(escolha a sua montaria|precisa ter uma montaria|no morvo, aba montarias)/i.test((cfm.innerText || cfm.textContent || '').replace(/\s+/g, ' '))) {
+                const nao = cfm.querySelector('#cfmNo') || Array.from(cfm.querySelectorAll('button')).find((b) => visivel(b) && /Agora n[ãa]o/i.test(b.innerText || b.textContent || ''));
+                if (nao && visivel(nao)) { clicar(nao); evento('Fechei o aviso de montaria (Agora não)'); return; }
             }
             for(const f of document.querySelectorAll('iframe')){
                 try{if(f.contentDocument&&dispensarCupom(f.contentDocument))return;}catch{}
@@ -17073,7 +17096,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.43.133';
+    const VERSAO = '3.43.134';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',
