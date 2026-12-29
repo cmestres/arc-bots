@@ -14709,7 +14709,8 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         function textoPainel(el) {
             let t = texto(el);
             if (!el || /\bXP\b/i.test(t)) return t;
-            const xp = norm((el.querySelector('.fx-meio .xp-t') || el.querySelector('.xp-t'))?.textContent);
+            const noXp = el.querySelector('.fx-meio .xp-t') || el.querySelector('.xp-t');
+            const xp = norm(noXp ? ([...noXp.children].length ? [...noXp.children].map(c => c.textContent).join(' ') : noXp.textContent) : '');
             if (!xp) return t;
             const cab = [...t.matchAll(/Mineração\s*[·:-]?\s*Nv\.?\s*\d+/gi)].pop();
             const pos = cab ? cab.index + cab[0].length : 0;

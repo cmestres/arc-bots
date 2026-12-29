@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.43.138
+// @version      3.43.139
 // @updateURL    https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @downloadURL  https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
@@ -130,7 +130,7 @@
     };
   }
   if (typeof GM_info === 'undefined') {
-    window.GM_info = { script: { name: 'vtbox', version: '3.43.138' }, scriptHandler: 'extension' };
+    window.GM_info = { script: { name: 'vtbox', version: '3.43.139' }, scriptHandler: 'extension' };
   }
   if (typeof unsafeWindow === 'undefined') {
     window.unsafeWindow = window;
@@ -14833,7 +14833,8 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         function textoPainel(el) {
             let t = texto(el);
             if (!el || /\bXP\b/i.test(t)) return t;
-            const xp = norm((el.querySelector('.fx-meio .xp-t') || el.querySelector('.xp-t'))?.textContent);
+            const noXp = el.querySelector('.fx-meio .xp-t') || el.querySelector('.xp-t');
+            const xp = norm(noXp ? ([...noXp.children].length ? [...noXp.children].map(c => c.textContent).join(' ') : noXp.textContent) : '');
             if (!xp) return t;
             const cab = [...t.matchAll(/Mineração\s*[·:-]?\s*Nv\.?\s*\d+/gi)].pop();
             const pos = cab ? cab.index + cab[0].length : 0;
@@ -17212,7 +17213,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.43.138';
+    const VERSAO = '3.43.139';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',

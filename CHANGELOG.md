@@ -2,6 +2,11 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.139
+
+- **Mineração/Pepitas — XP oculto com espaços entre os spans:** o `.xp-t` escondido guarda “60 / 300 XP” e “20%” em spans colados (`60 / 300 XP20%`), o que impedia a regex de XP de casar. Agora o texto oculto é lido com espaço entre os spans (`60 / 300 XP 20%`) e a ficha volta a validar Nv, XP, durabilidade e meta.
+- **Para atualizar:** recarregue `arc-hardening/vtbox.js` (3.43.139) em `chrome://extensions` e dê F5 no jogo. Sem mudanças em builds, pontos, ouro, AHK ou OCR.
+
 ## vtbox.js 3.43.138
 
 - **Mineração/Pepitas — leitura do XP no ARC 5.6:** o jogo esconde a linha de XP da profissão em `.xp-t` (`display:none`), então `innerText` não trazia “60 / 300 XP” e o bot pausava em “Sem resposta em conferindo nível da Mineração, ferramenta e XP”. Agora a ficha inclui o XP oculto ao lado do cabeçalho de Mineração; vale para Mineração, Chefes + Mineração, Pepita e Diárias.
