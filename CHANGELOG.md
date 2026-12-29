@@ -2,6 +2,11 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.140
+
+- **Mineração/Pepitas — busca do menu rolada:** quando o `#rtpMenu` abre rolado (`scrollTop > 0`), o campo de busca ficava acima da tela e o clique físico não focava a busca; o bot ficava em “Sem resposta em Menu → Profissões (filtrando Profissões na busca do menu)”. Agora o bot volta o menu ao topo/rola até a busca antes de clicar e digitar “Prof”.
+- **Para atualizar:** recarregue `arc-hardening/vtbox.js` (3.43.140) em `chrome://extensions` e dê F5 no jogo. Sem mudanças em builds, pontos, ouro, AHK ou OCR.
+
 ## vtbox.js 3.43.139
 
 - **Mineração/Pepitas — XP oculto com espaços entre os spans:** o `.xp-t` escondido guarda “60 / 300 XP” e “20%” em spans colados (`60 / 300 XP20%`), o que impedia a regex de XP de casar. Agora o texto oculto é lido com espaço entre os spans (`60 / 300 XP 20%`) e a ficha volta a validar Nv, XP, durabilidade e meta.

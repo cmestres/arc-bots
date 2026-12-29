@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.43.139
+// @version      3.43.140
 // @updateURL    https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @downloadURL  https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
@@ -130,7 +130,7 @@
     };
   }
   if (typeof GM_info === 'undefined') {
-    window.GM_info = { script: { name: 'vtbox', version: '3.43.139' }, scriptHandler: 'extension' };
+    window.GM_info = { script: { name: 'vtbox', version: '3.43.140' }, scriptHandler: 'extension' };
   }
   if (typeof unsafeWindow === 'undefined') {
     window.unsafeWindow = window;
@@ -15119,8 +15119,15 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                 if(!profissao && menuAberto && typeof VTAHK!=='undefined'){
                     const busca=doc.querySelector('#rtpMenu .rml-busca input');
                     if(busca && vis(busca)){
-                        // Menu novo: Profissões fica fora da dobra/da tela. Filtra pela busca física
-                        // ("Prof" traz o item para o topo visível) e clica nele no próximo ciclo.
+                        // Menu novo: a busca pode ficar fora da tela se o #rtpMenu estiver rolado.
+                        if(!naTela(busca)){
+                            try{doc.querySelector('#rtpMenu').scrollTop=0;}catch(_){}
+                            try{busca.scrollIntoView({block:'center'});}catch(_){}
+                            abriuEm=agora();
+                            abertura='rolando até a busca do menu';
+                            return;
+                        }
+                        // Filtra pela busca física ("Prof" traz o item para o topo visível).
                         VTAHK.clique(busca);
                         setTimeout(()=>{try{VTAHK.digitar('Prof');}catch(_){}},180);
                         abriuEm=agora();
@@ -17213,7 +17220,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.43.139';
+    const VERSAO = '3.43.140';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',

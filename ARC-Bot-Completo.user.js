@@ -14995,8 +14995,15 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                 if(!profissao && menuAberto && typeof VTAHK!=='undefined'){
                     const busca=doc.querySelector('#rtpMenu .rml-busca input');
                     if(busca && vis(busca)){
-                        // Menu novo: Profissões fica fora da dobra/da tela. Filtra pela busca física
-                        // ("Prof" traz o item para o topo visível) e clica nele no próximo ciclo.
+                        // Menu novo: a busca pode ficar fora da tela se o #rtpMenu estiver rolado.
+                        if(!naTela(busca)){
+                            try{doc.querySelector('#rtpMenu').scrollTop=0;}catch(_){}
+                            try{busca.scrollIntoView({block:'center'});}catch(_){}
+                            abriuEm=agora();
+                            abertura='rolando até a busca do menu';
+                            return;
+                        }
+                        // Filtra pela busca física ("Prof" traz o item para o topo visível).
                         VTAHK.clique(busca);
                         setTimeout(()=>{try{VTAHK.digitar('Prof');}catch(_){}},180);
                         abriuEm=agora();
