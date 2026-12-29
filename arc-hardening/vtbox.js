@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.43.135
+// @version      3.43.136
 // @updateURL    https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @downloadURL  https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
@@ -130,7 +130,7 @@
     };
   }
   if (typeof GM_info === 'undefined') {
-    window.GM_info = { script: { name: 'vtbox', version: '3.43.135' }, scriptHandler: 'extension' };
+    window.GM_info = { script: { name: 'vtbox', version: '3.43.136' }, scriptHandler: 'extension' };
   }
   if (typeof unsafeWindow === 'undefined') {
     window.unsafeWindow = window;
@@ -12822,8 +12822,8 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
       },
       parar() { if (D) { D.ultPos = null; D.peso = null; D.quebra = null; } segura([]); try { const C = ctx(); if (C?.d.auto) autoJogo(C.V, false); } catch (_) {} },
     });
-    // Chefes + Dungeon também precisa do motor: a fase Dungeon começa sem recarregar a página.
-    if (RT.atividadeAtual() !== 'dungeon' && RT.modoBase?.() !== 'chefesDungeon') return;
+    // Chefes + Dungeon e Diárias também precisam do motor: a fase Dungeon começa sem recarregar a página.
+    if (RT.atividadeAtual() !== 'dungeon' && RT.modoBase?.() !== 'chefesDungeon' && RT.modoBase?.() !== 'diarias') return;
   }
   start();
 })();
@@ -17195,7 +17195,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.43.135';
+    const VERSAO = '3.43.136';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',

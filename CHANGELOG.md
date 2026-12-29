@@ -2,6 +2,11 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.136
+
+- **Diárias — fase Dungeon corrigida:** o motor de Dungeon não iniciava o ciclo quando o modo era Diárias (ele só ligava em Dungeon e Chefes + Dungeon), então o bot ficava parado na Praça em “Diárias · Dungeon”. Agora o ciclo do motor de Dungeon também roda nas Diárias, entra na dungeon selecionada e, ao terminar, segue para as pepitas.
+- **Para atualizar:** recarregue `arc-hardening/vtbox.js` (3.43.136) em `chrome://extensions` e dê F5 no jogo. Sem mudanças em builds, pontos, ouro, AHK ou OCR.
+
 ## vtbox.js 3.43.135
 
 - **Novo modo Diárias:** em **Modo → Função → Diárias**, o bot vai para a Praça, pesca até esgotar as minhocas (se houver botão de compra de vara e faltar vara, compra), entra na Dungeon selecionada no seletor e, ao terminar, minera pepitas até o limite diário (10). Ao concluir a última etapa, pausa o bot e envia o ntfy **“ARC: rotina diária encerrada”**.

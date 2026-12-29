@@ -1508,8 +1508,8 @@
       },
       parar() { if (D) { D.ultPos = null; D.peso = null; D.quebra = null; } segura([]); try { const C = ctx(); if (C?.d.auto) autoJogo(C.V, false); } catch (_) {} },
     });
-    // Chefes + Dungeon também precisa do motor: a fase Dungeon começa sem recarregar a página.
-    if (RT.atividadeAtual() !== 'dungeon' && RT.modoBase?.() !== 'chefesDungeon') return;
+    // Chefes + Dungeon e Diárias também precisam do motor: a fase Dungeon começa sem recarregar a página.
+    if (RT.atividadeAtual() !== 'dungeon' && RT.modoBase?.() !== 'chefesDungeon' && RT.modoBase?.() !== 'diarias') return;
   }
   start();
 })();
