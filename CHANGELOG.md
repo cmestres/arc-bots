@@ -2,6 +2,11 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.142
+
+- **Proteção contra o Discord do jogo:** com o bot ligado, cliques no botão flutuante/menu **Discord** do jogo (ou links `discord.gg`/`discord.com` e `window.open` para o Discord) são bloqueados. Antes, um clique físico no início da rotina podia abrir o convite do Discord em outra aba, deixando a aba do jogo oculta e parando os cliques/teclas do bot. Ctrl+clique continua abrindo o Discord manualmente.
+- **Para atualizar:** recarregue `arc-hardening/vtbox.js` (3.43.142) em `chrome://extensions` e dê F5 no jogo. Sem mudanças em builds, pontos, ouro, AHK ou OCR.
+
 ## vtbox.js 3.43.141
 
 - **Cliques físicos com barra de endereço selecionada / foco fora da página:** o AHK podia recusar o comando (HTTP 400) porque o título da janela do Chrome não casava com `document.title` ou porque a página estava sem foco (omnibox/outra janela). Agora a ponte tenta uma vez com o nome do navegador (“Google Chrome”/“Microsoft Edge”/“Opera”/“Mozilla Firefox”) quando o AHK recusa, e aceita aba visível mesmo sem `document.hasFocus()`; o AHK ativa a janela e o clique devolve o foco ao jogo. Isso também destrava o bot quando a barra de endereço é selecionada.

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.43.141
+// @version      3.43.142
 // @updateURL    https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @downloadURL  https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
@@ -130,7 +130,7 @@
     };
   }
   if (typeof GM_info === 'undefined') {
-    window.GM_info = { script: { name: 'vtbox', version: '3.43.141' }, scriptHandler: 'extension' };
+    window.GM_info = { script: { name: 'vtbox', version: '3.43.142' }, scriptHandler: 'extension' };
   }
   if (typeof unsafeWindow === 'undefined') {
     window.unsafeWindow = window;
@@ -17222,6 +17222,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         api.iniciarComandos(document);
         api.monitorarAtividade(document);
         api.iniciarDiarias(document, runtime);
+        api.protegerDiscord(document, runtime);
         api.iniciarVigia(document, runtime);
         const iniciarOCR = () => {
             if (api.aplicarModoPendente(document, globalThis.VTRuntime)) return;
@@ -17246,7 +17247,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.43.141';
+    const VERSAO = '3.43.142';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',
@@ -17662,6 +17663,57 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     }
     function saudeAtual(doc = document) {
         return avaliarSaude(!!doc.querySelector('#vtbox-liga')?.classList.contains('on'), txtEl(doc, '#vtbox-st'));
+    }
+    // 3.43.142: o botão flutuante/menu Discord do jogo abre uma aba nova e deixa a aba do jogo
+    // oculta (a ponte AHK para de agir). Enquanto o bot está ligado, bloqueia cliques/links do Discord;
+    // Ctrl+clique continua abrindo para quem quiser manualmente.
+    function protegerDiscord(doc = document, runtime = globalThis.VTRuntime) {
+        const w = typeof unsafeWindow !== 'undefined' ? unsafeWindow : globalThis;
+        let liberarAte = 0, ultimoAviso = 0;
+        const ligado = () => { try { return !!runtime?.core?.cfg?.ligado; } catch (_) { return false; } };
+        const alvoDiscord = e => {
+            try {
+                const el = e?.target;
+                if (!el || !el.closest) return false;
+                if (el.closest('.rtp-discord, a[href*="discord.gg"], a[href*="discord.com"], [aria-label="Discord"], [data-k="discord"]')) return true;
+                const b = el.closest('button,a');
+                return !!b && /^(?:abrir o\s+)?discord$/i.test((b.textContent || '').trim());
+            } catch (_) { return false; }
+        };
+        const bloquear = e => {
+            try {
+                if (!ligado()) return;
+                if (e.ctrlKey || e.metaKey || e.altKey) { liberarAte = Date.now() + 1500; return; }
+                if (!alvoDiscord(e)) return;
+                e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
+                if (Date.now() - ultimoAviso > 30000) {
+                    ultimoAviso = Date.now();
+                    try { runtime?.log?.('Proteção: clique no Discord bloqueado'); } catch (_) {}
+                }
+            } catch (_) {}
+        };
+        for (const tipo of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) {
+            doc.addEventListener(tipo, bloquear, true);
+        }
+        try {
+            const original = w.open;
+            if (typeof original === 'function' && !original.__arcDiscordProtegido) {
+                const aberto = function (url, ...args) {
+                    try {
+                        if (ligado() && Date.now() > liberarAte && /discord\.(gg|com)/i.test(String(url || ''))) {
+                            if (Date.now() - ultimoAviso > 30000) {
+                                ultimoAviso = Date.now();
+                                try { runtime?.log?.('Proteção: abertura do Discord bloqueada'); } catch (_) {}
+                            }
+                            return null;
+                        }
+                    } catch (_) {}
+                    return original.apply(this, [url, ...args]);
+                };
+                aberto.__arcDiscordProtegido = true;
+                w.open = aberto;
+            }
+        } catch (_) {}
     }
     // 3.43.135: Diárias — leva o personagem à Praça antes de cada fase (pesca, dungeon e pepitas).
     function iniciarDiarias(doc = document, runtime = globalThis.VTRuntime) {
@@ -18186,7 +18238,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         setInterval(() => verificarComandos(doc), INTERVALO_COMANDOS);
     }
 
-    return { VERSAO, marcarVersao, decidirVigia, iniciarVigia, topicoSeguro, limparOrdensGrupo, controleGrupo, iniciarGrupo, integrarPainel, integrarChat, integrarComandos, iniciarComandos, responderComando, entenderComando, botoes, avaliarSaude, fotoAtividade, monitorarAtividade, iniciarDiarias, montarStatus, montarRelatorio, verificarComandos, verificarOCR, atualizarSaude, integrarFarmPocoes, aplicarModoPendente, iniciarAutomaticoSeNecessario, verificarERetomarOCR, monitorarOCR };
+    return { VERSAO, marcarVersao, decidirVigia, iniciarVigia, topicoSeguro, limparOrdensGrupo, controleGrupo, iniciarGrupo, integrarPainel, integrarChat, integrarComandos, iniciarComandos, responderComando, entenderComando, botoes, avaliarSaude, fotoAtividade, monitorarAtividade, iniciarDiarias, protegerDiscord, montarStatus, montarRelatorio, verificarComandos, verificarOCR, atualizarSaude, integrarFarmPocoes, aplicarModoPendente, iniciarAutomaticoSeNecessario, verificarERetomarOCR, monitorarOCR };
 });
 }
 
