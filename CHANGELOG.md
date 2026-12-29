@@ -2,6 +2,11 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.141
+
+- **Cliques físicos com barra de endereço selecionada / foco fora da página:** o AHK podia recusar o comando (HTTP 400) porque o título da janela do Chrome não casava com `document.title` ou porque a página estava sem foco (omnibox/outra janela). Agora a ponte tenta uma vez com o nome do navegador (“Google Chrome”/“Microsoft Edge”/“Opera”/“Mozilla Firefox”) quando o AHK recusa, e aceita aba visível mesmo sem `document.hasFocus()`; o AHK ativa a janela e o clique devolve o foco ao jogo. Isso também destrava o bot quando a barra de endereço é selecionada.
+- **Para atualizar:** recarregue `arc-hardening/vtbox.js` (3.43.141) em `chrome://extensions` e dê F5 no jogo. Sem mudanças em builds, pontos, ouro, AHK ou OCR.
+
 ## vtbox.js 3.43.140
 
 - **Mineração/Pepitas — busca do menu rolada:** quando o `#rtpMenu` abre rolado (`scrollTop > 0`), o campo de busca ficava acima da tela e o clique físico não focava a busca; o bot ficava em “Sem resposta em Menu → Profissões (filtrando Profissões na busca do menu)”. Agora o bot volta o menu ao topo/rola até a busca antes de clicar e digitar “Prof”.

@@ -15,6 +15,27 @@
     try { return String(document.title || '').replace(/[|\r\n\t]+/g, ' ').trim().slice(0, 120); }
     catch (e) { return ''; }
   }
+  // 3.43.141: alguns Chrome/abas nao casam o titulo da pagina no AHK (a janela aparece
+  // como "Google Chrome" ou com omnibox aberto). Nesse caso o AHK devolve 400 e a acao
+  // e repetida uma vez usando o nome do navegador, que casa com o titulo da janela.
+  function tituloAlternativo() {
+    try {
+      const ua = String((W && W.navigator && W.navigator.userAgent) || '');
+      if (/Edg\//.test(ua)) return 'Microsoft Edge';
+      if (/OPR\//.test(ua)) return 'Opera';
+      if (/Chrome\//.test(ua)) return 'Google Chrome';
+      if (/Firefox\//.test(ua)) return 'Mozilla Firefox';
+    } catch (_) {}
+    return '';
+  }
+  function comTituloAlternativo(comando) {
+    const alt = tituloAlternativo();
+    if (!alt) return null;
+    const p = String(comando).split('|');
+    if (!['C', 'R', 'K', 'D', 'U', 'T'].includes(p[0]) || p.length < 2) return null;
+    p[p.length - 1] = alt;
+    return p.join('|');
+  }
 
   // No Tampermonkey o GM_xmlhttpRequest e nativo; na extensao o shim o encaminha pelo
   // service worker. Nos dois casos a CSP da pagina nao bloqueia o AHK local.
@@ -71,7 +92,7 @@
   // Se o AHK estiver fora do ar ou a acao falhar, simplesmente espera/perde aquela acao.
   // 3.44.0: devolve Promise<boolean> que so resolve true quando o AHK confirma a execucao (HTTP 2xx).
   // O horario vai no fim do comando para o AHK recusar comandos atrasados (nao atingir outra janela).
-  function enviar(comando) {
+  function enviar(comando, tentativa = 0) {
     if (!W || online === false) return Promise.resolve(false);
     const corpo = String(comando) + '|' + Date.now();
     return new Promise((resolve) => {
@@ -83,7 +104,11 @@
           headers: { 'Content-Type': 'text/plain;charset=UTF-8' }, data: corpo,
           onload: (status) => {
             if (status >= 200 && status < 300) { online = true; fim(true); return; }
-            // 400 = AHK recusou (janela errada, coordenada invalida, SendInput falhou ou comando atrasado).
+            // 400 = AHK recusou (janela/título errado, coordenada inválida, SendInput falhou ou atraso).
+            if (status === 400 && tentativa === 0) {
+              const alt = comTituloAlternativo(comando);
+              if (alt) { enviar(alt, 1).then(fim); return; }
+            }
             fim(false);
           },
           onerror: () => { online = false; fim(false); },
@@ -200,7 +225,8 @@
       if (!W || !W.document) return false;
       const d = W.document;
       if (d.visibilityState && d.visibilityState !== 'visible') return false;
-      if (typeof d.hasFocus === 'function' && !d.hasFocus()) return false;
+      // 3.43.141: aba visível conta mesmo com a barra de endereço selecionada ou outra janela
+      // na frente; o AHK ativa a janela do jogo e o clique devolve o foco para a página.
       return true;
     } catch (e) { return false; }
   }
