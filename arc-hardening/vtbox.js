@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.43.136
+// @version      3.43.137
 // @updateURL    https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @downloadURL  https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
@@ -130,7 +130,7 @@
     };
   }
   if (typeof GM_info === 'undefined') {
-    window.GM_info = { script: { name: 'vtbox', version: '3.43.136' }, scriptHandler: 'extension' };
+    window.GM_info = { script: { name: 'vtbox', version: '3.43.137' }, scriptHandler: 'extension' };
   }
   if (typeof unsafeWindow === 'undefined') {
     window.unsafeWindow = window;
@@ -12113,8 +12113,14 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     return true;
   }
   function confirmarSaida() {
+    // ARC 5.6: o botão "Sair da fornalha" abre a janela própria #dgSairBox (Ficar/Sair).
+    const dgBox = doc.getElementById?.('dgSairBox');
+    if (dgBox && dgBox.getClientRects?.().length) {
+      const simDg = dgBox.querySelector('.dgs-sim');
+      if (simDg && simDg.getClientRects?.().length) { VTAHK.clique(simDg); return true; }
+    }
     const box = doc.getElementById?.('cfmBox');
-    if (!box || box.offsetParent === null) return false;
+    if (!box || !box.getClientRects?.().length) return false;
     if (!/sair|abandon|deixar|tumba|dungeon|masmorra|galeria|fornalha/i.test(box.innerText || box.textContent || '')) return false;
     const sim = box.querySelector('#cfmYes'); if (!sim) return false;
     VTAHK.clique(sim); return true;
@@ -17195,7 +17201,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.43.136';
+    const VERSAO = '3.43.137';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',
@@ -17620,8 +17626,9 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         const texto = e => String(e?.innerText || e?.textContent || '').trim();
         const textoMini = () => texto(doc.querySelector('.rmp-mini')).replace(/^[\d,\s]+/, '');
         const naCidade = () => /^Praça/i.test(textoMini());
+        const visivel = el => !!el && (el.getClientRects?.().length > 0 || el.offsetParent !== null);
         const clicar = el => {
-            if (!el || el.offsetParent === null) return false;
+            if (!visivel(el)) return false;
             try {
                 if (typeof globalThis.VTAHK?.clique === 'function') { globalThis.VTAHK.clique(el); return true; }
                 el.click(); return true;
@@ -17629,9 +17636,20 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         };
         function confirmarViagem() {
             const box = doc.querySelector('#cfmBox');
-            if (!box || box.offsetParent === null) return false;
+            if (!visivel(box)) return false;
             if (!/praça|praca|viajar|ir para|teleport|mapa/i.test(texto(box))) return false;
             return clicar(box.querySelector('#cfmYes'));
+        }
+        // ARC 5.6: sair da Dungeon usa o botão .vt-dg-sair e confirma na janela #dgSairBox (.dgs-sim).
+        function sairDaDungeon() {
+            const dgBox = doc.querySelector('#dgSairBox');
+            if (visivel(dgBox)) {
+                const sim = dgBox.querySelector('.dgs-sim');
+                if (clicar(sim)) return true;
+            }
+            const btn = [...doc.querySelectorAll('.vt-chefe-hud button')]
+                .find(b => visivel(b) && /^Sair\b/i.test(texto(b)));
+            return clicar(btn);
         }
         function minhocas() {
             try { const n = jogo.ArcChar?.countItems?.('minhoca'); return Number.isFinite(n) ? n : null; } catch (_) { return null; }
@@ -17694,6 +17712,10 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                 if (runtime.core.bloqueado?.()) return;
                 if (!naCidade()) {
                     if (confirmarViagem()) return;
+                    if (sairDaDungeon()) {
+                        runtime.status('Diárias · saindo da Dungeon');
+                        return;
+                    }
                     if (!runtime.prepararColeta?.()) {
                         runtime.status('Diárias · parando a Caçada para ir à Praça');
                         return;

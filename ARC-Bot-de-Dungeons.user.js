@@ -799,8 +799,14 @@
     return true;
   }
   function confirmarSaida() {
+    // ARC 5.6: o botão "Sair da fornalha" abre a janela própria #dgSairBox (Ficar/Sair).
+    const dgBox = doc.getElementById?.('dgSairBox');
+    if (dgBox && dgBox.getClientRects?.().length) {
+      const simDg = dgBox.querySelector('.dgs-sim');
+      if (simDg && simDg.getClientRects?.().length) { VTAHK.clique(simDg); return true; }
+    }
     const box = doc.getElementById?.('cfmBox');
-    if (!box || box.offsetParent === null) return false;
+    if (!box || !box.getClientRects?.().length) return false;
     if (!/sair|abandon|deixar|tumba|dungeon|masmorra|galeria|fornalha/i.test(box.innerText || box.textContent || '')) return false;
     const sim = box.querySelector('#cfmYes'); if (!sim) return false;
     VTAHK.clique(sim); return true;

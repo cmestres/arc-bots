@@ -492,8 +492,9 @@
         const texto = e => String(e?.innerText || e?.textContent || '').trim();
         const textoMini = () => texto(doc.querySelector('.rmp-mini')).replace(/^[\d,\s]+/, '');
         const naCidade = () => /^Praça/i.test(textoMini());
+        const visivel = el => !!el && (el.getClientRects?.().length > 0 || el.offsetParent !== null);
         const clicar = el => {
-            if (!el || el.offsetParent === null) return false;
+            if (!visivel(el)) return false;
             try {
                 if (typeof globalThis.VTAHK?.clique === 'function') { globalThis.VTAHK.clique(el); return true; }
                 el.click(); return true;
@@ -501,9 +502,20 @@
         };
         function confirmarViagem() {
             const box = doc.querySelector('#cfmBox');
-            if (!box || box.offsetParent === null) return false;
+            if (!visivel(box)) return false;
             if (!/praça|praca|viajar|ir para|teleport|mapa/i.test(texto(box))) return false;
             return clicar(box.querySelector('#cfmYes'));
+        }
+        // ARC 5.6: sair da Dungeon usa o botão .vt-dg-sair e confirma na janela #dgSairBox (.dgs-sim).
+        function sairDaDungeon() {
+            const dgBox = doc.querySelector('#dgSairBox');
+            if (visivel(dgBox)) {
+                const sim = dgBox.querySelector('.dgs-sim');
+                if (clicar(sim)) return true;
+            }
+            const btn = [...doc.querySelectorAll('.vt-chefe-hud button')]
+                .find(b => visivel(b) && /^Sair\b/i.test(texto(b)));
+            return clicar(btn);
         }
         function minhocas() {
             try { const n = jogo.ArcChar?.countItems?.('minhoca'); return Number.isFinite(n) ? n : null; } catch (_) { return null; }
@@ -566,6 +578,10 @@
                 if (runtime.core.bloqueado?.()) return;
                 if (!naCidade()) {
                     if (confirmarViagem()) return;
+                    if (sairDaDungeon()) {
+                        runtime.status('Diárias · saindo da Dungeon');
+                        return;
+                    }
                     if (!runtime.prepararColeta?.()) {
                         runtime.status('Diárias · parando a Caçada para ir à Praça');
                         return;

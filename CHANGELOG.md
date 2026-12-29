@@ -2,6 +2,11 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.137
+
+- **Diárias — saída da Dungeon:** no ARC 5.6 o botão **Sair da fornalha** abre a janela `#dgSairBox` (Ficar/Sair), que o motor de Dungeon não reconhecia; por isso a rotina ficava parada em “Diárias · indo para a Praça” quando precisava sair da Dungeon. Agora o bot confirma em `.dgs-sim` (e também aceita `#cfmBox`), e nas Diárias clica em sair da Dungeon antes de tentar viajar para a Praça. Os cliques em janelas fixas (como `#cfmBox`) passaram a usar `getClientRects`.
+- **Para atualizar:** recarregue `arc-hardening/vtbox.js` (3.43.137) em `chrome://extensions` e dê F5 no jogo. Sem mudanças em builds, pontos, ouro, AHK ou OCR.
+
 ## vtbox.js 3.43.136
 
 - **Diárias — fase Dungeon corrigida:** o motor de Dungeon não iniciava o ciclo quando o modo era Diárias (ele só ligava em Dungeon e Chefes + Dungeon), então o bot ficava parado na Praça em “Diárias · Dungeon”. Agora o ciclo do motor de Dungeon também roda nas Diárias, entra na dungeon selecionada e, ao terminar, segue para as pepitas.
