@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.43.134
+// @version      3.43.135
 // @updateURL    https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @downloadURL  https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
@@ -130,7 +130,7 @@
     };
   }
   if (typeof GM_info === 'undefined') {
-    window.GM_info = { script: { name: 'vtbox', version: '3.43.134' }, scriptHandler: 'extension' };
+    window.GM_info = { script: { name: 'vtbox', version: '3.43.135' }, scriptHandler: 'extension' };
   }
   if (typeof unsafeWindow === 'undefined') {
     window.unsafeWindow = window;
@@ -1525,7 +1525,8 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     const FARM_KEY = 'vtFarmPocoesV1';
     const DG_KEY = 'vtDungeonV1';
     const PP_KEY = 'vtPepitaFaseV1';
-    const MODOS = { globais: 'Chefes globais', chefesXP: 'Chefes + Upar', chefesMineracao: 'Chefes + Mineração', chefesPesca: 'Chefes + Pescaria', chefesDungeon: 'Chefes + Dungeon', upar: 'Upar', evento: 'Evento', sobrevivencia: 'Sobrevivência', pocoes: 'Farmar poções', dungeon: 'Dungeon', mapa: 'Chefes de mapa', pesca: 'Pescaria', mineracao: 'Mineração', pepita: 'Minerar (pepita)', rotina: 'Rotina completa' };
+    const DIARIAS_KEY = 'vtDiariasDiaV1';
+    const MODOS = { globais: 'Chefes globais', chefesXP: 'Chefes + Upar', chefesMineracao: 'Chefes + Mineração', chefesPesca: 'Chefes + Pescaria', chefesDungeon: 'Chefes + Dungeon', upar: 'Upar', evento: 'Evento', sobrevivencia: 'Sobrevivência', pocoes: 'Farmar poções', dungeon: 'Dungeon', mapa: 'Chefes de mapa', pesca: 'Pescaria', mineracao: 'Mineração', pepita: 'Minerar (pepita)', diarias: 'Diárias (pesca → dungeon → pepitas)', rotina: 'Rotina completa' };
     function diaBrasilia(data = new Date()) {
         const partes = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(data);
         const valor = Object.fromEntries(partes.filter(p => p.type !== 'literal').map(p => [p.type, p.value]));
@@ -1820,7 +1821,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             agendaModo: Object.hasOwn(MODOS, valor.agendaModo) && !['rotina', 'pocoes', 'sobrevivencia'].includes(valor.agendaModo) ? valor.agendaModo : 'globais',
             agendaFora: Object.hasOwn(MODOS, valor.agendaFora) && !['rotina', 'pocoes', 'sobrevivencia'].includes(valor.agendaFora) ? valor.agendaFora : 'upar',
             builds: Object.fromEntries(Object.keys(MODOS).map(modo => {
-                const padrao = ['dungeon', 'pesca', 'mineracao', 'pepita'].includes(modo) ? 2 : 1;
+                const padrao = ['dungeon', 'pesca', 'mineracao', 'pepita', 'diarias'].includes(modo) ? 2 : 1;
                 const escolhida = Math.trunc(Number(valor.builds?.[modo]) || padrao);
                 return [modo, Math.max(1, Math.min(3, escolhida))];
             })),
@@ -1865,9 +1866,29 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         try { pp = { ...pp, ...(JSON.parse(storage.getItem(PP_KEY) || '{}') || {}) }; } catch (_) {}
         if (pp.fase !== 'pesca') pp.fase = 'mina';
         const salvarPp = () => { try { storage.setItem(PP_KEY, JSON.stringify(pp)); } catch (_) {} };
+        // 3.43.135: Diárias — pesca na Praça, dungeon selecionada e pepitas até o limite diário.
+        // A fase fica salva por dia de Brasília para não repetir a rotina após um F5.
+        let di = { dia: diaBrasilia(), fase: 'pesca' };
+        try {
+            const salvoDi = JSON.parse(storage.getItem(DIARIAS_KEY) || '{}') || {};
+            if (salvoDi.dia === di.dia && ['pesca', 'dungeon', 'pepita', 'fim'].includes(salvoDi.fase)) di = { dia: di.dia, fase: salvoDi.fase };
+        } catch (_) {}
+        const salvarDi = () => { try { storage.setItem(DIARIAS_KEY, JSON.stringify(di)); } catch (_) {} };
+        let diPronto = '';
+        const DIARIAS_FASES = ['pesca', 'dungeon', 'pepita'];
+        const DIARIAS_NOMES = { pesca: 'Pescaria', dungeon: 'Dungeon', pepita: 'Pepitas' };
+        function sincronizarDi() {
+            const hoje = diaBrasilia();
+            if (di.dia !== hoje) { di = { dia: hoje, fase: 'pesca' }; diPronto = ''; salvarDi(); }
+            return di;
+        }
         const PESCA_DE_NOVO_MS = 15 * 60000;
-        const atividade = () => farmPocoes ? 'pocoes' : modoBase() === 'chefesDungeon' ? dg.fase
-            : modoBase() === 'pepita' && pp.fase === 'pesca' ? 'pesca' : modoBase();
+        const atividade = () => {
+            if (farmPocoes) return 'pocoes';
+            if (modoBase() === 'diarias') { const fase = sincronizarDi().fase; return fase === 'fim' ? 'diarias' : fase; }
+            return modoBase() === 'chefesDungeon' ? dg.fase
+                : modoBase() === 'pepita' && pp.fase === 'pesca' ? 'pesca' : modoBase();
+        };
         const api = {
             config, MODOS, motores, atividadeAtual: atividade, modoBase, diaBrasilia,
             // Só limita Chefes + Upar; nos outros modos os chefes seguem sem horário.
@@ -1915,6 +1936,44 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                 api.log('Minerar (pepita) · voltando à mineração' + (motivo ? ' · ' + motivo : ''));
                 return true;
             },
+            // ---------- Diárias ----------
+            diariasFase: () => modoBase() === 'diarias' ? sincronizarDi().fase : '',
+            // A fase só age depois que a integração leva o personagem à Praça.
+            diariasPronta(fase) {
+                if (modoBase() !== 'diarias') return true;
+                return di.fase !== fase || diPronto === fase;
+            },
+            diariasMarcarPronta(fase) {
+                if (modoBase() !== 'diarias' || di.fase !== fase || !DIARIAS_FASES.includes(fase)) return false;
+                if (diPronto !== fase) {
+                    diPronto = fase;
+                    api.log('Diárias · na Praça · iniciando ' + (DIARIAS_NOMES[fase] || fase));
+                }
+                return true;
+            },
+            diariasConcluir(fase, motivo = '') {
+                if (modoBase() !== 'diarias' || di.fase !== fase || !DIARIAS_FASES.includes(fase)) return false;
+                const proxima = fase === 'pesca' ? 'dungeon' : fase === 'dungeon' ? 'pepita' : 'fim';
+                const limpo = String(motivo || '').trim().replace(/[.]$/, '');
+                di.fase = proxima; diPronto = ''; salvarDi(); geracao++;
+                api.log('Diárias · ' + DIARIAS_NOMES[fase] + ' concluída' + (limpo ? ' · ' + limpo : '') +
+                    (proxima === 'fim' ? '' : ' · próxima: ' + DIARIAS_NOMES[proxima]));
+                if (proxima === 'fim') {
+                    const detalhe = 'Pescaria, Dungeon e pepitas do dia concluídas.' + (limpo ? '\n' + limpo : '');
+                    try { core?.notificar?.('ARC: rotina diária encerrada', detalhe, 'white_check_mark', 4); } catch (_) {}
+                    api.status('Diárias concluídas');
+                    api.pausar();
+                } else {
+                    api.status('Diárias · próxima: ' + DIARIAS_NOMES[proxima]);
+                }
+                return true;
+            },
+            diariasReiniciar() {
+                if (modoBase() !== 'diarias') return false;
+                di = { dia: diaBrasilia(), fase: 'pesca' }; diPronto = ''; salvarDi(); geracao++;
+                api.log('Diárias · reiniciando a rotina do dia pela Pescaria');
+                return true;
+            },
             farmPocoesAtiva: () => farmPocoes,
             farmPocoesForcado: () => farmForcado,
             // 3.43.14: o farm forçado sobe para o mapa do nível atual quando o personagem passa da faixa; a meta continua.
@@ -1930,7 +1989,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             iniciarFarmPocoes(opcoes = {}) {
                 const forcado = opcoes.forcado ? { mapa: String(opcoes.mapa || ''), nome: String(opcoes.nome || opcoes.mapa || ''), alvo: Math.max(50, Math.min(500, Math.trunc(Number(opcoes.alvo) || 250))) } : null;
                 if (config.modo === 'sobrevivencia' || !core?.cfg.ligado) return false;
-                if (atividade() === 'evento' || (forcado ? !forcado.mapa : (['chefesXP', 'chefesMineracao', 'chefesPesca'].includes(atividade()) || modoBase() === 'chefesDungeon' || !core.cfg.farmarPocoes))) return false;
+                if (atividade() === 'evento' || (forcado ? !forcado.mapa : (['chefesXP', 'chefesMineracao', 'chefesPesca'].includes(atividade()) || modoBase() === 'chefesDungeon' || modoBase() === 'diarias' || !core.cfg.farmarPocoes))) return false;
                 if (farmPocoes) return true;
                 farmPocoes = true; farmForcado = forcado; geracao++;
                 storage.setItem(FARM_KEY, JSON.stringify({ ativo: true, forcado }));
@@ -1986,7 +2045,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                 // Compatibilidade: quem salva só chefesInicio/chefesFim (sem a lista nova) reescreve a faixa única.
                 if (!('chefesFaixas' in valor) && ('chefesInicio' in valor || 'chefesFim' in valor)) delete bruto.chefesFaixas;
                 const proxima = normalizarConfig(bruto);
-                if (proxima.modo === 'dungeon' && !motores.dungeon?.dungeons?.some(d => d.id === proxima.dungeon)) {
+                if (['dungeon', 'diarias'].includes(proxima.modo) && !motores.dungeon?.dungeons?.some(d => d.id === proxima.dungeon)) {
                     throw new Error('Escolha uma dungeon já mapeada. Aguarde o jogo carregar.');
                 }
                 if (api.emEncontro()) throw new Error('Saia da luta antes de trocar o modo.');
@@ -1994,6 +2053,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                 farmPocoes = false; farmForcado = null; storage.removeItem?.(FARM_KEY);
                 dg.fase = 'globais'; salvarDg();
                 pp.fase = 'mina'; pp.fimPesca = 0; salvarPp();
+                di = { dia: diaBrasilia(), fase: 'pesca' }; diPronto = ''; salvarDi();
                 // O recarregamento descarta rotas e tarefas pendentes do modo anterior.
                 storage.setItem(CHAVE, JSON.stringify(proxima));
                 return proxima;
@@ -2054,7 +2114,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         if (p && p.proximoEm - t <= JANELA_CHEFE_MS) return { acao: 'chefe', chefe: p, motivo: p.nome + ' nasce em ' + Math.max(0, Math.ceil((p.proximoEm - t) / 60000)) + ' min' };
         return { acao: 'dungeon', chefe: p || null, motivo: p ? 'próximo favorito ' + p.nome + ' em ' + Math.ceil((p.proximoEm - t) / 60000) + ' min' : 'nenhum favorito com horário' };
     }
-    return { criarRuntime, normalizarConfig, selecionarMapa, diaBrasilia, minutosBrasilia, modoAgenda, dentroJanelaChefes, chefeNaJanelaChefes, procurarChefesAgoraEm, gerarFaixasChefesDinamicas, dentroFaixasChefes, normalizarFaixasChefes, normalizarChefesPorBoss, nomeChefeNormal, decidirChefesDungeon, JANELA_CHEFE_MS, CHAVE, DIA_KEY, FARM_KEY, DG_KEY, MODOS };
+    return { criarRuntime, normalizarConfig, selecionarMapa, diaBrasilia, minutosBrasilia, modoAgenda, dentroJanelaChefes, chefeNaJanelaChefes, procurarChefesAgoraEm, gerarFaixasChefesDinamicas, dentroFaixasChefes, normalizarFaixasChefes, normalizarChefesPorBoss, nomeChefeNormal, decidirChefesDungeon, JANELA_CHEFE_MS, CHAVE, DIA_KEY, FARM_KEY, DG_KEY, DIARIAS_KEY, MODOS };
 });
 
 (function(factory) {
@@ -3810,7 +3870,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         return visiveisCac('.world-cont').length > 0;
     }
     // A preferência salva vale fora da Dungeon, inclusive depois de uma troca pela agenda.
-    const emDungeon = () => RT?.atividadeAtual() === 'dungeon' || RT?.config?.modo === 'dungeon' ||
+    const emDungeon = () => RT?.atividadeAtual() === 'dungeon' || RT?.modoBase?.() === 'diarias' || RT?.config?.modo === 'dungeon' ||
         (RT?.config?.modo === 'rotina' && RT.config.rotinaAtividade === 'dungeon');
     const cacadaHabilitada = () => cfg.cacada && !emDungeon();
     async function ligarCac(forcarMapa = false) {
@@ -12044,7 +12104,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     segura([]); if (C.d.auto) autoJogo(C.V, false);
     status = motivo; log(motivo);
     D.controle = null;
-    if (RT?.modoBase?.() === 'chefesDungeon') {
+    if (['chefesDungeon', 'diarias'].includes(RT?.modoBase?.())) {
       D.desistiu = motivo;
       if (!D.saindo) D.saindo = { t: agora(), clique: -Infinity };
       return true;
@@ -12066,7 +12126,9 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     if (agora() - D.saindo.clique >= 3000) { D.saindo.clique = agora(); sairDg(); }
     if (agora() - D.saindo.t > LIMITE.saidaMs) {
       const motivo = 'Não consegui sair da Dungeon depois de desistir: ' + D.desistiu;
-      D.saindo = null; log(motivo); if (RT) RT.pausar(motivo); else terminar(motivo);
+      D.saindo = null; log(motivo);
+      if (RT?.modoBase?.() === 'diarias') { RT.diariasConcluir?.('dungeon', motivo); D = null; }
+      else if (RT) RT.pausar(motivo); else terminar(motivo);
     }
     return true;
   }
@@ -12567,6 +12629,8 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
       // Pausado (você, CAPTCHA): ao retomar, a vigia e o limite da partida recomeçam do zero.
       // Também zera as falhas de entrada: depois de um FIM manual, ligar de novo recupera as 4 tentativas.
       if (!est.ligado) { if (D) { D.ultPos = null; D.controle = null; D.entrouT = agora(); } segura([]); errosSeguidos = 0; return; }
+      // 3.43.135: Diárias esperam a ida à Praça antes de abrir a janela das Dungeons.
+      if (!naDungeon() && RT.modoBase?.() === 'diarias' && !RT.diariasPronta?.('dungeon')) { RT.status?.('Diárias · indo para a Praça'); return; }
       if (!naDungeon() && (!RT.prepararColeta() || !RT.prepararModo())) { est.ligado = false; return; }
       if (!est.inicio) { est.inicio = agora(); salvaEst(); }
       if (!naDungeon() && !ocupado && RT.manutencao()) return;
@@ -12598,6 +12662,13 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
           else RT.dgConcluir({ motivo: 'Dungeon ' + (venceu ? 'concluída' : 'incompleta') });
           ocupado = false; return;
         }
+        // 3.43.135: Diárias — se a Dungeon desistiu e saiu, segue para as pepitas.
+        if (RT?.modoBase?.() === 'diarias' && desistiu) {
+          segura([]); fase = 'parado'; errosSeguidos = 0;
+          RT.diariasConcluir?.('dungeon', 'Dungeon abandonada: ' + desistiu);
+          log('Diárias · Dungeon abandonada; indo para as pepitas');
+          ocupado = false; return;
+        }
         if (cfg.ntfyCadaRun) ntfy('Dungeon ' + (venceu ? 'concluida' : 'incompleta'), (listaDgs()[cfg.dungeon] || {}).nome + ' — runs: ' + est.ok + ' ok, ' + est.falhas + ' falhas', venceu ? 'white_check_mark' : 'warning');
         await sleep(2500); ocupado = false; return; // próximo tique segue para entrar de novo
       }
@@ -12614,6 +12685,12 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     } catch (e) { ocupado = false; if (e.name !== 'ArcPausa') log('erro: ' + e.message); }
   }
   function terminar(motivo) {
+    // 3.43.135: Diárias — o fim da Dungeon não pausa: segue para as pepitas até o limite diário.
+    if (RT?.modoBase?.() === 'diarias' && RT.diariasConcluir?.('dungeon', motivo)) {
+      est.ligado = false; salvaEst(); segura([]); fase = 'parado'; errosSeguidos = 0;
+      log('Diárias · Dungeon concluída: ' + motivo);
+      return;
+    }
     // Chefes + Dungeon: o fim da Dungeon não pausa o bot. Sem chaves, segue só nos chefes até amanhã.
     if (RT?.modoBase?.() === 'chefesDungeon') {
       segura([]); fase = 'parado';
@@ -14061,6 +14138,8 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         }
         function concluir(motivo, fim = false) {
             if (fim) diario?.fim(motivo);
+            // 3.43.135: Diárias — ao acabar a pescaria, segue para a Dungeon sem pausar o bot.
+            if (modo === 'pesca' && runtime.modoBase?.() === 'diarias' && runtime.diariasConcluir?.('pesca', motivo)) { parar(); return; }
             if (aoParar) aoParar(motivo);
             // 3.42.0: a pescaria de Minerar (pepita) termina voltando à mineração, sem desligar o bot.
             else if (modo === 'pesca' && runtime.modoBase?.() === 'pepita' && runtime.pepitaVoltar?.(motivo)) parar();
@@ -14110,6 +14189,11 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         }
         function tick() {
             if (!runtime.canAct(modo)) { if (mapa()?.ativa()) parar(); return; }
+            // 3.43.135: Diárias esperam a ida à Praça antes de abrir a Enseada.
+            if (modo === 'pesca' && runtime.modoBase?.() === 'diarias' && !runtime.diariasPronta?.('pesca')) {
+                runtime.status('Diárias · indo para a Praça');
+                return;
+            }
             const t = now();
             if (ultimoProgresso === null) ultimoProgresso = t;
             if (modo === 'chefesPesca' && t - ultimoProgresso > 90000) {
@@ -15267,8 +15351,11 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             if(!limitePepitas || !contador)return false;
             const r=contador.estado();
             if(r.n<limitePepitas && !r.cheio)return false;
-            const msg=(r.cheio && r.n<limitePepitas?'O jogo avisou que as pepitas de hoje acabaram':r.n+' pepitas hoje')+
-                (r.ouro?' · +'+fmt(r.ouro)+' de ouro':'')+'. Limite diário atingido; desliguei o bot.';
+            const base=(r.cheio && r.n<limitePepitas?'O jogo avisou que as pepitas de hoje acabaram':r.n+' pepitas hoje')+
+                (r.ouro?' · +'+fmt(r.ouro)+' de ouro':'');
+            // 3.43.135: Diárias — conclui a rotina e avisa no ntfy, sem pausar antes da última fase.
+            if(runtime.modoBase?.()==='diarias' && runtime.diariasConcluir?.('pepita',base)){dizer(base);return true;}
+            const msg=base+'. Limite diário atingido; desliguei o bot.';
             dizer(msg);
             runtime.core?.notificar?.('ARC: pepitas do dia completas',msg,'moneybag',3);
             runtime.pausar('Minerar (pepita) · '+msg);
@@ -15405,6 +15492,10 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             if(!runtime.canAct(modo) || !permitido()){
                 if(pendente)pendente.t=null;
                 return;
+            }
+            // 3.43.135: Diárias esperam a ida à Praça antes de abrir Profissões/Minas.
+            if(runtime.modoBase?.()==='diarias' && !runtime.diariasPronta?.('pepita')){
+                dizer('Diárias · indo para a Praça');return;
             }
             try {
                 const atual=ui.personagem?.();
@@ -16824,6 +16915,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         const descricoes = {
             mineracao: 'Menu → Profissões → Minas Profundas. Varre as regiões compatíveis do 1º andar. Confere nível, XP e durabilidade. Conserto opcional com Osric e troca de servidor após examinar a região.',
             pepita: 'Minera para ganhar pepitas de ouro (8, 11, 14 ou 25 mil cada). Fica na entrada da mina, perto do Osric, minerando só o Ferro Nv 1 da tela: é a jazida mais rápida, e cada jazida terminada é uma chance de pepita. Quando o Ferro da tela acaba, troca de servidor e recomeça, em loop. Conta as pepitas do dia pelo ouro que entra na carteira, prioriza a pepita que nasce no chão e desliga o bot ao completar as 10 pepitas do dia (limite do jogo), com aviso no celular. Sem ouro para consertar a picareta, pesca se houver mais de 100 minhocas e volta a minerar quando elas acabam; sem minhocas, ou ainda sem ouro depois, desliga e avisa no celular. A contagem volta a zero à meia-noite de Brasília. Mesmas opções de conserto, servidor e nível da Mineração.',
+            diarias: 'Rotina diária na ordem: vai para a Praça, pesca até esgotar as minhocas (compra a vara se houver botão de compra e faltar), faz a Dungeon selecionada abaixo e, por último, minera pepitas até o limite diário. Ao terminar, pausa o bot e envia aviso ntfy "rotina diária encerrada". A fase fica salva por dia de Brasília; ligar de novo depois de encerrada reinicia a rotina do dia. A build é escolhida por fase (Pescaria, Dungeon e Mineração configuram a própria build).',
             chefesMineracao: 'Memoriza o horário de cada favorito e interrompe a mineração 10 s antes do próximo. Varre a mina até 185,116. Só troca de servidor se faltar mais de 1 minuto para o próximo favorito. Eventos aleatórios e horários desconhecidos recebem nova consulta. Uma falha suspende somente a mineração e continua buscando chefes; a mineração tenta de novo após 10 min. Usa a mesma build nas duas atividades e não distribui pontos.',
             chefesDungeon: 'Confere os chefes favoritos. Se algum estiver vivo ou nascer em até 3 min, espera e entra. Se não, faz uma Dungeon inteira da lista abaixo e, ao sair, confere os favoritos de novo. Sem chaves, fica só nos chefes globais até o dia seguinte. A build vale para chefes e Dungeon.',
             chefesPesca: 'Prioriza os favoritos. Pesca nas folgas com a build deste modo e para 10 s antes do próximo chefe. Ao acabar a isca, segue só nos chefes. Início e fim pelo ntfy se os avisos estiverem ligados.',
@@ -16847,17 +16939,19 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             if (modo === 'chefesXP') atualizarNomesChefes();
             $('arc-campo-op').hidden = !['upar','chefesXP'].includes(modo);
             mostrarCampo(modo);
-            $('arc-reparo-op').hidden = $('arc-min-srv-op').hidden = !['mineracao', 'pepita', 'chefesMineracao'].includes(modo);
-            $('arc-min-op').hidden = !['mineracao', 'pepita', 'chefesMineracao'].includes(modo);
+            $('arc-reparo-op').hidden = $('arc-min-srv-op').hidden = !['mineracao', 'pepita', 'chefesMineracao', 'diarias'].includes(modo);
+            $('arc-min-op').hidden = !['mineracao', 'pepita', 'chefesMineracao', 'diarias'].includes(modo);
             $('arc-min-nivel-op').hidden = !['mineracao', 'pepita', 'chefesMineracao', 'upar', 'chefesXP', 'rotina'].includes(modo);
-            $('arc-modo-dungeon').hidden = !['dungeon', 'chefesDungeon'].includes(modo); $('arc-modo-mapa').hidden = modo !== 'mapa';
+            $('arc-modo-dungeon').hidden = !['dungeon', 'chefesDungeon', 'diarias'].includes(modo); $('arc-modo-mapa').hidden = modo !== 'mapa';
             $('arc-modo-build').value = String(cfg.builds[modo] || 1);
             if(['upar','chefesXP'].includes(modo))preencherPontos();
             const aprender = modo === 'aprendizado' || modo === 'gravacao';
-            $('arc-modo-build').disabled = aprender || modo === 'rotina' || modo === 'sobrevivencia';
+            $('arc-modo-build').disabled = aprender || modo === 'rotina' || modo === 'sobrevivencia' || modo === 'diarias';
             $('arc-modo-instrucao').textContent = aprender
                 ? 'Ao terminar, use Finalizar e baixar JSON antes de fechar a aba.'
-                : 'Trocar o modo pausa o bot e recarrega o jogo. Depois use LIGADO ou F8.';
+                : modo === 'diarias'
+                    ? 'Diárias usa a build de cada fase (Pescaria, Dungeon e Mineração). Clique em Aplicar modo e recarregue; depois LIGADO ou F8.'
+                    : 'Trocar o modo pausa o bot e recarrega o jogo. Depois use LIGADO ou F8.';
             $('arc-modo-encerrar').hidden = aprender;
             $('arc-rotina-controles').hidden = modo !== 'rotina';
             $('arc-modo-descricao').textContent = descricoes[modo];
@@ -17001,9 +17095,13 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             preencherDgs();
             const atividade = runtime.atividadeAtual();
             const motor = runtime.motores[atividade];
-            $('arc-modo-atual').textContent = runtime.MODOS[cfg.modo] + (cfg.modo === 'rotina' || (cfg.modo === 'pepita' && atividade === 'pesca') ? ' → ' + runtime.MODOS[atividade] : '') + (runtime.farmPocoesAtiva?.() && cfg.modo !== 'rotina' ? ' → Farmar poções' : '') + ' · ' + (runtime.core.cfg.ligado ? 'ligado' : 'pausado') + (motor?.resumo ? ' · ' + motor.resumo() : '');
-            $('arc-modo-build-atual').textContent = cfg.modo === 'sobrevivencia' ? 'Sem troca de build.' : cfg.modo === 'rotina'
+            const mostrarAtividade = cfg.modo === 'rotina' || (cfg.modo === 'diarias' && atividade !== 'diarias') || (cfg.modo === 'pepita' && atividade === 'pesca');
+            $('arc-modo-atual').textContent = runtime.MODOS[cfg.modo] + (mostrarAtividade ? ' → ' + (runtime.MODOS[atividade] || atividade) : '') + (runtime.farmPocoesAtiva?.() && cfg.modo !== 'rotina' ? ' → Farmar poções' : '') + ' · ' + (runtime.core.cfg.ligado ? 'ligado' : 'pausado') + (motor?.resumo ? ' · ' + motor.resumo() : '');
+            $('arc-modo-build-atual').textContent = cfg.modo === 'sobrevivencia' ? 'Sem troca de build.' : cfg.modo === 'diarias'
+                ? `Build por fase: Pescaria ${cfg.builds.pesca} · Dungeon ${cfg.builds.dungeon} · Mineração/pepitas ${cfg.builds.pepita}`
+                : cfg.modo === 'rotina'
                 ? `Build por atividade: ${runtime.MODOS[atividade]} = Build ${runtime.buildNecessaria()} · Chefes/farm ${cfg.builds.globais} · Dungeon ${cfg.builds.dungeon} · Pesca ${cfg.builds.pesca} · Mineração ${cfg.builds.mineracao}`
+                : cfg.modo === 'diarias' ? ''
                 : `Build exigida: Build ${runtime.buildNecessaria()} · troca automática em Menu → Habilidades`;
             const alvo = runtime.selecionarMapa(mapas, runtime.motores.mapa?.nivel() || 0);
             $('arc-modo-alvo-atual').textContent = 'Alvo salvo: ' + (alvo ? 'Chefe de ' + alvo[1] : 'aguardando nível/mapa válido');
@@ -17072,6 +17170,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         api.integrarComandos(document);
         api.iniciarComandos(document);
         api.monitorarAtividade(document);
+        api.iniciarDiarias(document, runtime);
         api.iniciarVigia(document, runtime);
         const iniciarOCR = () => {
             if (api.aplicarModoPendente(document, globalThis.VTRuntime)) return;
@@ -17096,7 +17195,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.43.134';
+    const VERSAO = '3.43.135';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',
@@ -17513,6 +17612,117 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     function saudeAtual(doc = document) {
         return avaliarSaude(!!doc.querySelector('#vtbox-liga')?.classList.contains('on'), txtEl(doc, '#vtbox-st'));
     }
+    // 3.43.135: Diárias — leva o personagem à Praça antes de cada fase (pesca, dungeon e pepitas).
+    function iniciarDiarias(doc = document, runtime = globalThis.VTRuntime) {
+        if (!doc || !runtime) return null;
+        const jogo = typeof unsafeWindow !== 'undefined' ? unsafeWindow : globalThis;
+        let tentativaEm = 0, ultimaFase = '', avisoVaraEm = 0, avisoFalhaEm = 0;
+        const texto = e => String(e?.innerText || e?.textContent || '').trim();
+        const textoMini = () => texto(doc.querySelector('.rmp-mini')).replace(/^[\d,\s]+/, '');
+        const naCidade = () => /^Praça/i.test(textoMini());
+        const clicar = el => {
+            if (!el || el.offsetParent === null) return false;
+            try {
+                if (typeof globalThis.VTAHK?.clique === 'function') { globalThis.VTAHK.clique(el); return true; }
+                el.click(); return true;
+            } catch (_) { return false; }
+        };
+        function confirmarViagem() {
+            const box = doc.querySelector('#cfmBox');
+            if (!box || box.offsetParent === null) return false;
+            if (!/praça|praca|viajar|ir para|teleport|mapa/i.test(texto(box))) return false;
+            return clicar(box.querySelector('#cfmYes'));
+        }
+        function minhocas() {
+            try { const n = jogo.ArcChar?.countItems?.('minhoca'); return Number.isFinite(n) ? n : null; } catch (_) { return null; }
+        }
+        function temVara() {
+            try {
+                if (!jogo.ArcChar?.countItems) return null;
+                for (const id of ['vara', 'vara_pesca', 'vara_de_pesca', 'varaPesca']) {
+                    const n = jogo.ArcChar.countItems(id);
+                    if (Number.isFinite(n) && n > 0) return true;
+                }
+                return false;
+            } catch (_) { return null; }
+        }
+        function comprarVaraSeFaltar() {
+            if (temVara() !== false) return;
+            // O jogo 5.6 não expõe vara no catálogo. Se houver um botão de compra visível, compra.
+            const botao = [...doc.querySelectorAll('button,[role="button"],a')].find(b =>
+                b.offsetParent !== null && !b.closest('#vtbox') &&
+                /(?:comprar|adquirir).*vara|vara.*(?:pesca|comprar)/i.test(texto(b) + ' ' + (b.getAttribute('aria-label') || '') + ' ' + (b.title || '')));
+            if (botao && clicar(botao)) {
+                if (Date.now() - avisoVaraEm > 30000) {
+                    avisoVaraEm = Date.now();
+                    runtime.log('Diárias · vara ausente; cliquei em comprar vara.');
+                }
+                return;
+            }
+            if (Date.now() - avisoVaraEm > 60000) {
+                avisoVaraEm = Date.now();
+                runtime.log('Diárias · sem vara no inventário; o jogo 5.6 não exige vara para pescar. Seguindo.');
+            }
+        }
+        function irParaCidade() {
+            const t = Date.now();
+            if (t - tentativaEm < 4000) return;
+            tentativaEm = t;
+            try {
+                const portal = jogo.ARC_PORTAL;
+                if (portal?.irMapa) {
+                    portal.irMapa(jogo.ARC_CASA || 'portal7');
+                    runtime.status('Diárias · indo para a Praça');
+                    return;
+                }
+            } catch (e) {
+                if (t - avisoFalhaEm > 30000) {
+                    avisoFalhaEm = t;
+                    runtime.log('Diárias · falha ao ir para a Praça: ' + e.message);
+                }
+            }
+            runtime.status('Diárias · abra o mapa e vá para a Praça');
+        }
+        function tickDiarias() {
+            try {
+                if (runtime.modoBase?.() !== 'diarias' || !runtime.core?.cfg?.ligado) return;
+                const fase = runtime.diariasFase?.();
+                if (!fase) return;
+                if (fase === 'fim') { runtime.diariasReiniciar?.(); return; }
+                if (fase !== ultimaFase) { ultimaFase = fase; tentativaEm = 0; }
+                if (runtime.diariasPronta?.(fase)) return;
+                if (runtime.core.bloqueado?.()) return;
+                if (!naCidade()) {
+                    if (confirmarViagem()) return;
+                    if (!runtime.prepararColeta?.()) {
+                        runtime.status('Diárias · parando a Caçada para ir à Praça');
+                        return;
+                    }
+                    irParaCidade();
+                    return;
+                }
+                if (fase === 'pesca') {
+                    comprarVaraSeFaltar();
+                    const n = minhocas();
+                    if (n !== null && n <= 0) {
+                        runtime.status('Diárias · sem minhocas · indo para a Dungeon');
+                        runtime.diariasConcluir?.('pesca', 'Sem minhocas para pescar');
+                        return;
+                    }
+                }
+                if (!runtime.diariasMarcarPronta?.(fase)) return;
+                runtime.status('Diárias · ' + ({ pesca: 'Pescaria', dungeon: 'Dungeon', pepita: 'Mineração (pepitas)' }[fase] || fase));
+            } catch (e) {
+                if (Date.now() - avisoFalhaEm > 30000) {
+                    avisoFalhaEm = Date.now();
+                    runtime.log('Diárias · ' + e.message);
+                }
+            }
+        }
+        setInterval(tickDiarias, 500);
+        tickDiarias();
+        return tickDiarias;
+    }
     function monitorarAtividade(doc = document) {
         registrarAtividade(doc);
         setInterval(() => registrarAtividade(doc), 15000);
@@ -17909,7 +18119,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         setInterval(() => verificarComandos(doc), INTERVALO_COMANDOS);
     }
 
-    return { VERSAO, marcarVersao, decidirVigia, iniciarVigia, topicoSeguro, limparOrdensGrupo, controleGrupo, iniciarGrupo, integrarPainel, integrarChat, integrarComandos, iniciarComandos, responderComando, entenderComando, botoes, avaliarSaude, fotoAtividade, monitorarAtividade, montarStatus, montarRelatorio, verificarComandos, verificarOCR, atualizarSaude, integrarFarmPocoes, aplicarModoPendente, iniciarAutomaticoSeNecessario, verificarERetomarOCR, monitorarOCR };
+    return { VERSAO, marcarVersao, decidirVigia, iniciarVigia, topicoSeguro, limparOrdensGrupo, controleGrupo, iniciarGrupo, integrarPainel, integrarChat, integrarComandos, iniciarComandos, responderComando, entenderComando, botoes, avaliarSaude, fotoAtividade, monitorarAtividade, iniciarDiarias, montarStatus, montarRelatorio, verificarComandos, verificarOCR, atualizarSaude, integrarFarmPocoes, aplicarModoPendente, iniciarAutomaticoSeNecessario, verificarERetomarOCR, monitorarOCR };
 });
 }
 

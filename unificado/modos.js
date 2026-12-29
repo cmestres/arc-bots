@@ -711,6 +711,7 @@
         const descricoes = {
             mineracao: 'Menu → Profissões → Minas Profundas. Varre as regiões compatíveis do 1º andar. Confere nível, XP e durabilidade. Conserto opcional com Osric e troca de servidor após examinar a região.',
             pepita: 'Minera para ganhar pepitas de ouro (8, 11, 14 ou 25 mil cada). Fica na entrada da mina, perto do Osric, minerando só o Ferro Nv 1 da tela: é a jazida mais rápida, e cada jazida terminada é uma chance de pepita. Quando o Ferro da tela acaba, troca de servidor e recomeça, em loop. Conta as pepitas do dia pelo ouro que entra na carteira, prioriza a pepita que nasce no chão e desliga o bot ao completar as 10 pepitas do dia (limite do jogo), com aviso no celular. Sem ouro para consertar a picareta, pesca se houver mais de 100 minhocas e volta a minerar quando elas acabam; sem minhocas, ou ainda sem ouro depois, desliga e avisa no celular. A contagem volta a zero à meia-noite de Brasília. Mesmas opções de conserto, servidor e nível da Mineração.',
+            diarias: 'Rotina diária na ordem: vai para a Praça, pesca até esgotar as minhocas (compra a vara se houver botão de compra e faltar), faz a Dungeon selecionada abaixo e, por último, minera pepitas até o limite diário. Ao terminar, pausa o bot e envia aviso ntfy "rotina diária encerrada". A fase fica salva por dia de Brasília; ligar de novo depois de encerrada reinicia a rotina do dia. A build é escolhida por fase (Pescaria, Dungeon e Mineração configuram a própria build).',
             chefesMineracao: 'Memoriza o horário de cada favorito e interrompe a mineração 10 s antes do próximo. Varre a mina até 185,116. Só troca de servidor se faltar mais de 1 minuto para o próximo favorito. Eventos aleatórios e horários desconhecidos recebem nova consulta. Uma falha suspende somente a mineração e continua buscando chefes; a mineração tenta de novo após 10 min. Usa a mesma build nas duas atividades e não distribui pontos.',
             chefesDungeon: 'Confere os chefes favoritos. Se algum estiver vivo ou nascer em até 3 min, espera e entra. Se não, faz uma Dungeon inteira da lista abaixo e, ao sair, confere os favoritos de novo. Sem chaves, fica só nos chefes globais até o dia seguinte. A build vale para chefes e Dungeon.',
             chefesPesca: 'Prioriza os favoritos. Pesca nas folgas com a build deste modo e para 10 s antes do próximo chefe. Ao acabar a isca, segue só nos chefes. Início e fim pelo ntfy se os avisos estiverem ligados.',
@@ -734,17 +735,19 @@
             if (modo === 'chefesXP') atualizarNomesChefes();
             $('arc-campo-op').hidden = !['upar','chefesXP'].includes(modo);
             mostrarCampo(modo);
-            $('arc-reparo-op').hidden = $('arc-min-srv-op').hidden = !['mineracao', 'pepita', 'chefesMineracao'].includes(modo);
-            $('arc-min-op').hidden = !['mineracao', 'pepita', 'chefesMineracao'].includes(modo);
+            $('arc-reparo-op').hidden = $('arc-min-srv-op').hidden = !['mineracao', 'pepita', 'chefesMineracao', 'diarias'].includes(modo);
+            $('arc-min-op').hidden = !['mineracao', 'pepita', 'chefesMineracao', 'diarias'].includes(modo);
             $('arc-min-nivel-op').hidden = !['mineracao', 'pepita', 'chefesMineracao', 'upar', 'chefesXP', 'rotina'].includes(modo);
-            $('arc-modo-dungeon').hidden = !['dungeon', 'chefesDungeon'].includes(modo); $('arc-modo-mapa').hidden = modo !== 'mapa';
+            $('arc-modo-dungeon').hidden = !['dungeon', 'chefesDungeon', 'diarias'].includes(modo); $('arc-modo-mapa').hidden = modo !== 'mapa';
             $('arc-modo-build').value = String(cfg.builds[modo] || 1);
             if(['upar','chefesXP'].includes(modo))preencherPontos();
             const aprender = modo === 'aprendizado' || modo === 'gravacao';
-            $('arc-modo-build').disabled = aprender || modo === 'rotina' || modo === 'sobrevivencia';
+            $('arc-modo-build').disabled = aprender || modo === 'rotina' || modo === 'sobrevivencia' || modo === 'diarias';
             $('arc-modo-instrucao').textContent = aprender
                 ? 'Ao terminar, use Finalizar e baixar JSON antes de fechar a aba.'
-                : 'Trocar o modo pausa o bot e recarrega o jogo. Depois use LIGADO ou F8.';
+                : modo === 'diarias'
+                    ? 'Diárias usa a build de cada fase (Pescaria, Dungeon e Mineração). Clique em Aplicar modo e recarregue; depois LIGADO ou F8.'
+                    : 'Trocar o modo pausa o bot e recarrega o jogo. Depois use LIGADO ou F8.';
             $('arc-modo-encerrar').hidden = aprender;
             $('arc-rotina-controles').hidden = modo !== 'rotina';
             $('arc-modo-descricao').textContent = descricoes[modo];
@@ -888,9 +891,13 @@
             preencherDgs();
             const atividade = runtime.atividadeAtual();
             const motor = runtime.motores[atividade];
-            $('arc-modo-atual').textContent = runtime.MODOS[cfg.modo] + (cfg.modo === 'rotina' || (cfg.modo === 'pepita' && atividade === 'pesca') ? ' → ' + runtime.MODOS[atividade] : '') + (runtime.farmPocoesAtiva?.() && cfg.modo !== 'rotina' ? ' → Farmar poções' : '') + ' · ' + (runtime.core.cfg.ligado ? 'ligado' : 'pausado') + (motor?.resumo ? ' · ' + motor.resumo() : '');
-            $('arc-modo-build-atual').textContent = cfg.modo === 'sobrevivencia' ? 'Sem troca de build.' : cfg.modo === 'rotina'
+            const mostrarAtividade = cfg.modo === 'rotina' || (cfg.modo === 'diarias' && atividade !== 'diarias') || (cfg.modo === 'pepita' && atividade === 'pesca');
+            $('arc-modo-atual').textContent = runtime.MODOS[cfg.modo] + (mostrarAtividade ? ' → ' + (runtime.MODOS[atividade] || atividade) : '') + (runtime.farmPocoesAtiva?.() && cfg.modo !== 'rotina' ? ' → Farmar poções' : '') + ' · ' + (runtime.core.cfg.ligado ? 'ligado' : 'pausado') + (motor?.resumo ? ' · ' + motor.resumo() : '');
+            $('arc-modo-build-atual').textContent = cfg.modo === 'sobrevivencia' ? 'Sem troca de build.' : cfg.modo === 'diarias'
+                ? `Build por fase: Pescaria ${cfg.builds.pesca} · Dungeon ${cfg.builds.dungeon} · Mineração/pepitas ${cfg.builds.pepita}`
+                : cfg.modo === 'rotina'
                 ? `Build por atividade: ${runtime.MODOS[atividade]} = Build ${runtime.buildNecessaria()} · Chefes/farm ${cfg.builds.globais} · Dungeon ${cfg.builds.dungeon} · Pesca ${cfg.builds.pesca} · Mineração ${cfg.builds.mineracao}`
+                : cfg.modo === 'diarias' ? ''
                 : `Build exigida: Build ${runtime.buildNecessaria()} · troca automática em Menu → Habilidades`;
             const alvo = runtime.selecionarMapa(mapas, runtime.motores.mapa?.nivel() || 0);
             $('arc-modo-alvo-atual').textContent = 'Alvo salvo: ' + (alvo ? 'Chefe de ' + alvo[1] : 'aguardando nível/mapa válido');

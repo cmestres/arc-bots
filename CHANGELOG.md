@@ -2,6 +2,12 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.135
+
+- **Novo modo Diárias:** em **Modo → Função → Diárias**, o bot vai para a Praça, pesca até esgotar as minhocas (se houver botão de compra de vara e faltar vara, compra), entra na Dungeon selecionada no seletor e, ao terminar, minera pepitas até o limite diário (10). Ao concluir a última etapa, pausa o bot e envia o ntfy **“ARC: rotina diária encerrada”**.
+- A fase da rotina (pesca → dungeon → pepitas) fica salva por dia de Brasília (`vtDiariasDiaV1`), sobrevive a F5 e reinicia à meia-noite; ligar o bot de novo depois de encerrada reinicia a rotina do dia. Builds seguem as configurações de Pescaria, Dungeon e Mineração/pepitas.
+- **Para atualizar:** recarregue `arc-hardening/vtbox.js` (3.43.135) em `chrome://extensions` e dê F5 no jogo. Sem mudanças em builds, pontos, ouro, AHK ou OCR.
+
 ## vtbox.js 3.43.134
 
 - **Janela do Morvo (Montarias/Skins) fechada automaticamente:** o painel `#panelSkins` aberto no modal da cidade (Morvo, o Mascarado, aba Montarias) ficava sobre o campo e prendia os cliques. Agora `fecharPopups` clica no `.up-city-close` do slot `panelSkins` e registra “Fechei o Morvo (montaria/skins)”.

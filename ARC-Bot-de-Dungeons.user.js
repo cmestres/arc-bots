@@ -790,7 +790,7 @@
     segura([]); if (C.d.auto) autoJogo(C.V, false);
     status = motivo; log(motivo);
     D.controle = null;
-    if (RT?.modoBase?.() === 'chefesDungeon') {
+    if (['chefesDungeon', 'diarias'].includes(RT?.modoBase?.())) {
       D.desistiu = motivo;
       if (!D.saindo) D.saindo = { t: agora(), clique: -Infinity };
       return true;
@@ -812,7 +812,9 @@
     if (agora() - D.saindo.clique >= 3000) { D.saindo.clique = agora(); sairDg(); }
     if (agora() - D.saindo.t > LIMITE.saidaMs) {
       const motivo = 'Não consegui sair da Dungeon depois de desistir: ' + D.desistiu;
-      D.saindo = null; log(motivo); if (RT) RT.pausar(motivo); else terminar(motivo);
+      D.saindo = null; log(motivo);
+      if (RT?.modoBase?.() === 'diarias') { RT.diariasConcluir?.('dungeon', motivo); D = null; }
+      else if (RT) RT.pausar(motivo); else terminar(motivo);
     }
     return true;
   }
@@ -1313,6 +1315,8 @@
       // Pausado (você, CAPTCHA): ao retomar, a vigia e o limite da partida recomeçam do zero.
       // Também zera as falhas de entrada: depois de um FIM manual, ligar de novo recupera as 4 tentativas.
       if (!est.ligado) { if (D) { D.ultPos = null; D.controle = null; D.entrouT = agora(); } segura([]); errosSeguidos = 0; return; }
+      // 3.43.135: Diárias esperam a ida à Praça antes de abrir a janela das Dungeons.
+      if (!naDungeon() && RT.modoBase?.() === 'diarias' && !RT.diariasPronta?.('dungeon')) { RT.status?.('Diárias · indo para a Praça'); return; }
       if (!naDungeon() && (!RT.prepararColeta() || !RT.prepararModo())) { est.ligado = false; return; }
       if (!est.inicio) { est.inicio = agora(); salvaEst(); }
       if (!naDungeon() && !ocupado && RT.manutencao()) return;
@@ -1344,6 +1348,13 @@
           else RT.dgConcluir({ motivo: 'Dungeon ' + (venceu ? 'concluída' : 'incompleta') });
           ocupado = false; return;
         }
+        // 3.43.135: Diárias — se a Dungeon desistiu e saiu, segue para as pepitas.
+        if (RT?.modoBase?.() === 'diarias' && desistiu) {
+          segura([]); fase = 'parado'; errosSeguidos = 0;
+          RT.diariasConcluir?.('dungeon', 'Dungeon abandonada: ' + desistiu);
+          log('Diárias · Dungeon abandonada; indo para as pepitas');
+          ocupado = false; return;
+        }
         if (cfg.ntfyCadaRun) ntfy('Dungeon ' + (venceu ? 'concluida' : 'incompleta'), (listaDgs()[cfg.dungeon] || {}).nome + ' — runs: ' + est.ok + ' ok, ' + est.falhas + ' falhas', venceu ? 'white_check_mark' : 'warning');
         await sleep(2500); ocupado = false; return; // próximo tique segue para entrar de novo
       }
@@ -1360,6 +1371,12 @@
     } catch (e) { ocupado = false; if (e.name !== 'ArcPausa') log('erro: ' + e.message); }
   }
   function terminar(motivo) {
+    // 3.43.135: Diárias — o fim da Dungeon não pausa: segue para as pepitas até o limite diário.
+    if (RT?.modoBase?.() === 'diarias' && RT.diariasConcluir?.('dungeon', motivo)) {
+      est.ligado = false; salvaEst(); segura([]); fase = 'parado'; errosSeguidos = 0;
+      log('Diárias · Dungeon concluída: ' + motivo);
+      return;
+    }
     // Chefes + Dungeon: o fim da Dungeon não pausa o bot. Sem chaves, segue só nos chefes até amanhã.
     if (RT?.modoBase?.() === 'chefesDungeon') {
       segura([]); fase = 'parado';

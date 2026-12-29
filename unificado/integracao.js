@@ -42,6 +42,7 @@
         api.integrarComandos(document);
         api.iniciarComandos(document);
         api.monitorarAtividade(document);
+        api.iniciarDiarias(document, runtime);
         api.iniciarVigia(document, runtime);
         const iniciarOCR = () => {
             if (api.aplicarModoPendente(document, globalThis.ARCCompletoRuntime)) return;
@@ -483,6 +484,117 @@
     function saudeAtual(doc = document) {
         return avaliarSaude(!!doc.querySelector('#arcbot-liga')?.classList.contains('on'), txtEl(doc, '#arcbot-st'));
     }
+    // 3.43.135: Diárias — leva o personagem à Praça antes de cada fase (pesca, dungeon e pepitas).
+    function iniciarDiarias(doc = document, runtime = globalThis.ARCCompletoRuntime) {
+        if (!doc || !runtime) return null;
+        const jogo = typeof unsafeWindow !== 'undefined' ? unsafeWindow : globalThis;
+        let tentativaEm = 0, ultimaFase = '', avisoVaraEm = 0, avisoFalhaEm = 0;
+        const texto = e => String(e?.innerText || e?.textContent || '').trim();
+        const textoMini = () => texto(doc.querySelector('.rmp-mini')).replace(/^[\d,\s]+/, '');
+        const naCidade = () => /^Praça/i.test(textoMini());
+        const clicar = el => {
+            if (!el || el.offsetParent === null) return false;
+            try {
+                if (typeof globalThis.VTAHK?.clique === 'function') { globalThis.VTAHK.clique(el); return true; }
+                el.click(); return true;
+            } catch (_) { return false; }
+        };
+        function confirmarViagem() {
+            const box = doc.querySelector('#cfmBox');
+            if (!box || box.offsetParent === null) return false;
+            if (!/praça|praca|viajar|ir para|teleport|mapa/i.test(texto(box))) return false;
+            return clicar(box.querySelector('#cfmYes'));
+        }
+        function minhocas() {
+            try { const n = jogo.ArcChar?.countItems?.('minhoca'); return Number.isFinite(n) ? n : null; } catch (_) { return null; }
+        }
+        function temVara() {
+            try {
+                if (!jogo.ArcChar?.countItems) return null;
+                for (const id of ['vara', 'vara_pesca', 'vara_de_pesca', 'varaPesca']) {
+                    const n = jogo.ArcChar.countItems(id);
+                    if (Number.isFinite(n) && n > 0) return true;
+                }
+                return false;
+            } catch (_) { return null; }
+        }
+        function comprarVaraSeFaltar() {
+            if (temVara() !== false) return;
+            // O jogo 5.6 não expõe vara no catálogo. Se houver um botão de compra visível, compra.
+            const botao = [...doc.querySelectorAll('button,[role="button"],a')].find(b =>
+                b.offsetParent !== null && !b.closest('#arcbot') &&
+                /(?:comprar|adquirir).*vara|vara.*(?:pesca|comprar)/i.test(texto(b) + ' ' + (b.getAttribute('aria-label') || '') + ' ' + (b.title || '')));
+            if (botao && clicar(botao)) {
+                if (Date.now() - avisoVaraEm > 30000) {
+                    avisoVaraEm = Date.now();
+                    runtime.log('Diárias · vara ausente; cliquei em comprar vara.');
+                }
+                return;
+            }
+            if (Date.now() - avisoVaraEm > 60000) {
+                avisoVaraEm = Date.now();
+                runtime.log('Diárias · sem vara no inventário; o jogo 5.6 não exige vara para pescar. Seguindo.');
+            }
+        }
+        function irParaCidade() {
+            const t = Date.now();
+            if (t - tentativaEm < 4000) return;
+            tentativaEm = t;
+            try {
+                const portal = jogo.ARC_PORTAL;
+                if (portal?.irMapa) {
+                    portal.irMapa(jogo.ARC_CASA || 'portal7');
+                    runtime.status('Diárias · indo para a Praça');
+                    return;
+                }
+            } catch (e) {
+                if (t - avisoFalhaEm > 30000) {
+                    avisoFalhaEm = t;
+                    runtime.log('Diárias · falha ao ir para a Praça: ' + e.message);
+                }
+            }
+            runtime.status('Diárias · abra o mapa e vá para a Praça');
+        }
+        function tickDiarias() {
+            try {
+                if (runtime.modoBase?.() !== 'diarias' || !runtime.core?.cfg?.ligado) return;
+                const fase = runtime.diariasFase?.();
+                if (!fase) return;
+                if (fase === 'fim') { runtime.diariasReiniciar?.(); return; }
+                if (fase !== ultimaFase) { ultimaFase = fase; tentativaEm = 0; }
+                if (runtime.diariasPronta?.(fase)) return;
+                if (runtime.core.bloqueado?.()) return;
+                if (!naCidade()) {
+                    if (confirmarViagem()) return;
+                    if (!runtime.prepararColeta?.()) {
+                        runtime.status('Diárias · parando a Caçada para ir à Praça');
+                        return;
+                    }
+                    irParaCidade();
+                    return;
+                }
+                if (fase === 'pesca') {
+                    comprarVaraSeFaltar();
+                    const n = minhocas();
+                    if (n !== null && n <= 0) {
+                        runtime.status('Diárias · sem minhocas · indo para a Dungeon');
+                        runtime.diariasConcluir?.('pesca', 'Sem minhocas para pescar');
+                        return;
+                    }
+                }
+                if (!runtime.diariasMarcarPronta?.(fase)) return;
+                runtime.status('Diárias · ' + ({ pesca: 'Pescaria', dungeon: 'Dungeon', pepita: 'Mineração (pepitas)' }[fase] || fase));
+            } catch (e) {
+                if (Date.now() - avisoFalhaEm > 30000) {
+                    avisoFalhaEm = Date.now();
+                    runtime.log('Diárias · ' + e.message);
+                }
+            }
+        }
+        setInterval(tickDiarias, 500);
+        tickDiarias();
+        return tickDiarias;
+    }
     function monitorarAtividade(doc = document) {
         registrarAtividade(doc);
         setInterval(() => registrarAtividade(doc), 15000);
@@ -879,5 +991,5 @@
         setInterval(() => verificarComandos(doc), INTERVALO_COMANDOS);
     }
 
-    return { VERSAO, marcarVersao, decidirVigia, iniciarVigia, topicoSeguro, limparOrdensGrupo, controleGrupo, iniciarGrupo, integrarPainel, integrarChat, integrarComandos, iniciarComandos, responderComando, entenderComando, botoes, avaliarSaude, fotoAtividade, monitorarAtividade, montarStatus, montarRelatorio, verificarComandos, verificarOCR, atualizarSaude, integrarFarmPocoes, aplicarModoPendente, iniciarAutomaticoSeNecessario, verificarERetomarOCR, monitorarOCR };
+    return { VERSAO, marcarVersao, decidirVigia, iniciarVigia, topicoSeguro, limparOrdensGrupo, controleGrupo, iniciarGrupo, integrarPainel, integrarChat, integrarComandos, iniciarComandos, responderComando, entenderComando, botoes, avaliarSaude, fotoAtividade, monitorarAtividade, iniciarDiarias, montarStatus, montarRelatorio, verificarComandos, verificarOCR, atualizarSaude, integrarFarmPocoes, aplicarModoPendente, iniciarAutomaticoSeNecessario, verificarERetomarOCR, monitorarOCR };
 });

@@ -1013,8 +1013,11 @@
             if(!limitePepitas || !contador)return false;
             const r=contador.estado();
             if(r.n<limitePepitas && !r.cheio)return false;
-            const msg=(r.cheio && r.n<limitePepitas?'O jogo avisou que as pepitas de hoje acabaram':r.n+' pepitas hoje')+
-                (r.ouro?' · +'+fmt(r.ouro)+' de ouro':'')+'. Limite diário atingido; desliguei o bot.';
+            const base=(r.cheio && r.n<limitePepitas?'O jogo avisou que as pepitas de hoje acabaram':r.n+' pepitas hoje')+
+                (r.ouro?' · +'+fmt(r.ouro)+' de ouro':'');
+            // 3.43.135: Diárias — conclui a rotina e avisa no ntfy, sem pausar antes da última fase.
+            if(runtime.modoBase?.()==='diarias' && runtime.diariasConcluir?.('pepita',base)){dizer(base);return true;}
+            const msg=base+'. Limite diário atingido; desliguei o bot.';
             dizer(msg);
             runtime.core?.notificar?.('ARC: pepitas do dia completas',msg,'moneybag',3);
             runtime.pausar('Minerar (pepita) · '+msg);
@@ -1151,6 +1154,10 @@
             if(!runtime.canAct(modo) || !permitido()){
                 if(pendente)pendente.t=null;
                 return;
+            }
+            // 3.43.135: Diárias esperam a ida à Praça antes de abrir Profissões/Minas.
+            if(runtime.modoBase?.()==='diarias' && !runtime.diariasPronta?.('pepita')){
+                dizer('Diárias · indo para a Praça');return;
             }
             try {
                 const atual=ui.personagem?.();

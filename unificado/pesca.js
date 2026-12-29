@@ -173,6 +173,8 @@
         }
         function concluir(motivo, fim = false) {
             if (fim) diario?.fim(motivo);
+            // 3.43.135: Diárias — ao acabar a pescaria, segue para a Dungeon sem pausar o bot.
+            if (modo === 'pesca' && runtime.modoBase?.() === 'diarias' && runtime.diariasConcluir?.('pesca', motivo)) { parar(); return; }
             if (aoParar) aoParar(motivo);
             // 3.42.0: a pescaria de Minerar (pepita) termina voltando à mineração, sem desligar o bot.
             else if (modo === 'pesca' && runtime.modoBase?.() === 'pepita' && runtime.pepitaVoltar?.(motivo)) parar();
@@ -222,6 +224,11 @@
         }
         function tick() {
             if (!runtime.canAct(modo)) { if (mapa()?.ativa()) parar(); return; }
+            // 3.43.135: Diárias esperam a ida à Praça antes de abrir a Enseada.
+            if (modo === 'pesca' && runtime.modoBase?.() === 'diarias' && !runtime.diariasPronta?.('pesca')) {
+                runtime.status('Diárias · indo para a Praça');
+                return;
+            }
             const t = now();
             if (ultimoProgresso === null) ultimoProgresso = t;
             if (modo === 'chefesPesca' && t - ultimoProgresso > 90000) {

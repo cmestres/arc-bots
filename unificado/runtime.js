@@ -9,7 +9,8 @@
     const FARM_KEY = 'arcCompletoFarmPocoesV1';
     const DG_KEY = 'arcChefesDungeonV1';
     const PP_KEY = 'arcPepitaFaseV1';
-    const MODOS = { globais: 'Chefes globais', chefesXP: 'Chefes + Upar', chefesMineracao: 'Chefes + Mineração', chefesPesca: 'Chefes + Pescaria', chefesDungeon: 'Chefes + Dungeon', upar: 'Upar', evento: 'Evento', sobrevivencia: 'Sobrevivência', pocoes: 'Farmar poções', dungeon: 'Dungeon', mapa: 'Chefes de mapa', pesca: 'Pescaria', mineracao: 'Mineração', pepita: 'Minerar (pepita)', rotina: 'Rotina completa' };
+    const DIARIAS_KEY = 'arcDiariasDiaV1';
+    const MODOS = { globais: 'Chefes globais', chefesXP: 'Chefes + Upar', chefesMineracao: 'Chefes + Mineração', chefesPesca: 'Chefes + Pescaria', chefesDungeon: 'Chefes + Dungeon', upar: 'Upar', evento: 'Evento', sobrevivencia: 'Sobrevivência', pocoes: 'Farmar poções', dungeon: 'Dungeon', mapa: 'Chefes de mapa', pesca: 'Pescaria', mineracao: 'Mineração', pepita: 'Minerar (pepita)', diarias: 'Diárias (pesca → dungeon → pepitas)', rotina: 'Rotina completa' };
     function diaBrasilia(data = new Date()) {
         const partes = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(data);
         const valor = Object.fromEntries(partes.filter(p => p.type !== 'literal').map(p => [p.type, p.value]));
@@ -304,7 +305,7 @@
             agendaModo: Object.hasOwn(MODOS, valor.agendaModo) && !['rotina', 'pocoes', 'sobrevivencia'].includes(valor.agendaModo) ? valor.agendaModo : 'globais',
             agendaFora: Object.hasOwn(MODOS, valor.agendaFora) && !['rotina', 'pocoes', 'sobrevivencia'].includes(valor.agendaFora) ? valor.agendaFora : 'upar',
             builds: Object.fromEntries(Object.keys(MODOS).map(modo => {
-                const padrao = ['dungeon', 'pesca', 'mineracao', 'pepita'].includes(modo) ? 2 : 1;
+                const padrao = ['dungeon', 'pesca', 'mineracao', 'pepita', 'diarias'].includes(modo) ? 2 : 1;
                 const escolhida = Math.trunc(Number(valor.builds?.[modo]) || padrao);
                 return [modo, Math.max(1, Math.min(3, escolhida))];
             })),
@@ -349,9 +350,29 @@
         try { pp = { ...pp, ...(JSON.parse(storage.getItem(PP_KEY) || '{}') || {}) }; } catch (_) {}
         if (pp.fase !== 'pesca') pp.fase = 'mina';
         const salvarPp = () => { try { storage.setItem(PP_KEY, JSON.stringify(pp)); } catch (_) {} };
+        // 3.43.135: Diárias — pesca na Praça, dungeon selecionada e pepitas até o limite diário.
+        // A fase fica salva por dia de Brasília para não repetir a rotina após um F5.
+        let di = { dia: diaBrasilia(), fase: 'pesca' };
+        try {
+            const salvoDi = JSON.parse(storage.getItem(DIARIAS_KEY) || '{}') || {};
+            if (salvoDi.dia === di.dia && ['pesca', 'dungeon', 'pepita', 'fim'].includes(salvoDi.fase)) di = { dia: di.dia, fase: salvoDi.fase };
+        } catch (_) {}
+        const salvarDi = () => { try { storage.setItem(DIARIAS_KEY, JSON.stringify(di)); } catch (_) {} };
+        let diPronto = '';
+        const DIARIAS_FASES = ['pesca', 'dungeon', 'pepita'];
+        const DIARIAS_NOMES = { pesca: 'Pescaria', dungeon: 'Dungeon', pepita: 'Pepitas' };
+        function sincronizarDi() {
+            const hoje = diaBrasilia();
+            if (di.dia !== hoje) { di = { dia: hoje, fase: 'pesca' }; diPronto = ''; salvarDi(); }
+            return di;
+        }
         const PESCA_DE_NOVO_MS = 15 * 60000;
-        const atividade = () => farmPocoes ? 'pocoes' : modoBase() === 'chefesDungeon' ? dg.fase
-            : modoBase() === 'pepita' && pp.fase === 'pesca' ? 'pesca' : modoBase();
+        const atividade = () => {
+            if (farmPocoes) return 'pocoes';
+            if (modoBase() === 'diarias') { const fase = sincronizarDi().fase; return fase === 'fim' ? 'diarias' : fase; }
+            return modoBase() === 'chefesDungeon' ? dg.fase
+                : modoBase() === 'pepita' && pp.fase === 'pesca' ? 'pesca' : modoBase();
+        };
         const api = {
             config, MODOS, motores, atividadeAtual: atividade, modoBase, diaBrasilia,
             // Só limita Chefes + Upar; nos outros modos os chefes seguem sem horário.
@@ -399,6 +420,44 @@
                 api.log('Minerar (pepita) · voltando à mineração' + (motivo ? ' · ' + motivo : ''));
                 return true;
             },
+            // ---------- Diárias ----------
+            diariasFase: () => modoBase() === 'diarias' ? sincronizarDi().fase : '',
+            // A fase só age depois que a integração leva o personagem à Praça.
+            diariasPronta(fase) {
+                if (modoBase() !== 'diarias') return true;
+                return di.fase !== fase || diPronto === fase;
+            },
+            diariasMarcarPronta(fase) {
+                if (modoBase() !== 'diarias' || di.fase !== fase || !DIARIAS_FASES.includes(fase)) return false;
+                if (diPronto !== fase) {
+                    diPronto = fase;
+                    api.log('Diárias · na Praça · iniciando ' + (DIARIAS_NOMES[fase] || fase));
+                }
+                return true;
+            },
+            diariasConcluir(fase, motivo = '') {
+                if (modoBase() !== 'diarias' || di.fase !== fase || !DIARIAS_FASES.includes(fase)) return false;
+                const proxima = fase === 'pesca' ? 'dungeon' : fase === 'dungeon' ? 'pepita' : 'fim';
+                const limpo = String(motivo || '').trim().replace(/[.]$/, '');
+                di.fase = proxima; diPronto = ''; salvarDi(); geracao++;
+                api.log('Diárias · ' + DIARIAS_NOMES[fase] + ' concluída' + (limpo ? ' · ' + limpo : '') +
+                    (proxima === 'fim' ? '' : ' · próxima: ' + DIARIAS_NOMES[proxima]));
+                if (proxima === 'fim') {
+                    const detalhe = 'Pescaria, Dungeon e pepitas do dia concluídas.' + (limpo ? '\n' + limpo : '');
+                    try { core?.notificar?.('ARC: rotina diária encerrada', detalhe, 'white_check_mark', 4); } catch (_) {}
+                    api.status('Diárias concluídas');
+                    api.pausar();
+                } else {
+                    api.status('Diárias · próxima: ' + DIARIAS_NOMES[proxima]);
+                }
+                return true;
+            },
+            diariasReiniciar() {
+                if (modoBase() !== 'diarias') return false;
+                di = { dia: diaBrasilia(), fase: 'pesca' }; diPronto = ''; salvarDi(); geracao++;
+                api.log('Diárias · reiniciando a rotina do dia pela Pescaria');
+                return true;
+            },
             farmPocoesAtiva: () => farmPocoes,
             farmPocoesForcado: () => farmForcado,
             // 3.43.14: o farm forçado sobe para o mapa do nível atual quando o personagem passa da faixa; a meta continua.
@@ -414,7 +473,7 @@
             iniciarFarmPocoes(opcoes = {}) {
                 const forcado = opcoes.forcado ? { mapa: String(opcoes.mapa || ''), nome: String(opcoes.nome || opcoes.mapa || ''), alvo: Math.max(50, Math.min(500, Math.trunc(Number(opcoes.alvo) || 250))) } : null;
                 if (config.modo === 'sobrevivencia' || !core?.cfg.ligado) return false;
-                if (atividade() === 'evento' || (forcado ? !forcado.mapa : (['chefesXP', 'chefesMineracao', 'chefesPesca'].includes(atividade()) || modoBase() === 'chefesDungeon' || !core.cfg.farmarPocoes))) return false;
+                if (atividade() === 'evento' || (forcado ? !forcado.mapa : (['chefesXP', 'chefesMineracao', 'chefesPesca'].includes(atividade()) || modoBase() === 'chefesDungeon' || modoBase() === 'diarias' || !core.cfg.farmarPocoes))) return false;
                 if (farmPocoes) return true;
                 farmPocoes = true; farmForcado = forcado; geracao++;
                 storage.setItem(FARM_KEY, JSON.stringify({ ativo: true, forcado }));
@@ -470,7 +529,7 @@
                 // Compatibilidade: quem salva só chefesInicio/chefesFim (sem a lista nova) reescreve a faixa única.
                 if (!('chefesFaixas' in valor) && ('chefesInicio' in valor || 'chefesFim' in valor)) delete bruto.chefesFaixas;
                 const proxima = normalizarConfig(bruto);
-                if (proxima.modo === 'dungeon' && !motores.dungeon?.dungeons?.some(d => d.id === proxima.dungeon)) {
+                if (['dungeon', 'diarias'].includes(proxima.modo) && !motores.dungeon?.dungeons?.some(d => d.id === proxima.dungeon)) {
                     throw new Error('Escolha uma dungeon já mapeada. Aguarde o jogo carregar.');
                 }
                 if (api.emEncontro()) throw new Error('Saia da luta antes de trocar o modo.');
@@ -478,6 +537,7 @@
                 farmPocoes = false; farmForcado = null; storage.removeItem?.(FARM_KEY);
                 dg.fase = 'globais'; salvarDg();
                 pp.fase = 'mina'; pp.fimPesca = 0; salvarPp();
+                di = { dia: diaBrasilia(), fase: 'pesca' }; diPronto = ''; salvarDi();
                 // O recarregamento descarta rotas e tarefas pendentes do modo anterior.
                 storage.setItem(CHAVE, JSON.stringify(proxima));
                 return proxima;
@@ -538,5 +598,5 @@
         if (p && p.proximoEm - t <= JANELA_CHEFE_MS) return { acao: 'chefe', chefe: p, motivo: p.nome + ' nasce em ' + Math.max(0, Math.ceil((p.proximoEm - t) / 60000)) + ' min' };
         return { acao: 'dungeon', chefe: p || null, motivo: p ? 'próximo favorito ' + p.nome + ' em ' + Math.ceil((p.proximoEm - t) / 60000) + ' min' : 'nenhum favorito com horário' };
     }
-    return { criarRuntime, normalizarConfig, selecionarMapa, diaBrasilia, minutosBrasilia, modoAgenda, dentroJanelaChefes, chefeNaJanelaChefes, procurarChefesAgoraEm, gerarFaixasChefesDinamicas, dentroFaixasChefes, normalizarFaixasChefes, normalizarChefesPorBoss, nomeChefeNormal, decidirChefesDungeon, JANELA_CHEFE_MS, CHAVE, DIA_KEY, FARM_KEY, DG_KEY, MODOS };
+    return { criarRuntime, normalizarConfig, selecionarMapa, diaBrasilia, minutosBrasilia, modoAgenda, dentroJanelaChefes, chefeNaJanelaChefes, procurarChefesAgoraEm, gerarFaixasChefesDinamicas, dentroFaixasChefes, normalizarFaixasChefes, normalizarChefesPorBoss, nomeChefeNormal, decidirChefesDungeon, JANELA_CHEFE_MS, CHAVE, DIA_KEY, FARM_KEY, DG_KEY, DIARIAS_KEY, MODOS };
 });

@@ -1,5 +1,16 @@
 # ARC Bot Completo
 
+## Diárias · 3.43.135
+
+Escolha **Modo → Função → Diárias**, selecione a Dungeon no campo que aparece e clique em **Aplicar modo e recarregar**. Ao ligar o bot, ele executa a rotina do dia nesta ordem:
+
+1. **Praça:** para a Caçada se estiver ativa e viaja para a Praça (`ARC_CASA`, padrão `portal7`).
+2. **Pescaria:** na Praça, pesca na Enseada até as minhocas acabarem, a mochila encher ou os pesqueiros esgotarem. Se não houver vara no inventário e existir um botão de compra de vara na tela, o bot compra; no ARC 5.6 o jogo não exige vara e o bot segue normalmente.
+3. **Dungeon:** volta à Praça, abre a janela das Dungeons e faz a Dungeon selecionada (mesmo motor do modo Dungeon, até acabarem as chaves ou a condição de parada).
+4. **Pepitas:** volta à Praça, minera no salão inicial até completar as 10 pepitas do dia (ou o jogo avisar que acabaram). Ao concluir, pausa o bot e envia no ntfy **“ARC: rotina diária encerrada”**.
+
+A fase fica salva por personagem/dia de Brasília em `vtDiariasDiaV1`: um F5 no meio da rotina continua da fase atual; à meia-noite volta para a Pescaria. Se você ligar o bot de novo depois de a rotina do dia ter encerrado, ela recomeça pela Pescaria. As builds usadas em cada fase são as configuradas para Pescaria, Dungeon e Mineração (padrão Build 2). Para atualizar, recarregue `arc-hardening/vtbox.js` (3.43.135) em `chrome://extensions` e dê F5.
+
 ## Morvo / montarias · 3.43.134
 
 Com o bot ligado, a janela do **Morvo, o Mascarado** (aba Montarias, `#panelSkins` no modal da cidade) é fechada sozinha pelo X do slot, e o aviso “Escolha a sua montaria / Você precisa ter uma montaria” é cancelado em **Agora não**. Para atualizar, recarregue `arc-hardening/vtbox.js` (3.43.134) em `chrome://extensions` e dê F5.
