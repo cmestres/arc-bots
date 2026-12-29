@@ -1,5 +1,9 @@
 # ARC Bot Completo
 
+## Janela Sobrevivência · 3.43.133
+
+O painel **Sobrevivência** (`#sobWin`, aberto pela Rhea) pode ficar sobre o campo e bloquear os cliques; com o bot ligado ele é fechado automaticamente pelo `.sob-x`. Para atualizar, recarregue `arc-hardening/vtbox.js` (3.43.133) em `chrome://extensions` e dê F5.
+
 ## Evolução de Tier · 3.43.132
 
 Com **Evoluir de Tier automaticamente** ligado e o bot **ligado**, ao chegar ao nível máximo do Tier o bot abre **Menu → Evolução**; se o clique físico falhar, usa `ARC_EVO.abrir()` como reserva, confere os requisitos e clica em **Evoluir**. Depois de evoluir, o herói recomeça no Nv 1 do próximo Tier. Sem requisitos (ex.: **Mapas da Caçada** pendentes) o bot registra o que falta e tenta de novo a cada minuto.

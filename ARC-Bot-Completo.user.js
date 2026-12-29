@@ -3461,6 +3461,12 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                     botoes.find((b) => /Entendi|mesmo assim|^OK$/i.test((b.innerText || b.textContent || '').trim())) || botoes[0];
                 if (ok) { clicar(ok); evento('Fechei o aviso de atualização do servidor'); return true; }
             }
+            // ARC 5.6: janela da Sobrevivência (Rhea) aberta cobre o campo e prende os cliques do bot.
+            const sob = doc.getElementById('sobWin');
+            if (sob && visivel(sob)) {
+                const x = sob.querySelector('.sob-x');
+                if (x && visivel(x)) { clicar(x); evento('Fechei a janela Sobrevivência'); return true; }
+            }
             const desc = doc.getElementById('arcAbaDescartada');
             if (desc && visivel(desc)) {
                 const ok = Array.from(desc.querySelectorAll('button')).find((b) => visivel(b) && /Ok,\s*entendi/i.test((b.innerText || b.textContent || '').trim()));

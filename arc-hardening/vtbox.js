@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.43.132
+// @version      3.43.133
 // @updateURL    https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @downloadURL  https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
@@ -130,7 +130,7 @@
     };
   }
   if (typeof GM_info === 'undefined') {
-    window.GM_info = { script: { name: 'vtbox', version: '3.43.132' }, scriptHandler: 'extension' };
+    window.GM_info = { script: { name: 'vtbox', version: '3.43.133' }, scriptHandler: 'extension' };
   }
   if (typeof unsafeWindow === 'undefined') {
     window.unsafeWindow = window;
@@ -3584,6 +3584,12 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                 const ok = botoes.find((b) => /Agora n[ãa]o/i.test(b.innerText || b.textContent || '')) ||
                     botoes.find((b) => /Entendi|mesmo assim|^OK$/i.test((b.innerText || b.textContent || '').trim())) || botoes[0];
                 if (ok) { clicar(ok); evento('Fechei o aviso de atualização do servidor'); return true; }
+            }
+            // ARC 5.6: janela da Sobrevivência (Rhea) aberta cobre o campo e prende os cliques do bot.
+            const sob = doc.getElementById('sobWin');
+            if (sob && visivel(sob)) {
+                const x = sob.querySelector('.sob-x');
+                if (x && visivel(x)) { clicar(x); evento('Fechei a janela Sobrevivência'); return true; }
             }
             const desc = doc.getElementById('arcAbaDescartada');
             if (desc && visivel(desc)) {
@@ -17067,7 +17073,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.43.132';
+    const VERSAO = '3.43.133';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',

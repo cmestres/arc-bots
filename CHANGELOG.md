@@ -2,6 +2,11 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.133
+
+- **Janela Sobrevivência fechada automaticamente:** o painel `#sobWin` da Sobrevivência (Rhea) podia ficar aberto sobre o campo e prender os cliques do bot. Agora `fecharPopups` clica em `.sob-x` e registra “Fechei a janela Sobrevivência”. Vale para Upar, Chefes e demais modos; em Sobrevivência a janela do evento também pode ser fechada sem sair da partida.
+- **Para atualizar:** recarregue `arc-hardening/vtbox.js` (3.43.133) em `chrome://extensions` e dê F5 no jogo. Sem mudanças em builds, pontos, ouro, AHK ou OCR.
+
 ## vtbox.js 3.43.132
 
 - **Evolução de Tier mais confiável:** se o clique físico em **Menu → Evolução** não abrir a janela (foco/modal/anim ação), o bot agora usa também `ARC_EVO.abrir()` do jogo e aguarda o botão `.rev-btn`; depois confere os requisitos e clica em **Evoluir** como antes. No host/VM03 a evolução T1 → T2 já foi confirmada; nos personagens em que o bot estava desligado (ex.: VM02 com requisitos completos) basta religar.
