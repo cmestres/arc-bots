@@ -7891,16 +7891,17 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
             for(let i=0;i<n;i++){valida(slot);if(fn())return;await esperar(100);}
             throw Error(erro);
         };
-        const acionar=e=>{
-            if(!visivel(e)||e.disabled||e.getAttribute('aria-disabled')==='true')throw Error('Controle indisponível. Verifique o jogo.');
-            // 3.43.151: abas de maestria (Arcanista) e linhas da árvore podem ficar abaixo da dobra;
-            // rola até elas antes do clique físico para não clicar fora da janela.
+        const rolarAte=async e=>{
             try{
                 const w=e.ownerDocument?.defaultView||window,r=e.getBoundingClientRect();
-                if(r.top<2||r.left<2||r.bottom>(w.innerHeight||0)-2||r.right>(w.innerWidth||0)-2){
+                if(r.top<4||r.left<4||r.bottom>(w.innerHeight||0)-4||r.right>(w.innerWidth||0)-4){
                     e.scrollIntoView({block:'center',inline:'nearest'});
+                    await esperar(220);
                 }
             }catch(_){}
+        };
+        const acionar=e=>{
+            if(!visivel(e)||e.disabled||e.getAttribute('aria-disabled')==='true')throw Error('Controle indisponível. Verifique o jogo.');
             VTAHK.clique(e);
         };
         const ir=async a=>{
@@ -7909,7 +7910,8 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
             const aba=()=>all('.rhb-aba').find(e=>typeof a==='number'?texto(e)===['','I','II','III'][a]:texto(e).endsWith(a));
             if(!aba()||aba().classList.contains('is-lock'))throw Error('Aba bloqueada ou indisponível · '+a);
             if(!aba().classList.contains('is-on')){
-                acionar(aba());await esperar(160);
+                await rolarAte(aba());
+                acionar(aba());await esperar(200);
                 await aguardar(()=>aba()?.classList.contains('is-on'),'Não consegui abrir a aba '+a);
             }
         };
@@ -7986,6 +7988,7 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
                 if(!preco||preco.pontos!==c||(typeof a==='string'&&preco.ouro!==g)||antes===null||antes<c)throw Error('Custo ou saldo divergente em '+nome);
                 if(visivel(q('#cfmBox')))throw Error('Confirmação externa pendente.');
                 notificar('B'+b+' · '+nome+' R'+r+' · '+resumo());
+                await rolarAte(mais);
                 valida();acionar(mais);
                 await esperar(160);valida();
                 // 3.38.0: a confirmação (ouro ou rank máximo) pode aparecer depois de 160 ms; espera até 1,2 s por ela.

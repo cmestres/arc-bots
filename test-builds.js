@@ -62,7 +62,17 @@ for(const cl of Object.keys(f.nomes))for(let t=1;t<=4;t++)for(let b=1;b<=3;b++){
             const ultimoJ=prof.map(([,id])=>f.itens[id][1]).lastIndexOf('Joalheiro');
             const primeiroP=prof.findIndex(([,id])=>f.itens[id][1]==='Pescador');
             assert.ok(ultimoJ>=0&&primeiroP>ultimoJ,'T2+: Joalheiro completo antes de Pescador');
-        }}
+        }
+        // Ordem pedida na Build 2: profissões completas -> habilidades (Luta) -> Delver -> Arcanista.
+        const primeiraLuta=rota.findIndex(([,id])=>typeof f.itens[id][1]==='number');
+        const ultimaProf=rota.reduce((m,[,id],i)=>['Joalheiro','Pescador'].includes(f.itens[id][1])?i:m,-1);
+        const primeiroDelver=rota.findIndex(([,id])=>f.itens[id][1]==='Delver');
+        const primeiroArcanista=rota.findIndex(([,id])=>f.itens[id][1]==='Arcanista');
+        if(t>=2)assert.ok(primeiraLuta>ultimaProf,'T2+: habilidades só depois de Joalheiro+Pescador');
+        else assert.ok(primeiraLuta>ultimaProf,'T1: habilidades só depois do Pescador');
+        assert.ok(primeiraLuta>=0&&primeiroDelver>primeiraLuta,'Build 2: Delver só depois das habilidades');
+        assert.ok(primeiroArcanista>primeiroDelver,'Build 2: Arcanista só depois de Delver');
+    }
     if(b===3)assert(ranks.g_campeao_coliseu&&ranks.a_tempestade);
     const obtido=ativos.reduce((s,x)=>{let k=ranks[x[0]]-1;return s+x[5]*(b===3||!(x[6]&1)?1:b===2?2:1.5)*(1+k/10)/(1-k/20)},0);
     assert(Math.abs(obtido-max)<1e-6);
