@@ -17948,7 +17948,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     function iniciarDiarias(doc = document, runtime = globalThis.ARCCompletoRuntime) {
         if (!doc || !runtime) return null;
         const jogo = typeof unsafeWindow !== 'undefined' ? unsafeWindow : globalThis;
-        let tentativaEm = 0, ultimaFase = '', avisoVaraEm = 0, avisoFalhaEm = 0, agendandoDiarias = false;
+        let tentativaEm = 0, ultimaFase = '', avisoVaraEm = 0, avisoFalhaEm = 0, agendandoDiarias = false, grupoPepitaEm = 0, avisoGrupoPepitaEm = 0;
         const texto = e => String(e?.innerText || e?.textContent || '').trim();
         const textoMini = () => texto(doc.querySelector('.rmp-mini')).replace(/^[\d,\s]+/, '');
         const naCidade = () => /^Praça/i.test(textoMini());
@@ -18064,6 +18064,26 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                         runtime.diariasConcluir?.('pesca', 'Sem minhocas para pescar');
                         return;
                     }
+                }
+                // 3.43.164: em grupo o jogo recusa trocar de servidor; nas pepitas o bot precisa
+                // trocar de servidor quando o Ferro da tela acaba. Sai do grupo antes de minerar.
+                if (fase === 'pepita') {
+                    try {
+                        const P = jogo.ARC_PARTY;
+                        if (P?.inGroup?.()) {
+                            const t = Date.now();
+                            if (t - grupoPepitaEm >= 1800) {
+                                grupoPepitaEm = t;
+                                if (typeof P.leave === 'function') P.leave();
+                                if (t - avisoGrupoPepitaEm >= 30000) {
+                                    avisoGrupoPepitaEm = t;
+                                    runtime.log('Diárias · saindo do grupo para trocar de servidor nas pepitas');
+                                }
+                            }
+                            runtime.status('Diárias · saindo do grupo para as pepitas');
+                            return;
+                        }
+                    } catch (_) {}
                 }
                 if (!runtime.diariasMarcarPronta?.(fase)) return;
                 runtime.status('Diárias · ' + ({ pesca: 'Pescaria', dungeon: 'Dungeon', pepita: 'Mineração (pepitas)' }[fase] || fase));

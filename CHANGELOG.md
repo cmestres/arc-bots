@@ -2,6 +2,10 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.164
+
+- **Diarias / pepitas em grupo:** antes de minerar pepitas o bot sai do grupo, porque o jogo recusa trocar de servidor enquanto esta em party; sem isso ficava preso em 'sem Ferro na tela / troca indisponivel'.
+
 ## vtbox.js 3.43.163
 
 - **Diarias / Dungeon com Build 2 incompleta:** se a Build 2 estiver sem habilidades ativas na barra, a Dungeon usa a Build 1 de combate ate a Build 2 ter skills. Evita o heroi ficar parado em 'lutando' e a Dungeon ser abandonada por falta de progresso.
