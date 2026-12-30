@@ -3139,7 +3139,13 @@
         const compacto = document.querySelector('.vlb-ctl button.vlb-parar');
         if (visivel(compacto) && /^parar$/i.test(txtC(compacto))) {
             if (compacto.disabled) return false;
-            clicar(compacto);
+            // 3.43.162: se o clique físico não confirmar (AHK ocupado/recusou), o clique direto
+            // no botão garante a parada; antes a Caçada compacta ficava presa por minutos.
+            try {
+                const p = globalThis.VTAHK?.clique ? globalThis.VTAHK.clique(compacto) : null;
+                if (!p) compacto.click?.();
+                else if (typeof p.then === 'function') p.then(ok => { if (!ok) { try { compacto.click?.(); } catch (_) {} } }).catch(() => {});
+            } catch (_) { try { compacto.click?.(); } catch (_) {} }
             evento(atividade + ' · solicitei a parada da Caçada compacta');
             return false;
         }

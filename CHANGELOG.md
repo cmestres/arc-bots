@@ -2,6 +2,11 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.162
+
+- **Pescaria sem interferencia do Upar:** o Upar nao abre mais Habilidades, manutencao ou janelas enquanto a Pescaria, Dungeon, Mineracao ou Diarias estao ativas. Era isso que fazia o personagem fechar a linha e andar de um lado para o outro depois de fisgar o peixe.
+- **Cacada compacta:** o botao Parar da janela flutuante agora tem fallback de clique direto se o clique fisico falhar, evitando ficar minutos em 'Confirmando que a Cacada parou'.
+
 ## vtbox.js 3.43.161
 
 - **Diarias automaticas:** em Modo -> Diarias automaticas (Brasilia), marque a opcao, escolha o horario e clique em Aplicar modo e recarregar. No horario, o bot guarda a funcao atual, para o que esta fazendo, roda Diarias (pesca, dungeon e pepitas) e volta sozinho para a mesma funcao. Vale uma vez por dia; o modo Diarias manual continua pausando e avisando no ntfy ao final.

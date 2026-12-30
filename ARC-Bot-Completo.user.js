@@ -5409,7 +5409,13 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         const compacto = document.querySelector('.vlb-ctl button.vlb-parar');
         if (visivel(compacto) && /^parar$/i.test(txtC(compacto))) {
             if (compacto.disabled) return false;
-            clicar(compacto);
+            // 3.43.162: se o clique físico não confirmar (AHK ocupado/recusou), o clique direto
+            // no botão garante a parada; antes a Caçada compacta ficava presa por minutos.
+            try {
+                const p = globalThis.VTAHK?.clique ? globalThis.VTAHK.clique(compacto) : null;
+                if (!p) compacto.click?.();
+                else if (typeof p.then === 'function') p.then(ok => { if (!ok) { try { compacto.click?.(); } catch (_) {} } }).catch(() => {});
+            } catch (_) { try { compacto.click?.(); } catch (_) {} }
             evento(atividade + ' · solicitei a parada da Caçada compacta');
             return false;
         }
@@ -10945,6 +10951,10 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
     let coletandoRara=false;
     async function tick() {
         if (!cfg.ligado || ocupado) return;
+        // 3.43.162: o Upar só age nas atividades dele. Antes prepararModo/manutenção/janelas
+        // do Upar rodavam também em Pescaria, Dungeon, Mineração e Diárias, abrindo Habilidades,
+        // comprando poções e religando a Caçada durante a pesca (o boneco parava de pescar e andava).
+        if (RT && !['upar', 'chefesXP', 'evento', 'pocoes', 'mapa'].includes(RT.atividadeAtual?.())) return;
         // 3.43.119: "Pausar caçada e enfrentar?" também aparece no Upar (chefe de mapa com Caçada ligada).
         // Antes só o laço global do Chefes confirmava; no Upar o bot ficava preso no modal.
         { const box = document.getElementById('cfmBox');
@@ -11027,6 +11037,7 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
     function vigiaRapido() {
         if(coletandoRara)return;
         if (!cfg.ligado || (RT?.atividadeAtual() === 'mapa' && !naArenaChefe())) return;
+        if (RT && !['upar', 'chefesXP', 'evento', 'pocoes', 'mapa'].includes(RT.atividadeAtual?.())) return;
         try {
             usarPocoes();
             // v0.9: habilidades rodam aqui também, sem depender do loop principal (que fica ocupado com janelas)

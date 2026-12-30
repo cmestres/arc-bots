@@ -2786,6 +2786,10 @@
     let coletandoRara=false;
     async function tick() {
         if (!cfg.ligado || ocupado) return;
+        // 3.43.162: o Upar só age nas atividades dele. Antes prepararModo/manutenção/janelas
+        // do Upar rodavam também em Pescaria, Dungeon, Mineração e Diárias, abrindo Habilidades,
+        // comprando poções e religando a Caçada durante a pesca (o boneco parava de pescar e andava).
+        if (RT && !['upar', 'chefesXP', 'evento', 'pocoes', 'mapa'].includes(RT.atividadeAtual?.())) return;
         // 3.43.119: "Pausar caçada e enfrentar?" também aparece no Upar (chefe de mapa com Caçada ligada).
         // Antes só o laço global do Chefes confirmava; no Upar o bot ficava preso no modal.
         { const box = document.getElementById('cfmBox');
@@ -2868,6 +2872,7 @@
     function vigiaRapido() {
         if(coletandoRara)return;
         if (!cfg.ligado || (RT?.atividadeAtual() === 'mapa' && !naArenaChefe())) return;
+        if (RT && !['upar', 'chefesXP', 'evento', 'pocoes', 'mapa'].includes(RT.atividadeAtual?.())) return;
         try {
             usarPocoes();
             // v0.9: habilidades rodam aqui também, sem depender do loop principal (que fica ocupado com janelas)
