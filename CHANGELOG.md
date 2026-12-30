@@ -2,6 +2,10 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.163
+
+- **Diarias / Dungeon com Build 2 incompleta:** se a Build 2 estiver sem habilidades ativas na barra, a Dungeon usa a Build 1 de combate ate a Build 2 ter skills. Evita o heroi ficar parado em 'lutando' e a Dungeon ser abandonada por falta de progresso.
+
 ## vtbox.js 3.43.162
 
 - **Pescaria sem interferencia do Upar:** o Upar nao abre mais Habilidades, manutencao ou janelas enquanto a Pescaria, Dungeon, Mineracao ou Diarias estao ativas. Era isso que fazia o personagem fechar a linha e andar de um lado para o outro depois de fisgar o peixe.

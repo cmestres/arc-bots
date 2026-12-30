@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.43.162
+// @version      3.43.163
 // @updateURL    https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @downloadURL  https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
@@ -130,7 +130,7 @@
     };
   }
   if (typeof GM_info === 'undefined') {
-    window.GM_info = { script: { name: 'vtbox', version: '3.43.162' }, scriptHandler: 'extension' };
+    window.GM_info = { script: { name: 'vtbox', version: '3.43.163' }, scriptHandler: 'extension' };
   }
   if (typeof unsafeWindow === 'undefined') {
     window.unsafeWindow = window;
@@ -1880,6 +1880,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         function salvarDia() { storage.setItem(DIA_KEY, JSON.stringify(sincronizarDia())); }
         const motores = {};
         let core = null, geracao = 0, ligadoAnterior = false, farmPocoes = false, farmForcado = null;
+        let buildFallback1 = false, ultimaAtividadeBuild = '';
         try {
             const salvoFarm = JSON.parse(storage.getItem(FARM_KEY) || 'null');
             farmPocoes = salvoFarm?.ativo === true;
@@ -2148,6 +2149,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                 dg.fase = 'globais'; salvarDg();
                 pp.fase = 'mina'; pp.fimPesca = 0; salvarPp();
                 di = { dia: diaBrasilia(), fase: 'pesca' }; diPronto = ''; salvarDi();
+                buildFallback1 = false; ultimaAtividadeBuild = '';
                 if ('modo' in valor) { try { storage.removeItem?.(DIARIAS_ANTES_KEY); } catch (_) {} }
                 // O recarregamento descarta rotas e tarefas pendentes do modo anterior.
                 storage.setItem(CHAVE, JSON.stringify(proxima));
@@ -2167,8 +2169,22 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             },
             prepararModo() {
                 if (atividade() === 'sobrevivencia' || !core?.garantirBuild) return true;
-                const necessaria = api.buildNecessaria();
+                const at = atividade();
+                if (at !== ultimaAtividadeBuild) { ultimaAtividadeBuild = at; buildFallback1 = false; }
+                let necessaria = api.buildNecessaria();
+                if (at === 'dungeon' && buildFallback1) necessaria = 1;
                 const atual = core.buildAtiva?.();
+                // 3.43.163: Build 2 (DG + Pescaria) pode estar sem habilidades ativas enquanto os
+                // pontos foram todos para Joalheiro/Pescador. Na Dungeon isso deixava o herói parado
+                // em "lutando" por falta de dano; usa a Build 1 de combate até a Build 2 ter skills.
+                if (at === 'dungeon' && !buildFallback1 && necessaria !== 1 && atual === necessaria) {
+                    let temSkill = true;
+                    try { temSkill = document.querySelectorAll('button.rcb-sk:not(.vazio)').length > 0; } catch (_) {}
+                    if (!temSkill) {
+                        buildFallback1 = true; necessaria = 1;
+                        api.log('Dungeon · Build ' + api.buildNecessaria() + ' sem habilidades na barra; usando Build 1.');
+                    }
+                }
                 if (atual === necessaria) return true;
                 // 3.43.41: recarregar a página (F5) apaga a build lida (null). Se já estiver na
                 // arena/luta, não dá para abrir Habilidades para confirmar: segue com a build atual
@@ -17547,7 +17563,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.43.162';
+    const VERSAO = '3.43.163';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',
