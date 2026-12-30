@@ -108,6 +108,7 @@
                     const menu=all('button.rtp-menu').find(visivel)||q('button.rtp-menu')||q('.rtp-menu');
                     acionar(menu);
                     await aguardar(()=>!!hab(),'Não encontrei o botão Habilidades no menu.',false,12);
+                    await esperar(500); // espera a animação do menu terminar antes do clique físico
                     valida(false);
                 }
                 acionar(hab());

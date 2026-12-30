@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.43.148
+// @version      3.43.149
 // @updateURL    https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @downloadURL  https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
@@ -130,7 +130,7 @@
     };
   }
   if (typeof GM_info === 'undefined') {
-    window.GM_info = { script: { name: 'vtbox', version: '3.43.148' }, scriptHandler: 'extension' };
+    window.GM_info = { script: { name: 'vtbox', version: '3.43.149' }, scriptHandler: 'extension' };
   }
   if (typeof unsafeWindow === 'undefined') {
     window.unsafeWindow = window;
@@ -2897,12 +2897,28 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         reporPocoes(lista);
         return true;
     }
+    const naCidadePraca = () => /^\s*[\d,\s]*Praça\b/i.test(document.querySelector('.rmp-mini')?.innerText || '');
     async function reporPocoes(lista) {
         if (semOuroParaPocoes(lista)) { iniciarFarmSemOuro(); return; }
         comprando = true;
         let semOuro = false;
         let gastos = 0;
         try {
+            // 3.43.149: o Magnus (Serviços) só existe na Praça; no mapa de caça o Menu não tem Serviços
+            // e a compra falhava com "não achei o Magnus em Serviços". Em Upar/Chefes+Upar vai à Praça,
+            // compra e o laço normal retorna ao mapa.
+            if (!naCidadePraca()) {
+                const base = RT?.modoBase?.() || RT?.atividadeAtual?.() || '';
+                const portal = globalThis.ARC_PORTAL;
+                if (!['upar', 'chefesXP'].includes(base) || typeof portal?.irMapa !== 'function') {
+                    status('poções acabando: Magnus só na Praça'); return;
+                }
+                status('poções acabando: indo à Praça');
+                portal.irMapa(globalThis.ARC_CASA || 'portal7');
+                for (let i = 0; i < 30 && !naCidadePraca(); i++) await espera(300);
+                if (!naCidadePraca()) { status('poções acabando: não cheguei à Praça'); return; }
+                await espera(500);
+            }
             status('poções acabando: abrindo o Magnus');
             let servicos = todos('.rtp-servicos').find(visivel);
             if (!servicos) {
@@ -8004,6 +8020,7 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
                     const menu=all('button.rtp-menu').find(visivel)||q('button.rtp-menu')||q('.rtp-menu');
                     acionar(menu);
                     await aguardar(()=>!!hab(),'Não encontrei o botão Habilidades no menu.',false,12);
+                    await esperar(500); // espera a animação do menu terminar antes do clique físico
                     valida(false);
                 }
                 acionar(hab());
@@ -17271,7 +17288,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.43.148';
+    const VERSAO = '3.43.149';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',

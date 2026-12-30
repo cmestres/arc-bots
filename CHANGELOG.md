@@ -2,6 +2,12 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.149
+
+- **Builds → “Usar esta build agora”: clique no item Habilidades do Menu:** além de fechar painéis da cidade que cobrem o botão Menu, o bot espera a animação do Menu terminar antes do clique físico em **Habilidades**; antes o clique caía no meio da animação e a preparação falhava com “Não encontrei Habilidades ou o slot da build”. Continua funcionando com o bot pausado.
+- **Compra automática de poções no Magnus (Upar/Chefes + Upar):** o Magnus só existe na Praça; no mapa de caça o bot tentava abrir Serviços no Menu local e falhava com “não achei o Magnus em Serviços” a cada tentativa. Agora, quando as poções acabam e a opção está marcada, ele vai à Praça, compra os lotes e volta ao mapa pelo laço normal. Na Enseada da Pescaria a manutenção continua sendo pulada.
+- **Para atualizar:** recarregue `arc-hardening/vtbox.js` (3.43.149) em `chrome://extensions` e dê F5 no jogo. Sem mudança em builds, pontos, ouro, barra ou tiers.
+
 ## vtbox.js 3.43.148
 
 - **Builds → “Usar esta build agora” com painel da cidade aberto:** se Clã/loja/estábulo (`.up-city-close`) cobria o botão Menu, o clique físico acertava o painel e a preparação falhava com “Não encontrei Habilidades ou o slot da build”. Agora o bot fecha esses painéis antes de abrir o Menu e espera o botão **Habilidades** aparecer de verdade; a troca de build e a distribuição de pontos seguem normalmente mesmo com o bot pausado.
