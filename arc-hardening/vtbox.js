@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.43.151
+// @version      3.43.152
 // @updateURL    https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @downloadURL  https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
@@ -130,7 +130,7 @@
     };
   }
   if (typeof GM_info === 'undefined') {
-    window.GM_info = { script: { name: 'vtbox', version: '3.43.151' }, scriptHandler: 'extension' };
+    window.GM_info = { script: { name: 'vtbox', version: '3.43.152' }, scriptHandler: 'extension' };
   }
   if (typeof unsafeWindow === 'undefined') {
     window.unsafeWindow = window;
@@ -9885,7 +9885,10 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
         if(membros().length<2)return null;
         const meu=membros().find(x=>x.nick===eu),meuServ=servidorMembro(meu?.serv)||servidorAtual();
         const contagem=new Map();
-        if(atual)contagem.set(atual[0],1);
+        // 3.43.152: se o nível passou da faixa do mapa atual (ex.: Nv 104 no Santuário 81-100),
+        // não conta o mapa atual como maioria; senão o grupo fica preso nele mesmo com o próximo liberado.
+        const passou=!!(atual&&nv>atual[3]);
+        if(atual&&!passou)contagem.set(atual[0],1);
         for(const x of membros()){
             if(!x?.nick||x.nick===eu||x.online===false||x.inHunt)continue;
             if(x.serv&&meuServ&&servidorMembro(x.serv)!==meuServ)continue;
@@ -9894,9 +9897,10 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
             if(!local&&atual&&perto().some(u=>u.nick===x.nick))local=atual;
             if(!local||local[2]>nv)continue;
             const e=acesso(local);if(e?.ok===false&&!exigeChefe(e))continue;
+            if(passou&&local[0]===atual[0])continue;
             contagem.set(local[0],(contagem.get(local[0])||0)+1);
         }
-        let melhor=null,qtd=atual?1:0;
+        let melhor=null,qtd=atual&&!passou?1:0;
         for(const [id,n] of contagem){
             if(n<=qtd)continue;
             const m=MAPAS.find(a=>a[0]===id);
@@ -17330,7 +17334,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.43.151';
+    const VERSAO = '3.43.152';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',
