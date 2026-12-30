@@ -2,6 +2,11 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.147
+
+- **Build 2 (DG/Pescaria/Ouro) — prioridade do T2 em diante:** agora sobe **Joalheiro primeiro**, com a árvore completa (**50 pts / 13.500 de ouro**: Mãos de Ourives, Olho Clínico, Pechincha, Obra-Prima, Mão de Aldric e Afinidade Natural), depois **Pescador** para ouro (**25 pts / 7.000 de ouro**), depois **Delver + Arcanista**. Antes o Pescador vinha antes do Joalheiro no T2+. O **T1 continua sem Joalheiro** (Pescador → Delver → Arcanista). Sem mudança de atributos, ouro de outras compras, barra ou tiers.
+- **Para atualizar:** recarregue `arc-hardening/vtbox.js` (3.43.147) em `chrome://extensions` e dê F5 no jogo.
+
 ## vtbox.js 3.43.145
 
 - **Pescaria — manutenção (Magnus/poções) não interrompe mais a Enseada:** depois de fisgar e recolher o peixe, o bot abria Serviços para repor poções; na Enseada o menu não tem o Magnus, a compra falhava (“não achei o Magnus em Serviços”) e o personagem saía/voltava ao pesqueiro, parecendo ficar se mexendo. Agora compras/ovos/vendas são pulados enquanto estiver na Enseada dos Pescadores; a pescaria segue recastando no ponto.

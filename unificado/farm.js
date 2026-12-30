@@ -1875,8 +1875,9 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
         const pesca=[['p_paciencia',5,10],['p_pesca_farta',2,25],['p_linha_forte',5,25],
             ['p_mestre_aguas',1,40]];
         // Build 2 (DG/Pescaria para ouro): T1 = Pescador + Delver + Arcanista (sem Joalheiro,
-        // 99 pontos não pagam a árvore); T2 em diante = Pescador + Joalheiro + Delver + Arcanista.
-        const profissao=t===1?[...pesca]:[...pesca,...forja];
+        // 99 pontos não pagam a árvore); T2 em diante = Joalheiro (árvore completa) primeiro,
+        // depois Pescador, depois Delver + Arcanista (3.43.146).
+        const profissao=t===1?[...pesca]:[...forja,...pesca];
         const arena=[['g_golpe_sujo',5,10],['g_pele_dura',5,10],['g_vigor_campeao',2,25],['g_campeao_coliseu',1,40]];
         const fases=pvp?[[10,arena],[45,arc],[105,[['g_vigor_campeao',5,25],['a_barreira',4,25]]],[205,[['g_passo_arena',4,40],['g_folego_arena',3,25],['a_barreira',5,25]]]]:
             [[10,profissao],[52,dg],[85,t===1?[['a_mente_afiada',4,10],['a_fluxo',2,10],['a_poder_arcano',2,25]]:arc],[160,[['d_pe_leve',4,25]]],[205,[['d_folego_heroi',4,40],['d_pe_leve',5,25],['a_barreira',4,25]]]];
@@ -1892,7 +1893,10 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
                 let id=formando?null:ativas.find(x=>!ranks[x[0]])?.[0];
                 if(!id)for(const [inicio,grupo] of fases){
                     if(nv<inicio)continue;
-                    const alvo=grupo.find(([k,r,lv])=>!(grupo===profissao&&nv<40&&((ranks[k]||0)>=4)&&['j_afinidade','p_linha_forte'].includes(k))&&nv>=lv&&(ranks[k]||0)<r&&
+                    // 3.43.146: no T2+ a Build 2 termina a árvore do Joalheiro antes de começar
+                    // o Pescador (inclusive nos níveis em que o Joalheiro só reserva pontos).
+                    const lista=(grupo===profissao&&t>=2&&forja.some(([k,r])=>(ranks[k]||0)<r))?forja:grupo;
+                    const alvo=lista.find(([k,r,lv])=>!(grupo===profissao&&nv<40&&((ranks[k]||0)>=4)&&['j_afinidade','p_linha_forte'].includes(k))&&nv>=lv&&(ranks[k]||0)<r&&
                         (gastos[itens[k][1]]||0)>=(lv===40?20:lv===25?8:0));
                     if(alvo){id=alvo[0];break;}
                 }

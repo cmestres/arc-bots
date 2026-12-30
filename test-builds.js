@@ -56,7 +56,13 @@ for(const cl of Object.keys(f.nomes))for(let t=1;t<=4;t++)for(let b=1;b<=3;b++){
     if(b===2){assert.ok(gasto.Pescador>=40,'Pescador para ouro'); // sem Faro de Raridade (troféu)
         assert(ranks.d_lenda_masmorra); if(t>=2)assert(ranks.a_tempestade);
         if(t===1)assert(!gasto.Joalheiro,'T1: sem Joalheiro, só Pescador + Delver + Arcanista');
-        else assert.equal(gasto.Joalheiro,50,'T2+: Pescador + Joalheiro + Delver + Arcanista');}
+        else {
+            assert.equal(gasto.Joalheiro,50,'T2+: Joalheiro 50 + Pescador + Delver + Arcanista');
+            const prof=rota.filter(([,id])=>['Joalheiro','Pescador'].includes(f.itens[id][1]));
+            const ultimoJ=prof.map(([,id])=>f.itens[id][1]).lastIndexOf('Joalheiro');
+            const primeiroP=prof.findIndex(([,id])=>f.itens[id][1]==='Pescador');
+            assert.ok(ultimoJ>=0&&primeiroP>ultimoJ,'T2+: Joalheiro completo antes de Pescador');
+        }}
     if(b===3)assert(ranks.g_campeao_coliseu&&ranks.a_tempestade);
     const obtido=ativos.reduce((s,x)=>{let k=ranks[x[0]]-1;return s+x[5]*(b===3||!(x[6]&1)?1:b===2?2:1.5)*(1+k/10)/(1-k/20)},0);
     assert(Math.abs(obtido-max)<1e-6);
