@@ -2,6 +2,11 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.148
+
+- **Builds → “Usar esta build agora” com painel da cidade aberto:** se Clã/loja/estábulo (`.up-city-close`) cobria o botão Menu, o clique físico acertava o painel e a preparação falhava com “Não encontrei Habilidades ou o slot da build”. Agora o bot fecha esses painéis antes de abrir o Menu e espera o botão **Habilidades** aparecer de verdade; a troca de build e a distribuição de pontos seguem normalmente mesmo com o bot pausado.
+- **Para atualizar:** recarregue `arc-hardening/vtbox.js` (3.43.148) em `chrome://extensions` e dê F5 no jogo. Sem mudança em builds, pontos, ouro, barra ou tiers.
+
 ## vtbox.js 3.43.147
 
 - **Build 2 (DG/Pescaria/Ouro) — prioridade do T2 em diante:** agora sobe **Joalheiro primeiro**, com a árvore completa (**50 pts / 13.500 de ouro**: Mãos de Ourives, Olho Clínico, Pechincha, Obra-Prima, Mão de Aldric e Afinidade Natural), depois **Pescador** para ouro (**25 pts / 7.000 de ouro**), depois **Delver + Arcanista**. Antes o Pescador vinha antes do Joalheiro no T2+. O **T1 continua sem Joalheiro** (Pescador → Delver → Arcanista). Sem mudança de atributos, ouro de outras compras, barra ou tiers.

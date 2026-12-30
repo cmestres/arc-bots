@@ -53,7 +53,7 @@ for(const cl of Object.keys(f.nomes))for(let t=1;t<=4;t++)for(let b=1;b<=3;b++){
         }
     }
     if(b===1)assert.equal(ranks.u_ritmo_caca,5);
-    if(b===2){assert.ok(gasto.Pescador>=40,'Pescador para ouro'); // sem Faro de Raridade (troféu)
+    if(b===2){assert.ok(gasto.Pescador>=25,'Pescador para ouro'); // sem Faro de Raridade (troféu)
         assert(ranks.d_lenda_masmorra); if(t>=2)assert(ranks.a_tempestade);
         if(t===1)assert(!gasto.Joalheiro,'T1: sem Joalheiro, só Pescador + Delver + Arcanista');
         else {
@@ -103,7 +103,9 @@ async function simular(cl,t,b){
     }};
     for(nv=2;nv<=LIMITES[t];nv++){
         saldo++;
-        await f.executar(api);
+        // executar compra no máximo 12 ranks por chamada; um nível pode ter mais de 12 compras.
+        let anteriores;
+        do { anteriores=compras; await f.executar(api); } while(compras>anteriores);
         assert(!aberto);
         assert.equal(compras,rota.filter(x=>x[0]<=nv).length,cl+' B'+b+' Nv '+nv);
     }

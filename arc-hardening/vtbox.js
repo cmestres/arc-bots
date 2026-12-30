@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.43.147
+// @version      3.43.148
 // @updateURL    https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @downloadURL  https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
@@ -130,7 +130,7 @@
     };
   }
   if (typeof GM_info === 'undefined') {
-    window.GM_info = { script: { name: 'vtbox', version: '3.43.147' }, scriptHandler: 'extension' };
+    window.GM_info = { script: { name: 'vtbox', version: '3.43.148' }, scriptHandler: 'extension' };
   }
   if (typeof unsafeWindow === 'undefined') {
     window.unsafeWindow = window;
@@ -7994,8 +7994,18 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
             valida(false);
             notificar(farm.nomes[cl]+' · Nv '+nv+' · abrindo Build '+b);
             if(!visivel(q('#rhbOverlay'))){
+                // 3.43.148: painéis da cidade (Clã, loja, estábulo etc.) cobrem o botão Menu e o clique
+                // físico acerta o painel em vez de abrir o menu de Habilidades.
+                for(let i=0;i<3&&visivel(q('.up-city-close'));i++){
+                    acionar(q('.up-city-close'));await esperar(280);valida(false);
+                }
                 const hab=()=>all('.rtp-hab').find(visivel);
-                if(!hab()){acionar(q('.rtp-menu'));await esperar(300);valida(false);}
+                if(!hab()){
+                    const menu=all('button.rtp-menu').find(visivel)||q('button.rtp-menu')||q('.rtp-menu');
+                    acionar(menu);
+                    await aguardar(()=>!!hab(),'Não encontrei o botão Habilidades no menu.',false,12);
+                    valida(false);
+                }
                 acionar(hab());
             }
             await aguardar(()=>visivel(q('#rhbOverlay'))&&visivel(botao()),'Não encontrei Habilidades ou o slot da build.',false);
@@ -17261,7 +17271,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.43.147';
+    const VERSAO = '3.43.148';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',

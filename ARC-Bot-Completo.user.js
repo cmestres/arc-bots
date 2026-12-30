@@ -7870,8 +7870,18 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
             valida(false);
             notificar(farm.nomes[cl]+' · Nv '+nv+' · abrindo Build '+b);
             if(!visivel(q('#rhbOverlay'))){
+                // 3.43.148: painéis da cidade (Clã, loja, estábulo etc.) cobrem o botão Menu e o clique
+                // físico acerta o painel em vez de abrir o menu de Habilidades.
+                for(let i=0;i<3&&visivel(q('.up-city-close'));i++){
+                    acionar(q('.up-city-close'));await esperar(280);valida(false);
+                }
                 const hab=()=>all('.rtp-hab').find(visivel);
-                if(!hab()){acionar(q('.rtp-menu'));await esperar(300);valida(false);}
+                if(!hab()){
+                    const menu=all('button.rtp-menu').find(visivel)||q('button.rtp-menu')||q('.rtp-menu');
+                    acionar(menu);
+                    await aguardar(()=>!!hab(),'Não encontrei o botão Habilidades no menu.',false,12);
+                    valida(false);
+                }
                 acionar(hab());
             }
             await aguardar(()=>visivel(q('#rhbOverlay'))&&visivel(botao()),'Não encontrei Habilidades ou o slot da build.',false);
