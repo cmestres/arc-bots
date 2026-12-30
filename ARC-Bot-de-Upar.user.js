@@ -471,7 +471,13 @@
     // 3.43.18: janelas do jogo que ficam abertas por engano (Mapa do Mundo, Ranking, menu Esc, ficha, habilidades,
     // missões e conquistas) bloqueiam os cliques do bot e travam o Upar e o farm de poções. Fecha uma por vez.
     function fecharJanelasPresas() {
-        // 3.43.149: Monitor de FPS (Análise) aberto por engano cobre botões e trava cliques importantes.
+        // 3.43.149/153: Monitor de FPS (Análise) aberto por engano cobre botões e trava cliques importantes.
+        // O X abre a confirmação ".pfm-modal" ("Desligar e apagar"); confirma primeiro para não ficar em loop.
+        const pfmModal = [...document.querySelectorAll('.pfm-modal')].find(visivel);
+        if (pfmModal) {
+            const sim = pfmModal.querySelector('button[data-m="sim"], button[data-m="ok"]') || pfmModal.querySelector('button[data-m]');
+            if (visivel(sim)) { VTAHK.clique(sim); return true; }
+        }
         const pfm = document.querySelector('.pfm-raiz');
         if (pfm && visivel(pfm)) { const x = pfm.querySelector('[data-a="fechar"]'); if (visivel(x)) { VTAHK.clique(x); return true; } }
         const mundo = document.getElementById('amuTela');

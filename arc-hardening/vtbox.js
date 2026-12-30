@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.43.152
+// @version      3.43.153
 // @updateURL    https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @downloadURL  https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
@@ -130,7 +130,7 @@
     };
   }
   if (typeof GM_info === 'undefined') {
-    window.GM_info = { script: { name: 'vtbox', version: '3.43.152' }, scriptHandler: 'extension' };
+    window.GM_info = { script: { name: 'vtbox', version: '3.43.153' }, scriptHandler: 'extension' };
   }
   if (typeof unsafeWindow === 'undefined') {
     window.unsafeWindow = window;
@@ -3729,11 +3729,17 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     function fecharPopups() {
         if(!cfg.ligado||captchaDesde||!pode('fechar-cupom',500))return;
         try {
-            // 3.43.149: "Monitor de FPS" (.pfm-raiz) aberto por engano cobre botões do jogo.
+            // 3.43.149/153: "Monitor de FPS" (.pfm-raiz) aberto por engano cobre botões do jogo.
+            // O X abre ".pfm-modal" (Desligar o monitor?); confirma "Desligar e apagar" para fechar de vez.
+            const pfmModal = [...document.querySelectorAll('.pfm-modal')].find(visivel);
+            if (pfmModal) {
+                const sim = pfmModal.querySelector('button[data-m="sim"], button[data-m="ok"]') || pfmModal.querySelector('button[data-m]');
+                if (visivel(sim)) { clicar(sim); evento('Fechei o monitor de FPS'); return; }
+            }
             const pfm = document.querySelector('.pfm-raiz');
             if (visivel(pfm)) {
                 const x = pfm.querySelector('[data-a="fechar"]');
-                if (visivel(x)) { clicar(x); evento('Fechei o monitor de FPS'); return; }
+                if (visivel(x)) { clicar(x); return; }
             }
             if(dispensarAvisosNovos(document))return;
             if(dispensarGrimorio(document))return;
@@ -8586,7 +8592,13 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
     // 3.43.18: janelas do jogo que ficam abertas por engano (Mapa do Mundo, Ranking, menu Esc, ficha, habilidades,
     // missões e conquistas) bloqueiam os cliques do bot e travam o Upar e o farm de poções. Fecha uma por vez.
     function fecharJanelasPresas() {
-        // 3.43.149: Monitor de FPS (Análise) aberto por engano cobre botões e trava cliques importantes.
+        // 3.43.149/153: Monitor de FPS (Análise) aberto por engano cobre botões e trava cliques importantes.
+        // O X abre a confirmação ".pfm-modal" ("Desligar e apagar"); confirma primeiro para não ficar em loop.
+        const pfmModal = [...document.querySelectorAll('.pfm-modal')].find(visivel);
+        if (pfmModal) {
+            const sim = pfmModal.querySelector('button[data-m="sim"], button[data-m="ok"]') || pfmModal.querySelector('button[data-m]');
+            if (visivel(sim)) { VTAHK.clique(sim); return true; }
+        }
         const pfm = document.querySelector('.pfm-raiz');
         if (pfm && visivel(pfm)) { const x = pfm.querySelector('[data-a="fechar"]'); if (visivel(x)) { VTAHK.clique(x); return true; } }
         const mundo = document.getElementById('amuTela');
@@ -17334,7 +17346,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.43.152';
+    const VERSAO = '3.43.153';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',

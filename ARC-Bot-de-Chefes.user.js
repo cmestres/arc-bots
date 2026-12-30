@@ -1404,11 +1404,17 @@
     function fecharPopups() {
         if(!cfg.ligado||captchaDesde||!pode('fechar-cupom',500))return;
         try {
-            // 3.43.149: "Monitor de FPS" (.pfm-raiz) aberto por engano cobre botões do jogo.
+            // 3.43.149/153: "Monitor de FPS" (.pfm-raiz) aberto por engano cobre botões do jogo.
+            // O X abre ".pfm-modal" (Desligar o monitor?); confirma "Desligar e apagar" para fechar de vez.
+            const pfmModal = [...document.querySelectorAll('.pfm-modal')].find(visivel);
+            if (pfmModal) {
+                const sim = pfmModal.querySelector('button[data-m="sim"], button[data-m="ok"]') || pfmModal.querySelector('button[data-m]');
+                if (visivel(sim)) { clicar(sim); evento('Fechei o monitor de FPS'); return; }
+            }
             const pfm = document.querySelector('.pfm-raiz');
             if (visivel(pfm)) {
                 const x = pfm.querySelector('[data-a="fechar"]');
-                if (visivel(x)) { clicar(x); evento('Fechei o monitor de FPS'); return; }
+                if (visivel(x)) { clicar(x); return; }
             }
             if(dispensarAvisosNovos(document))return;
             if(dispensarGrimorio(document))return;
