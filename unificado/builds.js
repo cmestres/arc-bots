@@ -73,6 +73,14 @@
         };
         const acionar=e=>{
             if(!visivel(e)||e.disabled||e.getAttribute('aria-disabled')==='true')throw Error('Controle indisponível. Verifique o jogo.');
+            // 3.43.151: abas de maestria (Arcanista) e linhas da árvore podem ficar abaixo da dobra;
+            // rola até elas antes do clique físico para não clicar fora da janela.
+            try{
+                const w=e.ownerDocument?.defaultView||window,r=e.getBoundingClientRect();
+                if(r.top<2||r.left<2||r.bottom>(w.innerHeight||0)-2||r.right>(w.innerWidth||0)-2){
+                    e.scrollIntoView({block:'center',inline:'nearest'});
+                }
+            }catch(_){}
             VTAHK.clique(e);
         };
         const ir=async a=>{

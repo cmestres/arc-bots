@@ -2264,7 +2264,21 @@
         // 3.43.127: Caixa de Boss do chefe de mapa (ARC 5.6): aparece na arena com "clique p/ pegar"
         // e botão "Voltar ao mapa". O bot antigo só caminhava até o ponto do chefe e saía sem clicar.
         try {
-            const caixa = [...document.querySelectorAll('.cr-boss-box')].find(visivel);
+            // 3.43.151: a Caixa de Boss pode estar no documento principal ou no iframe do campo;
+            // antes a busca só no documento principal deixava o baú 60 s na arena até o timeout.
+            const caixaBoss = () => {
+                const docs = [document];
+                for (const f of document.querySelectorAll('iframe')) { try { if (f.contentDocument) docs.push(f.contentDocument); } catch (_) {} }
+                for (const d of docs) {
+                    const el = [...d.querySelectorAll('.cr-boss-box')].find((e) => {
+                        const r = e.getBoundingClientRect();
+                        return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden' && getComputedStyle(e).display !== 'none';
+                    });
+                    if (el) return el;
+                }
+                return null;
+            };
+            const caixa = caixaBoss();
             if (caixa && !caixa.classList.contains('cbb-got')) {
                 if (pode('caixa-boss-mapa', 700)) { clicar(caixa); status('pegando a Caixa de Boss'); }
                 return;

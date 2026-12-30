@@ -660,7 +660,11 @@
     let ultimoChefeMapa = null, bauChefeSaiuEm = 0, bauChefeChego = false, bauChefeAberto = false;
     function cuidarBauChefeMapa() {
         // A Caixa de Boss nova (.cr-boss-box) é clicada pelo laço do Chefes; o Upar só espera.
-        try { if ([...document.querySelectorAll('.cr-boss-box')].some(visivel)) { bauChefeAberto = false; pausaAuto = false; return true; } } catch (e) {}
+        try {
+            const docs = [document];
+            for (const f of document.querySelectorAll('iframe')) { try { if (f.contentDocument) docs.push(f.contentDocument); } catch (_) {} }
+            if (docs.some((d) => [...d.querySelectorAll('.cr-boss-box')].some((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; }))) { bauChefeAberto = false; pausaAuto = false; return true; }
+        } catch (e) {}
         let W;
         try {
             const pagina = typeof unsafeWindow !== 'undefined' ? unsafeWindow : globalThis;

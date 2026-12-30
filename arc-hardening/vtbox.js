@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.43.150
+// @version      3.43.151
 // @updateURL    https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @downloadURL  https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
@@ -130,7 +130,7 @@
     };
   }
   if (typeof GM_info === 'undefined') {
-    window.GM_info = { script: { name: 'vtbox', version: '3.43.150' }, scriptHandler: 'extension' };
+    window.GM_info = { script: { name: 'vtbox', version: '3.43.151' }, scriptHandler: 'extension' };
   }
   if (typeof unsafeWindow === 'undefined') {
     window.unsafeWindow = window;
@@ -4589,7 +4589,21 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         // 3.43.127: Caixa de Boss do chefe de mapa (ARC 5.6): aparece na arena com "clique p/ pegar"
         // e botão "Voltar ao mapa". O bot antigo só caminhava até o ponto do chefe e saía sem clicar.
         try {
-            const caixa = [...document.querySelectorAll('.cr-boss-box')].find(visivel);
+            // 3.43.151: a Caixa de Boss pode estar no documento principal ou no iframe do campo;
+            // antes a busca só no documento principal deixava o baú 60 s na arena até o timeout.
+            const caixaBoss = () => {
+                const docs = [document];
+                for (const f of document.querySelectorAll('iframe')) { try { if (f.contentDocument) docs.push(f.contentDocument); } catch (_) {} }
+                for (const d of docs) {
+                    const el = [...d.querySelectorAll('.cr-boss-box')].find((e) => {
+                        const r = e.getBoundingClientRect();
+                        return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden' && getComputedStyle(e).display !== 'none';
+                    });
+                    if (el) return el;
+                }
+                return null;
+            };
+            const caixa = caixaBoss();
             if (caixa && !caixa.classList.contains('cbb-got')) {
                 if (pode('caixa-boss-mapa', 700)) { clicar(caixa); status('pegando a Caixa de Boss'); }
                 return;
@@ -7995,6 +8009,14 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
         };
         const acionar=e=>{
             if(!visivel(e)||e.disabled||e.getAttribute('aria-disabled')==='true')throw Error('Controle indisponível. Verifique o jogo.');
+            // 3.43.151: abas de maestria (Arcanista) e linhas da árvore podem ficar abaixo da dobra;
+            // rola até elas antes do clique físico para não clicar fora da janela.
+            try{
+                const w=e.ownerDocument?.defaultView||window,r=e.getBoundingClientRect();
+                if(r.top<2||r.left<2||r.bottom>(w.innerHeight||0)-2||r.right>(w.innerWidth||0)-2){
+                    e.scrollIntoView({block:'center',inline:'nearest'});
+                }
+            }catch(_){}
             VTAHK.clique(e);
         };
         const ir=async a=>{
@@ -8753,7 +8775,11 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
     let ultimoChefeMapa = null, bauChefeSaiuEm = 0, bauChefeChego = false, bauChefeAberto = false;
     function cuidarBauChefeMapa() {
         // A Caixa de Boss nova (.cr-boss-box) é clicada pelo laço do Chefes; o Upar só espera.
-        try { if ([...document.querySelectorAll('.cr-boss-box')].some(visivel)) { bauChefeAberto = false; pausaAuto = false; return true; } } catch (e) {}
+        try {
+            const docs = [document];
+            for (const f of document.querySelectorAll('iframe')) { try { if (f.contentDocument) docs.push(f.contentDocument); } catch (_) {} }
+            if (docs.some((d) => [...d.querySelectorAll('.cr-boss-box')].some((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; }))) { bauChefeAberto = false; pausaAuto = false; return true; }
+        } catch (e) {}
         let W;
         try {
             const pagina = typeof unsafeWindow !== 'undefined' ? unsafeWindow : globalThis;
@@ -17304,7 +17330,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.43.150';
+    const VERSAO = '3.43.151';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',
