@@ -269,7 +269,8 @@
   }
 
   // 3.43.107: o painel tem filhos com pointer-events:auto; desligar so a raiz nao deixa o clique
-  // atravessar. Desliga a raiz e todos os descendentes por 320ms e restaura o valor inline anterior.
+  // atravessar. 3.43.156: 1500ms (antes 320ms): com o painel aberto o AHK podia chegar depois
+  // de restaurar e o clique físico caía no painel em vez da aba/linha do jogo (Builds).
   function desligarPainel(o) {
     if (!o || !o.style) return;
     const alvos = [o, ...Array.from(o.querySelectorAll ? o.querySelectorAll('*') : [])];
@@ -279,7 +280,7 @@
       alvos.forEach((e, i) => {
         try { if (e.style.pointerEvents === 'none') e.style.pointerEvents = antes[i] || ''; } catch (_) {}
       });
-    }, 320);
+    }, 1500);
   }
 
   // 3.44.0: extraido para clique esquerdo e direito (menu de contexto da barra de skills tambem fica

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.43.155
+// @version      3.43.156
 // @updateURL    https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @downloadURL  https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
@@ -130,7 +130,7 @@
     };
   }
   if (typeof GM_info === 'undefined') {
-    window.GM_info = { script: { name: 'vtbox', version: '3.43.155' }, scriptHandler: 'extension' };
+    window.GM_info = { script: { name: 'vtbox', version: '3.43.156' }, scriptHandler: 'extension' };
   }
   if (typeof unsafeWindow === 'undefined') {
     window.unsafeWindow = window;
@@ -410,7 +410,8 @@
   }
 
   // 3.43.107: o painel tem filhos com pointer-events:auto; desligar so a raiz nao deixa o clique
-  // atravessar. Desliga a raiz e todos os descendentes por 320ms e restaura o valor inline anterior.
+  // atravessar. 3.43.156: 1500ms (antes 320ms): com o painel aberto o AHK podia chegar depois
+  // de restaurar e o clique físico caía no painel em vez da aba/linha do jogo (Builds).
   function desligarPainel(o) {
     if (!o || !o.style) return;
     const alvos = [o, ...Array.from(o.querySelectorAll ? o.querySelectorAll('*') : [])];
@@ -420,7 +421,7 @@
       alvos.forEach((e, i) => {
         try { if (e.style.pointerEvents === 'none') e.style.pointerEvents = antes[i] || ''; } catch (_) {}
       });
-    }, 320);
+    }, 1500);
   }
 
   // 3.44.0: extraido para clique esquerdo e direito (menu de contexto da barra de skills tambem fica
@@ -17355,7 +17356,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.43.155';
+    const VERSAO = '3.43.156';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',
