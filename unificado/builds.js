@@ -103,6 +103,15 @@
         }
         const resumo=()=>compras+' compra(s) · '+pontosUsados+' pt · '+ouro.toLocaleString('pt-BR')+' ouro';
         emCurso=true;
+        // 3.43.157: enquanto prepara, o painel aberto não pode interceptar nenhum clique físico
+        // (abas, botões da árvore e confirmações do jogo).
+        let semPainel=null;
+        try{
+            semPainel=doc.createElement('style');
+            semPainel.id='arcBuildSemPainel';
+            semPainel.textContent='#vtbox,#vtbox *,#arcbot,#arcbot *{pointer-events:none!important}';
+            (doc.head||doc.documentElement).appendChild(semPainel);
+        }catch(_){}
         try{
             if(rt.core.cfg.ligado)rt.pausar('Pausado para preparar a Build '+b);
             valida(false);
@@ -185,7 +194,10 @@
             const seguinte=plano.find(x=>x[0]>nv);
             notificar('Build '+b+' ativa · '+resumo()+' · '+(motivo||('Plano em dia'+(seguinte?' · próxima no Nv '+seguinte[0]:''))));
         }catch(e){throw Error(e.message+' · '+resumo());}
-        finally{emCurso=false;}
+        finally{
+            try{ semPainel?.remove(); }catch(_){}
+            emCurso=false;
+        }
     }
     return {aplicar,zero,confirma,custoBotao,planoPendente};
 });

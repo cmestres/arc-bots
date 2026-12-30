@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.43.156
+// @version      3.43.157
 // @updateURL    https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @downloadURL  https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
@@ -130,7 +130,7 @@
     };
   }
   if (typeof GM_info === 'undefined') {
-    window.GM_info = { script: { name: 'vtbox', version: '3.43.156' }, scriptHandler: 'extension' };
+    window.GM_info = { script: { name: 'vtbox', version: '3.43.157' }, scriptHandler: 'extension' };
   }
   if (typeof unsafeWindow === 'undefined') {
     window.unsafeWindow = window;
@@ -8048,6 +8048,15 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
         }
         const resumo=()=>compras+' compra(s) · '+pontosUsados+' pt · '+ouro.toLocaleString('pt-BR')+' ouro';
         emCurso=true;
+        // 3.43.157: enquanto prepara, o painel aberto não pode interceptar nenhum clique físico
+        // (abas, botões da árvore e confirmações do jogo).
+        let semPainel=null;
+        try{
+            semPainel=doc.createElement('style');
+            semPainel.id='arcBuildSemPainel';
+            semPainel.textContent='#vtbox,#vtbox *,#vtbox,#vtbox *{pointer-events:none!important}';
+            (doc.head||doc.documentElement).appendChild(semPainel);
+        }catch(_){}
         try{
             if(rt.core.cfg.ligado)rt.pausar('Pausado para preparar a Build '+b);
             valida(false);
@@ -8130,7 +8139,10 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
             const seguinte=plano.find(x=>x[0]>nv);
             notificar('Build '+b+' ativa · '+resumo()+' · '+(motivo||('Plano em dia'+(seguinte?' · próxima no Nv '+seguinte[0]:''))));
         }catch(e){throw Error(e.message+' · '+resumo());}
-        finally{emCurso=false;}
+        finally{
+            try{ semPainel?.remove(); }catch(_){}
+            emCurso=false;
+        }
     }
     return {aplicar,zero,confirma,custoBotao,planoPendente};
 });
@@ -17356,7 +17368,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.43.156';
+    const VERSAO = '3.43.157';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',
