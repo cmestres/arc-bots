@@ -3610,12 +3610,14 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             const pfmModal = [...document.querySelectorAll('.pfm-modal')].find(visivel);
             if (pfmModal) {
                 const sim = pfmModal.querySelector('button[data-m="sim"], button[data-m="ok"]') || pfmModal.querySelector('button[data-m]');
-                if (visivel(sim)) { clicar(sim); evento('Fechei o monitor de FPS'); return; }
+                if (visivel(sim)) { sim.click(); evento('Fechei o monitor de FPS'); return; }
             }
             const pfm = document.querySelector('.pfm-raiz');
             if (visivel(pfm)) {
+                // 3.43.154: fecha pelo DOM (ARC_PERF.desligar) em vez de clique físico em loop no modal.
+                try { if (globalThis.ARC_PERF?.ligado?.()) { globalThis.ARC_PERF.desligar(true); evento('Fechei o monitor de FPS'); return; } } catch (_) {}
                 const x = pfm.querySelector('[data-a="fechar"]');
-                if (visivel(x)) { clicar(x); return; }
+                if (visivel(x)) { x.click(); evento('Fechei o monitor de FPS'); return; }
             }
             if(dispensarAvisosNovos(document))return;
             if(dispensarGrimorio(document))return;
@@ -8473,10 +8475,14 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
         const pfmModal = [...document.querySelectorAll('.pfm-modal')].find(visivel);
         if (pfmModal) {
             const sim = pfmModal.querySelector('button[data-m="sim"], button[data-m="ok"]') || pfmModal.querySelector('button[data-m]');
-            if (visivel(sim)) { VTAHK.clique(sim); return true; }
+            if (visivel(sim)) { sim.click(); return true; }
         }
         const pfm = document.querySelector('.pfm-raiz');
-        if (pfm && visivel(pfm)) { const x = pfm.querySelector('[data-a="fechar"]'); if (visivel(x)) { VTAHK.clique(x); return true; } }
+        if (pfm && visivel(pfm)) {
+            // 3.43.154: fecha pelo DOM (não depende de clique físico no modal, que ficava preso em loop).
+            try { if (globalThis.ARC_PERF?.ligado?.()) { globalThis.ARC_PERF.desligar(true); return true; } } catch (_) {}
+            const x = pfm.querySelector('[data-a="fechar"]'); if (visivel(x)) { x.click(); return true; }
+        }
         const mundo = document.getElementById('amuTela');
         if (visivel(mundo)) {
             const x = ['.amf-x', '.amut-x'].map(s => document.querySelector(s)).find(visivel);

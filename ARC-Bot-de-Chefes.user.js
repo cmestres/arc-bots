@@ -1409,12 +1409,14 @@
             const pfmModal = [...document.querySelectorAll('.pfm-modal')].find(visivel);
             if (pfmModal) {
                 const sim = pfmModal.querySelector('button[data-m="sim"], button[data-m="ok"]') || pfmModal.querySelector('button[data-m]');
-                if (visivel(sim)) { clicar(sim); evento('Fechei o monitor de FPS'); return; }
+                if (visivel(sim)) { sim.click(); evento('Fechei o monitor de FPS'); return; }
             }
             const pfm = document.querySelector('.pfm-raiz');
             if (visivel(pfm)) {
+                // 3.43.154: fecha pelo DOM (ARC_PERF.desligar) em vez de clique físico em loop no modal.
+                try { if (globalThis.ARC_PERF?.ligado?.()) { globalThis.ARC_PERF.desligar(true); evento('Fechei o monitor de FPS'); return; } } catch (_) {}
                 const x = pfm.querySelector('[data-a="fechar"]');
-                if (visivel(x)) { clicar(x); return; }
+                if (visivel(x)) { x.click(); evento('Fechei o monitor de FPS'); return; }
             }
             if(dispensarAvisosNovos(document))return;
             if(dispensarGrimorio(document))return;
