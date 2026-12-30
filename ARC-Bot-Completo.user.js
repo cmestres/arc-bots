@@ -2508,8 +2508,20 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     function atacarChefeGlobal() {
         if (!cfg.ligado || captchaDesde || comprando) return false;
         const alvo = alvoChefeGlobal();
-        if (!alvo || !pode('atacar-chefe-global', 1800)) return false;
+        // 3.43.160: cliques mais rápidos no chefe (world boss / arena).
+        if (!alvo || !pode('atacar-chefe-global', 450)) return false;
         return clicar(alvo);
+    }
+    // 3.43.160: em luta de chefe (global ou chefe de mapa) o jogo não usa poção sozinho;
+    // o bot controla tudo e acelera poções/skills.
+    function emLutaDeChefe() {
+        try {
+            if (naArena()) return true;
+            const J = typeof JOGO !== 'undefined' ? JOGO : globalThis;
+            if (J?.ARC_VTCACA?.chefeMapa?.()) return true;
+            const mini = document.querySelector('.rmp-mini')?.innerText || '';
+            return /Arena|Chefe|Boss/i.test(mini);
+        } catch (_) { return false; }
     }
 
     function mapearHabilidades() {
@@ -2574,8 +2586,8 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     // Em luta com chefe (global ou de mapa) o jogo deixa a poção manual, então o bot volta a agir.
     function soAutomatico() {
         if (!RT || !['upar', 'chefesXP'].includes(RT.modoBase?.() || RT.atividadeAtual())) return false;
-        if (naArena() || /^\s*Arena|(?:Chefe|Boss)\s*—/i.test(document.querySelector('.rmp-mini')?.innerText || '')) return false;
-        try { return !JOGO.ARC_VTCACA?.chefeMapa?.(); } catch (_) { return true; }
+        if (emLutaDeChefe()) return false;
+        return true;
     }
     // Espera um intervalo sorteado entre 0,7s e 1,2s depois de cada poção, contado por tipo.
     const proximaPocao = {};
@@ -2600,7 +2612,8 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             const atalho = teclaDaBarra(b.querySelector('.rcb-k')?.textContent || '');
             if (atalho && typeof globalThis.VTAHK?.tecla === 'function') VTAHK.tecla(atalho.key, atalho.code);
             else clicar(b);
-            proximaPocao[t.nome] = Date.now() + 700 + Math.random() * 500;
+            // 3.43.160: em chefe (global ou mapa) repete a poção bem mais rápido para segurar o HP.
+            proximaPocao[t.nome] = Date.now() + (emLutaDeChefe() ? 120 + Math.random() * 120 : 700 + Math.random() * 500);
         }
     }
 
@@ -2656,6 +2669,8 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     let proximaTeclaEm = 0;
     const sorteia = (min, max) => min + Math.random() * (max - min);
     function sorteiaAtrasoSkill() {
+        // 3.43.160: em luta de chefe reduz o atraso pós-recarga para não perder DPS.
+        if (emLutaDeChefe()) return Math.round(sorteia(120, 280));
         let ms = sorteia(ATRASO_SKILL.min, ATRASO_SKILL.max);
         if (Math.random() < ATRASO_SKILL.extraChance) ms += sorteia(ATRASO_SKILL.extraMin, ATRASO_SKILL.extraMax);
         return Math.round(ms);
@@ -2668,7 +2683,8 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     let ultimoMapaSkill = '', mapaChegadaSkill = 0;
     function usarHabilidades() {
         if (esperandoLibertacao()) return;                          // chefe preso: ainda sem alvo
-        if (!pode('qualquer-skill', SKILL_GAP_MS)) return;          // uma verificação a cada 100 ms
+        const gapSkill = emLutaDeChefe() ? 45 : SKILL_GAP_MS;
+        if (!pode('qualquer-skill', gapSkill)) return;
         try {
             if (usarCartaPronta()) return;
         } catch (e) {
@@ -2708,12 +2724,12 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             if (s.castAt && agora - s.castAt < 350) continue;
             if (s.castAt && !s.rec && s.prontoEm < s.castAt + 350) s.prontoEm = agora + (s.delay || sorteiaAtrasoSkill());
             if (agora < s.prontoEm) continue;
-            if (!pode('sk-' + tecla, SKILL_GAP_MS)) continue;
+            if (!pode('sk-' + tecla, gapSkill)) continue;
             const t = teclaDaBarra(tecla);
             if (t && typeof globalThis.VTAHK?.tecla === 'function') VTAHK.tecla(t.key, t.code);
             else clicar(b);
             s.castAt = agora; s.delay = sorteiaAtrasoSkill();
-            proximaTeclaEm = agora + Math.round(sorteia(GAP_TECLAS.min, GAP_TECLAS.max));
+            proximaTeclaEm = agora + Math.round(emLutaDeChefe() ? sorteia(30, 70) : sorteia(GAP_TECLAS.min, GAP_TECLAS.max));
             return;
         }
     }
@@ -4328,36 +4344,40 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                 const [n, max] = banca();
                 if (n >= max) { evento(`Valtor: banca cheia (${n}/${max})`); return 'parar'; }
                 clicar(el); await espera(1100);
-                const f = p.querySelector('.rmk-form');
-                if (!f || !f.querySelector('#btnMktSell')) { pulados.add(el.dataset.pbid); return false; }
-                clicar(f.querySelector('[data-rmodo="venda"]')); await espera(250);
+                const f0 = p.querySelector('.rmk-form');
+                if (!f0 || !f0.querySelector('#btnMktSell')) { pulados.add(el.dataset.pbid); return false; }
+                clicar(f0.querySelector('[data-rmodo="venda"]')); await espera(250);
+                // 3.43.160: o jogo re-renderiza o formulário inteiro a cada clique de moeda/modo;
+                // a referência antiga de .rmk-form fica destacada do DOM. Sempre relê o formulário atual.
+                const F = () => p.querySelector('.rmk-form') || f0;
                 // 2.13.0: o formulário abre em Denário. Só lê a média depois que Ouro estiver marcado e a
                 // média tiver sido redesenhada. Antes a média em Denário virava preço em ouro (ex.: 94 com média 2.740).
-                const mediaAntes = txtV(f.querySelector('.rmk-media'));
-                const ouroBt = () => f.querySelector('[data-mcur="gold"]');
+                const mediaAntes = txtV(F().querySelector('.rmk-media'));
+                const ouroBt = () => F().querySelector('[data-mcur="gold"]');
                 clicar(ouroBt());
                 let ouroOk = false;
                 for (let i = 0; i < 16; i++) {
                     await espera(250);
                     // 3.43.159: se o clique físico não marcou Ouro, tenta o clique DOM do botão.
                     if (i === 4 && !ouroBt()?.classList.contains('is-on')) { try { ouroBt()?.click(); } catch (_) {} }
-                    if (ouroBt()?.classList.contains('is-on') && (i >= 3 || txtV(f.querySelector('.rmk-media')) !== mediaAntes)) { ouroOk = true; break; }
+                    if (ouroBt()?.classList.contains('is-on') && (i >= 3 || txtV(F().querySelector('.rmk-media')) !== mediaAntes)) { ouroOk = true; break; }
                 }
                 if (!ouroOk) { evento(`Valtor: não confirmei a moeda Ouro para ${it.nome}; pulei`); pulados.add(el.dataset.pbid); return false; }
-                const media = numeroBR(txtV(f.querySelector('.rmk-media .rmk-preco')));
+                const f1 = F();
+                const media = numeroBR(txtV(f1.querySelector('.rmk-media .rmk-preco')));
                 let preco, como;
-                if (media > 0 && !/Ninguém mais está vendendo/i.test(txtV(f))) {
+                if (media > 0 && !/Ninguém mais está vendendo/i.test(txtV(f1))) {
                     preco = Math.max(1, Math.floor(media * (1 - cfg.descontoMercado / 100)));
                     como = `mercado ${Math.round(media)} −${cfg.descontoMercado}%`;
                 } else { preco = precoTabela(it); como = 'tabela'; }
                 // Trava de segurança: nunca anuncia abaixo de 30% da tabela da categoria.
                 if (preco < precoTabela(it) * 0.3) { preco = precoTabela(it); como = 'tabela (média suspeita ' + Math.round(media) + ')'; }
-                const inp = f.querySelector('input[type=number]');
+                const inp = F().querySelector('input[type=number]');
                 if (!inp) { pulados.add(el.dataset.pbid); return false; }
                 await setValor(inp, preco, espera); await espera(300);
                 if (chefeChamando()) return 'parar';
                 const antes = n;
-                clicar(f.querySelector('#btnMktSell')); await espera(1300);
+                clicar(F().querySelector('#btnMktSell')); await espera(1300);
                 const box = document.getElementById('cfmBox');
                 if (visivel(box) && /anunci|vender|confirm/i.test(txtV(box))) { clicar(document.getElementById('cfmYes')); await espera(800); }
                 if (banca()[0] > antes) {
