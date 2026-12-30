@@ -44,6 +44,7 @@
         api.monitorarAtividade(document);
         api.iniciarDiarias(document, runtime);
         api.protegerDiscord(document, runtime);
+        api.aceitarCookiesQuandoAparecer(document, runtime);
         api.iniciarVigia(document, runtime);
         const iniciarOCR = () => {
             if (api.aplicarModoPendente(document, globalThis.ARCCompletoRuntime)) return;
@@ -535,6 +536,31 @@
                 w.open = aberto;
             }
         } catch (_) {}
+    }
+    // 3.43.143: o jogo injeta o modal #arcConsent ("Usamos cookies...") quando localStorage.arc_consent
+    // some (perfil novo, limpeza de dados ou troca de conta) e ele cobre o canto inferior esquerdo
+    // do jogo, bloqueando cliques. Aceita uma vez (persistindo arc_consent) e fica vigiando o modal.
+    function aceitarCookiesQuandoAparecer(doc = document, runtime = globalThis.ARCCompletoRuntime) {
+        if (!doc) return null;
+        let ultimoAviso = 0;
+        const aceitar = () => {
+            try {
+                const box = doc.getElementById('arcConsent');
+                if (!box || !box.getClientRects?.().length) return;
+                const botoes = [...box.querySelectorAll('button')];
+                const btn = botoes.find(b => /^Aceitar\b/i.test((b.textContent || '').trim()));
+                if (!btn) return;
+                btn.click();
+                try { localStorage.setItem('arc_consent', JSON.stringify({ v: 1, ads: true, t: Date.now() })); } catch (_) {}
+                if (Date.now() - ultimoAviso > 30000) {
+                    ultimoAviso = Date.now();
+                    try { runtime?.log?.('Cookies: modal aceito automaticamente'); } catch (_) {}
+                }
+            } catch (_) {}
+        };
+        aceitar();
+        const t = setInterval(aceitar, 1500);
+        return () => clearInterval(t);
     }
     // 3.43.135: Diárias — leva o personagem à Praça antes de cada fase (pesca, dungeon e pepitas).
     function iniciarDiarias(doc = document, runtime = globalThis.ARCCompletoRuntime) {
@@ -1059,5 +1085,5 @@
         setInterval(() => verificarComandos(doc), INTERVALO_COMANDOS);
     }
 
-    return { VERSAO, marcarVersao, decidirVigia, iniciarVigia, topicoSeguro, limparOrdensGrupo, controleGrupo, iniciarGrupo, integrarPainel, integrarChat, integrarComandos, iniciarComandos, responderComando, entenderComando, botoes, avaliarSaude, fotoAtividade, monitorarAtividade, iniciarDiarias, protegerDiscord, montarStatus, montarRelatorio, verificarComandos, verificarOCR, atualizarSaude, integrarFarmPocoes, aplicarModoPendente, iniciarAutomaticoSeNecessario, verificarERetomarOCR, monitorarOCR };
+    return { VERSAO, marcarVersao, decidirVigia, iniciarVigia, topicoSeguro, limparOrdensGrupo, controleGrupo, iniciarGrupo, integrarPainel, integrarChat, integrarComandos, iniciarComandos, responderComando, entenderComando, botoes, avaliarSaude, fotoAtividade, monitorarAtividade, iniciarDiarias, protegerDiscord, aceitarCookiesQuandoAparecer, montarStatus, montarRelatorio, verificarComandos, verificarOCR, atualizarSaude, integrarFarmPocoes, aplicarModoPendente, iniciarAutomaticoSeNecessario, verificarERetomarOCR, monitorarOCR };
 });

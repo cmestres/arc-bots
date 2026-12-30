@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.43.142
+// @version      3.43.143
 // @updateURL    https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @downloadURL  https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
@@ -130,7 +130,7 @@
     };
   }
   if (typeof GM_info === 'undefined') {
-    window.GM_info = { script: { name: 'vtbox', version: '3.43.142' }, scriptHandler: 'extension' };
+    window.GM_info = { script: { name: 'vtbox', version: '3.43.143' }, scriptHandler: 'extension' };
   }
   if (typeof unsafeWindow === 'undefined') {
     window.unsafeWindow = window;
@@ -17223,6 +17223,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         api.monitorarAtividade(document);
         api.iniciarDiarias(document, runtime);
         api.protegerDiscord(document, runtime);
+        api.aceitarCookiesQuandoAparecer(document, runtime);
         api.iniciarVigia(document, runtime);
         const iniciarOCR = () => {
             if (api.aplicarModoPendente(document, globalThis.VTRuntime)) return;
@@ -17247,7 +17248,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.43.142';
+    const VERSAO = '3.43.143';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',
@@ -17714,6 +17715,31 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                 w.open = aberto;
             }
         } catch (_) {}
+    }
+    // 3.43.143: o jogo injeta o modal #arcConsent ("Usamos cookies...") quando localStorage.arc_consent
+    // some (perfil novo, limpeza de dados ou troca de conta) e ele cobre o canto inferior esquerdo
+    // do jogo, bloqueando cliques. Aceita uma vez (persistindo arc_consent) e fica vigiando o modal.
+    function aceitarCookiesQuandoAparecer(doc = document, runtime = globalThis.VTRuntime) {
+        if (!doc) return null;
+        let ultimoAviso = 0;
+        const aceitar = () => {
+            try {
+                const box = doc.getElementById('arcConsent');
+                if (!box || !box.getClientRects?.().length) return;
+                const botoes = [...box.querySelectorAll('button')];
+                const btn = botoes.find(b => /^Aceitar\b/i.test((b.textContent || '').trim()));
+                if (!btn) return;
+                btn.click();
+                try { localStorage.setItem('arc_consent', JSON.stringify({ v: 1, ads: true, t: Date.now() })); } catch (_) {}
+                if (Date.now() - ultimoAviso > 30000) {
+                    ultimoAviso = Date.now();
+                    try { runtime?.log?.('Cookies: modal aceito automaticamente'); } catch (_) {}
+                }
+            } catch (_) {}
+        };
+        aceitar();
+        const t = setInterval(aceitar, 1500);
+        return () => clearInterval(t);
     }
     // 3.43.135: Diárias — leva o personagem à Praça antes de cada fase (pesca, dungeon e pepitas).
     function iniciarDiarias(doc = document, runtime = globalThis.VTRuntime) {
@@ -18238,7 +18264,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         setInterval(() => verificarComandos(doc), INTERVALO_COMANDOS);
     }
 
-    return { VERSAO, marcarVersao, decidirVigia, iniciarVigia, topicoSeguro, limparOrdensGrupo, controleGrupo, iniciarGrupo, integrarPainel, integrarChat, integrarComandos, iniciarComandos, responderComando, entenderComando, botoes, avaliarSaude, fotoAtividade, monitorarAtividade, iniciarDiarias, protegerDiscord, montarStatus, montarRelatorio, verificarComandos, verificarOCR, atualizarSaude, integrarFarmPocoes, aplicarModoPendente, iniciarAutomaticoSeNecessario, verificarERetomarOCR, monitorarOCR };
+    return { VERSAO, marcarVersao, decidirVigia, iniciarVigia, topicoSeguro, limparOrdensGrupo, controleGrupo, iniciarGrupo, integrarPainel, integrarChat, integrarComandos, iniciarComandos, responderComando, entenderComando, botoes, avaliarSaude, fotoAtividade, monitorarAtividade, iniciarDiarias, protegerDiscord, aceitarCookiesQuandoAparecer, montarStatus, montarRelatorio, verificarComandos, verificarOCR, atualizarSaude, integrarFarmPocoes, aplicarModoPendente, iniciarAutomaticoSeNecessario, verificarERetomarOCR, monitorarOCR };
 });
 }
 

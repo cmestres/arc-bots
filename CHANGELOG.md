@@ -2,6 +2,11 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.143
+
+- **Modal de cookies (`#arcConsent`) aceito automaticamente:** quando o jogo exibe “Usamos cookies...” (ex.: perfil novo, dados limpos ou troca de conta), o bot clica em **Aceitar**, grava `localStorage.arc_consent` e continua vigiando o modal a cada 1,5 s; ele não cobre mais o canto inferior esquerdo do jogo nem bloqueia cliques. Na VM01 o modal já foi aceito e o consentimento ficou salvo no perfil.
+- **Para atualizar:** recarregue `arc-hardening/vtbox.js` (3.43.143) em `chrome://extensions` e dê F5 no jogo. Sem mudanças em builds, pontos, ouro, AHK ou OCR.
+
 ## vtbox.js 3.43.142
 
 - **Proteção contra o Discord do jogo:** com o bot ligado, cliques no botão flutuante/menu **Discord** do jogo (ou links `discord.gg`/`discord.com` e `window.open` para o Discord) são bloqueados. Antes, um clique físico no início da rotina podia abrir o convite do Discord em outra aba, deixando a aba do jogo oculta e parando os cliques/teclas do bot. Ctrl+clique continua abrindo o Discord manualmente.
