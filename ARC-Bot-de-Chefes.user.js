@@ -3210,18 +3210,51 @@
             if (!botoes.length || !botoes.some(visivel)) {
                 const hab = [...document.querySelectorAll('.rtp-hab')].find(visivel);
                 if (!hab) {
-                    // 3.43.126: texto esquecido na busca do Menu de Funções ("Nada encontrado") esconde
-                    // os botões .rtp-hab e travava a confirmação da Build; limpa o campo antes de tudo.
-                    const busca = [...document.querySelectorAll('input')].find(i => visivel(i) &&
-                        /buscar|pesquisar|search/i.test((i.placeholder || '') + ' ' + (i.getAttribute('aria-label') || '')));
-                    if (busca && busca.value) {
-                        busca.value = '';
-                        try { busca.dispatchEvent(new Event('input', { bubbles: true })); } catch (_) {}
-                        buildUiAte = agora + 300;
+                    // 3.43.166: o menu em grade abre com categorias recolhidas (ex.: Herói fechada) e o
+                    // botão .rtp-hab fica oculto. Usa a própria busca do menu ("Hab") para trazer
+                    // Habilidades à tela; o código antigo só abria o menu e ficava preso nele.
+                    const grade = document.getElementById('rtpMenu');
+                    const menuAberto = !!grade && visivel(grade);
+                    const busca = [...document.querySelectorAll('#rtpMenu .rml-busca input, input')].find(i => visivel(i) &&
+                        (i.closest('#rtpMenu') || /buscar|pesquisar|search/i.test((i.placeholder || '') + ' ' + (i.getAttribute('aria-label') || ''))));
+                    if (busca) {
+                        const termo = String(busca.value || '').trim().toLowerCase();
+                        if (!menuAberto || (termo && termo !== 'hab')) {
+                            try {
+                                const setter = Object.getOwnPropertyDescriptor(busca.ownerDocument.defaultView.HTMLInputElement.prototype, 'value')?.set;
+                                if (setter) setter.call(busca, ''); else busca.value = '';
+                                busca.dispatchEvent(new Event('input', { bubbles: true }));
+                            } catch (_) { try { busca.value = ''; } catch (_) {} }
+                            buildUiAte = agora + 350;
+                            return false;
+                        }
+                        if (menuAberto) {
+                            if (termo !== 'hab') {
+                                clicar(busca);
+                                setTimeout(() => { try { globalThis.VTAHK.digitar('Hab'); } catch (_) {} }, 180);
+                                buildUiAte = agora + 1100;
+                                return false;
+                            }
+                            buildUiAte = agora + 450;
+                            return false;
+                        }
+                    }
+                    if (!menuAberto) {
+                        const menu = [...document.querySelectorAll('button.rtp-menu')].find(visivel) || document.querySelector('.rtp-menu');
+                        if (menu) clicar(menu);
+                        buildUiAte = agora + 800;
                         return false;
                     }
-                    const menu = document.querySelector('.rtp-menu');
-                    if (!menu?.classList.contains('is-on')) { clicar(menu); buildUiAte = agora + 800; }
+                    const catHeroi = grade ? [...grade.querySelectorAll('.rml-cat')].find(b => visivel(b) && /^Her[oó]i$/i.test((b.innerText || '').trim())) : null;
+                    if (catHeroi && catHeroi.classList.contains('is-fechada')) {
+                        try { catHeroi.click(); } catch (_) {}
+                        buildUiAte = agora + 650;
+                        return false;
+                    }
+                    if (typeof globalThis.VTAHK?.tecla === 'function') {
+                        try { globalThis.VTAHK.tecla('k', 'KeyK'); } catch (_) {}
+                        buildUiAte = agora + 900;
+                    }
                     return false;
                 }
                 // 3.43.125: overlay em cima do menu (ex.: Monitor de FPS) intercepta o clique físico em

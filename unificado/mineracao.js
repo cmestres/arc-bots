@@ -345,7 +345,7 @@
                     obs=function(s,x,y){
                         try{
                             if(typeof s==='string' && /^minerando/i.test(s))minerando=Date.now();
-                            if(typeof s==='string' && /^(Osric$|Ferreiro$|Jazida |Pepita|Nv\.?\s*\d)/i.test(s.trim())){
+                            if(typeof s==='string' && /^(Osric$|Ferreiro$|Jazida |Pepita(?:$|\s)|Nv\.?\s*\d)/i.test(s.trim())){
                                 const m=this.getTransform(), tx=(m.a*x+m.c*y+m.e)*c.clientWidth/c.width, ty=(m.b*x+m.d*y+m.f)*c.clientHeight/c.height;
                                 linhas.unshift({c,s:norm(s),x:tx,y:ty,t:Date.now()});
                                 if(linhas.length>96)linhas.pop();
@@ -371,7 +371,7 @@
         // Rótulo de pepita desenhado no campo nos últimos 400 ms (sem nível).
         function pepita(){
             ler();
-            const p=linhas.find(n=>/^Pepita\b/i.test(n.s) && Date.now()-n.t<400);
+            const p=linhas.find(n=>/^Pepita(?:\s|$)/i.test(n.s) && Date.now()-n.t<400);
             return p?{...p,nv:0,pepita:true,y:p.y+55,dist:Math.hypot(p.x-p.c.clientWidth/2,p.y+55-p.c.clientHeight/2)}:null;
         }
         return {ler,limpar,osric,pepita,disponivel:()=>!!ctx?.canvas?.isConnected || !!doc.querySelector('#vtCampo')?.contentDocument?.querySelector('canvas')?.clientWidth,diag:()=>leitor?.diag(),ocupado:()=>Date.now()-minerando<280};
@@ -784,10 +784,28 @@
                             return;
                         }
                         // Filtra pela busca física ("Prof" traz o item para o topo visível).
-                        VTAHK.clique(busca);
-                        setTimeout(()=>{try{VTAHK.digitar('Prof');}catch(_){}},180);
+                        // 3.43.166: em maquina carregada a lista podia demorar >1 s e o loop
+                        // clicava/digitava de novo, virando "ProfProf" e escondendo o resultado.
+                        const termo=String(busca.value||'').trim().toLowerCase();
+                        if(termo && termo!=='prof'){
+                            try{
+                                const setter=Object.getOwnPropertyDescriptor(doc.defaultView.HTMLInputElement.prototype,'value')?.set;
+                                if(setter)setter.call(busca,'');else busca.value='';
+                                busca.dispatchEvent(new Event('input',{bubbles:true}));
+                            }catch(_){try{busca.value='';}catch(_){}}
+                            abriuEm=agora();
+                            abertura='limpando a busca do menu';
+                            return;
+                        }
+                        if(termo!=='prof'){
+                            VTAHK.clique(busca);
+                            setTimeout(()=>{try{VTAHK.digitar('Prof');}catch(_){}},180);
+                            abriuEm=agora();
+                            abertura='filtrando Profissões na busca do menu';
+                            return;
+                        }
                         abriuEm=agora();
-                        abertura='filtrando Profissões na busca do menu';
+                        abertura='aguardando a busca mostrar Profissões';
                         return;
                     }
                     const item=[...doc.querySelectorAll('button.rtp-prof')].find(vis);
@@ -801,8 +819,14 @@
             },
             diagnosticoAbertura:()=>abertura,
             minhocas(){try{const n=jogo?.ArcChar?.countItems?.('minhoca');return Number.isFinite(n)?n:null;}catch{return null;}},
-            // Saldo da carteira no HUD. null quando ilegível: nunca bloqueia um conserto por falta de leitura.
+            // 3.43.167: nas Minas o HUD .rhb-ouro fica oculto e congela; usa o saldo vivo do
+            // ArcChar para detectar as pepitas de ouro na hora. O HUD fica só como fallback.
             ouro(){
+                try{
+                    const A=jogo?.ArcChar;
+                    const g=typeof A?.goldOf==='function'?A.goldOf():A?.get?.()?.gold;
+                    if(Number.isSafeInteger(g) && g>=0)return g;
+                }catch(_){}
                 const v=texto(doc.querySelector('.rhb-ouro b')).replace(/\./g,'');
                 return /^\d{1,12}$/.test(v)?+v:null;
             },
@@ -1396,9 +1420,12 @@
                     const pepita=s.mina?radar.pepita?.():null;
                     if(pepita && !jazidaBloqueada(pepita,s.pos,t))candidatas.unshift(pepita);
                     for(const r of candidatas){
-                        // O centro da rocha fica cerca de 45 px abaixo da linha do nome.
+                        // 3.43.166: no rótulo capturado por fillText, lerRotulos já soma 55 px
+                        // à linha do nome; o centro clicável da pedra fica a ~35 px dela (era 45
+                        // e o clique caía abaixo da imagem, causando 'sem resposta da jazida').
+                        // O OCR já devolve o centro da rocha, então ali só mantém o ajuste antigo.
                         const ponto=pontoJazida(s.pos,r),premioAntes=s.premio;
-                        if(!ui.campo(s.pos,null,{...r,y:r.y-10})){
+                        if(!ui.campo(s.pos,null,{...r,y:r.y-(r.ocr?10:20)})){
                             bloquearJazida(r,ponto,t,10000);continue;
                         }
                         fimDesde=null;semClique=0;ocupadoDesde=null;

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.43.165
+// @version      3.43.167
 // @updateURL    https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @downloadURL  https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
@@ -130,7 +130,7 @@
     };
   }
   if (typeof GM_info === 'undefined') {
-    window.GM_info = { script: { name: 'vtbox', version: '3.43.165' }, scriptHandler: 'extension' };
+    window.GM_info = { script: { name: 'vtbox', version: '3.43.167' }, scriptHandler: 'extension' };
   }
   if (typeof unsafeWindow === 'undefined') {
     window.unsafeWindow = window;
@@ -5624,18 +5624,51 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             if (!botoes.length || !botoes.some(visivel)) {
                 const hab = [...document.querySelectorAll('.rtp-hab')].find(visivel);
                 if (!hab) {
-                    // 3.43.126: texto esquecido na busca do Menu de Funções ("Nada encontrado") esconde
-                    // os botões .rtp-hab e travava a confirmação da Build; limpa o campo antes de tudo.
-                    const busca = [...document.querySelectorAll('input')].find(i => visivel(i) &&
-                        /buscar|pesquisar|search/i.test((i.placeholder || '') + ' ' + (i.getAttribute('aria-label') || '')));
-                    if (busca && busca.value) {
-                        busca.value = '';
-                        try { busca.dispatchEvent(new Event('input', { bubbles: true })); } catch (_) {}
-                        buildUiAte = agora + 300;
+                    // 3.43.166: o menu em grade abre com categorias recolhidas (ex.: Herói fechada) e o
+                    // botão .rtp-hab fica oculto. Usa a própria busca do menu ("Hab") para trazer
+                    // Habilidades à tela; o código antigo só abria o menu e ficava preso nele.
+                    const grade = document.getElementById('rtpMenu');
+                    const menuAberto = !!grade && visivel(grade);
+                    const busca = [...document.querySelectorAll('#rtpMenu .rml-busca input, input')].find(i => visivel(i) &&
+                        (i.closest('#rtpMenu') || /buscar|pesquisar|search/i.test((i.placeholder || '') + ' ' + (i.getAttribute('aria-label') || ''))));
+                    if (busca) {
+                        const termo = String(busca.value || '').trim().toLowerCase();
+                        if (!menuAberto || (termo && termo !== 'hab')) {
+                            try {
+                                const setter = Object.getOwnPropertyDescriptor(busca.ownerDocument.defaultView.HTMLInputElement.prototype, 'value')?.set;
+                                if (setter) setter.call(busca, ''); else busca.value = '';
+                                busca.dispatchEvent(new Event('input', { bubbles: true }));
+                            } catch (_) { try { busca.value = ''; } catch (_) {} }
+                            buildUiAte = agora + 350;
+                            return false;
+                        }
+                        if (menuAberto) {
+                            if (termo !== 'hab') {
+                                clicar(busca);
+                                setTimeout(() => { try { globalThis.VTAHK.digitar('Hab'); } catch (_) {} }, 180);
+                                buildUiAte = agora + 1100;
+                                return false;
+                            }
+                            buildUiAte = agora + 450;
+                            return false;
+                        }
+                    }
+                    if (!menuAberto) {
+                        const menu = [...document.querySelectorAll('button.rtp-menu')].find(visivel) || document.querySelector('.rtp-menu');
+                        if (menu) clicar(menu);
+                        buildUiAte = agora + 800;
                         return false;
                     }
-                    const menu = document.querySelector('.rtp-menu');
-                    if (!menu?.classList.contains('is-on')) { clicar(menu); buildUiAte = agora + 800; }
+                    const catHeroi = grade ? [...grade.querySelectorAll('.rml-cat')].find(b => visivel(b) && /^Her[oó]i$/i.test((b.innerText || '').trim())) : null;
+                    if (catHeroi && catHeroi.classList.contains('is-fechada')) {
+                        try { catHeroi.click(); } catch (_) {}
+                        buildUiAte = agora + 650;
+                        return false;
+                    }
+                    if (typeof globalThis.VTAHK?.tecla === 'function') {
+                        try { globalThis.VTAHK.tecla('k', 'KeyK'); } catch (_) {}
+                        buildUiAte = agora + 900;
+                    }
                     return false;
                 }
                 // 3.43.125: overlay em cima do menu (ex.: Monitor de FPS) intercepta o clique físico em
@@ -15036,7 +15069,31 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                 const t = now();
                 if (t - ultimoCliquePesca >= 2500) {
                     ultimoCliquePesca = t;
-                    VTAHK.cliqueMundo(win, q[0], q[1]);
+                    const enviado = VTAHK.cliqueMundo(win, q[0], q[1]);
+                    // 3.43.166: ao entrar na Enseada o alvo pode nascer um pouco fora da camera
+                    // (sobretudo acima/abaixo do canvas). O cliqueMundo devolve false e o heroi ficava
+                    // parado para sempre. Clica num ponto visivel na mesma direcao para andar e a
+                    // camera acompanhar ate o pesqueiro entrar na tela; o proximo tick clica no alvo.
+                    if (enviado === false) {
+                        try {
+                            const V = win?.VT_MP, M = win?.VT_MAPA;
+                            const cam = V?._cam?.(), ks = +(M?.ks) || 1;
+                            const cv = [...(win.document?.querySelectorAll('canvas') || [])]
+                                .filter(c => c.getClientRects().length)
+                                .sort((a, b) => b.clientWidth * b.clientHeight - a.clientWidth * a.clientHeight)[0];
+                            const r = cv?.getBoundingClientRect?.();
+                            if (cam && r && cam.zoom > 0) {
+                                const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+                                const tx = q[0] / ks, ty = q[1] / ks;
+                                const mx = Math.min(120, r.width * 0.12), my = Math.min(120, r.height * 0.18);
+                                const sx = Math.max(r.left + mx, Math.min(r.right - mx, cx + (tx - cam.x) * cam.zoom));
+                                const sy = Math.max(r.top + my, Math.min(r.bottom - my, cy + (ty - cam.y) * cam.zoom));
+                                const ix = cam.x + (sx - cx) / cam.zoom;
+                                const iy = cam.y + (sy - cy) / cam.zoom;
+                                VTAHK.cliqueMundo(win, ix * ks, iy * ks);
+                            }
+                        } catch (_) {}
+                    }
                 }
                 runtime.status('Pescaria: indo ao ' + (alvo.nome || 'pesqueiro'));
                 return;
@@ -15459,7 +15516,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                     obs=function(s,x,y){
                         try{
                             if(typeof s==='string' && /^minerando/i.test(s))minerando=Date.now();
-                            if(typeof s==='string' && /^(Osric$|Ferreiro$|Jazida |Pepita|Nv\.?\s*\d)/i.test(s.trim())){
+                            if(typeof s==='string' && /^(Osric$|Ferreiro$|Jazida |Pepita(?:$|\s)|Nv\.?\s*\d)/i.test(s.trim())){
                                 const m=this.getTransform(), tx=(m.a*x+m.c*y+m.e)*c.clientWidth/c.width, ty=(m.b*x+m.d*y+m.f)*c.clientHeight/c.height;
                                 linhas.unshift({c,s:norm(s),x:tx,y:ty,t:Date.now()});
                                 if(linhas.length>96)linhas.pop();
@@ -15485,7 +15542,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         // Rótulo de pepita desenhado no campo nos últimos 400 ms (sem nível).
         function pepita(){
             ler();
-            const p=linhas.find(n=>/^Pepita\b/i.test(n.s) && Date.now()-n.t<400);
+            const p=linhas.find(n=>/^Pepita(?:\s|$)/i.test(n.s) && Date.now()-n.t<400);
             return p?{...p,nv:0,pepita:true,y:p.y+55,dist:Math.hypot(p.x-p.c.clientWidth/2,p.y+55-p.c.clientHeight/2)}:null;
         }
         return {ler,limpar,osric,pepita,disponivel:()=>!!ctx?.canvas?.isConnected || !!doc.querySelector('#vtCampo')?.contentDocument?.querySelector('canvas')?.clientWidth,diag:()=>leitor?.diag(),ocupado:()=>Date.now()-minerando<280};
@@ -15898,10 +15955,28 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                             return;
                         }
                         // Filtra pela busca física ("Prof" traz o item para o topo visível).
-                        VTAHK.clique(busca);
-                        setTimeout(()=>{try{VTAHK.digitar('Prof');}catch(_){}},180);
+                        // 3.43.166: em maquina carregada a lista podia demorar >1 s e o loop
+                        // clicava/digitava de novo, virando "ProfProf" e escondendo o resultado.
+                        const termo=String(busca.value||'').trim().toLowerCase();
+                        if(termo && termo!=='prof'){
+                            try{
+                                const setter=Object.getOwnPropertyDescriptor(doc.defaultView.HTMLInputElement.prototype,'value')?.set;
+                                if(setter)setter.call(busca,'');else busca.value='';
+                                busca.dispatchEvent(new Event('input',{bubbles:true}));
+                            }catch(_){try{busca.value='';}catch(_){}}
+                            abriuEm=agora();
+                            abertura='limpando a busca do menu';
+                            return;
+                        }
+                        if(termo!=='prof'){
+                            VTAHK.clique(busca);
+                            setTimeout(()=>{try{VTAHK.digitar('Prof');}catch(_){}},180);
+                            abriuEm=agora();
+                            abertura='filtrando Profissões na busca do menu';
+                            return;
+                        }
                         abriuEm=agora();
-                        abertura='filtrando Profissões na busca do menu';
+                        abertura='aguardando a busca mostrar Profissões';
                         return;
                     }
                     const item=[...doc.querySelectorAll('button.rtp-prof')].find(vis);
@@ -15915,8 +15990,14 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             },
             diagnosticoAbertura:()=>abertura,
             minhocas(){try{const n=jogo?.ArcChar?.countItems?.('minhoca');return Number.isFinite(n)?n:null;}catch{return null;}},
-            // Saldo da carteira no HUD. null quando ilegível: nunca bloqueia um conserto por falta de leitura.
+            // 3.43.167: nas Minas o HUD .rhb-ouro fica oculto e congela; usa o saldo vivo do
+            // ArcChar para detectar as pepitas de ouro na hora. O HUD fica só como fallback.
             ouro(){
+                try{
+                    const A=jogo?.ArcChar;
+                    const g=typeof A?.goldOf==='function'?A.goldOf():A?.get?.()?.gold;
+                    if(Number.isSafeInteger(g) && g>=0)return g;
+                }catch(_){}
                 const v=texto(doc.querySelector('.rhb-ouro b')).replace(/\./g,'');
                 return /^\d{1,12}$/.test(v)?+v:null;
             },
@@ -16510,9 +16591,12 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                     const pepita=s.mina?radar.pepita?.():null;
                     if(pepita && !jazidaBloqueada(pepita,s.pos,t))candidatas.unshift(pepita);
                     for(const r of candidatas){
-                        // O centro da rocha fica cerca de 45 px abaixo da linha do nome.
+                        // 3.43.166: no rótulo capturado por fillText, lerRotulos já soma 55 px
+                        // à linha do nome; o centro clicável da pedra fica a ~35 px dela (era 45
+                        // e o clique caía abaixo da imagem, causando 'sem resposta da jazida').
+                        // O OCR já devolve o centro da rocha, então ali só mantém o ajuste antigo.
                         const ponto=pontoJazida(s.pos,r),premioAntes=s.premio;
-                        if(!ui.campo(s.pos,null,{...r,y:r.y-10})){
+                        if(!ui.campo(s.pos,null,{...r,y:r.y-(r.ocr?10:20)})){
                             bloquearJazida(r,ponto,t,10000);continue;
                         }
                         fimDesde=null;semClique=0;ocupadoDesde=null;
@@ -18067,7 +18151,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.43.165';
+    const VERSAO = '3.43.167';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',

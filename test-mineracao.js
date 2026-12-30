@@ -104,7 +104,7 @@ const prova=criar({...rt,canAct:()=>true,prepararColeta:()=>true,pausar:m=>asser
 prova.tick();ms=1200;prova.tick();ms=2000;prova.tick();ms=3000;prova.tick();ms=3400;prova.tick();
 assert(acoes[0][0]);assert(!acoes[0][1]);
 lista=[{nv:2,x:330,y:300,s:'Jazida de Jade',dist:12,t:4500},{nv:1,x:640,y:593,s:'Jazida de Ferro',dist:90,t:4500}];
-ms=4500;prova.tick();assert.equal(acoes[1][1].y,583);assert.equal(acoes[1][1].nv,1);
+ms=4500;prova.tick();assert.equal(acoes[1][1].y,573); // 3.43.166: texto usa 35 px abaixo (593 - 20)assert.equal(acoes[1][1].nv,1);
 assert.match(prova.resumo(),/tentativa 1/);
 console.log('OK: deslocamento não conta, centro da jazida, filtro de nível');
 
@@ -137,7 +137,7 @@ mapa.ocupado=false;lista[1].dist=150;ms=5500;prova.tick();assert.equal(acoes.len
 ms=5800;mapa.premio={};prova.tick();assert.equal(acoes.length,4);
 console.log('OK: mantém a barra ativa e passa à próxima jazida com fim da barra ou prêmio');
 const trechoCupom=coreSrc.slice(coreSrc.indexOf('function dispensarCupom'),coreSrc.indexOf('function fecharPopups'));
-const dispensar=Function('visivel','POPUPS','proibido','txtC','evento',trechoCupom+';return dispensarCupom')(Boolean,/Cupom Relâmpago/i,b=>b.txt==='Resgatar',b=>b.txt,()=>{});
+const dispensar=Function('visivel','POPUPS','proibido','txtC','evento','VTAHK',trechoCupom+';return dispensarCupom')(Boolean,/Cupom Relâmpago/i,b=>b.txt==='Resgatar',b=>b.txt,()=>{},{clique:b=>b.click()});
 let fechou=0;
 const x={txt:'×',getAttribute:()=>null,click(){fechou++}}, resgatar={txt:'Resgatar',click(){assert.fail()}};
 let titulo='Cupom Relâmpago';

@@ -2,6 +2,20 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.167
+
+- **Pepitas — contagem correta:** nas Minas o HUD de ouro (`.rhb-ouro`) fica oculto e congelado; o bot lia esse valor antigo, não detectava o prêmio e ficava em “pepitas hoje 0/10”. Agora usa o saldo vivo do `ArcChar` (com o HUD só como fallback), registra as pepitas na hora e consegue atingir as 10 do dia para encerrar as Diárias.
+- **Pepitas — texto flutuante:** o aviso “PEPITA! +8.000 de ouro” deixou de ser confundido com uma pepita clicável no chão; evita a espera de 15 s e o log falso “sem resposta da jazida PEPITA”.
+- **Para atualizar:** recarregue `arc-hardening/vtbox.js` (3.43.167) no Chrome e dê F5 no jogo. Sem mudanças em builds, atributos, pontos ou tiers.
+
+## vtbox.js 3.43.166
+
+- **Diárias — travamento na Pescaria:** quando o pesqueiro ficava um pouco fora da câmera (ex.: Píer Raso ao entrar na Enseada), o clique no alvo era recusado e o bot ficava parado em “Pescaria: indo ao Píer Raso”. Agora ele clica num ponto visível na direção do alvo para a câmera acompanhar e tenta o pesqueiro novamente.
+- **Diárias — Pepitas:** corrige o clique nas jazidas que ficava abaixo da pedra e gerava “sem resposta da jazida”/“sem ganho de XP” (o rótulo capturado por texto agora usa 35 px abaixo da linha do nome, em vez de 45 px); o OCR mantém o ajuste próprio.
+- **Mineração — busca de Profissões:** evita redigitar “Prof” a cada segundo e formar “ProfProf” quando a lista demora para filtrar; antes isso escondia Profissões e pausava o bot em “Menu → Profissões”.
+- **Builds — menu em grade:** quando o menu abre com a categoria Herói recolhida e esconde Habilidades, o bot filtra por “Hab” na busca para abrir a janela e concluir a troca de build.
+- **Para atualizar:** recarregue `arc-hardening/vtbox.js` (3.43.166) no Chrome e dê F5 no jogo. Sem mudanças em builds, atributos, pontos, ouro ou tiers.
+
 ## vtbox.js 3.43.165
 
 - **Nova função DG em Grupo (As Seis Prisões):** em **Modo → Função → DG em Grupo**, com as opções mutuamente exclusivas **Sou líder do grupo** (com campo de nomes dos jogadores) e **Grupo completo (PT desconhecida)**. Marcar uma deixa a outra cinza; sem nenhuma marcada, o bot aguarda o convite do líder. Também escolhe o tamanho da sala (**2, 4 ou 6 jogadores**).

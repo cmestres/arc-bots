@@ -295,7 +295,31 @@
                 const t = now();
                 if (t - ultimoCliquePesca >= 2500) {
                     ultimoCliquePesca = t;
-                    VTAHK.cliqueMundo(win, q[0], q[1]);
+                    const enviado = VTAHK.cliqueMundo(win, q[0], q[1]);
+                    // 3.43.166: ao entrar na Enseada o alvo pode nascer um pouco fora da camera
+                    // (sobretudo acima/abaixo do canvas). O cliqueMundo devolve false e o heroi ficava
+                    // parado para sempre. Clica num ponto visivel na mesma direcao para andar e a
+                    // camera acompanhar ate o pesqueiro entrar na tela; o proximo tick clica no alvo.
+                    if (enviado === false) {
+                        try {
+                            const V = win?.VT_MP, M = win?.VT_MAPA;
+                            const cam = V?._cam?.(), ks = +(M?.ks) || 1;
+                            const cv = [...(win.document?.querySelectorAll('canvas') || [])]
+                                .filter(c => c.getClientRects().length)
+                                .sort((a, b) => b.clientWidth * b.clientHeight - a.clientWidth * a.clientHeight)[0];
+                            const r = cv?.getBoundingClientRect?.();
+                            if (cam && r && cam.zoom > 0) {
+                                const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+                                const tx = q[0] / ks, ty = q[1] / ks;
+                                const mx = Math.min(120, r.width * 0.12), my = Math.min(120, r.height * 0.18);
+                                const sx = Math.max(r.left + mx, Math.min(r.right - mx, cx + (tx - cam.x) * cam.zoom));
+                                const sy = Math.max(r.top + my, Math.min(r.bottom - my, cy + (ty - cam.y) * cam.zoom));
+                                const ix = cam.x + (sx - cx) / cam.zoom;
+                                const iy = cam.y + (sy - cy) / cam.zoom;
+                                VTAHK.cliqueMundo(win, ix * ks, iy * ks);
+                            }
+                        } catch (_) {}
+                    }
                 }
                 runtime.status('Pescaria: indo ao ' + (alvo.nome || 'pesqueiro'));
                 return;
