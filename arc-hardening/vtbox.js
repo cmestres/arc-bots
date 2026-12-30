@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.43.144
+// @version      3.43.145
 // @updateURL    https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @downloadURL  https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
@@ -130,7 +130,7 @@
     };
   }
   if (typeof GM_info === 'undefined') {
-    window.GM_info = { script: { name: 'vtbox', version: '3.43.144' }, scriptHandler: 'extension' };
+    window.GM_info = { script: { name: 'vtbox', version: '3.43.145' }, scriptHandler: 'extension' };
   }
   if (typeof unsafeWindow === 'undefined') {
     window.unsafeWindow = window;
@@ -3739,6 +3739,12 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     const log = (m) => evento(m);
     const ovosInfo = { estoque: null, chocando: '', ultimo: '', em: 0 };
     const manutencaoPermitida = () => cfg.ligado && !captchaDesde && !naArena() && !sorteioAberto();
+    // 3.43.145: na Enseada dos Pescadores o menu Serviços não tem o Magnus; abrir a manutenção
+    // (compra de poções/ovos) depois de fisgar interrompia a pescaria e a loja falhava.
+    const naEnseadaPescaria = () => {
+        try { if (document.querySelector('#vtCampo')?.contentWindow?.VT_MAPA?.nome === 'pescaria') return true; } catch (_) {}
+        return /Enseada dos Pescadores/i.test(document.querySelector('.rmp-mini')?.innerText || '');
+    };
     async function cuidarDosOvos() {
         if (!cfg.ovos || !manutencaoPermitida()) return false;
         const vis = (e) => { if (!e) return false; const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
@@ -3831,6 +3837,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     }
     function checarServicos() {
         if (comprando) return true;
+        if (naEnseadaPescaria()) return false;
         if (!RT?.farmPocoesForcado?.() && checarCompraPocoes()) return true;
         if (RT?.atividadeAtual?.() === 'pocoes' && checarVendas()) return true;
         if (!cfg.ovos || !manutencaoPermitida() || RT?.emEncontro() || listaAberta() || !pode('ovos', 300000)) return false;
@@ -17250,7 +17257,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.43.144';
+    const VERSAO = '3.43.145';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',

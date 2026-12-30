@@ -3615,6 +3615,12 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     const log = (m) => evento(m);
     const ovosInfo = { estoque: null, chocando: '', ultimo: '', em: 0 };
     const manutencaoPermitida = () => cfg.ligado && !captchaDesde && !naArena() && !sorteioAberto();
+    // 3.43.145: na Enseada dos Pescadores o menu Serviços não tem o Magnus; abrir a manutenção
+    // (compra de poções/ovos) depois de fisgar interrompia a pescaria e a loja falhava.
+    const naEnseadaPescaria = () => {
+        try { if (document.querySelector('#vtCampo')?.contentWindow?.VT_MAPA?.nome === 'pescaria') return true; } catch (_) {}
+        return /Enseada dos Pescadores/i.test(document.querySelector('.rmp-mini')?.innerText || '');
+    };
     async function cuidarDosOvos() {
         if (!cfg.ovos || !manutencaoPermitida()) return false;
         const vis = (e) => { if (!e) return false; const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
@@ -3707,6 +3713,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     }
     function checarServicos() {
         if (comprando) return true;
+        if (naEnseadaPescaria()) return false;
         if (!RT?.farmPocoesForcado?.() && checarCompraPocoes()) return true;
         if (RT?.atividadeAtual?.() === 'pocoes' && checarVendas()) return true;
         if (!cfg.ovos || !manutencaoPermitida() || RT?.emEncontro() || listaAberta() || !pode('ovos', 300000)) return false;

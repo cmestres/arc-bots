@@ -2,6 +2,11 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.145
+
+- **Pescaria — manutenção (Magnus/poções) não interrompe mais a Enseada:** depois de fisgar e recolher o peixe, o bot abria Serviços para repor poções; na Enseada o menu não tem o Magnus, a compra falhava (“não achei o Magnus em Serviços”) e o personagem saía/voltava ao pesqueiro, parecendo ficar se mexendo. Agora compras/ovos/vendas são pulados enquanto estiver na Enseada dos Pescadores; a pescaria segue recastando no ponto.
+- **Para atualizar:** recarregue `arc-hardening/vtbox.js` (3.43.145) em `chrome://extensions` e dê F5 no jogo. Sem mudanças em builds, pontos, ouro, AHK ou OCR.
+
 ## vtbox.js 3.43.144
 
 - **Builds → “Conferir / ajustar barra agora” sempre ajusta:** antes o botão respeitava a caixa “Ajustar a barra automaticamente pelo bot”; com ela desmarcada, só mostrava “Barra fora do preset” e não reorganizava. Agora o botão sempre aplica a ordem recomendada (a caixa continua valendo para o ajuste automático ao ligar o bot). Na VM01 a barra do Ceifador foi reorganizada para as 8 habilidades do preset Farm.
