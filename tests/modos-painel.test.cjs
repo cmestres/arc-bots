@@ -46,7 +46,8 @@ function painel(valores = new Map()) {
 test('painel abre na escolha de modo e mostra opções específicas sem duplicar a tela', () => {
     const h = painel();
     assert.equal(h.$('arc-modos').className, 'pag on');
-    assert.equal(h.$('arc-modo-escolha').children.length, 15);
+    assert.equal(h.$('arc-modo-escolha').children.length, 17);
+    assert.ok(h.$('arc-modo-escolha').children.some(o => o.value === 'dgGrupo'));
     h.$('arc-modo-escolha').value = 'sobrevivencia';
     h.$('arc-modos').listeners.change({ target: h.$('arc-modo-escolha') });
     assert.equal(h.$('arc-modo-build').disabled, true);
@@ -60,6 +61,14 @@ test('painel abre na escolha de modo e mostra opções específicas sem duplicar
     h.$('arc-modo-escolha').value = 'dungeon'; h.$('arc-modos').listeners.change({ target: h.$('arc-modo-escolha') });
     assert.equal(h.$('arc-modo-dungeon').hidden, false);
     assert.equal(h.$('arc-modo-mapa').hidden, true);
+    h.$('arc-modo-escolha').value = 'dgGrupo'; h.$('arc-modos').listeners.change({ target: h.$('arc-modo-escolha') });
+    assert.equal(h.$('arc-modo-dggrupo').hidden, false);
+    assert.equal(h.$('arc-modo-dungeon').hidden, true);
+    h.$('arc-dgg-lider').checked = true; h.$('arc-modos').listeners.change({ target: h.$('arc-dgg-lider') });
+    assert.equal(h.$('arc-dgg-completo').disabled, true);
+    h.$('arc-dgg-lider').checked = false; h.$('arc-modos').listeners.change({ target: h.$('arc-dgg-lider') });
+    h.$('arc-dgg-completo').checked = true; h.$('arc-modos').listeners.change({ target: h.$('arc-dgg-completo') });
+    assert.equal(h.$('arc-dgg-lider').disabled, true);
     montar(h.doc, h.runtime);
     assert.equal(h.doc.querySelector('#arcbot').querySelector('.abas').children.length, 2);
 });
