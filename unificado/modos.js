@@ -200,7 +200,9 @@
                 const objetivo=el('barra-tipo')?.value||'auto';
                 salvarBarraPrefs();
                 el('barra-res').textContent='Conferindo a barra de skills...';
-                const r=await api.conferirBarra?.({cl,t,nv,tipo:objetivo==='auto'?undefined:objetivo,auto:!!el('barra-auto')?.checked,rt:runtime,log:m=>runtime.log?.('Barra · '+m)});
+                // 3.43.144: o botão "Conferir / ajustar barra agora" sempre ajusta (mesmo com a
+                // caixa "Ajustar automaticamente pelo bot" desmarcada, que vale para o ligar).
+                const r=await api.conferirBarra?.({cl,t,nv,tipo:objetivo==='auto'?undefined:objetivo,auto:true,rt:runtime,log:m=>runtime.log?.('Barra · '+m)});
                 el('barra-res').textContent=r?.texto||'Não foi possível conferir a barra (abrar o jogo com o herói ativo).';
                 mostrar();
             }catch(e){el('barra-res').textContent='Erro: '+e.message;}
