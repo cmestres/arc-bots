@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.43.149
+// @version      3.43.150
 // @updateURL    https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @downloadURL  https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
@@ -130,7 +130,7 @@
     };
   }
   if (typeof GM_info === 'undefined') {
-    window.GM_info = { script: { name: 'vtbox', version: '3.43.149' }, scriptHandler: 'extension' };
+    window.GM_info = { script: { name: 'vtbox', version: '3.43.150' }, scriptHandler: 'extension' };
   }
   if (typeof unsafeWindow === 'undefined') {
     window.unsafeWindow = window;
@@ -2904,40 +2904,44 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         let semOuro = false;
         let gastos = 0;
         try {
-            // 3.43.149: o Magnus (Serviços) só existe na Praça; no mapa de caça o Menu não tem Serviços
-            // e a compra falhava com "não achei o Magnus em Serviços". Em Upar/Chefes+Upar vai à Praça,
-            // compra e o laço normal retorna ao mapa.
-            if (!naCidadePraca()) {
+            // 3.43.149: VIPs abrem os NPCs pelo atalho V (lista panelServicos, inclusive Magnus/loja).
+            // Se o V falhar, cai para a Praça e fala com o Magnus pelo Menu → Serviços.
+            status('poções acabando: abrindo o Magnus');
+            let svc = todos('button.svc-row[data-svc="loja"]').find(visivel);
+            if (!svc) {
+                for (let i = 0; i < 2 && !svc; i++) {
+                    if (typeof globalThis.VTAHK?.tecla === 'function') VTAHK.tecla('v', 'KeyV');
+                    await espera(800);
+                    svc = todos('button.svc-row[data-svc="loja"]').find(visivel);
+                }
+            }
+            if (!svc) {
                 const base = RT?.modoBase?.() || RT?.atividadeAtual?.() || '';
                 const portal = globalThis.ARC_PORTAL;
-                if (!['upar', 'chefesXP'].includes(base) || typeof portal?.irMapa !== 'function') {
-                    status('poções acabando: Magnus só na Praça'); return;
+                if (!naCidadePraca() && ['upar', 'chefesXP'].includes(base) && typeof portal?.irMapa === 'function') {
+                    status('poções acabando: atalho V falhou; indo à Praça');
+                    portal.irMapa(globalThis.ARC_CASA || 'portal7');
+                    for (let i = 0; i < 30 && !naCidadePraca(); i++) await espera(300);
+                    await espera(500);
                 }
-                status('poções acabando: indo à Praça');
-                portal.irMapa(globalThis.ARC_CASA || 'portal7');
-                for (let i = 0; i < 30 && !naCidadePraca(); i++) await espera(300);
-                if (!naCidadePraca()) { status('poções acabando: não cheguei à Praça'); return; }
-                await espera(500);
-            }
-            status('poções acabando: abrindo o Magnus');
-            let servicos = todos('.rtp-servicos').find(visivel);
-            if (!servicos) {
-                const menu = todos('button.rtp-menu').find(visivel);
-                if (menu && !menu.classList.contains('is-on')) {
-                    clicar(menu);
-                    // 3.43.30: o menu abre animado. Espera o item Serviços aparecer de verdade em vez de
-                    // clicar na posição antiga/oculta e falhar com "não achei o Magnus em Serviços".
-                    for (let i = 0; i < 10 && !todos('.rtp-servicos').some(visivel); i++) await espera(150);
+                if (naCidadePraca()) {
+                    const fechar = todos('.up-city-close').find(visivel);
+                    if (fechar) { clicar(fechar); await espera(350); }
+                    let servicos = todos('.rtp-servicos').find(visivel);
+                    if (!servicos) {
+                        const menu = todos('button.rtp-menu').find(visivel);
+                        if (menu && !menu.classList.contains('is-on')) {
+                            clicar(menu);
+                            for (let i = 0; i < 10 && !todos('.rtp-servicos').some(visivel); i++) await espera(150);
+                        }
+                        servicos = todos('.rtp-servicos').find(visivel) || document.querySelector('.rtp-servicos');
+                    }
+                    if (servicos) { clicar(servicos); await espera(600); }
+                    for (let i = 0; i < 12 && !svc; i++) {
+                        svc = todos('button.svc-row[data-svc="loja"]').find(visivel);
+                        if (!svc) await espera(200);
+                    }
                 }
-                servicos = todos('.rtp-servicos').find(visivel) || document.querySelector('.rtp-servicos');
-            }
-            if (!servicos) throw new Error('não achei Serviços no menu');
-            clicar(servicos);
-            await espera(500);
-            let svc = null;
-            for (let i = 0; i < 12 && !svc; i++) {
-                svc = todos('button.svc-row[data-svc="loja"]').find(visivel);
-                if (!svc) await espera(200);
             }
             if (!svc) throw new Error('não achei o Magnus em Serviços');
             clicar(svc);
@@ -3725,6 +3729,12 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     function fecharPopups() {
         if(!cfg.ligado||captchaDesde||!pode('fechar-cupom',500))return;
         try {
+            // 3.43.149: "Monitor de FPS" (.pfm-raiz) aberto por engano cobre botões do jogo.
+            const pfm = document.querySelector('.pfm-raiz');
+            if (visivel(pfm)) {
+                const x = pfm.querySelector('[data-a="fechar"]');
+                if (visivel(x)) { clicar(x); evento('Fechei o monitor de FPS'); return; }
+            }
             if(dispensarAvisosNovos(document))return;
             if(dispensarGrimorio(document))return;
             if(dispensarMorvo(document))return;
@@ -8554,6 +8564,9 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
     // 3.43.18: janelas do jogo que ficam abertas por engano (Mapa do Mundo, Ranking, menu Esc, ficha, habilidades,
     // missões e conquistas) bloqueiam os cliques do bot e travam o Upar e o farm de poções. Fecha uma por vez.
     function fecharJanelasPresas() {
+        // 3.43.149: Monitor de FPS (Análise) aberto por engano cobre botões e trava cliques importantes.
+        const pfm = document.querySelector('.pfm-raiz');
+        if (pfm && visivel(pfm)) { const x = pfm.querySelector('[data-a="fechar"]'); if (visivel(x)) { VTAHK.clique(x); return true; } }
         const mundo = document.getElementById('amuTela');
         if (visivel(mundo)) {
             const x = ['.amf-x', '.amut-x'].map(s => document.querySelector(s)).find(visivel);
@@ -10594,9 +10607,11 @@ sacerdotisa:[["vt4_s_vida","Raio da Vida",4,1,"ataque",156,2],["vt4_s_vinhas","V
         if(!emUp()||nivel()!==nv||(m && campoUp()!==m)||visivel(document.getElementById('cfmBox')))return true;
         if(ajudar||pausaAuto)return false;
         if(m===alvo){
-            if(!fixo&&nv===m[3]&&seguinteDe(m)&&chefeFeito(m)===false&&pode('chefe-faixa:'+m[0],90000)){
+            // 3.43.149: com a PT fixa o alvo pode continuar no mapa atual mesmo com o nível acima
+            // da faixa; o chefe de progressão nunca era tentado (nv===m[3] e bossGate ausente).
+            if(!fixo&&nv>=m[3]&&seguinteDe(m)&&chefeFeito(m)===false&&pode('chefe-faixa:'+m[0],90000)){
                 let c;try{c=JSON.parse(localStorage.getItem('arc_drop_cfg')||'{}');}catch{}
-                if(c?.bossGate===true){
+                if(c?.bossGate!==false){
                     try{await enfrentarChefe(m);}catch(e){fecharMundo();log('Chefe · '+e.message);}
                     return true;
                 }
@@ -17264,6 +17279,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         api.iniciarDiarias(document, runtime);
         api.protegerDiscord(document, runtime);
         api.aceitarCookiesQuandoAparecer(document, runtime);
+        api.silenciarMonitorFps(document);
         api.iniciarVigia(document, runtime);
         const iniciarOCR = () => {
             if (api.aplicarModoPendente(document, globalThis.VTRuntime)) return;
@@ -17288,7 +17304,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.43.149';
+    const VERSAO = '3.43.150';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',
@@ -17780,6 +17796,18 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         aceitar();
         const t = setInterval(aceitar, 1500);
         return () => clearInterval(t);
+    }
+    // 3.43.149: o botão "Análise" do monitor de FPS fica colado no canto superior direito; cliques
+    // físicos do bot podiam abri-lo e o painel "Monitor de FPS" cobria botões importantes. Desliga
+    // o clique no botão (o painel aberto é fechado pelo fecharPopups/fecharJanelasPresas).
+    function silenciarMonitorFps(doc = document) {
+        try {
+            if (!doc || doc.getElementById('arcNoFpsBtn')) return;
+            const st = doc.createElement('style');
+            st.id = 'arcNoFpsBtn';
+            st.textContent = '.pfm-botao{pointer-events:none!important;opacity:0!important}';
+            (doc.head || doc.documentElement).appendChild(st);
+        } catch (_) {}
     }
     // 3.43.135: Diárias — leva o personagem à Praça antes de cada fase (pesca, dungeon e pepitas).
     function iniciarDiarias(doc = document, runtime = globalThis.VTRuntime) {
@@ -18304,7 +18332,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         setInterval(() => verificarComandos(doc), INTERVALO_COMANDOS);
     }
 
-    return { VERSAO, marcarVersao, decidirVigia, iniciarVigia, topicoSeguro, limparOrdensGrupo, controleGrupo, iniciarGrupo, integrarPainel, integrarChat, integrarComandos, iniciarComandos, responderComando, entenderComando, botoes, avaliarSaude, fotoAtividade, monitorarAtividade, iniciarDiarias, protegerDiscord, aceitarCookiesQuandoAparecer, montarStatus, montarRelatorio, verificarComandos, verificarOCR, atualizarSaude, integrarFarmPocoes, aplicarModoPendente, iniciarAutomaticoSeNecessario, verificarERetomarOCR, monitorarOCR };
+    return { VERSAO, marcarVersao, decidirVigia, iniciarVigia, topicoSeguro, limparOrdensGrupo, controleGrupo, iniciarGrupo, integrarPainel, integrarChat, integrarComandos, iniciarComandos, responderComando, entenderComando, botoes, avaliarSaude, fotoAtividade, monitorarAtividade, iniciarDiarias, protegerDiscord, aceitarCookiesQuandoAparecer, silenciarMonitorFps, montarStatus, montarRelatorio, verificarComandos, verificarOCR, atualizarSaude, integrarFarmPocoes, aplicarModoPendente, iniciarAutomaticoSeNecessario, verificarERetomarOCR, monitorarOCR };
 });
 }
 

@@ -1,12 +1,14 @@
-﻿# Histórico de mudanças do ARC Bot Completo
+# Histórico de mudanças do ARC Bot Completo
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
-## vtbox.js 3.43.149
+## vtbox.js 3.43.150
 
 - **Builds → “Usar esta build agora”: clique no item Habilidades do Menu:** além de fechar painéis da cidade que cobrem o botão Menu, o bot espera a animação do Menu terminar antes do clique físico em **Habilidades**; antes o clique caía no meio da animação e a preparação falhava com “Não encontrei Habilidades ou o slot da build”. Continua funcionando com o bot pausado.
-- **Compra automática de poções no Magnus (Upar/Chefes + Upar):** o Magnus só existe na Praça; no mapa de caça o bot tentava abrir Serviços no Menu local e falhava com “não achei o Magnus em Serviços” a cada tentativa. Agora, quando as poções acabam e a opção está marcada, ele vai à Praça, compra os lotes e volta ao mapa pelo laço normal. Na Enseada da Pescaria a manutenção continua sendo pulada.
-- **Para atualizar:** recarregue `arc-hardening/vtbox.js` (3.43.149) em `chrome://extensions` e dê F5 no jogo. Sem mudança em builds, pontos, ouro, barra ou tiers.
+- **Compra automática de poções no Magnus (VIP):** usa primeiro o atalho **V** (lista de NPCs VIP), que abre o Magnus direto do mapa de caça; se o V falhar, vai à Praça e fala com o Magnus por Menu → Serviços. Assim o bot não fica mais preso em “não achei o Magnus em Serviços” no mapa de caça e não sai/volta da Praça em loop. Na Enseada da Pescaria a manutenção continua sendo pulada.
+- **Upar — chefe de progressão com PT fixa/nível acima da faixa:** o bot só tentava o chefe quando `nv === nível máximo do mapa` e `arc_drop_cfg.bossGate === true`; com PT fixa (ou nível já acima da faixa) ficava farmando o mesmo mapa sem tentar o chefe. Agora tenta quando `nv >= nível máximo`, há próximo mapa e o chefe ainda não foi feito (`bossGate` só bloqueia se explicitamente `false`).
+- **Monitor de FPS acidental:** o botão “Análise” do monitor de FPS ficava no canto superior direito e cliques físicos do bot podiam abrir o painel “Monitor de FPS”, que cobre botões importantes. O botão fica sem clique e o painel `.pfm-raiz` é fechado automaticamente em Upar/Chefes se abrir.
+- **Para atualizar:** recarregue `arc-hardening/vtbox.js` (3.43.150) em `chrome://extensions` e dê F5 no jogo. Sem mudança em builds, pontos, ouro, barra ou tiers.
 
 ## vtbox.js 3.43.148
 

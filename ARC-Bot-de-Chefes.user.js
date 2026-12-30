@@ -579,40 +579,44 @@
         let semOuro = false;
         let gastos = 0;
         try {
-            // 3.43.149: o Magnus (Serviços) só existe na Praça; no mapa de caça o Menu não tem Serviços
-            // e a compra falhava com "não achei o Magnus em Serviços". Em Upar/Chefes+Upar vai à Praça,
-            // compra e o laço normal retorna ao mapa.
-            if (!naCidadePraca()) {
+            // 3.43.149: VIPs abrem os NPCs pelo atalho V (lista panelServicos, inclusive Magnus/loja).
+            // Se o V falhar, cai para a Praça e fala com o Magnus pelo Menu → Serviços.
+            status('poções acabando: abrindo o Magnus');
+            let svc = todos('button.svc-row[data-svc="loja"]').find(visivel);
+            if (!svc) {
+                for (let i = 0; i < 2 && !svc; i++) {
+                    if (typeof globalThis.VTAHK?.tecla === 'function') VTAHK.tecla('v', 'KeyV');
+                    await espera(800);
+                    svc = todos('button.svc-row[data-svc="loja"]').find(visivel);
+                }
+            }
+            if (!svc) {
                 const base = RT?.modoBase?.() || RT?.atividadeAtual?.() || '';
                 const portal = globalThis.ARC_PORTAL;
-                if (!['upar', 'chefesXP'].includes(base) || typeof portal?.irMapa !== 'function') {
-                    status('poções acabando: Magnus só na Praça'); return;
+                if (!naCidadePraca() && ['upar', 'chefesXP'].includes(base) && typeof portal?.irMapa === 'function') {
+                    status('poções acabando: atalho V falhou; indo à Praça');
+                    portal.irMapa(globalThis.ARC_CASA || 'portal7');
+                    for (let i = 0; i < 30 && !naCidadePraca(); i++) await espera(300);
+                    await espera(500);
                 }
-                status('poções acabando: indo à Praça');
-                portal.irMapa(globalThis.ARC_CASA || 'portal7');
-                for (let i = 0; i < 30 && !naCidadePraca(); i++) await espera(300);
-                if (!naCidadePraca()) { status('poções acabando: não cheguei à Praça'); return; }
-                await espera(500);
-            }
-            status('poções acabando: abrindo o Magnus');
-            let servicos = todos('.rtp-servicos').find(visivel);
-            if (!servicos) {
-                const menu = todos('button.rtp-menu').find(visivel);
-                if (menu && !menu.classList.contains('is-on')) {
-                    clicar(menu);
-                    // 3.43.30: o menu abre animado. Espera o item Serviços aparecer de verdade em vez de
-                    // clicar na posição antiga/oculta e falhar com "não achei o Magnus em Serviços".
-                    for (let i = 0; i < 10 && !todos('.rtp-servicos').some(visivel); i++) await espera(150);
+                if (naCidadePraca()) {
+                    const fechar = todos('.up-city-close').find(visivel);
+                    if (fechar) { clicar(fechar); await espera(350); }
+                    let servicos = todos('.rtp-servicos').find(visivel);
+                    if (!servicos) {
+                        const menu = todos('button.rtp-menu').find(visivel);
+                        if (menu && !menu.classList.contains('is-on')) {
+                            clicar(menu);
+                            for (let i = 0; i < 10 && !todos('.rtp-servicos').some(visivel); i++) await espera(150);
+                        }
+                        servicos = todos('.rtp-servicos').find(visivel) || document.querySelector('.rtp-servicos');
+                    }
+                    if (servicos) { clicar(servicos); await espera(600); }
+                    for (let i = 0; i < 12 && !svc; i++) {
+                        svc = todos('button.svc-row[data-svc="loja"]').find(visivel);
+                        if (!svc) await espera(200);
+                    }
                 }
-                servicos = todos('.rtp-servicos').find(visivel) || document.querySelector('.rtp-servicos');
-            }
-            if (!servicos) throw new Error('não achei Serviços no menu');
-            clicar(servicos);
-            await espera(500);
-            let svc = null;
-            for (let i = 0; i < 12 && !svc; i++) {
-                svc = todos('button.svc-row[data-svc="loja"]').find(visivel);
-                if (!svc) await espera(200);
             }
             if (!svc) throw new Error('não achei o Magnus em Serviços');
             clicar(svc);
@@ -1400,6 +1404,12 @@
     function fecharPopups() {
         if(!cfg.ligado||captchaDesde||!pode('fechar-cupom',500))return;
         try {
+            // 3.43.149: "Monitor de FPS" (.pfm-raiz) aberto por engano cobre botões do jogo.
+            const pfm = document.querySelector('.pfm-raiz');
+            if (visivel(pfm)) {
+                const x = pfm.querySelector('[data-a="fechar"]');
+                if (visivel(x)) { clicar(x); evento('Fechei o monitor de FPS'); return; }
+            }
             if(dispensarAvisosNovos(document))return;
             if(dispensarGrimorio(document))return;
             if(dispensarMorvo(document))return;

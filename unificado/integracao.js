@@ -45,6 +45,7 @@
         api.iniciarDiarias(document, runtime);
         api.protegerDiscord(document, runtime);
         api.aceitarCookiesQuandoAparecer(document, runtime);
+        api.silenciarMonitorFps(document);
         api.iniciarVigia(document, runtime);
         const iniciarOCR = () => {
             if (api.aplicarModoPendente(document, globalThis.ARCCompletoRuntime)) return;
@@ -561,6 +562,18 @@
         aceitar();
         const t = setInterval(aceitar, 1500);
         return () => clearInterval(t);
+    }
+    // 3.43.149: o botão "Análise" do monitor de FPS fica colado no canto superior direito; cliques
+    // físicos do bot podiam abri-lo e o painel "Monitor de FPS" cobria botões importantes. Desliga
+    // o clique no botão (o painel aberto é fechado pelo fecharPopups/fecharJanelasPresas).
+    function silenciarMonitorFps(doc = document) {
+        try {
+            if (!doc || doc.getElementById('arcNoFpsBtn')) return;
+            const st = doc.createElement('style');
+            st.id = 'arcNoFpsBtn';
+            st.textContent = '.pfm-botao{pointer-events:none!important;opacity:0!important}';
+            (doc.head || doc.documentElement).appendChild(st);
+        } catch (_) {}
     }
     // 3.43.135: Diárias — leva o personagem à Praça antes de cada fase (pesca, dungeon e pepitas).
     function iniciarDiarias(doc = document, runtime = globalThis.ARCCompletoRuntime) {
@@ -1085,5 +1098,5 @@
         setInterval(() => verificarComandos(doc), INTERVALO_COMANDOS);
     }
 
-    return { VERSAO, marcarVersao, decidirVigia, iniciarVigia, topicoSeguro, limparOrdensGrupo, controleGrupo, iniciarGrupo, integrarPainel, integrarChat, integrarComandos, iniciarComandos, responderComando, entenderComando, botoes, avaliarSaude, fotoAtividade, monitorarAtividade, iniciarDiarias, protegerDiscord, aceitarCookiesQuandoAparecer, montarStatus, montarRelatorio, verificarComandos, verificarOCR, atualizarSaude, integrarFarmPocoes, aplicarModoPendente, iniciarAutomaticoSeNecessario, verificarERetomarOCR, monitorarOCR };
+    return { VERSAO, marcarVersao, decidirVigia, iniciarVigia, topicoSeguro, limparOrdensGrupo, controleGrupo, iniciarGrupo, integrarPainel, integrarChat, integrarComandos, iniciarComandos, responderComando, entenderComando, botoes, avaliarSaude, fotoAtividade, monitorarAtividade, iniciarDiarias, protegerDiscord, aceitarCookiesQuandoAparecer, silenciarMonitorFps, montarStatus, montarRelatorio, verificarComandos, verificarOCR, atualizarSaude, integrarFarmPocoes, aplicarModoPendente, iniciarAutomaticoSeNecessario, verificarERetomarOCR, monitorarOCR };
 });

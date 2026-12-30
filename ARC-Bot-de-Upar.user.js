@@ -471,6 +471,9 @@
     // 3.43.18: janelas do jogo que ficam abertas por engano (Mapa do Mundo, Ranking, menu Esc, ficha, habilidades,
     // missões e conquistas) bloqueiam os cliques do bot e travam o Upar e o farm de poções. Fecha uma por vez.
     function fecharJanelasPresas() {
+        // 3.43.149: Monitor de FPS (Análise) aberto por engano cobre botões e trava cliques importantes.
+        const pfm = document.querySelector('.pfm-raiz');
+        if (pfm && visivel(pfm)) { const x = pfm.querySelector('[data-a="fechar"]'); if (visivel(x)) { VTAHK.clique(x); return true; } }
         const mundo = document.getElementById('amuTela');
         if (visivel(mundo)) {
             const x = ['.amf-x', '.amut-x'].map(s => document.querySelector(s)).find(visivel);
@@ -2511,9 +2514,11 @@
         if(!emUp()||nivel()!==nv||(m && campoUp()!==m)||visivel(document.getElementById('cfmBox')))return true;
         if(ajudar||pausaAuto)return false;
         if(m===alvo){
-            if(!fixo&&nv===m[3]&&seguinteDe(m)&&chefeFeito(m)===false&&pode('chefe-faixa:'+m[0],90000)){
+            // 3.43.149: com a PT fixa o alvo pode continuar no mapa atual mesmo com o nível acima
+            // da faixa; o chefe de progressão nunca era tentado (nv===m[3] e bossGate ausente).
+            if(!fixo&&nv>=m[3]&&seguinteDe(m)&&chefeFeito(m)===false&&pode('chefe-faixa:'+m[0],90000)){
                 let c;try{c=JSON.parse(localStorage.getItem('arc_drop_cfg')||'{}');}catch{}
-                if(c?.bossGate===true){
+                if(c?.bossGate!==false){
                     try{await enfrentarChefe(m);}catch(e){fecharMundo();log('Chefe · '+e.message);}
                     return true;
                 }
