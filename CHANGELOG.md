@@ -2,6 +2,13 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.165
+
+- **Nova função DG em Grupo (As Seis Prisões):** em **Modo → Função → DG em Grupo**, com as opções mutuamente exclusivas **Sou líder do grupo** (com campo de nomes dos jogadores) e **Grupo completo (PT desconhecida)**. Marcar uma deixa a outra cinza; sem nenhuma marcada, o bot aguarda o convite do líder. Também escolhe o tamanho da sala (**2, 4 ou 6 jogadores**).
+- **Grupo e sala automáticos:** o bot confere `ARC_PARTY`; quando o líder ainda não está em grupo (ou falta alguém da lista), envia os convites de grupo para os nomes registrados. Quem está aguardando aceita o convite sozinho. Com o grupo pronto, o líder cria a sala e os demais entram na sala do líder; o bot aguarda o grupo encher.
+- **Execução otimizada na dungeon:** amplia o Automático nativo para perseguir todas as ondas e o chefe (antes ficava parado no raio curto do spawn), deixa o jogo usar as skills, aciona poções de Vida/Mana conforme **Ajustes → Poções** (poções manuais nesta dungeon), vota **Força** em cada mapa, conduz o grupo até a barreira de luz e clica em **Voltar à cidade** ao final. A Build padrão é a 1; se a Build 2 estiver sem habilidades na barra, cai para a Build 1 como na Dungeon solo.
+- **Para atualizar:** recarregue `arc-hardening/vtbox.js` (3.43.165) em `chrome://extensions` e dê F5. Sem mudança em pontos, ouro, barra ou tiers.
+
 ## Documentação · 30/12/2026
 
 - **Histórico corrigido:** o CHANGELOG.md voltou à codificação UTF-8 legível depois de reencodificações sucessivas que inflaram o arquivo para 26 MB; o conteúdo das versões foi preservado (sem mudança de versão do script).

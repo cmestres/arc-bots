@@ -1,5 +1,17 @@
 # ARC Bot Completo
 
+## DG em Grupo · 3.43.165
+
+Nova função **Modo → Função → DG em Grupo** para a dungeon **As Seis Prisões** (`ARC_ETAPAS`). Na mesma tela escolha uma das opções:
+
+- **Sou líder do grupo** + **Nomes dos jogadores do grupo:** o bot confere `ARC_PARTY`; se você ainda não estiver em grupo (ou faltar alguém da lista), envia os convites de grupo para os nomes separados por vírgula, em ciclos, até a PT ficar completa. Depois abre a sala de **2, 4 ou 6 jogadores** (campo *Jogadores na sala*) e clica em **Criar sala**.
+- **Grupo completo (PT desconhecida):** para quando você já está numa party cheia de desconhecidos; não convida ninguém e só entra na sala do líder.
+- **Nenhuma das duas marcadas:** o bot apenas aguarda o convite do líder, aceita automaticamente e depois entra na sala dele.
+
+As opções **Sou líder do grupo** e **Grupo completo** são mutuamente exclusivas: marcar uma deixa a outra cinza e desmarcada. Com a PT formada, o bot encontra a sala do líder na lista (ou cria a sua) e aguarda o preenchimento. Dentro da dungeon ele amplia o Automático para perseguir todas as ondas e o chefe, usa as skills do jogo, toma poções de Vida/Mana pelos limites de **Ajustes → Poções** (as poções são manuais nesta dungeon) e, ao fim de cada mapa, vota **Força** e leva o grupo até a barreira de luz. Os votos e a travessia são automáticos; o resumo da função aparece em **Modo em execução**.
+
+**Para atualizar:** recarregue `arc-hardening/vtbox.js` (3.43.165) em `chrome://extensions` e dê F5. A Build da função segue a seleção de Build do Modo (padrão Build 1; se a Build 2 estiver sem habilidades na barra, cai para a Build 1 como na Dungeon solo). Nenhum ponto, ouro, barra ou tier é alterado.
+
 ## Diárias · 3.43.135
 
 Escolha **Modo → Função → Diárias**, selecione a Dungeon no campo que aparece e clique em **Aplicar modo e recarregar**. Ao ligar o bot, ele executa a rotina do dia nesta ordem:

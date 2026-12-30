@@ -390,6 +390,7 @@
     // Espera um intervalo sorteado entre 0,7s e 1,2s depois de cada poção, contado por tipo.
     const proximaPocao = {};
     function usarPocoes() {
+        if (RT?.atividadeAtual?.() === 'dgGrupo') return; // DG em Grupo cuida das poções manuais no iframe
         if (RT?.atividadeAtual() === 'evento') return;
         const hp = porcentagem('rpv-hp');
         if (!(hp > 0)) return; // poções não ressuscitam o herói
@@ -2452,6 +2453,7 @@
         for (const el of alvos) if (el) observarVida.observe(el, { attributeFilter: ['style'] });
     }
     function vigiarVida() {
+        if (RT?.atividadeAtual?.() === 'dgGrupo') return;
         const usar = RT?.atividadeAtual() !== 'evento' && (cfg.usarPocoes || RT?.atividadeAtual() === 'chefesXP');
         sincronizarBarras(cfg.ligado && usar && !captchaDesde &&
             ['upar', 'sobrevivencia', 'chefesXP'].includes(RT?.atividadeAtual()));

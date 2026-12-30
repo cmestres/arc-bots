@@ -13,7 +13,7 @@
     const DIARIAS_AGENDA_KEY = 'arcDiariasAgendaDiaV1';
     const DIARIAS_ANTES_KEY = 'arcDiariasAgendaAntesV1';
     const DIARIAS_RETOMAR_KEY = 'arcDiariasAgendaRetomar';
-    const MODOS = { globais: 'Chefes globais', chefesXP: 'Chefes + Upar', chefesMineracao: 'Chefes + Mineração', chefesPesca: 'Chefes + Pescaria', chefesDungeon: 'Chefes + Dungeon', upar: 'Upar', evento: 'Evento', sobrevivencia: 'Sobrevivência', pocoes: 'Farmar poções', dungeon: 'Dungeon', mapa: 'Chefes de mapa', pesca: 'Pescaria', mineracao: 'Mineração', pepita: 'Minerar (pepita)', diarias: 'Diárias (pesca → dungeon → pepitas)', rotina: 'Rotina completa' };
+    const MODOS = { globais: 'Chefes globais', chefesXP: 'Chefes + Upar', chefesMineracao: 'Chefes + Mineração', chefesPesca: 'Chefes + Pescaria', chefesDungeon: 'Chefes + Dungeon', upar: 'Upar', evento: 'Evento', sobrevivencia: 'Sobrevivência', pocoes: 'Farmar poções', dungeon: 'Dungeon', dgGrupo: 'DG em Grupo', mapa: 'Chefes de mapa', pesca: 'Pescaria', mineracao: 'Mineração', pepita: 'Minerar (pepita)', diarias: 'Diárias (pesca → dungeon → pepitas)', rotina: 'Rotina completa' };
     function diaBrasilia(data = new Date()) {
         const partes = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(data);
         const valor = Object.fromEntries(partes.filter(p => p.type !== 'literal').map(p => [p.type, p.value]));
@@ -277,6 +277,10 @@
             modo: valor.modo !== 'pocoes' && Object.hasOwn(MODOS, valor.modo) ? valor.modo : 'globais',
             rotinaAtividade: Object.hasOwn(MODOS, valor.rotinaAtividade) && !['rotina', 'pocoes', 'sobrevivencia'].includes(valor.rotinaAtividade) ? valor.rotinaAtividade : 'globais',
             dungeon: String(valor.dungeon || 'fornalha'),
+            dgGrupoLider: valor.dgGrupoLider === true,
+            dgGrupoCompleto: valor.dgGrupoLider !== true && valor.dgGrupoCompleto === true,
+            dgGrupoNomes: normalizarNomesPtFixa(valor.dgGrupoNomes == null ? '' : valor.dgGrupoNomes),
+            dgGrupoTam: [2, 4, 6].includes(Number(valor.dgGrupoTam)) ? Number(valor.dgGrupoTam) : 4,
             mapa: mapa14(valor.mapa),
             campos: Object.fromEntries(['upar','chefesXP'].map(modo => [modo, {
                 modo: valor.campos?.[modo]?.modo === 'fixo' ? 'fixo' : 'automatico',
@@ -629,17 +633,17 @@
                 const at = atividade();
                 if (at !== ultimaAtividadeBuild) { ultimaAtividadeBuild = at; buildFallback1 = false; }
                 let necessaria = api.buildNecessaria();
-                if (at === 'dungeon' && buildFallback1) necessaria = 1;
+                if (['dungeon', 'dgGrupo'].includes(at) && buildFallback1) necessaria = 1;
                 const atual = core.buildAtiva?.();
                 // 3.43.163: Build 2 (DG + Pescaria) pode estar sem habilidades ativas enquanto os
                 // pontos foram todos para Joalheiro/Pescador. Na Dungeon isso deixava o herói parado
                 // em "lutando" por falta de dano; usa a Build 1 de combate até a Build 2 ter skills.
-                if (at === 'dungeon' && !buildFallback1 && necessaria !== 1 && atual === necessaria) {
+                if (['dungeon', 'dgGrupo'].includes(at) && !buildFallback1 && necessaria !== 1 && atual === necessaria) {
                     let temSkill = true;
                     try { temSkill = document.querySelectorAll('button.rcb-sk:not(.vazio)').length > 0; } catch (_) {}
                     if (!temSkill) {
                         buildFallback1 = true; necessaria = 1;
-                        api.log('Dungeon · Build ' + api.buildNecessaria() + ' sem habilidades na barra; usando Build 1.');
+                        api.log((at === 'dgGrupo' ? 'DG em Grupo' : 'Dungeon') + ' · Build ' + api.buildNecessaria() + ' sem habilidades na barra; usando Build 1.');
                     }
                 }
                 if (atual === necessaria) return true;

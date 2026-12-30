@@ -301,6 +301,14 @@
               <p>Valem enquanto você grava a partida em Mapear esta Dungeon. Usam os limites e teclas de Ajustes.</p>
             </div>
           </div>
+          <div id="arc-modo-dggrupo" hidden>
+            <div class="sec">DG em Grupo · As Seis Prisões</div>
+            <label class="lin" id="arc-dgg-lider-linha"><span>Sou líder do grupo</span><input type="checkbox" id="arc-dgg-lider"></label>
+            <label class="lin" id="arc-dgg-nomes-linha"><span>Nomes dos jogadores do grupo (separados por vírgula)</span><input type="text" id="arc-dgg-nomes" placeholder="Vis, Veridius, Slytherin" maxlength="240" style="max-width:220px"></label>
+            <label class="lin" id="arc-dgg-completo-linha"><span>Grupo completo (PT desconhecida)</span><input type="checkbox" id="arc-dgg-completo"></label>
+            <label class="lin">Jogadores na sala <select id="arc-dgg-tam"><option value="2">2</option><option value="4">4</option><option value="6">6</option></select></label>
+            <p id="arc-dgg-ajuda"></p>
+          </div>
           <div id="arc-modo-mapa">
             <input id="arc-modo-alvo" type="hidden" value="fixo">
             <input id="arc-modo-offset" type="hidden" value="0">
@@ -458,6 +466,11 @@
         $('arc-modo-escolha').value = cfg.modo;
         $('arc-modo-dg').value = cfg.dungeon;
         $('arc-modo-reliquia').checked = cfg.pararReliquia;
+        $('arc-dgg-lider').checked = !!cfg.dgGrupoLider;
+        $('arc-dgg-completo').checked = !cfg.dgGrupoLider && !!cfg.dgGrupoCompleto;
+        $('arc-dgg-nomes').value = (Array.isArray(cfg.dgGrupoNomes) ? cfg.dgGrupoNomes : normalizarNomes(cfg.dgGrupoNomes)).join(', ');
+        $('arc-dgg-tam').value = String([2, 4, 6].includes(Number(cfg.dgGrupoTam)) ? Number(cfg.dgGrupoTam) : 4);
+        sincronizarDgGrupo();
         $('arc-modo-alvo').value = 'fixo';
         $('arc-modo-fixo').value = cfg.mapa || mapas[0]?.[0] || '';
         $('arc-modo-offset').value = cfg.anteriores;
@@ -731,10 +744,40 @@
             gravacao: 'Demonstre uma rotina manual com o bot pausado. Registra posições, cliques e menus nesta aba. Marque etapas e baixe o JSON para análise.',
             aprendizado: 'Grava uma partida manual, inclusive a Tumba. Aplique antes de entrar. O bot fica inativo e o gravador começa sozinho ao detectar a Dungeon.',
             dungeon: 'Repete a dungeon até acabar as chaves ou atingir a condição de parada. Com rota gravada, refaz o trajeto da sua partida manual e luta quando houver monstros; sem ela, usa o modo automático.',
+            dgGrupo: 'Joga As Seis Prisões em grupo. Com Sou líder, convida os nomes listados se ainda não estiver em grupo e cria a sala; com Grupo completo (PT desconhecida), não convida e só entra na sala do líder; sem nada marcado, aguarda o convite do líder. Durante a dungeon, amplia o Automático para perseguir as ondas, permite skills e usa poções de Vida/Mana pelos limites de Ajustes, vota Força e atravessa a barreira sozinho.',
             mapa: 'Repete o chefe do mapa escolhido. Usa o combate e as poções compartilhados.',
             pesca: 'Para a Caçada, vai à Enseada, lança, fisga, deixa a agulha passar uma vez pela faixa verde e puxa na segunda passagem. Para sem minhocas ou com mochila cheia.',
             rotina: 'Mistura atividades pela agenda. Só esta categoria troca automaticamente; a build segue a atividade em execução.',
         };
+        function normalizarNomes(valor) {
+            const lista = Array.isArray(valor) ? valor : String(valor == null ? '' : valor).split(/[,;\n]+/);
+            const vistos = new Set(), nomes = [];
+            for (const item of lista) {
+                const nome = String(item == null ? '' : item).trim().slice(0, 24), chave = nome.toLowerCase();
+                if (!nome || vistos.has(chave)) continue;
+                vistos.add(chave); nomes.push(nome);
+                if (nomes.length >= 16) break;
+            }
+            return nomes;
+        }
+        function sincronizarDgGrupo() {
+            const lider = $('arc-dgg-lider'), completo = $('arc-dgg-completo'), nomes = $('arc-dgg-nomes');
+            if (!lider || !completo) return;
+            if (lider.checked && completo.checked) completo.checked = false;
+            completo.disabled = lider.checked;
+            lider.disabled = completo.checked && !lider.checked;
+            const linhaL = $('arc-dgg-lider-linha'), linhaC = $('arc-dgg-completo-linha'), linhaN = $('arc-dgg-nomes-linha');
+            if (linhaL && linhaL.style) linhaL.style.opacity = lider.disabled ? '.45' : '';
+            if (linhaC && linhaC.style) linhaC.style.opacity = completo.disabled ? '.45' : '';
+            if (linhaN && linhaN.style) linhaN.style.opacity = completo.checked ? '.45' : '';
+            if (nomes) nomes.disabled = completo.checked;
+            const ajuda = $('arc-dgg-ajuda');
+            if (ajuda) ajuda.textContent = lider.checked
+                ? 'Líder: o bot confere se você já está em grupo; se não estiver (ou faltar alguém da lista), convida os nomes acima. Depois abre a sala de ' + (+$('arc-dgg-tam').value || 4) + ' jogadores.'
+                : completo.checked
+                    ? 'PT desconhecida: o bot entende que o grupo já está completo, não convida ninguém e só entra na sala do líder.'
+                    : 'Sem opção marcada: o bot aguarda e aceita o convite de grupo do líder; depois entra na sala dele.';
+        }
         function atualizarEscolha() {
             const modo = $('arc-modo-escolha').value;
             $('arc-farm-op').hidden = !['upar','chefesXP'].includes(modo);
@@ -746,7 +789,7 @@
             $('arc-reparo-op').hidden = $('arc-min-srv-op').hidden = !['mineracao', 'pepita', 'chefesMineracao', 'diarias'].includes(modo);
             $('arc-min-op').hidden = !['mineracao', 'pepita', 'chefesMineracao', 'diarias'].includes(modo);
             $('arc-min-nivel-op').hidden = !['mineracao', 'pepita', 'chefesMineracao', 'upar', 'chefesXP', 'rotina'].includes(modo);
-            $('arc-modo-dungeon').hidden = !['dungeon', 'chefesDungeon', 'diarias'].includes(modo); $('arc-modo-mapa').hidden = modo !== 'mapa';
+            $('arc-modo-dungeon').hidden = !['dungeon', 'chefesDungeon', 'diarias'].includes(modo); $('arc-modo-dggrupo').hidden = modo !== 'dgGrupo'; $('arc-modo-mapa').hidden = modo !== 'mapa';
             $('arc-modo-build').value = String(cfg.builds[modo] || 1);
             if(['upar','chefesXP'].includes(modo))preencherPontos();
             const aprender = modo === 'aprendizado' || modo === 'gravacao';
@@ -770,6 +813,9 @@
                 : (String(msg.textContent || '').startsWith('Selecionado:') ? '' : msg.textContent);
         }
         pagina.addEventListener('change', e => { if (e.target.id === 'arc-modo-escolha') atualizarEscolha();
+            if (e.target.id === 'arc-dgg-lider' && e.target.checked) $('arc-dgg-completo').checked = false;
+            if (e.target.id === 'arc-dgg-completo' && e.target.checked) $('arc-dgg-lider').checked = false;
+            if (e.target.id === 'arc-dgg-lider' || e.target.id === 'arc-dgg-completo') sincronizarDgGrupo();
             if (e.target.id === 'arc-modo-dg') desenharModelo();
             if(e.target.id==='arc-campo-modo'||e.target.id==='arc-campo-fixo'){guardarCampo();mostrarCampo($('arc-modo-escolha').value);}
             if(e.target.id==='arc-up-ptFixa'&&e.target.checked){
@@ -874,6 +920,8 @@
                     trocarServidor: $('arc-up-trocarServidor').checked,
                     combateCampo: $('arc-up-combateCampo').checked,
                     presetFarm: ['upar','chefesXP'].includes(modo)&&!$('arc-farm-plano').disabled?$('arc-farm-plano').value:cfg.presetFarm, comprarFerro: $('arc-min-ferro').checked, modo: $('arc-modo-escolha').value, dungeon: $('arc-modo-dg').value,
+                    dgGrupoLider: $('arc-dgg-lider').checked, dgGrupoCompleto: !$('arc-dgg-lider').checked && $('arc-dgg-completo').checked,
+                    dgGrupoNomes: normalizarNomes($('arc-dgg-nomes').value), dgGrupoTam: +$('arc-dgg-tam').value,
                     mapa, anteriores: $('arc-modo-offset').value, pararReliquia: $('arc-modo-reliquia').checked,
                     limiteMapa: $('arc-modo-limite').value,
                     ...(modo === 'chefesXP' ? {

@@ -44,6 +44,7 @@ def build() -> str:
             return globalThis.ARCCompletoFarm.executar({rt:RT,txt,visivel,espera,log,abrirAba,nivel,tier});
         }""")
     dungeon = module_source(ROOT / "ARC-Bot-de-Dungeons.user.js")
+    dg_grupo = (ROOT / "unificado/dg-grupo.js").read_text(encoding="utf-8").strip()
     runtime = (ROOT / "unificado/runtime.js").read_text(encoding="utf-8").strip()
     modes = (ROOT / "unificado/modos.js").read_text(encoding="utf-8").strip()
     chat = module_source(ROOT / "ARC-Alerta-de-Chat.user.js")
@@ -73,7 +74,7 @@ def build() -> str:
 // @connect      127.0.0.1
 // @run-at       document-idle
 // ==/UserScript=="""
-    normal = "\n\n".join([runtime, painel, bot, farm, preparo, leveling, modelos, dungeon, observer, chat, fishing, mining, pursuit, notifications, background, modes, integration])
+    normal = "\n\n".join([runtime, painel, bot, farm, preparo, leveling, modelos, dungeon, dg_grupo, observer, chat, fishing, mining, pursuit, notifications, background, modes, integration])
     # O gravador é exclusivo. Nenhum temporizador do bot roda durante uma partida manual.
     return (metadata + "\n\n" + ponte + "\n\n\nif (sessionStorage.getItem('arcAprendizadoAtivo') === '1' || localStorage.getItem('arcDgMapeandoV1') === '1') {\n"
             + modelos + "\n\n" + aprendizado + "\n} else if (sessionStorage.getItem('arcAprendizadoAtivo') === 'rotina') {\n"
