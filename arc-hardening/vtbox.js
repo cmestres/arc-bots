@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.43.157
+// @version      3.43.158
 // @updateURL    https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @downloadURL  https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
@@ -130,7 +130,7 @@
     };
   }
   if (typeof GM_info === 'undefined') {
-    window.GM_info = { script: { name: 'vtbox', version: '3.43.157' }, scriptHandler: 'extension' };
+    window.GM_info = { script: { name: 'vtbox', version: '3.43.158' }, scriptHandler: 'extension' };
   }
   if (typeof unsafeWindow === 'undefined') {
     window.unsafeWindow = window;
@@ -3744,6 +3744,17 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                 const x = pfm.querySelector('[data-a="fechar"]');
                 if (visivel(x)) { x.click(); evento('Fechei o monitor de FPS'); return; }
             }
+            // 3.43.158: tela de Equipamento/Mochila esquecida aberta por outra rotina é fechada.
+            if (!comprando) {
+                const eq = document.getElementById('rivOverlay');
+                if (visivel(eq)) {
+                    const x = todos('#rivOverlay .riv-x, #rivOverlay .riv-fechar').find(visivel) ||
+                        todos('#rivOverlay button').find((e) => visivel(e) && /^(?:✕|×|x|fechar)$/i.test(txtV(e)));
+                    if (x) { try { x.click(); } catch (_) {} }
+                    try { globalThis.ARC_RIV?.fechar?.(); } catch (_) {}
+                    return;
+                }
+            }
             if(dispensarAvisosNovos(document))return;
             if(dispensarGrimorio(document))return;
             if(dispensarMorvo(document))return;
@@ -4319,11 +4330,45 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         return okTipo !== false;
     };
     async function abrirServico(svc) {
-        const fechar = document.querySelector('.up-city-close');
-        if (visivel(fechar)) { clicar(fechar); await espera(400); }
-        if (!visivel(document.querySelector(`.svc-row[data-svc="${svc}"]`))) { clicar(document.querySelector('.rtp-servicos')); await espera(900); }
-        const row = document.querySelector(`.svc-row[data-svc="${svc}"]`);
-        if (!visivel(row)) return null;
+        // 3.43.158: VIP abre o NPC pelo atalho V em qualquer mapa (Valtor, Ferreiro, etc.);
+        // se o V falhar, vai à Praça e abre pelo Menu → Serviços.
+        const seletor = `button.svc-row[data-svc="${svc}"], .svc-row[data-svc="${svc}"]`;
+        let row = todos(seletor).find(visivel);
+        if (!row) {
+            for (let i = 0; i < 2 && !row; i++) {
+                if (typeof globalThis.VTAHK?.tecla === 'function') VTAHK.tecla('v', 'KeyV');
+                await espera(800);
+                row = todos(seletor).find(visivel);
+            }
+        }
+        if (!row && !naCidadePraca()) {
+            const base = RT?.modoBase?.() || RT?.atividadeAtual?.() || '';
+            const portal = globalThis.ARC_PORTAL;
+            if (['upar', 'chefesXP'].includes(base) && typeof portal?.irMapa === 'function') {
+                portal.irMapa(globalThis.ARC_CASA || 'portal7');
+                for (let i = 0; i < 30 && !naCidadePraca(); i++) await espera(300);
+                await espera(500);
+            }
+        }
+        if (!row && naCidadePraca()) {
+            const fechar = todos('.up-city-close').find(visivel);
+            if (fechar) { clicar(fechar); await espera(400); }
+            let servicos = todos('.rtp-servicos').find(visivel);
+            if (!servicos) {
+                const menu = todos('button.rtp-menu').find(visivel);
+                if (menu && !menu.classList.contains('is-on')) {
+                    clicar(menu);
+                    for (let i = 0; i < 10 && !todos('.rtp-servicos').some(visivel); i++) await espera(150);
+                }
+                servicos = todos('.rtp-servicos').find(visivel) || document.querySelector('.rtp-servicos');
+            }
+            if (servicos) { clicar(servicos); await espera(600); }
+            for (let i = 0; i < 12 && !row; i++) {
+                row = todos(seletor).find(visivel);
+                if (!row) await espera(200);
+            }
+        }
+        if (!row) return null;
         clicar(row); await espera(1300);
         return todos('.up-panel').filter(visivel).pop() || null;
     }
@@ -4477,6 +4522,11 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         if (aberta()) {
             for (const x of todos('#rivOverlay .riv-x').filter(visivel)) { clicar(x); await espera(350); }
         }
+        // 3.43.158: se o clique físico não fechou, usa o DOM/API do jogo para não deixar a tela aberta.
+        if (aberta()) {
+            for (const x of todos('#rivOverlay .riv-x, #rivOverlay .riv-fechar').filter(visivel)) { try { x.click(); } catch (_) {} await espera(350); if (!aberta()) break; }
+        }
+        if (aberta()) { try { globalThis.ARC_RIV?.fechar?.(); } catch (_) {} await espera(350); }
         await espera(300);
         return !!b;
     }
@@ -17368,7 +17418,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.43.157';
+    const VERSAO = '3.43.158';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',
