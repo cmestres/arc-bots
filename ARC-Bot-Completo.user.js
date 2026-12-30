@@ -1429,6 +1429,9 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     const DG_KEY = 'arcChefesDungeonV1';
     const PP_KEY = 'arcPepitaFaseV1';
     const DIARIAS_KEY = 'arcDiariasDiaV1';
+    const DIARIAS_AGENDA_KEY = 'arcDiariasAgendaDiaV1';
+    const DIARIAS_ANTES_KEY = 'arcDiariasAgendaAntesV1';
+    const DIARIAS_RETOMAR_KEY = 'arcDiariasAgendaRetomar';
     const MODOS = { globais: 'Chefes globais', chefesXP: 'Chefes + Upar', chefesMineracao: 'Chefes + Mineração', chefesPesca: 'Chefes + Pescaria', chefesDungeon: 'Chefes + Dungeon', upar: 'Upar', evento: 'Evento', sobrevivencia: 'Sobrevivência', pocoes: 'Farmar poções', dungeon: 'Dungeon', mapa: 'Chefes de mapa', pesca: 'Pescaria', mineracao: 'Mineração', pepita: 'Minerar (pepita)', diarias: 'Diárias (pesca → dungeon → pepitas)', rotina: 'Rotina completa' };
     function diaBrasilia(data = new Date()) {
         const partes = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(data);
@@ -1723,6 +1726,9 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                 ? valor.chefesDinamicoDistribuicao : 'padrao',
             agendaModo: Object.hasOwn(MODOS, valor.agendaModo) && !['rotina', 'pocoes', 'sobrevivencia'].includes(valor.agendaModo) ? valor.agendaModo : 'globais',
             agendaFora: Object.hasOwn(MODOS, valor.agendaFora) && !['rotina', 'pocoes', 'sobrevivencia'].includes(valor.agendaFora) ? valor.agendaFora : 'upar',
+            // 3.43.161: horário diário para rodar Diárias e voltar à função anterior.
+            diariasAgendaAtiva: valor.diariasAgendaAtiva === true,
+            diariasAgendaHora: HORA_RE.test(valor.diariasAgendaHora || '') ? valor.diariasAgendaHora : '08:00',
             builds: Object.fromEntries(Object.keys(MODOS).map(modo => {
                 const padrao = ['dungeon', 'pesca', 'mineracao', 'pepita', 'diarias'].includes(modo) ? 2 : 1;
                 const escolhida = Math.trunc(Number(valor.builds?.[modo]) || padrao);
@@ -1777,7 +1783,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             if (salvoDi.dia === di.dia && ['pesca', 'dungeon', 'pepita', 'fim'].includes(salvoDi.fase)) di = { dia: di.dia, fase: salvoDi.fase };
         } catch (_) {}
         const salvarDi = () => { try { storage.setItem(DIARIAS_KEY, JSON.stringify(di)); } catch (_) {} };
-        let diPronto = '';
+        let diPronto = '', diariasVoltando = false;
         const DIARIAS_FASES = ['pesca', 'dungeon', 'pepita'];
         const DIARIAS_NOMES = { pesca: 'Pescaria', dungeon: 'Dungeon', pepita: 'Pepitas' };
         function sincronizarDi() {
@@ -1864,12 +1870,73 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                 if (proxima === 'fim') {
                     const detalhe = 'Pescaria, Dungeon e pepitas do dia concluídas.' + (limpo ? '\n' + limpo : '');
                     try { core?.notificar?.('ARC: rotina diária encerrada', detalhe, 'white_check_mark', 4); } catch (_) {}
-                    api.status('Diárias concluídas');
-                    api.pausar();
+                    try { storage.setItem(DIARIAS_AGENDA_KEY, JSON.stringify({ dia: diaBrasilia() })); } catch (_) {}
+                    const anterior = api.restaurarDiariasAgendadas();
+                    if (anterior) {
+                        const nome = MODOS[anterior.modo === 'rotina' ? anterior.rotinaAtividade : anterior.modo] || anterior.modo;
+                        api.status('Diárias concluídas · voltando para ' + nome);
+                    } else {
+                        api.status('Diárias concluídas');
+                        api.pausar();
+                    }
                 } else {
                     api.status('Diárias · próxima: ' + DIARIAS_NOMES[proxima]);
                 }
                 return true;
+            },
+            diariasAgendaHoje() {
+                try { return (JSON.parse(storage.getItem(DIARIAS_AGENDA_KEY) || '{}') || {}).dia === diaBrasilia(); } catch (_) { return false; }
+            },
+            diariasAgendaEmCurso() {
+                try { return !!storage.getItem(DIARIAS_ANTES_KEY); } catch (_) { return false; }
+            },
+            diariasVoltando: () => diariasVoltando,
+            iniciarDiariasAgendadas(hora = '') {
+                if (modoBase() === 'diarias') return false;
+                const dia = diaBrasilia();
+                try {
+                    storage.setItem(DIARIAS_ANTES_KEY, JSON.stringify(config));
+                    storage.setItem(DIARIAS_AGENDA_KEY, JSON.stringify({ dia }));
+                    storage.setItem(DIARIAS_KEY, JSON.stringify({ dia, fase: 'pesca' }));
+                    storage.setItem(DIARIAS_RETOMAR_KEY, '1');
+                    storage.setItem(CHAVE, JSON.stringify(normalizarConfig({ ...config, modo: 'diarias' })));
+                } catch (_) { return false; }
+                const anterior = MODOS[config.modo === 'rotina' ? config.rotinaAtividade : config.modo] || config.modo;
+                api.log('Diárias agendadas' + (hora ? ' (' + hora + ')' : '') + ' · pausando ' + anterior + ' para rodar pesca, dungeon e pepitas');
+                return true;
+            },
+            restaurarDiariasAgendadas() {
+                let antes = null;
+                try { antes = JSON.parse(storage.getItem(DIARIAS_ANTES_KEY) || 'null'); } catch (_) {}
+                if (!antes || typeof antes !== 'object') return null;
+                try {
+                    storage.removeItem?.(DIARIAS_ANTES_KEY);
+                    storage.removeItem?.(DIARIAS_KEY);
+                    const restaurado = normalizarConfig({
+                        ...antes,
+                        diariasAgendaAtiva: config.diariasAgendaAtiva,
+                        diariasAgendaHora: config.diariasAgendaHora,
+                    });
+                    storage.setItem(CHAVE, JSON.stringify(restaurado));
+                    storage.setItem(DIARIAS_RETOMAR_KEY, '1');
+                    diariasVoltando = true;
+                    const nome = MODOS[restaurado.modo === 'rotina' ? restaurado.rotinaAtividade : restaurado.modo] || restaurado.modo;
+                    api.log('Diárias · rotina encerrada; voltando à função anterior (' + nome + ')');
+                    timer(() => { try { api.aoVoltarDiarias?.(); } catch (_) {} }, 700);
+                    return restaurado;
+                } catch (_) { return null; }
+            },
+            tickDiariasAgenda(agora = new Date()) {
+                if (!config.diariasAgendaAtiva || !HORA_RE.test(config.diariasAgendaHora || '')) return false;
+                if (modoBase() === 'diarias') return false;
+                if (api.diariasAgendaHoje()) return false;
+                if (!core?.cfg?.ligado) return false;
+                if (minutosBrasilia(agora) < minuto(config.diariasAgendaHora)) return false;
+                if (api.emEncontro() || core.bloqueado()) {
+                    api.status('Diárias agendadas · aguardando um ponto seguro');
+                    return false;
+                }
+                return api.iniciarDiariasAgendadas(config.diariasAgendaHora);
             },
             diariasReiniciar() {
                 if (modoBase() !== 'diarias') return false;
@@ -1957,6 +2024,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                 dg.fase = 'globais'; salvarDg();
                 pp.fase = 'mina'; pp.fimPesca = 0; salvarPp();
                 di = { dia: diaBrasilia(), fase: 'pesca' }; diPronto = ''; salvarDi();
+                if ('modo' in valor) { try { storage.removeItem?.(DIARIAS_ANTES_KEY); } catch (_) {} }
                 // O recarregamento descarta rotas e tarefas pendentes do modo anterior.
                 storage.setItem(CHAVE, JSON.stringify(proxima));
                 return proxima;
@@ -16643,6 +16711,10 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
           <label class="lin">Fora da janela <select id="arc-agenda-fora" class="arc-agenda-modo"></select></label>
           <p id="arc-agenda-resumo"></p>
           </div>
+          <div class="sec">Diárias automáticas (Brasília)</div>
+          <label><input type="checkbox" id="arc-diarias-agenda-ativa"> Rodar Diárias todo dia às <input type="time" id="arc-diarias-agenda-hora" style="width:100px"></label>
+          <p>No horário escolhido, o bot para a função atual, roda as Diárias (pesca → dungeon → pepitas) e depois volta sozinho à mesma função. Vale uma vez por dia; se já estiver em Diárias, não interrompe. Pode continuar na função atual: marque, defina a hora e clique em Aplicar modo e recarregar.</p>
+          <p id="arc-diarias-agenda-resumo"></p>
           <p id="arc-modo-instrucao">Trocar o modo pausa o bot e recarrega o jogo. Depois use LIGADO ou F8.</p>
           <button class="bt" id="arc-modo-aplicar">Aplicar modo e recarregar</button>
           <button class="bt" id="arc-modo-encerrar">Encerrar sessão e salvar relatório</button>
@@ -16787,6 +16859,8 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         $('arc-agenda-fim').value = cfg.agendaFim;
         $('arc-agenda-modo').value = cfg.agendaModo;
         $('arc-agenda-fora').value = cfg.agendaFora;
+        $('arc-diarias-agenda-ativa').checked = cfg.diariasAgendaAtiva === true;
+        $('arc-diarias-agenda-hora').value = cfg.diariasAgendaHora || '08:00';
         function preencherPontos(){
             const b=+$('arc-modo-build').value,sel=$('arc-farm-plano');
             sel.innerHTML='';
@@ -17157,6 +17231,11 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                 if (modo === 'chefesXP' && dim.ativo && (!(dim.horas >= 1 && dim.horas <= 15) || Math.abs(dim.horas * 2 - dim.unidades) > 1e-9)) {
                     throw new Error('Informe o tempo total diário de chefes entre 1 e 15 horas, em múltiplos de 30 min (ex.: 10 ou 10.5).');
                 }
+                const diariasAgendaAtiva = $('arc-diarias-agenda-ativa').checked;
+                const diariasAgendaHora = $('arc-diarias-agenda-hora').value;
+                if (diariasAgendaAtiva && !horaOk(diariasAgendaHora)) {
+                    throw new Error('Informe o horário das Diárias automáticas no formato HH:MM.');
+                }
                 let faixasNovas = null, bossNovos = null;
                 if (modo === 'chefesXP') {
                     faixasNovas = coletarFaixasChefe(dim.ativo);
@@ -17198,6 +17277,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                     agendaAtiva: $('arc-agenda-ativa').checked,
                     agendaInicio: $('arc-agenda-inicio').value, agendaFim: $('arc-agenda-fim').value,
                     agendaModo: $('arc-agenda-modo').value, agendaFora: $('arc-agenda-fora').value,
+                    diariasAgendaAtiva, diariasAgendaHora: diariasAgendaHora || cfg.diariasAgendaHora || '08:00',
                     builds: { ...cfg.builds, [$('arc-modo-escolha').value]: +$('arc-modo-build').value } });
                 runtime.encerrarAuditoria?.();
                 location.reload();
@@ -17229,6 +17309,12 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             $('arc-modo-alvo-atual').textContent = 'Alvo salvo: ' + (alvo ? 'Chefe de ' + alvo[1] : 'aguardando nível/mapa válido');
             $('arc-modo-diario').textContent = `Hoje em Brasília: ${runtime.chefesMapaHoje()}/${cfg.limiteMapa || '∞'} chefes de mapa · reset 00:00`;
             $('arc-agenda-resumo').textContent = 'Agenda: ' + runtime.resumoAgenda();
+            const resDiarias = $('arc-diarias-agenda-resumo');
+            if (resDiarias) resDiarias.textContent = cfg.diariasAgendaAtiva
+                ? (runtime.diariasAgendaHoje?.()
+                    ? 'Diárias automáticas: hoje já executada · próxima amanhã às ' + cfg.diariasAgendaHora
+                    : 'Diárias automáticas: agendada para ' + cfg.diariasAgendaHora + ' (Brasília).')
+                : '';
             $('arc-chefesxp-baixa-vida-resultado').textContent = textoEntradaBaixaVida(runtime.core.entradaBaixaVida?.());
         }
         // Mostra a escolha de função logo ao abrir o painel.
@@ -17283,6 +17369,12 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             };
             if (localStorage.getItem('arcCompletoAgendaRetomar') === '1') {
                 localStorage.removeItem('arcCompletoAgendaRetomar');
+                runtime.core.retomar?.();
+            }
+            // 3.43.161: Diárias agendadas recarregam a página para trocar de modo e voltar depois.
+            runtime.aoVoltarDiarias = () => { try { location.reload(); } catch (_) {} };
+            if (localStorage.getItem('arcDiariasAgendaRetomar') === '1') {
+                localStorage.removeItem('arcDiariasAgendaRetomar');
                 runtime.core.retomar?.();
             }
         }
@@ -17829,7 +17921,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     function iniciarDiarias(doc = document, runtime = globalThis.ARCCompletoRuntime) {
         if (!doc || !runtime) return null;
         const jogo = typeof unsafeWindow !== 'undefined' ? unsafeWindow : globalThis;
-        let tentativaEm = 0, ultimaFase = '', avisoVaraEm = 0, avisoFalhaEm = 0;
+        let tentativaEm = 0, ultimaFase = '', avisoVaraEm = 0, avisoFalhaEm = 0, agendandoDiarias = false;
         const texto = e => String(e?.innerText || e?.textContent || '').trim();
         const textoMini = () => texto(doc.querySelector('.rmp-mini')).replace(/^[\d,\s]+/, '');
         const naCidade = () => /^Praça/i.test(textoMini());
@@ -17910,10 +18002,17 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         }
         function tickDiarias() {
             try {
+                // 3.43.161: no horário escolhido, guarda a função atual e recarrega em Diárias.
+                if (!agendandoDiarias && runtime.tickDiariasAgenda?.()) {
+                    agendandoDiarias = true;
+                    runtime.status?.('Diárias agendadas · iniciando');
+                    location.reload();
+                    return;
+                }
                 if (runtime.modoBase?.() !== 'diarias' || !runtime.core?.cfg?.ligado) return;
                 const fase = runtime.diariasFase?.();
                 if (!fase) return;
-                if (fase === 'fim') { runtime.diariasReiniciar?.(); return; }
+                if (fase === 'fim') { if (runtime.diariasVoltando?.()) return; runtime.diariasReiniciar?.(); return; }
                 if (fase !== ultimaFase) { ultimaFase = fase; tentativaEm = 0; }
                 if (runtime.diariasPronta?.(fase)) return;
                 if (runtime.core.bloqueado?.()) return;

@@ -35,6 +35,12 @@
                 localStorage.removeItem('arcCompletoAgendaRetomar');
                 runtime.core.retomar?.();
             }
+            // 3.43.161: Diárias agendadas recarregam a página para trocar de modo e voltar depois.
+            runtime.aoVoltarDiarias = () => { try { location.reload(); } catch (_) {} };
+            if (localStorage.getItem('arcDiariasAgendaRetomar') === '1') {
+                localStorage.removeItem('arcDiariasAgendaRetomar');
+                runtime.core.retomar?.();
+            }
         }
         globalThis.ARCCompletoModos?.montar(document, runtime);
         api.integrarFarmPocoes(document, runtime);
@@ -579,7 +585,7 @@
     function iniciarDiarias(doc = document, runtime = globalThis.ARCCompletoRuntime) {
         if (!doc || !runtime) return null;
         const jogo = typeof unsafeWindow !== 'undefined' ? unsafeWindow : globalThis;
-        let tentativaEm = 0, ultimaFase = '', avisoVaraEm = 0, avisoFalhaEm = 0;
+        let tentativaEm = 0, ultimaFase = '', avisoVaraEm = 0, avisoFalhaEm = 0, agendandoDiarias = false;
         const texto = e => String(e?.innerText || e?.textContent || '').trim();
         const textoMini = () => texto(doc.querySelector('.rmp-mini')).replace(/^[\d,\s]+/, '');
         const naCidade = () => /^Praça/i.test(textoMini());
@@ -660,10 +666,17 @@
         }
         function tickDiarias() {
             try {
+                // 3.43.161: no horário escolhido, guarda a função atual e recarrega em Diárias.
+                if (!agendandoDiarias && runtime.tickDiariasAgenda?.()) {
+                    agendandoDiarias = true;
+                    runtime.status?.('Diárias agendadas · iniciando');
+                    location.reload();
+                    return;
+                }
                 if (runtime.modoBase?.() !== 'diarias' || !runtime.core?.cfg?.ligado) return;
                 const fase = runtime.diariasFase?.();
                 if (!fase) return;
-                if (fase === 'fim') { runtime.diariasReiniciar?.(); return; }
+                if (fase === 'fim') { if (runtime.diariasVoltando?.()) return; runtime.diariasReiniciar?.(); return; }
                 if (fase !== ultimaFase) { ultimaFase = fase; tentativaEm = 0; }
                 if (runtime.diariasPronta?.(fase)) return;
                 if (runtime.core.bloqueado?.()) return;

@@ -13,6 +13,8 @@ Na **3.43.136** o motor de Dungeon também inicia o ciclo no modo Diárias (ante
 
 A fase fica salva por personagem/dia de Brasília em `vtDiariasDiaV1`: um F5 no meio da rotina continua da fase atual; à meia-noite volta para a Pescaria. Se você ligar o bot de novo depois de a rotina do dia ter encerrado, ela recomeça pela Pescaria. As builds usadas em cada fase são as configuradas para Pescaria, Dungeon e Mineração (padrão Build 2). Para atualizar, recarregue `arc-hardening/vtbox.js` (3.43.135) em `chrome://extensions` e dê F5.
 
+**Diárias automáticas (3.43.161):** em **Modo → Diárias automáticas (Brasília)** marque a opção, escolha o horário e clique em **Aplicar modo e recarregar** — pode manter a função atual (ex.: Upar). No horário, o bot guarda a função/configuração atuais, para o que está fazendo, roda Diárias e, ao concluir, recarrega de volta na mesma função. Vale uma vez por dia de Brasília; se já estiver em Diárias, não interrompe. Quando as Diárias rodam agendadas, não ficam pausadas ao final: voltam para a função anterior. O modo Diárias manual continua pausando e avisando no ntfy ao terminar.
+
 ## Morvo / montarias · 3.43.134
 
 Com o bot ligado, a janela do **Morvo, o Mascarado** (aba Montarias, `#panelSkins` no modal da cidade) é fechada sozinha pelo X do slot, e o aviso “Escolha a sua montaria / Você precisa ter uma montaria” é cancelado em **Agora não**. Para atualizar, recarregue `arc-hardening/vtbox.js` (3.43.134) em `chrome://extensions` e dê F5.

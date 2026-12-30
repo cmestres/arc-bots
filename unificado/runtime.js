@@ -10,6 +10,9 @@
     const DG_KEY = 'arcChefesDungeonV1';
     const PP_KEY = 'arcPepitaFaseV1';
     const DIARIAS_KEY = 'arcDiariasDiaV1';
+    const DIARIAS_AGENDA_KEY = 'arcDiariasAgendaDiaV1';
+    const DIARIAS_ANTES_KEY = 'arcDiariasAgendaAntesV1';
+    const DIARIAS_RETOMAR_KEY = 'arcDiariasAgendaRetomar';
     const MODOS = { globais: 'Chefes globais', chefesXP: 'Chefes + Upar', chefesMineracao: 'Chefes + Mineração', chefesPesca: 'Chefes + Pescaria', chefesDungeon: 'Chefes + Dungeon', upar: 'Upar', evento: 'Evento', sobrevivencia: 'Sobrevivência', pocoes: 'Farmar poções', dungeon: 'Dungeon', mapa: 'Chefes de mapa', pesca: 'Pescaria', mineracao: 'Mineração', pepita: 'Minerar (pepita)', diarias: 'Diárias (pesca → dungeon → pepitas)', rotina: 'Rotina completa' };
     function diaBrasilia(data = new Date()) {
         const partes = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(data);
@@ -304,6 +307,9 @@
                 ? valor.chefesDinamicoDistribuicao : 'padrao',
             agendaModo: Object.hasOwn(MODOS, valor.agendaModo) && !['rotina', 'pocoes', 'sobrevivencia'].includes(valor.agendaModo) ? valor.agendaModo : 'globais',
             agendaFora: Object.hasOwn(MODOS, valor.agendaFora) && !['rotina', 'pocoes', 'sobrevivencia'].includes(valor.agendaFora) ? valor.agendaFora : 'upar',
+            // 3.43.161: horário diário para rodar Diárias e voltar à função anterior.
+            diariasAgendaAtiva: valor.diariasAgendaAtiva === true,
+            diariasAgendaHora: HORA_RE.test(valor.diariasAgendaHora || '') ? valor.diariasAgendaHora : '08:00',
             builds: Object.fromEntries(Object.keys(MODOS).map(modo => {
                 const padrao = ['dungeon', 'pesca', 'mineracao', 'pepita', 'diarias'].includes(modo) ? 2 : 1;
                 const escolhida = Math.trunc(Number(valor.builds?.[modo]) || padrao);
@@ -358,7 +364,7 @@
             if (salvoDi.dia === di.dia && ['pesca', 'dungeon', 'pepita', 'fim'].includes(salvoDi.fase)) di = { dia: di.dia, fase: salvoDi.fase };
         } catch (_) {}
         const salvarDi = () => { try { storage.setItem(DIARIAS_KEY, JSON.stringify(di)); } catch (_) {} };
-        let diPronto = '';
+        let diPronto = '', diariasVoltando = false;
         const DIARIAS_FASES = ['pesca', 'dungeon', 'pepita'];
         const DIARIAS_NOMES = { pesca: 'Pescaria', dungeon: 'Dungeon', pepita: 'Pepitas' };
         function sincronizarDi() {
@@ -445,12 +451,73 @@
                 if (proxima === 'fim') {
                     const detalhe = 'Pescaria, Dungeon e pepitas do dia concluídas.' + (limpo ? '\n' + limpo : '');
                     try { core?.notificar?.('ARC: rotina diária encerrada', detalhe, 'white_check_mark', 4); } catch (_) {}
-                    api.status('Diárias concluídas');
-                    api.pausar();
+                    try { storage.setItem(DIARIAS_AGENDA_KEY, JSON.stringify({ dia: diaBrasilia() })); } catch (_) {}
+                    const anterior = api.restaurarDiariasAgendadas();
+                    if (anterior) {
+                        const nome = MODOS[anterior.modo === 'rotina' ? anterior.rotinaAtividade : anterior.modo] || anterior.modo;
+                        api.status('Diárias concluídas · voltando para ' + nome);
+                    } else {
+                        api.status('Diárias concluídas');
+                        api.pausar();
+                    }
                 } else {
                     api.status('Diárias · próxima: ' + DIARIAS_NOMES[proxima]);
                 }
                 return true;
+            },
+            diariasAgendaHoje() {
+                try { return (JSON.parse(storage.getItem(DIARIAS_AGENDA_KEY) || '{}') || {}).dia === diaBrasilia(); } catch (_) { return false; }
+            },
+            diariasAgendaEmCurso() {
+                try { return !!storage.getItem(DIARIAS_ANTES_KEY); } catch (_) { return false; }
+            },
+            diariasVoltando: () => diariasVoltando,
+            iniciarDiariasAgendadas(hora = '') {
+                if (modoBase() === 'diarias') return false;
+                const dia = diaBrasilia();
+                try {
+                    storage.setItem(DIARIAS_ANTES_KEY, JSON.stringify(config));
+                    storage.setItem(DIARIAS_AGENDA_KEY, JSON.stringify({ dia }));
+                    storage.setItem(DIARIAS_KEY, JSON.stringify({ dia, fase: 'pesca' }));
+                    storage.setItem(DIARIAS_RETOMAR_KEY, '1');
+                    storage.setItem(CHAVE, JSON.stringify(normalizarConfig({ ...config, modo: 'diarias' })));
+                } catch (_) { return false; }
+                const anterior = MODOS[config.modo === 'rotina' ? config.rotinaAtividade : config.modo] || config.modo;
+                api.log('Diárias agendadas' + (hora ? ' (' + hora + ')' : '') + ' · pausando ' + anterior + ' para rodar pesca, dungeon e pepitas');
+                return true;
+            },
+            restaurarDiariasAgendadas() {
+                let antes = null;
+                try { antes = JSON.parse(storage.getItem(DIARIAS_ANTES_KEY) || 'null'); } catch (_) {}
+                if (!antes || typeof antes !== 'object') return null;
+                try {
+                    storage.removeItem?.(DIARIAS_ANTES_KEY);
+                    storage.removeItem?.(DIARIAS_KEY);
+                    const restaurado = normalizarConfig({
+                        ...antes,
+                        diariasAgendaAtiva: config.diariasAgendaAtiva,
+                        diariasAgendaHora: config.diariasAgendaHora,
+                    });
+                    storage.setItem(CHAVE, JSON.stringify(restaurado));
+                    storage.setItem(DIARIAS_RETOMAR_KEY, '1');
+                    diariasVoltando = true;
+                    const nome = MODOS[restaurado.modo === 'rotina' ? restaurado.rotinaAtividade : restaurado.modo] || restaurado.modo;
+                    api.log('Diárias · rotina encerrada; voltando à função anterior (' + nome + ')');
+                    timer(() => { try { api.aoVoltarDiarias?.(); } catch (_) {} }, 700);
+                    return restaurado;
+                } catch (_) { return null; }
+            },
+            tickDiariasAgenda(agora = new Date()) {
+                if (!config.diariasAgendaAtiva || !HORA_RE.test(config.diariasAgendaHora || '')) return false;
+                if (modoBase() === 'diarias') return false;
+                if (api.diariasAgendaHoje()) return false;
+                if (!core?.cfg?.ligado) return false;
+                if (minutosBrasilia(agora) < minuto(config.diariasAgendaHora)) return false;
+                if (api.emEncontro() || core.bloqueado()) {
+                    api.status('Diárias agendadas · aguardando um ponto seguro');
+                    return false;
+                }
+                return api.iniciarDiariasAgendadas(config.diariasAgendaHora);
             },
             diariasReiniciar() {
                 if (modoBase() !== 'diarias') return false;
@@ -538,6 +605,7 @@
                 dg.fase = 'globais'; salvarDg();
                 pp.fase = 'mina'; pp.fimPesca = 0; salvarPp();
                 di = { dia: diaBrasilia(), fase: 'pesca' }; diPronto = ''; salvarDi();
+                if ('modo' in valor) { try { storage.removeItem?.(DIARIAS_ANTES_KEY); } catch (_) {} }
                 // O recarregamento descarta rotas e tarefas pendentes do modo anterior.
                 storage.setItem(CHAVE, JSON.stringify(proxima));
                 return proxima;

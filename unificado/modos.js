@@ -319,6 +319,10 @@
           <label class="lin">Fora da janela <select id="arc-agenda-fora" class="arc-agenda-modo"></select></label>
           <p id="arc-agenda-resumo"></p>
           </div>
+          <div class="sec">Diárias automáticas (Brasília)</div>
+          <label><input type="checkbox" id="arc-diarias-agenda-ativa"> Rodar Diárias todo dia às <input type="time" id="arc-diarias-agenda-hora" style="width:100px"></label>
+          <p>No horário escolhido, o bot para a função atual, roda as Diárias (pesca → dungeon → pepitas) e depois volta sozinho à mesma função. Vale uma vez por dia; se já estiver em Diárias, não interrompe. Pode continuar na função atual: marque, defina a hora e clique em Aplicar modo e recarregar.</p>
+          <p id="arc-diarias-agenda-resumo"></p>
           <p id="arc-modo-instrucao">Trocar o modo pausa o bot e recarrega o jogo. Depois use LIGADO ou F8.</p>
           <button class="bt" id="arc-modo-aplicar">Aplicar modo e recarregar</button>
           <button class="bt" id="arc-modo-encerrar">Encerrar sessão e salvar relatório</button>
@@ -463,6 +467,8 @@
         $('arc-agenda-fim').value = cfg.agendaFim;
         $('arc-agenda-modo').value = cfg.agendaModo;
         $('arc-agenda-fora').value = cfg.agendaFora;
+        $('arc-diarias-agenda-ativa').checked = cfg.diariasAgendaAtiva === true;
+        $('arc-diarias-agenda-hora').value = cfg.diariasAgendaHora || '08:00';
         function preencherPontos(){
             const b=+$('arc-modo-build').value,sel=$('arc-farm-plano');
             sel.innerHTML='';
@@ -833,6 +839,11 @@
                 if (modo === 'chefesXP' && dim.ativo && (!(dim.horas >= 1 && dim.horas <= 15) || Math.abs(dim.horas * 2 - dim.unidades) > 1e-9)) {
                     throw new Error('Informe o tempo total diário de chefes entre 1 e 15 horas, em múltiplos de 30 min (ex.: 10 ou 10.5).');
                 }
+                const diariasAgendaAtiva = $('arc-diarias-agenda-ativa').checked;
+                const diariasAgendaHora = $('arc-diarias-agenda-hora').value;
+                if (diariasAgendaAtiva && !horaOk(diariasAgendaHora)) {
+                    throw new Error('Informe o horário das Diárias automáticas no formato HH:MM.');
+                }
                 let faixasNovas = null, bossNovos = null;
                 if (modo === 'chefesXP') {
                     faixasNovas = coletarFaixasChefe(dim.ativo);
@@ -874,6 +885,7 @@
                     agendaAtiva: $('arc-agenda-ativa').checked,
                     agendaInicio: $('arc-agenda-inicio').value, agendaFim: $('arc-agenda-fim').value,
                     agendaModo: $('arc-agenda-modo').value, agendaFora: $('arc-agenda-fora').value,
+                    diariasAgendaAtiva, diariasAgendaHora: diariasAgendaHora || cfg.diariasAgendaHora || '08:00',
                     builds: { ...cfg.builds, [$('arc-modo-escolha').value]: +$('arc-modo-build').value } });
                 runtime.encerrarAuditoria?.();
                 location.reload();
@@ -905,6 +917,12 @@
             $('arc-modo-alvo-atual').textContent = 'Alvo salvo: ' + (alvo ? 'Chefe de ' + alvo[1] : 'aguardando nível/mapa válido');
             $('arc-modo-diario').textContent = `Hoje em Brasília: ${runtime.chefesMapaHoje()}/${cfg.limiteMapa || '∞'} chefes de mapa · reset 00:00`;
             $('arc-agenda-resumo').textContent = 'Agenda: ' + runtime.resumoAgenda();
+            const resDiarias = $('arc-diarias-agenda-resumo');
+            if (resDiarias) resDiarias.textContent = cfg.diariasAgendaAtiva
+                ? (runtime.diariasAgendaHoje?.()
+                    ? 'Diárias automáticas: hoje já executada · próxima amanhã às ' + cfg.diariasAgendaHora
+                    : 'Diárias automáticas: agendada para ' + cfg.diariasAgendaHora + ' (Brasília).')
+                : '';
             $('arc-chefesxp-baixa-vida-resultado').textContent = textoEntradaBaixaVida(runtime.core.entradaBaixaVida?.());
         }
         // Mostra a escolha de função logo ao abrir o painel.
