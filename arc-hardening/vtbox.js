@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.43.158
+// @version      3.43.159
 // @updateURL    https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @downloadURL  https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
@@ -130,7 +130,7 @@
     };
   }
   if (typeof GM_info === 'undefined') {
-    window.GM_info = { script: { name: 'vtbox', version: '3.43.158' }, scriptHandler: 'extension' };
+    window.GM_info = { script: { name: 'vtbox', version: '3.43.159' }, scriptHandler: 'extension' };
   }
   if (typeof unsafeWindow === 'undefined') {
     window.unsafeWindow = window;
@@ -4327,7 +4327,11 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         const okClique = await VTAHK.clique(inp); await espera(120);
         const okTipo = okClique === false ? false : await VTAHK.digitar(String(v));
         await espera(100);
-        return okTipo !== false;
+        // 3.43.159: se o clique físico não pegou o campo, garante o valor pelo DOM.
+        if (String(inp.value || '') !== String(v)) {
+            try { inp.focus(); inp.value = String(v); inp.dispatchEvent(new Event('input', { bubbles: true })); } catch (_) {}
+        }
+        return okTipo !== false || String(inp.value || '') === String(v);
     };
     async function abrirServico(svc) {
         // 3.43.158: VIP abre o NPC pelo atalho V em qualquer mapa (Valtor, Ferreiro, etc.);
@@ -4457,8 +4461,10 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                 const ouroBt = () => f.querySelector('[data-mcur="gold"]');
                 clicar(ouroBt());
                 let ouroOk = false;
-                for (let i = 0; i < 12; i++) {
+                for (let i = 0; i < 16; i++) {
                     await espera(250);
+                    // 3.43.159: se o clique físico não marcou Ouro, tenta o clique DOM do botão.
+                    if (i === 4 && !ouroBt()?.classList.contains('is-on')) { try { ouroBt()?.click(); } catch (_) {} }
                     if (ouroBt()?.classList.contains('is-on') && (i >= 3 || txtV(f.querySelector('.rmk-media')) !== mediaAntes)) { ouroOk = true; break; }
                 }
                 if (!ouroOk) { evento(`Valtor: não confirmei a moeda Ouro para ${it.nome}; pulei`); pulados.add(el.dataset.pbid); return false; }
@@ -17418,7 +17424,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.43.158';
+    const VERSAO = '3.43.159';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',

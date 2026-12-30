@@ -2001,7 +2001,11 @@
         const okClique = await VTAHK.clique(inp); await espera(120);
         const okTipo = okClique === false ? false : await VTAHK.digitar(String(v));
         await espera(100);
-        return okTipo !== false;
+        // 3.43.159: se o clique físico não pegou o campo, garante o valor pelo DOM.
+        if (String(inp.value || '') !== String(v)) {
+            try { inp.focus(); inp.value = String(v); inp.dispatchEvent(new Event('input', { bubbles: true })); } catch (_) {}
+        }
+        return okTipo !== false || String(inp.value || '') === String(v);
     };
     async function abrirServico(svc) {
         // 3.43.158: VIP abre o NPC pelo atalho V em qualquer mapa (Valtor, Ferreiro, etc.);
@@ -2131,8 +2135,10 @@
                 const ouroBt = () => f.querySelector('[data-mcur="gold"]');
                 clicar(ouroBt());
                 let ouroOk = false;
-                for (let i = 0; i < 12; i++) {
+                for (let i = 0; i < 16; i++) {
                     await espera(250);
+                    // 3.43.159: se o clique físico não marcou Ouro, tenta o clique DOM do botão.
+                    if (i === 4 && !ouroBt()?.classList.contains('is-on')) { try { ouroBt()?.click(); } catch (_) {} }
                     if (ouroBt()?.classList.contains('is-on') && (i >= 3 || txtV(f.querySelector('.rmk-media')) !== mediaAntes)) { ouroOk = true; break; }
                 }
                 if (!ouroOk) { evento(`Valtor: não confirmei a moeda Ouro para ${it.nome}; pulei`); pulados.add(el.dataset.pbid); return false; }
