@@ -510,6 +510,18 @@
         };
         const botoes = (r=doc) => [...r.querySelectorAll('button,[role="button"],.rtp-it')].filter(e=>!e.closest('#arcbot') && vis(e));
         const botao = (re,r) => botoes(r).find(e=>[texto(e),e.title,e.getAttribute('aria-label')].some(t=>re.test(norm(t))));
+        // 3.43.168: o Menu de Funções mantém o texto da busca ao fechar. Se ficava "Prof" (ou
+        // "Hab"), a opção Servidor ficava escondida e a troca de servidor falhava para sempre.
+        function limparBuscaMenu(){
+            try{
+                const m=doc.getElementById('rtpMenu'), b=m?.querySelector('.rml-busca input');
+                if(!b || !b.value)return false;
+                const setter=Object.getOwnPropertyDescriptor(doc.defaultView.HTMLInputElement.prototype,'value')?.set;
+                if(setter)setter.call(b,'');else b.value='';
+                b.dispatchEvent(new Event('input',{bubbles:true}));
+                return true;
+            }catch(_){return false;}
+        }
         let abertura='aguardando Profissões',abriuEm=-Infinity,grumbarEm=-Infinity,vistas=null;
         function painel(){
             const atual=doc.querySelector('#profBox');
@@ -651,6 +663,7 @@
             troca=null;
         }
         function trocarServidor(permitir=()=>true){
+            if(limparBuscaMenu())return 'aguardando';
             const api=jogo?.ARC_SERVIDORES;
             const srv=api?.atual?.();
             const atual=/^\d+$/.test(String(srv))?Number(srv):NaN;
@@ -729,6 +742,7 @@
             // 3.43.104: abre Grumbar pela interface física (Menu → Serviços → Grumbar), usando a
             // busca quando o item está fora da tela no menu novo. É ele quem vende a picareta.
             grumbar(){
+                if(limparBuscaMenu()){grumbarEm=agora();return 'abrindo';}
                 const pb=doc.getElementById('profBox');
                 if(vis(pb)){
                     const comprar=[...pb.querySelectorAll('button')].find(b=>vis(b)&&/^Comprar picareta$/i.test(texto(b)));
@@ -767,7 +781,7 @@
                 return false;
             },
             abrir(){
-                if(painel()){abertura='painel Profissões aberto; aguardando dados';return;}
+                if(painel()){limparBuscaMenu();abertura='painel Profissões aberto; aguardando dados';return;}
                 if(agora()-abriuEm<900)return;
                 const menuAberto=vis(doc.querySelector('#rtpMenu'));
                 // 3.43.104: só clica em Profissões se o botão estiver de fato dentro da tela.

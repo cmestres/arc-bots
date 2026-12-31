@@ -2,6 +2,11 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.168
+
+- **Troca de servidor nas Pepitas:** o Menu de Funções guardava o filtro “Prof” (ou “Hab”) depois de abrir Profissões/Builds. Ao abrir Servidor, a opção ficava escondida e o bot registrava “troca indisponível” repetidamente, chegando a ficar 15 min sem atividade. Agora a busca do menu é limpa antes de abrir Servidor, ao abrir Profissões e ao concluir a troca de build.
+- **Para atualizar:** recarregue `arc-hardening/vtbox.js` (3.43.168) no Chrome e dê F5 no jogo. Sem mudanças em builds, atributos, pontos ou tiers.
+
 ## vtbox.js 3.43.167
 
 - **Pepitas — contagem correta:** nas Minas o HUD de ouro (`.rhb-ouro`) fica oculto e congelado; o bot lia esse valor antigo, não detectava o prêmio e ficava em “pepitas hoje 0/10”. Agora usa o saldo vivo do `ArcChar` (com o HUD só como fallback), registra as pepitas na hora e consegue atingir as 10 do dia para encerrar as Diárias.

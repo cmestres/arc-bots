@@ -3274,6 +3274,14 @@
             if (!alvo || alvo.disabled) { status(`Build ${numero} indisponível; confira VIP/configuração`); return false; }
             if (alvo.classList.contains('is-on')) {
                 buildAtual = numero;
+                try {
+                    const busca = document.getElementById('rtpMenu')?.querySelector('.rml-busca input');
+                    if (busca && busca.value) {
+                        const setter = Object.getOwnPropertyDescriptor(busca.ownerDocument.defaultView.HTMLInputElement.prototype, 'value')?.set;
+                        if (setter) setter.call(busca, ''); else busca.value = '';
+                        busca.dispatchEvent(new Event('input', { bubbles: true }));
+                    }
+                } catch (_) {}
                 const x = document.querySelector('.rhb-x'); if (x && visivel(x)) clicar(x);
                 return true;
             }
