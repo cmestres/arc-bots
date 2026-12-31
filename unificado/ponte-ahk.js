@@ -408,6 +408,16 @@
       if (!Number.isFinite(sx) || !Number.isFinite(sy) || sx < 1 || sy < 1 || sx > (win.innerWidth || r.right) - 1 || sy > (win.innerHeight || r.bottom) - 1)
         return false;
       const ptop = pontoNoTopo(win, sx, sy);
+      // 3.43.174: a HUD do jogo (poções, skills) fica no documento de cima, sobre o iframe.
+      // Se o alvo projetado estiver coberto por ela, devolve false para o chamador escolher
+      // outro ponto visível; antes o clique físico caía na HUD e o herói não andava.
+      try {
+        const fe = win.frameElement;
+        if (fe && W?.document?.elementFromPoint) {
+          const hit = W.document.elementFromPoint(ptop.x, ptop.y);
+          if (hit && hit !== fe && !(hit.closest && hit.closest('#vtbox, #arcbot, #vtLatBox'))) return false;
+        }
+      } catch (_) {}
       liberarPonto(ptop);
       const p = paraTela(ptop);
       if (!Number.isFinite(p.x) || !Number.isFinite(p.y) || Math.abs(p.x) > 32000 || Math.abs(p.y) > 32000)

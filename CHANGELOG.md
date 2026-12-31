@@ -2,6 +2,12 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.174
+
+- **Pescaria — clique de caminhada não cai mais na HUD:** quando o pesqueiro estava fora da câmera, o ponto de aproximação podia ficar embaixo dos botões de poção; o clique ia para a HUD e o herói ficava parado. Agora a ponte detecta HUD sobre o iframe e a Pescaria escolhe um ponto visível livre, mirando no pé do píer (terra) até o pesqueiro entrar na câmera.
+- **AHK/clique no mundo:** `VTAHK.cliqueMundo` devolve `false` quando o alvo projetado está coberto pela HUD do jogo, permitindo ao chamador tentar outro ponto em vez de gastar o clique na HUD.
+- **Para atualizar:** recarregue `arc-hardening/vtbox.js` (3.43.174) no Chrome e dê F5 no jogo. Sem mudanças em builds, atributos, pontos ou tiers.
+
 ## vtbox.js 3.43.173
 
 - **DG em Grupo agendada nos modos de chefes:** nova opção acima de Diárias automáticas, com horário e quantidade de DGs completas. No horário, o bot guarda o modo atual (ex.: Chefes globais/Chefes + Upar), roda o modo DG em Grupo usando líder, nomes, tamanho e build já salvos no painel DG em Grupo, e volta ao modo anterior ao terminar.

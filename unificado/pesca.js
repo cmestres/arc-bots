@@ -308,15 +308,38 @@
                                 .filter(c => c.getClientRects().length)
                                 .sort((a, b) => b.clientWidth * b.clientHeight - a.clientWidth * a.clientHeight)[0];
                             const r = cv?.getBoundingClientRect?.();
+                            const fr = win.frameElement?.getBoundingClientRect?.();
                             if (cam && r && cam.zoom > 0) {
                                 const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
-                                const tx = q[0] / ks, ty = q[1] / ks;
-                                const mx = Math.min(120, r.width * 0.12), my = Math.min(120, r.height * 0.18);
-                                const sx = Math.max(r.left + mx, Math.min(r.right - mx, cx + (tx - cam.x) * cam.zoom));
-                                const sy = Math.max(r.top + my, Math.min(r.bottom - my, cy + (ty - cam.y) * cam.zoom));
-                                const ix = cam.x + (sx - cx) / cam.zoom;
-                                const iy = cam.y + (sy - cy) / cam.zoom;
-                                VTAHK.cliqueMundo(win, ix * ks, iy * ks);
+                                // 3.43.174: mira no pé do píer (terra) e procura um ponto visível que
+                                // não esteja coberto pela HUD do jogo. O ponto antigo, colado na borda,
+                                // caía embaixo dos botões de poção: o clique ia para a HUD e o herói
+                                // ficava parado no mesmo lugar (VM02 no Píer do Rochedo).
+                                const nav = Array.isArray(alvo.pe) && alvo.pe.length === 2 ? alvo.pe : q;
+                                const tx = nav[0] / ks, ty = nav[1] / ks;
+                                const vx = (tx - cam.x) * cam.zoom, vy = (ty - cam.y) * cam.zoom;
+                                const maxdx = Math.max(0, Math.min(cx - r.left, r.right - cx) - 24);
+                                const maxdy = Math.max(0, Math.min(cy - r.top, r.bottom - cy) - 24);
+                                const livre = (sx, sy) => {
+                                    try {
+                                        if (!fr || !doc.elementFromPoint) return true;
+                                        const iw = win.innerWidth || fr.width, ih = win.innerHeight || fr.height;
+                                        const topx = fr.left + sx * (fr.width / iw), topy = fr.top + sy * (fr.height / ih);
+                                        const hit = doc.elementFromPoint(topx, topy);
+                                        if (!hit) return true;
+                                        if (hit === win.frameElement || hit.closest?.('#vtCampo')) return true;
+                                        return !!(hit.closest && hit.closest('#vtbox, #arcbot, #vtLatBox'));
+                                    } catch (_) { return true; }
+                                };
+                                for (const fator of [0.9, 0.75, 0.6, 0.45, 0.3, 0.15]) {
+                                    const sx = cx + Math.max(-maxdx, Math.min(maxdx, vx)) * fator;
+                                    const sy = cy + Math.max(-maxdy, Math.min(maxdy, vy)) * fator;
+                                    if (!livre(sx, sy)) continue;
+                                    const ix = cam.x + (sx - cx) / cam.zoom;
+                                    const iy = cam.y + (sy - cy) / cam.zoom;
+                                    VTAHK.cliqueMundo(win, ix * ks, iy * ks);
+                                    break;
+                                }
                             }
                         } catch (_) {}
                     }
