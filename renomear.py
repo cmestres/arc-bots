@@ -25,6 +25,7 @@ SUBS = [
     ("arcChefesDungeonV1", "vtDungeonV1"),
     ("arcPepitaFaseV1", "vtPepitaFaseV1"),
     ("arcDiariasDiaV1", "vtDiariasDiaV1"),
+    ("arcMineracaoContagemV1", "vtMineracaoContagemV1"),
     ("arcUpCfg", "vtUpCfg"),
     ("arcbot", "vtbox"),
     ("arcBot", "vtBox"),

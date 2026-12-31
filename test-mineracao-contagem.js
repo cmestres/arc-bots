@@ -1,0 +1,14 @@
+const assert=require('node:assert/strict');
+const {lerContagemMinas,contarMinas}=require('./unificado/mineracao');
+const banco=new Map();
+globalThis.localStorage={getItem:k=>banco.has(k)?banco.get(k):null,setItem:(k,v)=>banco.set(k,String(v)),removeItem:k=>banco.delete(k)};
+const rt={diaBrasilia:()=>'2026-12-31'};
+assert.deepEqual(lerContagemMinas(rt),{dia:'2026-12-31',lotes:0,tentativas:0});
+contarMinas(rt,'tentativas');contarMinas(rt,'tentativas');contarMinas(rt,'lotes');
+assert.deepEqual(lerContagemMinas(rt),{dia:'2026-12-31',lotes:1,tentativas:2});
+assert.deepEqual(lerContagemMinas(rt),{dia:'2026-12-31',lotes:1,tentativas:2});
+const rt2={diaBrasilia:()=>'2027-01-01'};
+assert.deepEqual(lerContagemMinas(rt2),{dia:'2027-01-01',lotes:0,tentativas:0});
+contarMinas(rt2,'lotes');assert.deepEqual(lerContagemMinas(rt2),{dia:'2027-01-01',lotes:1,tentativas:0});
+delete globalThis.localStorage;
+console.log('OK: contagem diária de mineração persiste e zera na virada do dia');

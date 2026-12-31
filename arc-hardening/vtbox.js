@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.43.175
+// @version      3.43.176
 // @updateURL    https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @downloadURL  https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
@@ -130,7 +130,7 @@
     };
   }
   if (typeof GM_info === 'undefined') {
-    window.GM_info = { script: { name: 'vtbox', version: '3.43.175' }, scriptHandler: 'extension' };
+    window.GM_info = { script: { name: 'vtbox', version: '3.43.176' }, scriptHandler: 'extension' };
   }
   if (typeof unsafeWindow === 'undefined') {
     window.unsafeWindow = window;
@@ -15377,6 +15377,23 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     const OSRIC_HD2D=[411,265];
     // Minerar (pepita): ponto de espera na entrada da mina, entre o Osric e o Ferro do salão inicial.
     const ENTRADA_PEPITA=[24,22];
+    // 3.43.176: contagem diária persistente (lotes com XP e tentativas), por perfil do navegador.
+    const CONTAGEM_KEY='vtMineracaoContagemV1';
+    function diaContagem(runtime=null){
+        try{return runtime?.diaBrasilia?runtime.diaBrasilia():new Date().toLocaleDateString('sv-SE',{timeZone:'America/Sao_Paulo'});}catch(_){return 'sem-dia';}
+    }
+    function lerContagemMinas(runtime=null){
+        const dia=diaContagem(runtime);const st=globalThis.localStorage||null;let x=null;
+        try{x=st?JSON.parse(st.getItem(CONTAGEM_KEY)||'null'):null;}catch(_){}
+        if(x&&x.dia===dia)return{dia,lotes:Math.max(0,Math.trunc(+x.lotes||0)),tentativas:Math.max(0,Math.trunc(+x.tentativas||0))};
+        return{dia,lotes:0,tentativas:0};
+    }
+    function contarMinas(runtime,campo,n=1){
+        const c=lerContagemMinas(runtime);if(!['lotes','tentativas'].includes(campo))return c;
+        c[campo]=Math.max(0,Math.trunc(Number(c[campo])||0)+Math.max(0,Math.trunc(Number(n)||0)));
+        try{if(globalThis.localStorage)globalThis.localStorage.setItem(CONTAGEM_KEY,JSON.stringify(c));}catch(_){}
+        return c;
+    }
     const distancia=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
     // Corredores e salões adicionais percorridos na gravação com Mineração
     // Nv 7. Os vértices delimitam a cobertura, sem impor a ordem da caminhada.
@@ -16724,7 +16741,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                     viuBarra=false;
                     // A pepita do chão rende ouro, não XP: não conta como tentativa sem XP.
                     if(alvo.pepita){semCeder++;runtime.log('Mineração · pepita de ouro no chão minerada.');}
-                    alvo=null;lote++;
+                    alvo=null;lote++;contarMinas(runtime,'tentativas');
                 }
                 if(s.el){
                     if(ui.prepararPainel?.(s.el)===false){dizer('abrindo Mineração → Início');espera=t+600;return;}
@@ -16754,7 +16771,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                     if(anterior && lote){
                         ritmo.medir(anterior,d,lote,t);
                         const ok=ganho(anterior,d);
-                        if(ok){total++;falhas=0;recuperouXP=false;esperasSemXP=0;}
+                        if(ok){total++;contarMinas(runtime,'lotes');falhas=0;recuperouXP=false;esperasSemXP=0;}
                         // Tentativas que o jogo recusou ("não está cedendo") não indicam campo esgotado.
                         else falhas+=Math.max(0,lote-semCeder);
                         runtime.log('Mineração · '+lote+' tentativa(s)'+(semCeder?' ('+semCeder+' sem ceder)':'')+' · '+(ok?'ganho de XP confirmado':'sem ganho de XP')+' · XP '+d.xp+ritmo.resumo(d,0));
@@ -16899,7 +16916,9 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         function cancelarTroca(){
             if(trocando){ui.cancelarTroca?.();trocando=false;fimDesde=null;}
         }
-        return {tick,parar,cancelarTroca,emReparo:()=>!!(buscando || pendente),ocupado:()=>!!(trocando || buscando || pendente || alvo),resumo:()=>estado+' · '+total+(total===1?' lote com XP':' lotes com XP')+(limitePepitas&&contador?' · pepitas hoje '+contador.estado().n+'/'+limitePepitas:pepitas?' · '+pepitas+(pepitas===1?' pepita':' pepitas'):'')+(nivelRota?' · minérios até Nv '+nivelRota:'')+(anterior?ritmo.resumo(anterior,lote):'')};
+        return {tick,parar,cancelarTroca,emReparo:()=>!!(buscando || pendente),ocupado:()=>!!(trocando || buscando || pendente || alvo),
+            contagemHoje:()=>lerContagemMinas(runtime),
+            resumo:()=>{const c=lerContagemMinas(runtime);return estado+' · '+total+(total===1?' lote com XP':' lotes com XP')+(limitePepitas&&contador?' · pepitas hoje '+contador.estado().n+'/'+limitePepitas:pepitas?' · '+pepitas+(pepitas===1?' pepita':' pepitas'):'')+(nivelRota?' · minérios até Nv '+nivelRota:'')+' · hoje '+c.lotes+(c.lotes===1?' lote':' lotes')+' · '+c.tentativas+(c.tentativas===1?' tentativa':' tentativas')+(anterior?ritmo.resumo(anterior,lote):'');}};
     }
     function criarEsperaChefes(runtime,ui,agora=Date.now,radar=null){
         const TEMPO_CONTROLE=3000;
@@ -17038,7 +17057,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         }});
         setInterval(motor.tick,210);setInterval(misto.tick,210);setInterval(pepita.tick,210);
     }
-    return {criarContadorPepitas,VALORES_PEPITA,valoresPepita,LIMITE_PEPITAS,varredura,naRegiao,setorBusca,passoBusca,nasMinas,lerImagem,motivoPausa,estimador,criarOportunista,criarEsperaChefes,lerAgendaChefes,planejarAgenda,lerRotulos,escolherRara,criar,iniciar,ficha,ganho,escolher,ferro,gemas,interfaceJogo};
+    return {lerContagemMinas,contarMinas,criarContadorPepitas,VALORES_PEPITA,valoresPepita,LIMITE_PEPITAS,varredura,naRegiao,setorBusca,passoBusca,nasMinas,lerImagem,motivoPausa,estimador,criarOportunista,criarEsperaChefes,lerAgendaChefes,planejarAgenda,lerRotulos,escolherRara,criar,iniciar,ficha,ganho,escolher,ferro,gemas,interfaceJogo};
 });
 
 (function(factory){
@@ -18372,7 +18391,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.43.175';
+    const VERSAO = '3.43.176';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',
