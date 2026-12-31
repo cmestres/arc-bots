@@ -15734,14 +15734,28 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                 troca={origem:atual,desde:agora()};
             }
             if(!troca.abriu){
-                // 3.44.2: abre Servidor por clique fisico (Menu -> Servidor), sem ARC_SERVIDORES.abrir().
-                const srvBtn=[...doc.querySelectorAll('.rtp-servidor')].find(b=>vis(b));
-                if(srvBtn){troca.abriu=true;VTAHK.clique(srvBtn);return 'aguardando';}
-                if(!troca.menu){
-                    const menu=doc.querySelector('button.rtp-menu');
-                    if(vis(menu)){troca.menu=true;VTAHK.clique(menu);}
+                if(vis(doc.querySelector('.srv-win'))){
+                    troca.abriu=true;
+                }else{
+                    // 3.44.2: tenta primeiro abrir Servidor por clique fisico (Menu -> Servidor).
+                    const srvBtn=[...doc.querySelectorAll('.rtp-servidor')].find(b=>vis(b));
+                    if(srvBtn){
+                        if(!troca.clicouSrv){troca.clicouSrv=true;VTAHK.clique(srvBtn);}
+                        return 'aguardando';
+                    }
+                    // 3.43.169: se o menu em grade esconder Servidor (ou o clique fisico falhar),
+                    // usa a abertura oficial do jogo como fallback; o resto continua fisico.
+                    if(!troca.api && agora()-troca.desde>=2500 && typeof api.abrir==='function'){
+                        troca.api=true;
+                        try{api.abrir();}catch(_){}
+                        return 'aguardando';
+                    }
+                    if(!troca.menu){
+                        const menu=doc.querySelector('button.rtp-menu');
+                        if(vis(menu)){troca.menu=true;VTAHK.clique(menu);}
+                    }
+                    return 'aguardando';
                 }
-                return 'aguardando';
             }
             if(agora()-troca.desde>14000 || atual!==troca.origem)return fim('indisponivel');
             if(troca.enviada)return 'aguardando';

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.43.168
+// @version      3.43.169
 // @updateURL    https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @downloadURL  https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
@@ -130,7 +130,7 @@
     };
   }
   if (typeof GM_info === 'undefined') {
-    window.GM_info = { script: { name: 'vtbox', version: '3.43.168' }, scriptHandler: 'extension' };
+    window.GM_info = { script: { name: 'vtbox', version: '3.43.169' }, scriptHandler: 'extension' };
   }
   if (typeof unsafeWindow === 'undefined') {
     window.unsafeWindow = window;
@@ -15858,14 +15858,28 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                 troca={origem:atual,desde:agora()};
             }
             if(!troca.abriu){
-                // 3.44.2: abre Servidor por clique fisico (Menu -> Servidor), sem ARC_SERVIDORES.abrir().
-                const srvBtn=[...doc.querySelectorAll('.rtp-servidor')].find(b=>vis(b));
-                if(srvBtn){troca.abriu=true;VTAHK.clique(srvBtn);return 'aguardando';}
-                if(!troca.menu){
-                    const menu=doc.querySelector('button.rtp-menu');
-                    if(vis(menu)){troca.menu=true;VTAHK.clique(menu);}
+                if(vis(doc.querySelector('.srv-win'))){
+                    troca.abriu=true;
+                }else{
+                    // 3.44.2: tenta primeiro abrir Servidor por clique fisico (Menu -> Servidor).
+                    const srvBtn=[...doc.querySelectorAll('.rtp-servidor')].find(b=>vis(b));
+                    if(srvBtn){
+                        if(!troca.clicouSrv){troca.clicouSrv=true;VTAHK.clique(srvBtn);}
+                        return 'aguardando';
+                    }
+                    // 3.43.169: se o menu em grade esconder Servidor (ou o clique fisico falhar),
+                    // usa a abertura oficial do jogo como fallback; o resto continua fisico.
+                    if(!troca.api && agora()-troca.desde>=2500 && typeof api.abrir==='function'){
+                        troca.api=true;
+                        try{api.abrir();}catch(_){}
+                        return 'aguardando';
+                    }
+                    if(!troca.menu){
+                        const menu=doc.querySelector('button.rtp-menu');
+                        if(vis(menu)){troca.menu=true;VTAHK.clique(menu);}
+                    }
+                    return 'aguardando';
                 }
-                return 'aguardando';
             }
             if(agora()-troca.desde>14000 || atual!==troca.origem)return fim('indisponivel');
             if(troca.enviada)return 'aguardando';
@@ -18173,7 +18187,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.43.168';
+    const VERSAO = '3.43.169';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',
