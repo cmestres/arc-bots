@@ -2,6 +2,11 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.181
+
+- **Servidor individual fixo na mineração:** ao esgotar o Ferro do servidor escolhido para o personagem, o bot agora espera a jazida renascer nesse mesmo servidor em vez de pular para o próximo ID e cair no servidor de outra VM. Mantém as contas minerando em servidores diferentes.
+- **Para atualizar:** recarregue `arc-hardening/vtbox.js` (3.43.181) no Chrome e dê F5 no jogo. Sem mudanças em builds, atributos, pontos ou tiers.
+
 ## vtbox.js 3.43.180
 
 - **Pepitas fora do horário dos chefes — troca de servidor em grupo:** ao entrar em Minerar (pepita) pelo modo Chefes + Upar, o bot agora sai do grupo antes de trocar de servidor (o jogo recusa troca em grupo). Assim a opção de servidor diferente por personagem funciona de verdade também nesse caminho, em vez de manter as VMs todas no mesmo servidor.

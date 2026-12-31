@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.43.180
+// @version      3.43.181
 // @updateURL    https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @downloadURL  https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
@@ -130,7 +130,7 @@
     };
   }
   if (typeof GM_info === 'undefined') {
-    window.GM_info = { script: { name: 'vtbox', version: '3.43.180' }, scriptHandler: 'extension' };
+    window.GM_info = { script: { name: 'vtbox', version: '3.43.181' }, scriptHandler: 'extension' };
   }
   if (typeof unsafeWindow === 'undefined') {
     window.unsafeWindow = window;
@@ -16497,7 +16497,18 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             runtime.log('Mineração · '+motivo+' Reiniciando a busca.');
         }
         function rodarTroca(t){
-            // Minerar (pepita) sempre troca de servidor quando o Ferro da entrada acaba.
+            // 3.43.181: com servidor individual por personagem, não sai do servidor dele só
+            // porque a jazida acabou — espera renascer. Antes pulava para o próximo ID e
+            // podia cair justamente no servidor de outra VM (ex.: Vis foi para Gama com Aetherion).
+            if(runtime.config.servidorMineracaoDiferente!==false && ui.servidorAlvoDiferente && ui.servidorAtual){
+                const alvoSrv=ui.servidorAlvoDiferente(), atualSrv=ui.servidorAtual();
+                if(alvoSrv!=null && atualSrv===alvoSrv){
+                    trocando=false;rota.reiniciar();fimDesde=null;proximaTroca=t+20000;
+                    dizer('sem Ferro · aguardando renascer no servidor individual');
+                    return;
+                }
+            }
+            // Minerar (pepita) troca de servidor quando o Ferro da entrada acaba.
             if(runtime.config.alternarMina===false && !limitePepitas){
                 ui.cancelarTroca?.();trocando=false;return;
             }
@@ -18518,7 +18529,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.43.180';
+    const VERSAO = '3.43.181';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',

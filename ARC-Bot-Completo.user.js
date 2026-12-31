@@ -16373,7 +16373,18 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             runtime.log('Mineração · '+motivo+' Reiniciando a busca.');
         }
         function rodarTroca(t){
-            // Minerar (pepita) sempre troca de servidor quando o Ferro da entrada acaba.
+            // 3.43.181: com servidor individual por personagem, não sai do servidor dele só
+            // porque a jazida acabou — espera renascer. Antes pulava para o próximo ID e
+            // podia cair justamente no servidor de outra VM (ex.: Vis foi para Gama com Aetherion).
+            if(runtime.config.servidorMineracaoDiferente!==false && ui.servidorAlvoDiferente && ui.servidorAtual){
+                const alvoSrv=ui.servidorAlvoDiferente(), atualSrv=ui.servidorAtual();
+                if(alvoSrv!=null && atualSrv===alvoSrv){
+                    trocando=false;rota.reiniciar();fimDesde=null;proximaTroca=t+20000;
+                    dizer('sem Ferro · aguardando renascer no servidor individual');
+                    return;
+                }
+            }
+            // Minerar (pepita) troca de servidor quando o Ferro da entrada acaba.
             if(runtime.config.alternarMina===false && !limitePepitas){
                 ui.cancelarTroca?.();trocando=false;return;
             }
