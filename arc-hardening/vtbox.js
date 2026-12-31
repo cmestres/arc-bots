@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.43.172
+// @version      3.43.173
 // @updateURL    https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @downloadURL  https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
@@ -130,7 +130,7 @@
     };
   }
   if (typeof GM_info === 'undefined') {
-    window.GM_info = { script: { name: 'vtbox', version: '3.43.172' }, scriptHandler: 'extension' };
+    window.GM_info = { script: { name: 'vtbox', version: '3.43.173' }, scriptHandler: 'extension' };
   }
   if (typeof unsafeWindow === 'undefined') {
     window.unsafeWindow = window;
@@ -1556,6 +1556,10 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     const DIARIAS_AGENDA_KEY = 'arcDiariasAgendaDiaV1';
     const DIARIAS_ANTES_KEY = 'arcDiariasAgendaAntesV1';
     const DIARIAS_RETOMAR_KEY = 'arcDiariasAgendaRetomar';
+    const DG_GRUPO_AGENDA_KEY = 'vtDgGrupoAgendaDiaV1';
+    const DG_GRUPO_ANTES_KEY = 'vtDgGrupoAntesV1';
+    const DG_GRUPO_EXEC_KEY = 'vtDgGrupoExecV1';
+    const DG_GRUPO_RETOMAR_KEY = 'vtDgGrupoAgendaRetomar';
     const MODOS = { globais: 'Chefes globais', chefesXP: 'Chefes + Upar', chefesMineracao: 'Chefes + Mineração', chefesPesca: 'Chefes + Pescaria', chefesDungeon: 'Chefes + Dungeon', upar: 'Upar', evento: 'Evento', sobrevivencia: 'Sobrevivência', pocoes: 'Farmar poções', dungeon: 'Dungeon', dgGrupo: 'DG em Grupo', mapa: 'Chefes de mapa', pesca: 'Pescaria', mineracao: 'Mineração', pepita: 'Minerar (pepita)', diarias: 'Diárias (pesca → dungeon → pepitas)' };
     function diaBrasilia(data = new Date()) {
         const partes = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(data);
@@ -1846,6 +1850,10 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             // 3.43.161: horário diário para rodar Diárias e voltar à função anterior.
             diariasAgendaAtiva: valor.diariasAgendaAtiva === true,
             diariasAgendaHora: HORA_RE.test(valor.diariasAgendaHora || '') ? valor.diariasAgendaHora : '08:00',
+            // 3.43.173: horário diário para rodar DG em Grupo completa e voltar à função anterior.
+            dgGrupoAgendaAtiva: valor.dgGrupoAgendaAtiva === true,
+            dgGrupoAgendaHora: HORA_RE.test(valor.dgGrupoAgendaHora || '') ? valor.dgGrupoAgendaHora : '20:00',
+            dgGrupoAgendaVezes: Math.max(1, Math.min(20, Math.trunc(Number(valor.dgGrupoAgendaVezes) || 1))),
             builds: Object.fromEntries(Object.keys(MODOS).map(modo => {
                 const padrao = ['dungeon', 'pesca', 'mineracao', 'pepita', 'diarias'].includes(modo) ? 2 : 1;
                 const escolhida = Math.trunc(Number(valor.builds?.[modo]) || padrao);
@@ -1901,7 +1909,13 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             if (salvoDi.dia === di.dia && ['pesca', 'dungeon', 'pepita', 'fim'].includes(salvoDi.fase)) di = { dia: di.dia, fase: salvoDi.fase };
         } catch (_) {}
         const salvarDi = () => { try { storage.setItem(DIARIAS_KEY, JSON.stringify(di)); } catch (_) {} };
-        let diPronto = '', diariasVoltando = false;
+        let diPronto = '', diariasVoltando = false, dgGrupoVoltando = false;
+        const lerDgGrupoExec = () => {
+            try {
+                const x = JSON.parse(storage.getItem(DG_GRUPO_EXEC_KEY) || 'null');
+                return x && typeof x === 'object' && x.dia === diaBrasilia() ? x : null;
+            } catch (_) { return null; }
+        };
         const DIARIAS_FASES = ['pesca', 'dungeon', 'pepita'];
         const DIARIAS_NOMES = { pesca: 'Pescaria', dungeon: 'Dungeon', pepita: 'Pepitas' };
         function sincronizarDi() {
@@ -2047,6 +2061,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             tickDiariasAgenda(agora = new Date()) {
                 if (!config.diariasAgendaAtiva || !HORA_RE.test(config.diariasAgendaHora || '')) return false;
                 if (modoBase() === 'diarias') return false;
+                if (modoBase() === 'dgGrupo' && api.dgGrupoAgendaEmCurso?.()) return false;
                 if (api.diariasAgendaHoje()) return false;
                 if (!core?.cfg?.ligado) return false;
                 if (minutosBrasilia(agora) < minuto(config.diariasAgendaHora)) return false;
@@ -2055,6 +2070,83 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                     return false;
                 }
                 return api.iniciarDiariasAgendadas(config.diariasAgendaHora);
+            },
+            dgGrupoAgendaHoje() {
+                try { return (JSON.parse(storage.getItem(DG_GRUPO_AGENDA_KEY) || '{}') || {}).dia === diaBrasilia(); } catch (_) { return false; }
+            },
+            dgGrupoAgendaEmCurso() {
+                const x = lerDgGrupoExec();
+                return !!(x && Number(x.feitas || 0) < Number(x.meta || 0));
+            },
+            dgGrupoAgendaProntaParaVoltar() {
+                const x = lerDgGrupoExec();
+                return !!(x && Number(x.feitas || 0) >= Number(x.meta || 0));
+            },
+            dgGrupoAgendaFeitas() { const x = lerDgGrupoExec(); return x ? Number(x.feitas || 0) : 0; },
+            dgGrupoAgendaMeta() { const x = lerDgGrupoExec(); return x ? Number(x.meta || 0) : 0; },
+            dgGrupoVoltando: () => dgGrupoVoltando,
+            iniciarDgGrupoAgendada(hora = '') {
+                if (modoBase() === 'dgGrupo') return false;
+                const dia = diaBrasilia();
+                const vezes = Math.max(1, Math.min(20, Math.trunc(Number(config.dgGrupoAgendaVezes) || 1)));
+                try {
+                    storage.setItem(DG_GRUPO_ANTES_KEY, JSON.stringify(config));
+                    storage.setItem(DG_GRUPO_AGENDA_KEY, JSON.stringify({ dia }));
+                    storage.setItem(DG_GRUPO_EXEC_KEY, JSON.stringify({ dia, meta: vezes, feitas: 0 }));
+                    storage.setItem(DG_GRUPO_RETOMAR_KEY, '1');
+                    storage.setItem(CHAVE, JSON.stringify(normalizarConfig({ ...config, modo: 'dgGrupo' })));
+                } catch (_) { return false; }
+                const anterior = MODOS[config.modo] || config.modo;
+                api.log('DG em Grupo agendada' + (hora ? ' (' + hora + ')' : '') + ' · pausando ' + anterior + ' para rodar ' + vezes + ' DG(s) completa(s)');
+                return true;
+            },
+            dgGrupoAgendaVitoria() {
+                const x = lerDgGrupoExec();
+                if (!x || Number(x.feitas || 0) >= Number(x.meta || 0)) return false;
+                x.feitas = Number(x.feitas || 0) + 1;
+                try { storage.setItem(DG_GRUPO_EXEC_KEY, JSON.stringify(x)); } catch (_) {}
+                if (x.feitas >= Number(x.meta || 0)) {
+                    api.log('DG em Grupo agendada · ' + x.feitas + '/' + x.meta + ' completa(s)');
+                    api.status('DG em Grupo agendada · concluída · voltando à função anterior');
+                } else {
+                    api.log('DG em Grupo agendada · ' + x.feitas + '/' + x.meta + ' completa(s)');
+                }
+                return true;
+            },
+            restaurarDgGrupoAgendada() {
+                let antes = null;
+                try { antes = JSON.parse(storage.getItem(DG_GRUPO_ANTES_KEY) || 'null'); } catch (_) {}
+                if (!antes || typeof antes !== 'object') return null;
+                try {
+                    storage.removeItem?.(DG_GRUPO_ANTES_KEY);
+                    storage.removeItem?.(DG_GRUPO_EXEC_KEY);
+                    const restaurado = normalizarConfig({
+                        ...antes,
+                        dgGrupoAgendaAtiva: config.dgGrupoAgendaAtiva,
+                        dgGrupoAgendaHora: config.dgGrupoAgendaHora,
+                        dgGrupoAgendaVezes: config.dgGrupoAgendaVezes,
+                    });
+                    storage.setItem(CHAVE, JSON.stringify(restaurado));
+                    storage.setItem(DG_GRUPO_RETOMAR_KEY, '1');
+                    dgGrupoVoltando = true;
+                    const nome = MODOS[restaurado.modo] || restaurado.modo;
+                    api.log('DG em Grupo agendada encerrada; voltando à função anterior (' + nome + ')');
+                    timer(() => { try { api.aoVoltarDgGrupo?.(); } catch (_) {} }, 700);
+                    return restaurado;
+                } catch (_) { return null; }
+            },
+            tickDgGrupoAgenda(agora = new Date()) {
+                if (!config.dgGrupoAgendaAtiva || !HORA_RE.test(config.dgGrupoAgendaHora || '')) return false;
+                if (modoBase() === 'dgGrupo') return false;
+                if (modoBase() === 'diarias' && api.diariasAgendaEmCurso?.()) return false;
+                if (api.dgGrupoAgendaHoje()) return false;
+                if (!core?.cfg?.ligado) return false;
+                if (minutosBrasilia(agora) < minuto(config.dgGrupoAgendaHora)) return false;
+                if (api.emEncontro() || core.bloqueado()) {
+                    api.status('DG em Grupo agendada · aguardando um ponto seguro');
+                    return false;
+                }
+                return api.iniciarDgGrupoAgendada(config.dgGrupoAgendaHora);
             },
             diariasReiniciar() {
                 if (modoBase() !== 'diarias') return false;
@@ -13291,7 +13383,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         let ultimoConviteGeral = 0, conviteNicks = {}, ultimoRefresh = 0;
         let ultimoAuto = 0, ultimoVaiPara = 0, ultimoVoto = '', ultimoFaseLog = '';
         let ultimaPocao = { hp: 0, mp: 0 };
-        let fimModalEm = 0, fimClicadoEm = 0, fimTexto = '', ultimoFimLog = '';
+        let fimModalEm = 0, fimClicadoEm = 0, fimTexto = '', ultimoFimLog = '', fimContado = false;
         let fase = 'fora', estadoDungeon = null;
         const stats = { convites: 0, aceitos: 0, salasCriadas: 0, salasEntradas: 0, corridas: 0, vitorias: 0, pocoesHp: 0, pocoesMp: 0, ultimoFim: '' };
 
@@ -13325,7 +13417,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
 
         function reiniciarCorrida() {
             ultimoAuto = 0; ultimoVaiPara = 0; ultimoVoto = ''; ultimoFaseLog = '';
-            fimModalEm = 0; fimClicadoEm = 0; fimTexto = ''; ultimoFimLog = '';
+            fimModalEm = 0; fimClicadoEm = 0; fimTexto = ''; ultimoFimLog = ''; fimContado = false;
             ultimaPocao = { hp: 0, mp: 0 };
             estadoDungeon = null;
         }
@@ -13370,6 +13462,11 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         }
 
         function tickFora(etapas) {
+            // 3.43.173: na DG agendada, depois de completar a quantidade pedida, não inicia outra.
+            if (runtime.dgGrupoAgendaProntaParaVoltar?.() || runtime.dgGrupoVoltando?.()) {
+                setStatus('DG em Grupo agendada · concluída · voltando à função anterior');
+                return;
+            }
             if (typeof runtime.prepararModo === 'function' && !runtime.prepararModo()) {
                 setStatus('preparando a Build ' + (runtime.buildNecessaria?.() || ''));
                 return;
@@ -13550,8 +13647,13 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
 
         function tickFim(est) {
             const res = String(est.fim || '');
-            if (res !== stats.ultimoFim) {
-                stats.ultimoFim = res; if (res === 'vitoria') stats.vitorias++;
+            if (!fimContado) {
+                fimContado = true;
+                stats.ultimoFim = res;
+                if (res === 'vitoria') {
+                    stats.vitorias++;
+                    try { runtime.dgGrupoAgendaVitoria?.(); } catch (_) {}
+                }
                 log((res === 'vitoria' ? 'vitória' : 'fim: ' + res) + ' na etapa ' + (est.etapa || '?'));
             }
             const modal = doc.getElementById && doc.getElementById('etapasFim');
@@ -17488,6 +17590,13 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
           </div>
           <label class="lin">Build usada por este modo <select id="arc-modo-build"><option value="1">Build 1</option><option value="2">Build 2</option><option value="3">Build 3 (VIP)</option></select></label>
           <p id="arc-modo-build-atual"></p>
+          <div id="arc-dgg-agenda-op">
+            <div class="sec">DG em Grupo automática (Brasília)</div>
+            <label><input type="checkbox" id="arc-dgg-agenda-ativa"> Rodar DG em Grupo todo dia às <input type="time" id="arc-dgg-agenda-hora" style="width:100px"></label>
+            <label class="lin">Quantidade de DGs completas <input type="number" id="arc-dgg-agenda-vezes" min="1" max="20" step="1" style="width:70px"></label>
+            <p>No horário escolhido, o bot guarda a função atual, roda a DG em Grupo (As Seis Prisões) completa a quantidade escolhida — usando as opções de líder, grupo e build já salvas no modo DG em Grupo — e depois volta sozinho à função anterior. Vale uma vez por dia. Se a agenda aleatória dos chefes estiver ativa, este horário tem prioridade.</p>
+            <p id="arc-dgg-agenda-resumo"></p>
+          </div>
           <div class="sec">Diárias automáticas (Brasília)</div>
           <label><input type="checkbox" id="arc-diarias-agenda-ativa"> Rodar Diárias todo dia às <input type="time" id="arc-diarias-agenda-hora" style="width:100px"></label>
           <p>No horário escolhido, o bot para a função atual, roda as Diárias (pesca → dungeon → pepitas) e depois volta sozinho à mesma função. Vale uma vez por dia; se já estiver em Diárias, não interrompe. Pode continuar na função atual: marque, defina a hora e clique em Aplicar modo e recarregar.</p>
@@ -17635,6 +17744,9 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         $('arc-modo-fixo').value = cfg.mapa || mapas[0]?.[0] || '';
         $('arc-modo-offset').value = cfg.anteriores;
         $('arc-modo-limite').value = cfg.limiteMapa;
+        $('arc-dgg-agenda-ativa').checked = cfg.dgGrupoAgendaAtiva === true;
+        $('arc-dgg-agenda-hora').value = cfg.dgGrupoAgendaHora || '20:00';
+        $('arc-dgg-agenda-vezes').value = String(cfg.dgGrupoAgendaVezes || 1);
         $('arc-diarias-agenda-ativa').checked = cfg.diariasAgendaAtiva === true;
         $('arc-diarias-agenda-hora').value = cfg.diariasAgendaHora || '08:00';
         function preencherPontos(){
@@ -17953,6 +18065,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                 : modo === 'diarias'
                     ? 'Diárias usa a build de cada fase (Pescaria, Dungeon e Mineração). Clique em Aplicar modo e recarregue; depois LIGADO ou F8.'
                     : 'Trocar o modo pausa o bot e recarrega o jogo. Depois use LIGADO ou F8.';
+            $('arc-dgg-agenda-op').hidden = !['globais', 'chefesXP', 'chefesMineracao', 'chefesPesca', 'chefesDungeon'].includes(modo);
             $('arc-modo-encerrar').hidden = aprender;
             $('arc-modo-descricao').textContent = descricoes[modo];
             $('arc-modo-fixo-linha').hidden = false;
@@ -18038,6 +18151,12 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                 if (modo === 'chefesXP' && dim.ativo && (!(dim.horas >= 1 && dim.horas <= 15) || Math.abs(dim.horas * 2 - dim.unidades) > 1e-9)) {
                     throw new Error('Informe o tempo total diário de chefes entre 1 e 15 horas, em múltiplos de 30 min (ex.: 10 ou 10.5).');
                 }
+                const dggAgendaAtiva = $('arc-dgg-agenda-ativa').checked;
+                const dggAgendaHora = $('arc-dgg-agenda-hora').value;
+                const dggAgendaVezes = Math.max(1, Math.min(20, Math.trunc(Number($('arc-dgg-agenda-vezes').value) || 1)));
+                if (dggAgendaAtiva && !horaOk(dggAgendaHora)) {
+                    throw new Error('Informe o horário da DG em Grupo automática no formato HH:MM.');
+                }
                 const diariasAgendaAtiva = $('arc-diarias-agenda-ativa').checked;
                 const diariasAgendaHora = $('arc-diarias-agenda-hora').value;
                 if (diariasAgendaAtiva && !horaOk(diariasAgendaHora)) {
@@ -18083,6 +18202,9 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                         chefesDinamico: dim.ativo, chefesDinamicoMin: dim.unidades * 30,
                         chefesDinamicoDistribuicao: dim.distribuicao,
                     } : {}),
+                    dgGrupoAgendaAtiva: dggAgendaAtiva,
+                    dgGrupoAgendaHora: dggAgendaHora || cfg.dgGrupoAgendaHora || '20:00',
+                    dgGrupoAgendaVezes: dggAgendaVezes,
                     diariasAgendaAtiva, diariasAgendaHora: diariasAgendaHora || cfg.diariasAgendaHora || '08:00',
                     builds: { ...cfg.builds, [$('arc-modo-escolha').value]: +$('arc-modo-build').value } });
                 runtime.encerrarAuditoria?.();
@@ -18111,6 +18233,12 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             const alvo = runtime.selecionarMapa(mapas, runtime.motores.mapa?.nivel() || 0);
             $('arc-modo-alvo-atual').textContent = 'Alvo salvo: ' + (alvo ? 'Chefe de ' + alvo[1] : 'aguardando nível/mapa válido');
             $('arc-modo-diario').textContent = `Hoje em Brasília: ${runtime.chefesMapaHoje()}/${cfg.limiteMapa || '∞'} chefes de mapa · reset 00:00`;
+            const resDgg = $('arc-dgg-agenda-resumo');
+            if (resDgg) resDgg.textContent = cfg.dgGrupoAgendaAtiva
+                ? (runtime.dgGrupoAgendaHoje?.()
+                    ? 'DG em Grupo automática: hoje já executada · próxima amanhã às ' + cfg.dgGrupoAgendaHora
+                    : 'DG em Grupo automática: agendada para ' + cfg.dgGrupoAgendaHora + ' · ' + (cfg.dgGrupoAgendaVezes || 1) + ' DG(s) completa(s).')
+                : '';
             const resDiarias = $('arc-diarias-agenda-resumo');
             if (resDiarias) resDiarias.textContent = cfg.diariasAgendaAtiva
                 ? (runtime.diariasAgendaHoje?.()
@@ -18162,6 +18290,12 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                 localStorage.removeItem('arcDiariasAgendaRetomar');
                 runtime.core.retomar?.();
             }
+            // 3.43.173: DG em Grupo agendada recarrega para trocar de modo e volta depois.
+            runtime.aoVoltarDgGrupo = () => { try { location.reload(); } catch (_) {} };
+            if (localStorage.getItem('vtDgGrupoAgendaRetomar') === '1') {
+                localStorage.removeItem('vtDgGrupoAgendaRetomar');
+                runtime.core.retomar?.();
+            }
         }
         globalThis.ARCCompletoModos?.montar(document, runtime);
         api.integrarFarmPocoes(document, runtime);
@@ -18197,7 +18331,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.43.172';
+    const VERSAO = '3.43.173';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',
@@ -18405,7 +18539,10 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             || mudou('arc-modo-offset', cfg.anteriores, numero)
             || mudou('arc-modo-limite', cfg.limiteMapa, numero)
             || mudou('arc-modo-reliquia', cfg.pararReliquia, marcado)
-            || mudou('arc-modo-build', String(cfg.builds?.[selecionado] || 1), (el) => String(el.value));
+            || mudou('arc-modo-build', String(cfg.builds?.[selecionado] || 1), (el) => String(el.value))
+            || mudou('arc-dgg-agenda-ativa', !!cfg.dgGrupoAgendaAtiva, marcado)
+            || mudou('arc-dgg-agenda-hora', cfg.dgGrupoAgendaHora || '20:00')
+            || mudou('arc-dgg-agenda-vezes', String(cfg.dgGrupoAgendaVezes || 1), (el) => String(el.value));
         if (!pendente) return false;
         runtime.pausar();
         // 3.43.36: clique DOM no próprio botão (síncrono e sem depender da coordenada do painel/AHK).
@@ -18701,7 +18838,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     function iniciarDiarias(doc = document, runtime = globalThis.VTRuntime) {
         if (!doc || !runtime) return null;
         const jogo = typeof unsafeWindow !== 'undefined' ? unsafeWindow : globalThis;
-        let tentativaEm = 0, ultimaFase = '', avisoVaraEm = 0, avisoFalhaEm = 0, agendandoDiarias = false, grupoPepitaEm = 0, avisoGrupoPepitaEm = 0;
+        let tentativaEm = 0, ultimaFase = '', avisoVaraEm = 0, avisoFalhaEm = 0, agendandoDiarias = false, agendandoDgGrupo = false, grupoPepitaEm = 0, avisoGrupoPepitaEm = 0;
         const texto = e => String(e?.innerText || e?.textContent || '').trim();
         const textoMini = () => texto(doc.querySelector('.rmp-mini')).replace(/^[\d,\s]+/, '');
         const naCidade = () => /^Praça/i.test(textoMini());
@@ -18788,6 +18925,24 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                     runtime.status?.('Diárias agendadas · iniciando');
                     location.reload();
                     return;
+                }
+                // 3.43.173: DG em Grupo agendada no modo de chefes. Diárias tem prioridade
+                // quando as duas agendas vencem no mesmo instante; depois a DG roda.
+                if (!agendandoDgGrupo && runtime.tickDgGrupoAgenda?.()) {
+                    agendandoDgGrupo = true;
+                    runtime.status?.('DG em Grupo agendada · iniciando');
+                    location.reload();
+                    return;
+                }
+                if (runtime.modoBase?.() === 'dgGrupo' && runtime.dgGrupoAgendaProntaParaVoltar?.() && !runtime.dgGrupoVoltando?.()) {
+                    const est = runtime.motores?.dgGrupo?.estado?.();
+                    if (!est || est.fase !== 'dungeon') {
+                        const anterior = runtime.restaurarDgGrupoAgendada?.();
+                        if (anterior) {
+                            runtime.status?.('DG em Grupo agendada concluída · voltando para ' + (runtime.MODOS[anterior.modo] || anterior.modo));
+                            return;
+                        }
+                    }
                 }
                 if (runtime.modoBase?.() !== 'diarias' || !runtime.core?.cfg?.ligado) return;
                 const fase = runtime.diariasFase?.();

@@ -33,6 +33,12 @@
                 localStorage.removeItem('arcDiariasAgendaRetomar');
                 runtime.core.retomar?.();
             }
+            // 3.43.173: DG em Grupo agendada recarrega para trocar de modo e volta depois.
+            runtime.aoVoltarDgGrupo = () => { try { location.reload(); } catch (_) {} };
+            if (localStorage.getItem('arcDgGrupoAgendaRetomar') === '1') {
+                localStorage.removeItem('arcDgGrupoAgendaRetomar');
+                runtime.core.retomar?.();
+            }
         }
         globalThis.ARCCompletoModos?.montar(document, runtime);
         api.integrarFarmPocoes(document, runtime);
@@ -276,7 +282,10 @@
             || mudou('arc-modo-offset', cfg.anteriores, numero)
             || mudou('arc-modo-limite', cfg.limiteMapa, numero)
             || mudou('arc-modo-reliquia', cfg.pararReliquia, marcado)
-            || mudou('arc-modo-build', String(cfg.builds?.[selecionado] || 1), (el) => String(el.value));
+            || mudou('arc-modo-build', String(cfg.builds?.[selecionado] || 1), (el) => String(el.value))
+            || mudou('arc-dgg-agenda-ativa', !!cfg.dgGrupoAgendaAtiva, marcado)
+            || mudou('arc-dgg-agenda-hora', cfg.dgGrupoAgendaHora || '20:00')
+            || mudou('arc-dgg-agenda-vezes', String(cfg.dgGrupoAgendaVezes || 1), (el) => String(el.value));
         if (!pendente) return false;
         runtime.pausar();
         // 3.43.36: clique DOM no próprio botão (síncrono e sem depender da coordenada do painel/AHK).
@@ -572,7 +581,7 @@
     function iniciarDiarias(doc = document, runtime = globalThis.ARCCompletoRuntime) {
         if (!doc || !runtime) return null;
         const jogo = typeof unsafeWindow !== 'undefined' ? unsafeWindow : globalThis;
-        let tentativaEm = 0, ultimaFase = '', avisoVaraEm = 0, avisoFalhaEm = 0, agendandoDiarias = false, grupoPepitaEm = 0, avisoGrupoPepitaEm = 0;
+        let tentativaEm = 0, ultimaFase = '', avisoVaraEm = 0, avisoFalhaEm = 0, agendandoDiarias = false, agendandoDgGrupo = false, grupoPepitaEm = 0, avisoGrupoPepitaEm = 0;
         const texto = e => String(e?.innerText || e?.textContent || '').trim();
         const textoMini = () => texto(doc.querySelector('.rmp-mini')).replace(/^[\d,\s]+/, '');
         const naCidade = () => /^Praça/i.test(textoMini());
@@ -659,6 +668,24 @@
                     runtime.status?.('Diárias agendadas · iniciando');
                     location.reload();
                     return;
+                }
+                // 3.43.173: DG em Grupo agendada no modo de chefes. Diárias tem prioridade
+                // quando as duas agendas vencem no mesmo instante; depois a DG roda.
+                if (!agendandoDgGrupo && runtime.tickDgGrupoAgenda?.()) {
+                    agendandoDgGrupo = true;
+                    runtime.status?.('DG em Grupo agendada · iniciando');
+                    location.reload();
+                    return;
+                }
+                if (runtime.modoBase?.() === 'dgGrupo' && runtime.dgGrupoAgendaProntaParaVoltar?.() && !runtime.dgGrupoVoltando?.()) {
+                    const est = runtime.motores?.dgGrupo?.estado?.();
+                    if (!est || est.fase !== 'dungeon') {
+                        const anterior = runtime.restaurarDgGrupoAgendada?.();
+                        if (anterior) {
+                            runtime.status?.('DG em Grupo agendada concluída · voltando para ' + (runtime.MODOS[anterior.modo] || anterior.modo));
+                            return;
+                        }
+                    }
                 }
                 if (runtime.modoBase?.() !== 'diarias' || !runtime.core?.cfg?.ligado) return;
                 const fase = runtime.diariasFase?.();

@@ -13,6 +13,10 @@
     const DIARIAS_AGENDA_KEY = 'arcDiariasAgendaDiaV1';
     const DIARIAS_ANTES_KEY = 'arcDiariasAgendaAntesV1';
     const DIARIAS_RETOMAR_KEY = 'arcDiariasAgendaRetomar';
+    const DG_GRUPO_AGENDA_KEY = 'arcDgGrupoAgendaDiaV1';
+    const DG_GRUPO_ANTES_KEY = 'arcDgGrupoAntesV1';
+    const DG_GRUPO_EXEC_KEY = 'arcDgGrupoExecV1';
+    const DG_GRUPO_RETOMAR_KEY = 'arcDgGrupoAgendaRetomar';
     const MODOS = { globais: 'Chefes globais', chefesXP: 'Chefes + Upar', chefesMineracao: 'Chefes + Mineração', chefesPesca: 'Chefes + Pescaria', chefesDungeon: 'Chefes + Dungeon', upar: 'Upar', evento: 'Evento', sobrevivencia: 'Sobrevivência', pocoes: 'Farmar poções', dungeon: 'Dungeon', dgGrupo: 'DG em Grupo', mapa: 'Chefes de mapa', pesca: 'Pescaria', mineracao: 'Mineração', pepita: 'Minerar (pepita)', diarias: 'Diárias (pesca → dungeon → pepitas)' };
     function diaBrasilia(data = new Date()) {
         const partes = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(data);
@@ -303,6 +307,10 @@
             // 3.43.161: horário diário para rodar Diárias e voltar à função anterior.
             diariasAgendaAtiva: valor.diariasAgendaAtiva === true,
             diariasAgendaHora: HORA_RE.test(valor.diariasAgendaHora || '') ? valor.diariasAgendaHora : '08:00',
+            // 3.43.173: horário diário para rodar DG em Grupo completa e voltar à função anterior.
+            dgGrupoAgendaAtiva: valor.dgGrupoAgendaAtiva === true,
+            dgGrupoAgendaHora: HORA_RE.test(valor.dgGrupoAgendaHora || '') ? valor.dgGrupoAgendaHora : '20:00',
+            dgGrupoAgendaVezes: Math.max(1, Math.min(20, Math.trunc(Number(valor.dgGrupoAgendaVezes) || 1))),
             builds: Object.fromEntries(Object.keys(MODOS).map(modo => {
                 const padrao = ['dungeon', 'pesca', 'mineracao', 'pepita', 'diarias'].includes(modo) ? 2 : 1;
                 const escolhida = Math.trunc(Number(valor.builds?.[modo]) || padrao);
@@ -358,7 +366,13 @@
             if (salvoDi.dia === di.dia && ['pesca', 'dungeon', 'pepita', 'fim'].includes(salvoDi.fase)) di = { dia: di.dia, fase: salvoDi.fase };
         } catch (_) {}
         const salvarDi = () => { try { storage.setItem(DIARIAS_KEY, JSON.stringify(di)); } catch (_) {} };
-        let diPronto = '', diariasVoltando = false;
+        let diPronto = '', diariasVoltando = false, dgGrupoVoltando = false;
+        const lerDgGrupoExec = () => {
+            try {
+                const x = JSON.parse(storage.getItem(DG_GRUPO_EXEC_KEY) || 'null');
+                return x && typeof x === 'object' && x.dia === diaBrasilia() ? x : null;
+            } catch (_) { return null; }
+        };
         const DIARIAS_FASES = ['pesca', 'dungeon', 'pepita'];
         const DIARIAS_NOMES = { pesca: 'Pescaria', dungeon: 'Dungeon', pepita: 'Pepitas' };
         function sincronizarDi() {
@@ -504,6 +518,7 @@
             tickDiariasAgenda(agora = new Date()) {
                 if (!config.diariasAgendaAtiva || !HORA_RE.test(config.diariasAgendaHora || '')) return false;
                 if (modoBase() === 'diarias') return false;
+                if (modoBase() === 'dgGrupo' && api.dgGrupoAgendaEmCurso?.()) return false;
                 if (api.diariasAgendaHoje()) return false;
                 if (!core?.cfg?.ligado) return false;
                 if (minutosBrasilia(agora) < minuto(config.diariasAgendaHora)) return false;
@@ -512,6 +527,83 @@
                     return false;
                 }
                 return api.iniciarDiariasAgendadas(config.diariasAgendaHora);
+            },
+            dgGrupoAgendaHoje() {
+                try { return (JSON.parse(storage.getItem(DG_GRUPO_AGENDA_KEY) || '{}') || {}).dia === diaBrasilia(); } catch (_) { return false; }
+            },
+            dgGrupoAgendaEmCurso() {
+                const x = lerDgGrupoExec();
+                return !!(x && Number(x.feitas || 0) < Number(x.meta || 0));
+            },
+            dgGrupoAgendaProntaParaVoltar() {
+                const x = lerDgGrupoExec();
+                return !!(x && Number(x.feitas || 0) >= Number(x.meta || 0));
+            },
+            dgGrupoAgendaFeitas() { const x = lerDgGrupoExec(); return x ? Number(x.feitas || 0) : 0; },
+            dgGrupoAgendaMeta() { const x = lerDgGrupoExec(); return x ? Number(x.meta || 0) : 0; },
+            dgGrupoVoltando: () => dgGrupoVoltando,
+            iniciarDgGrupoAgendada(hora = '') {
+                if (modoBase() === 'dgGrupo') return false;
+                const dia = diaBrasilia();
+                const vezes = Math.max(1, Math.min(20, Math.trunc(Number(config.dgGrupoAgendaVezes) || 1)));
+                try {
+                    storage.setItem(DG_GRUPO_ANTES_KEY, JSON.stringify(config));
+                    storage.setItem(DG_GRUPO_AGENDA_KEY, JSON.stringify({ dia }));
+                    storage.setItem(DG_GRUPO_EXEC_KEY, JSON.stringify({ dia, meta: vezes, feitas: 0 }));
+                    storage.setItem(DG_GRUPO_RETOMAR_KEY, '1');
+                    storage.setItem(CHAVE, JSON.stringify(normalizarConfig({ ...config, modo: 'dgGrupo' })));
+                } catch (_) { return false; }
+                const anterior = MODOS[config.modo] || config.modo;
+                api.log('DG em Grupo agendada' + (hora ? ' (' + hora + ')' : '') + ' · pausando ' + anterior + ' para rodar ' + vezes + ' DG(s) completa(s)');
+                return true;
+            },
+            dgGrupoAgendaVitoria() {
+                const x = lerDgGrupoExec();
+                if (!x || Number(x.feitas || 0) >= Number(x.meta || 0)) return false;
+                x.feitas = Number(x.feitas || 0) + 1;
+                try { storage.setItem(DG_GRUPO_EXEC_KEY, JSON.stringify(x)); } catch (_) {}
+                if (x.feitas >= Number(x.meta || 0)) {
+                    api.log('DG em Grupo agendada · ' + x.feitas + '/' + x.meta + ' completa(s)');
+                    api.status('DG em Grupo agendada · concluída · voltando à função anterior');
+                } else {
+                    api.log('DG em Grupo agendada · ' + x.feitas + '/' + x.meta + ' completa(s)');
+                }
+                return true;
+            },
+            restaurarDgGrupoAgendada() {
+                let antes = null;
+                try { antes = JSON.parse(storage.getItem(DG_GRUPO_ANTES_KEY) || 'null'); } catch (_) {}
+                if (!antes || typeof antes !== 'object') return null;
+                try {
+                    storage.removeItem?.(DG_GRUPO_ANTES_KEY);
+                    storage.removeItem?.(DG_GRUPO_EXEC_KEY);
+                    const restaurado = normalizarConfig({
+                        ...antes,
+                        dgGrupoAgendaAtiva: config.dgGrupoAgendaAtiva,
+                        dgGrupoAgendaHora: config.dgGrupoAgendaHora,
+                        dgGrupoAgendaVezes: config.dgGrupoAgendaVezes,
+                    });
+                    storage.setItem(CHAVE, JSON.stringify(restaurado));
+                    storage.setItem(DG_GRUPO_RETOMAR_KEY, '1');
+                    dgGrupoVoltando = true;
+                    const nome = MODOS[restaurado.modo] || restaurado.modo;
+                    api.log('DG em Grupo agendada encerrada; voltando à função anterior (' + nome + ')');
+                    timer(() => { try { api.aoVoltarDgGrupo?.(); } catch (_) {} }, 700);
+                    return restaurado;
+                } catch (_) { return null; }
+            },
+            tickDgGrupoAgenda(agora = new Date()) {
+                if (!config.dgGrupoAgendaAtiva || !HORA_RE.test(config.dgGrupoAgendaHora || '')) return false;
+                if (modoBase() === 'dgGrupo') return false;
+                if (modoBase() === 'diarias' && api.diariasAgendaEmCurso?.()) return false;
+                if (api.dgGrupoAgendaHoje()) return false;
+                if (!core?.cfg?.ligado) return false;
+                if (minutosBrasilia(agora) < minuto(config.dgGrupoAgendaHora)) return false;
+                if (api.emEncontro() || core.bloqueado()) {
+                    api.status('DG em Grupo agendada · aguardando um ponto seguro');
+                    return false;
+                }
+                return api.iniciarDgGrupoAgendada(config.dgGrupoAgendaHora);
             },
             diariasReiniciar() {
                 if (modoBase() !== 'diarias') return false;

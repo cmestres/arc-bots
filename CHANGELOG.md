@@ -2,6 +2,13 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.173
+
+- **DG em Grupo agendada nos modos de chefes:** nova opção acima de Diárias automáticas, com horário e quantidade de DGs completas. No horário, o bot guarda o modo atual (ex.: Chefes globais/Chefes + Upar), roda o modo DG em Grupo usando líder, nomes, tamanho e build já salvos no painel DG em Grupo, e volta ao modo anterior ao terminar.
+- **Prioridade das agendas:** Diárias e DG em Grupo agendadas têm prioridade sobre o World Boss, inclusive com agenda dinâmica/aleatória; se as duas coincidirem, Diárias roda primeiro e a DG em seguida. Cada agenda vale uma vez por dia.
+- **Contagem de DGs:** o motor de DG em Grupo agora registra vitórias a cada corrida concluída (antes a contagem podia ficar presa na primeira).
+- **Para atualizar:** recarregue `arc-hardening/vtbox.js` (3.43.173) no Chrome e dê F5 no jogo. Sem mudanças em builds, atributos, pontos ou tiers.
+
 ## vtbox.js 3.43.172
 
 - **Modo “Rotina completa” removido:** a opção antiga saiu do painel; a rotina diária fica concentrada em **Diárias (pesca → dungeon → pepitas)**. O controle “Chefes de mapa/dia” foi movido para o modo **Chefes de mapa**.

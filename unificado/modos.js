@@ -319,6 +319,13 @@
           </div>
           <label class="lin">Build usada por este modo <select id="arc-modo-build"><option value="1">Build 1</option><option value="2">Build 2</option><option value="3">Build 3 (VIP)</option></select></label>
           <p id="arc-modo-build-atual"></p>
+          <div id="arc-dgg-agenda-op">
+            <div class="sec">DG em Grupo automática (Brasília)</div>
+            <label><input type="checkbox" id="arc-dgg-agenda-ativa"> Rodar DG em Grupo todo dia às <input type="time" id="arc-dgg-agenda-hora" style="width:100px"></label>
+            <label class="lin">Quantidade de DGs completas <input type="number" id="arc-dgg-agenda-vezes" min="1" max="20" step="1" style="width:70px"></label>
+            <p>No horário escolhido, o bot guarda a função atual, roda a DG em Grupo (As Seis Prisões) completa a quantidade escolhida — usando as opções de líder, grupo e build já salvas no modo DG em Grupo — e depois volta sozinho à função anterior. Vale uma vez por dia. Se a agenda aleatória dos chefes estiver ativa, este horário tem prioridade.</p>
+            <p id="arc-dgg-agenda-resumo"></p>
+          </div>
           <div class="sec">Diárias automáticas (Brasília)</div>
           <label><input type="checkbox" id="arc-diarias-agenda-ativa"> Rodar Diárias todo dia às <input type="time" id="arc-diarias-agenda-hora" style="width:100px"></label>
           <p>No horário escolhido, o bot para a função atual, roda as Diárias (pesca → dungeon → pepitas) e depois volta sozinho à mesma função. Vale uma vez por dia; se já estiver em Diárias, não interrompe. Pode continuar na função atual: marque, defina a hora e clique em Aplicar modo e recarregar.</p>
@@ -466,6 +473,9 @@
         $('arc-modo-fixo').value = cfg.mapa || mapas[0]?.[0] || '';
         $('arc-modo-offset').value = cfg.anteriores;
         $('arc-modo-limite').value = cfg.limiteMapa;
+        $('arc-dgg-agenda-ativa').checked = cfg.dgGrupoAgendaAtiva === true;
+        $('arc-dgg-agenda-hora').value = cfg.dgGrupoAgendaHora || '20:00';
+        $('arc-dgg-agenda-vezes').value = String(cfg.dgGrupoAgendaVezes || 1);
         $('arc-diarias-agenda-ativa').checked = cfg.diariasAgendaAtiva === true;
         $('arc-diarias-agenda-hora').value = cfg.diariasAgendaHora || '08:00';
         function preencherPontos(){
@@ -784,6 +794,7 @@
                 : modo === 'diarias'
                     ? 'Diárias usa a build de cada fase (Pescaria, Dungeon e Mineração). Clique em Aplicar modo e recarregue; depois LIGADO ou F8.'
                     : 'Trocar o modo pausa o bot e recarrega o jogo. Depois use LIGADO ou F8.';
+            $('arc-dgg-agenda-op').hidden = !['globais', 'chefesXP', 'chefesMineracao', 'chefesPesca', 'chefesDungeon'].includes(modo);
             $('arc-modo-encerrar').hidden = aprender;
             $('arc-modo-descricao').textContent = descricoes[modo];
             $('arc-modo-fixo-linha').hidden = false;
@@ -869,6 +880,12 @@
                 if (modo === 'chefesXP' && dim.ativo && (!(dim.horas >= 1 && dim.horas <= 15) || Math.abs(dim.horas * 2 - dim.unidades) > 1e-9)) {
                     throw new Error('Informe o tempo total diário de chefes entre 1 e 15 horas, em múltiplos de 30 min (ex.: 10 ou 10.5).');
                 }
+                const dggAgendaAtiva = $('arc-dgg-agenda-ativa').checked;
+                const dggAgendaHora = $('arc-dgg-agenda-hora').value;
+                const dggAgendaVezes = Math.max(1, Math.min(20, Math.trunc(Number($('arc-dgg-agenda-vezes').value) || 1)));
+                if (dggAgendaAtiva && !horaOk(dggAgendaHora)) {
+                    throw new Error('Informe o horário da DG em Grupo automática no formato HH:MM.');
+                }
                 const diariasAgendaAtiva = $('arc-diarias-agenda-ativa').checked;
                 const diariasAgendaHora = $('arc-diarias-agenda-hora').value;
                 if (diariasAgendaAtiva && !horaOk(diariasAgendaHora)) {
@@ -914,6 +931,9 @@
                         chefesDinamico: dim.ativo, chefesDinamicoMin: dim.unidades * 30,
                         chefesDinamicoDistribuicao: dim.distribuicao,
                     } : {}),
+                    dgGrupoAgendaAtiva: dggAgendaAtiva,
+                    dgGrupoAgendaHora: dggAgendaHora || cfg.dgGrupoAgendaHora || '20:00',
+                    dgGrupoAgendaVezes: dggAgendaVezes,
                     diariasAgendaAtiva, diariasAgendaHora: diariasAgendaHora || cfg.diariasAgendaHora || '08:00',
                     builds: { ...cfg.builds, [$('arc-modo-escolha').value]: +$('arc-modo-build').value } });
                 runtime.encerrarAuditoria?.();
@@ -942,6 +962,12 @@
             const alvo = runtime.selecionarMapa(mapas, runtime.motores.mapa?.nivel() || 0);
             $('arc-modo-alvo-atual').textContent = 'Alvo salvo: ' + (alvo ? 'Chefe de ' + alvo[1] : 'aguardando nível/mapa válido');
             $('arc-modo-diario').textContent = `Hoje em Brasília: ${runtime.chefesMapaHoje()}/${cfg.limiteMapa || '∞'} chefes de mapa · reset 00:00`;
+            const resDgg = $('arc-dgg-agenda-resumo');
+            if (resDgg) resDgg.textContent = cfg.dgGrupoAgendaAtiva
+                ? (runtime.dgGrupoAgendaHoje?.()
+                    ? 'DG em Grupo automática: hoje já executada · próxima amanhã às ' + cfg.dgGrupoAgendaHora
+                    : 'DG em Grupo automática: agendada para ' + cfg.dgGrupoAgendaHora + ' · ' + (cfg.dgGrupoAgendaVezes || 1) + ' DG(s) completa(s).')
+                : '';
             const resDiarias = $('arc-diarias-agenda-resumo');
             if (resDiarias) resDiarias.textContent = cfg.diariasAgendaAtiva
                 ? (runtime.diariasAgendaHoje?.()

@@ -119,7 +119,7 @@
         let ultimoConviteGeral = 0, conviteNicks = {}, ultimoRefresh = 0;
         let ultimoAuto = 0, ultimoVaiPara = 0, ultimoVoto = '', ultimoFaseLog = '';
         let ultimaPocao = { hp: 0, mp: 0 };
-        let fimModalEm = 0, fimClicadoEm = 0, fimTexto = '', ultimoFimLog = '';
+        let fimModalEm = 0, fimClicadoEm = 0, fimTexto = '', ultimoFimLog = '', fimContado = false;
         let fase = 'fora', estadoDungeon = null;
         const stats = { convites: 0, aceitos: 0, salasCriadas: 0, salasEntradas: 0, corridas: 0, vitorias: 0, pocoesHp: 0, pocoesMp: 0, ultimoFim: '' };
 
@@ -153,7 +153,7 @@
 
         function reiniciarCorrida() {
             ultimoAuto = 0; ultimoVaiPara = 0; ultimoVoto = ''; ultimoFaseLog = '';
-            fimModalEm = 0; fimClicadoEm = 0; fimTexto = ''; ultimoFimLog = '';
+            fimModalEm = 0; fimClicadoEm = 0; fimTexto = ''; ultimoFimLog = ''; fimContado = false;
             ultimaPocao = { hp: 0, mp: 0 };
             estadoDungeon = null;
         }
@@ -198,6 +198,11 @@
         }
 
         function tickFora(etapas) {
+            // 3.43.173: na DG agendada, depois de completar a quantidade pedida, não inicia outra.
+            if (runtime.dgGrupoAgendaProntaParaVoltar?.() || runtime.dgGrupoVoltando?.()) {
+                setStatus('DG em Grupo agendada · concluída · voltando à função anterior');
+                return;
+            }
             if (typeof runtime.prepararModo === 'function' && !runtime.prepararModo()) {
                 setStatus('preparando a Build ' + (runtime.buildNecessaria?.() || ''));
                 return;
@@ -378,8 +383,13 @@
 
         function tickFim(est) {
             const res = String(est.fim || '');
-            if (res !== stats.ultimoFim) {
-                stats.ultimoFim = res; if (res === 'vitoria') stats.vitorias++;
+            if (!fimContado) {
+                fimContado = true;
+                stats.ultimoFim = res;
+                if (res === 'vitoria') {
+                    stats.vitorias++;
+                    try { runtime.dgGrupoAgendaVitoria?.(); } catch (_) {}
+                }
                 log((res === 'vitoria' ? 'vitória' : 'fim: ' + res) + ' na etapa ' + (est.etapa || '?'));
             }
             const modal = doc.getElementById && doc.getElementById('etapasFim');
