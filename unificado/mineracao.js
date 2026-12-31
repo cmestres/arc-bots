@@ -1067,7 +1067,8 @@
             }
             if(resultado==='aguardando'){dizer('trocando servidor após a varredura');espera=t+350;return;}
             // No Minerar (pepita), ao menos 20 s entre trocas: dá tempo de ler a tela nova.
-            trocando=false;proximaTroca=resultado==='confirmada'?(limitePepitas?t+20000:0):t+60000;
+            const esperaFalha=(runtime.config.servidorMineracaoDiferente!==false&&!servidorOk)?5000:60000;
+            trocando=false;proximaTroca=resultado==='confirmada'?(limitePepitas?t+20000:0):t+esperaFalha;
             rota.reiniciar();
             // 3.43.23: no Minerar (pepita) a ficha de profissão é do personagem, não do servidor.
             // Mantê-la (e adiar a releitura de 30 s) evita reabrir Profissões a cada troca e deixa o

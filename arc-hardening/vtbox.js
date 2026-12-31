@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.43.179
+// @version      3.43.180
 // @updateURL    https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @downloadURL  https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
@@ -130,7 +130,7 @@
     };
   }
   if (typeof GM_info === 'undefined') {
-    window.GM_info = { script: { name: 'vtbox', version: '3.43.179' }, scriptHandler: 'extension' };
+    window.GM_info = { script: { name: 'vtbox', version: '3.43.180' }, scriptHandler: 'extension' };
   }
   if (typeof unsafeWindow === 'undefined') {
     window.unsafeWindow = window;
@@ -16508,7 +16508,8 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             }
             if(resultado==='aguardando'){dizer('trocando servidor após a varredura');espera=t+350;return;}
             // No Minerar (pepita), ao menos 20 s entre trocas: dá tempo de ler a tela nova.
-            trocando=false;proximaTroca=resultado==='confirmada'?(limitePepitas?t+20000:0):t+60000;
+            const esperaFalha=(runtime.config.servidorMineracaoDiferente!==false&&!servidorOk)?5000:60000;
+            trocando=false;proximaTroca=resultado==='confirmada'?(limitePepitas?t+20000:0):t+esperaFalha;
             rota.reiniciar();
             // 3.43.23: no Minerar (pepita) a ficha de profissão é do personagem, não do servidor.
             // Mantê-la (e adiar a releitura de 30 s) evita reabrir Profissões a cada troca e deixa o
@@ -18517,7 +18518,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.43.179';
+    const VERSAO = '3.43.180';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',
@@ -19026,7 +19027,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     function iniciarDiarias(doc = document, runtime = globalThis.VTRuntime) {
         if (!doc || !runtime) return null;
         const jogo = typeof unsafeWindow !== 'undefined' ? unsafeWindow : globalThis;
-        let tentativaEm = 0, ultimaFase = '', avisoVaraEm = 0, avisoFalhaEm = 0, agendandoDiarias = false, agendandoDgGrupo = false, grupoPepitaEm = 0, avisoGrupoPepitaEm = 0;
+        let tentativaEm = 0, ultimaFase = '', avisoVaraEm = 0, avisoFalhaEm = 0, agendandoDiarias = false, agendandoDgGrupo = false, grupoPepitaEm = 0, avisoGrupoPepitaEm = 0, grupoChefesPepitaEm = 0;
         const texto = e => String(e?.innerText || e?.textContent || '').trim();
         const textoMini = () => texto(doc.querySelector('.rmp-mini')).replace(/^[\d,\s]+/, '');
         const naCidade = () => /^Praça/i.test(textoMini());
@@ -19137,6 +19138,23 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                     runtime.status?.(altChefes === 'iniciar' ? 'Chefes + Upar · fora do horário · iniciando pepitas' : 'Chefes + Upar · voltando dos chefes');
                     location.reload();
                     return;
+                }
+                // O jogo recusa troca de servidor em grupo. Nas Pepitas agendadas fora do
+                // horário dos chefes, desfaz a PT antes de espalhar as VMs pelos servidores.
+                if (runtime.modoBase?.() === 'pepita' && runtime.chefesXPForaPepitaEmCurso?.()) {
+                    try {
+                        const P = jogo.ARC_PARTY;
+                        if (P?.inGroup?.()) {
+                            const t = Date.now();
+                            if (t - grupoChefesPepitaEm >= 1800) {
+                                grupoChefesPepitaEm = t;
+                                if (typeof P.leave === 'function') P.leave();
+                                runtime.log?.('Chefes + Upar · saindo do grupo para minerar pepitas');
+                                runtime.status?.('Chefes + Upar · saindo do grupo para as pepitas');
+                            }
+                            return;
+                        }
+                    } catch (_) {}
                 }
                 if (runtime.modoBase?.() !== 'diarias' || !runtime.core?.cfg?.ligado) return;
                 const fase = runtime.diariasFase?.();

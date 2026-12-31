@@ -2,6 +2,12 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.180
+
+- **Pepitas fora do horário dos chefes — troca de servidor em grupo:** ao entrar em Minerar (pepita) pelo modo Chefes + Upar, o bot agora sai do grupo antes de trocar de servidor (o jogo recusa troca em grupo). Assim a opção de servidor diferente por personagem funciona de verdade também nesse caminho, em vez de manter as VMs todas no mesmo servidor.
+- **Nova tentativa de troca:** enquanto ainda não chegou ao servidor diferente escolhido, a nova tentativa ocorre em 5 s (antes esperava 60 s após uma falha).
+- **Para atualizar:** recarregue `arc-hardening/vtbox.js` (3.43.180) no Chrome e dê F5 no jogo. Sem mudanças em builds, atributos, pontos ou tiers.
+
 ## vtbox.js 3.43.179
 
 - **Agenda dinâmica diferente por personagem:** o sorteio dos blocos de chefes agora inclui uma semente estável por conta (o nick do herói, ou um identificador persistente do navegador). Assim duas VMs com a mesma configuração não sorteiam mais exatamente as mesmas faixas.
