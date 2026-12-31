@@ -16037,6 +16037,14 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             abrir(){
                 if(painel()){limparBuscaMenu();abertura='painel Profissões aberto; aguardando dados';return;}
                 if(agora()-abriuEm<900)return;
+                // 3.43.175: ao terminar a fase Dungeon das Diárias, a janela de Dungeons pode
+                // ficar aberta por cima do botão Menu. Sem fechá-la, o clique físico cai nela e
+                // o bot repete "aguardando botão Profissões no menu" para sempre.
+                const fecharDg=[...doc.querySelectorAll('.amk-x, .amk-cab button[aria-label="Fechar"]')].find(vis);
+                if(fecharDg){
+                    try{ VTAHK.clique(fecharDg); }catch(_){ try{ fecharDg.click(); }catch(_){} }
+                    abriuEm=agora(); abertura='fechando janela de Dungeons'; return;
+                }
                 const menuAberto=vis(doc.querySelector('#rtpMenu'));
                 // 3.43.104: só clica em Profissões se o botão estiver de fato dentro da tela.
                 let profissao=[...doc.querySelectorAll('button.rtp-prof')].find(naTela);

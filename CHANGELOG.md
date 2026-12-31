@@ -2,6 +2,11 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.175
+
+- **Diárias — Pepitas depois da Dungeon:** se a janela de Dungeons ficasse aberta sobre o botão Menu ao sair da fase Dungeon, a Mineração não conseguia abrir Menu → Profissões e alternava liga/desliga para sempre. Agora a mineração fecha essa janela antes de abrir o menu.
+- **Para atualizar:** recarregue `arc-hardening/vtbox.js` (3.43.175) no Chrome e dê F5 no jogo. Sem mudanças em builds, atributos, pontos ou tiers.
+
 ## vtbox.js 3.43.174
 
 - **Pescaria — clique de caminhada não cai mais na HUD:** quando o pesqueiro estava fora da câmera, o ponto de aproximação podia ficar embaixo dos botões de poção; o clique ia para a HUD e o herói ficava parado. Agora a ponte detecta HUD sobre o iframe e a Pescaria escolhe um ponto visível livre, mirando no pé do píer (terra) até o pesqueiro entrar na câmera.

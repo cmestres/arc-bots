@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.43.174
+// @version      3.43.175
 // @updateURL    https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @downloadURL  https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
@@ -130,7 +130,7 @@
     };
   }
   if (typeof GM_info === 'undefined') {
-    window.GM_info = { script: { name: 'vtbox', version: '3.43.174' }, scriptHandler: 'extension' };
+    window.GM_info = { script: { name: 'vtbox', version: '3.43.175' }, scriptHandler: 'extension' };
   }
   if (typeof unsafeWindow === 'undefined') {
     window.unsafeWindow = window;
@@ -16161,6 +16161,14 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             abrir(){
                 if(painel()){limparBuscaMenu();abertura='painel Profissões aberto; aguardando dados';return;}
                 if(agora()-abriuEm<900)return;
+                // 3.43.175: ao terminar a fase Dungeon das Diárias, a janela de Dungeons pode
+                // ficar aberta por cima do botão Menu. Sem fechá-la, o clique físico cai nela e
+                // o bot repete "aguardando botão Profissões no menu" para sempre.
+                const fecharDg=[...doc.querySelectorAll('.amk-x, .amk-cab button[aria-label="Fechar"]')].find(vis);
+                if(fecharDg){
+                    try{ VTAHK.clique(fecharDg); }catch(_){ try{ fecharDg.click(); }catch(_){} }
+                    abriuEm=agora(); abertura='fechando janela de Dungeons'; return;
+                }
                 const menuAberto=vis(doc.querySelector('#rtpMenu'));
                 // 3.43.104: só clica em Profissões se o botão estiver de fato dentro da tela.
                 let profissao=[...doc.querySelectorAll('button.rtp-prof')].find(naTela);
@@ -18364,7 +18372,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.43.174';
+    const VERSAO = '3.43.175';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',
