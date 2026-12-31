@@ -247,7 +247,7 @@
               <label class="lin"><span>Não realizar pela madrugada (100% entre 05:00 e 00:00)</span><input type="checkbox" id="arc-chefesxp-dinamico-sem-madrugada"></label>
               <label class="lin"><span>Sortear aleatoriamente durante todo o dia</span><input type="checkbox" id="arc-chefesxp-dinamico-aleatorio"></label>
               <p id="arc-chefesxp-dinamico-regra"></p>
-              <p id="arc-chefesxp-dinamico-resumo"></p>
+              <p id="arc-chefesxp-dinamico-resumo" style="margin:6px 0;padding:7px 9px;border:1px solid #c9a55c;border-radius:6px;background:rgba(201,165,92,.12);line-height:1.5;white-space:pre-line;user-select:text"></p>
               <label class="lin"><span>Fora do horário dos chefes, minerar pepitas se o limite diário ainda não foi atingido</span><input type="checkbox" id="arc-chefesxp-pepita-fora"></label>
               <p>Se marcado, quando a agenda (inclusive a aleatória) estiver fora da janela, o bot troca para Minerar pepitas até completar as 10 do dia ou até abrir a próxima janela de chefes; depois volta para Chefes + Upar.</p>
               <div id="arc-chefesxp-manual">
@@ -716,7 +716,8 @@
                 for (const el of manual.querySelectorAll('input, button')) el.disabled = d.ativo;
             }
             const resumo = $('arc-chefesxp-dinamico-resumo');
-            if (!d.ativo) { resumo.textContent = ''; return; }
+            if (!d.ativo) { resumo.textContent = ''; resumo.hidden = true; resumo.style.display = 'none'; return; }
+            resumo.hidden = false; resumo.style.display = '';
             if (!(d.horas >= 1 && d.horas <= 15) || Math.abs(d.horas * 2 - d.unidades) > 1e-9) {
                 resumo.textContent = 'Informe um total entre 1 e 15 horas, em múltiplos de 30 min (ex.: 10 ou 10.5).';
                 return;
@@ -724,8 +725,9 @@
             try {
                 const faixas = runtime.gerarFaixasChefesDinamicas?.({ chefesDinamico: true, chefesDinamicoMin: d.min, chefesDinamicoDistribuicao: d.distribuicao }, new Date()) || [];
                 resumo.textContent = faixas.length
-                    ? 'Hoje: ' + faixas.map(f => f.inicio + '–' + f.fim + ' (' + textoDuracaoChefe(f) + ')').join(' · ')
-                    : '';
+                    ? 'HORÁRIOS SORTEADOS DE HOJE — SOMENTE VISUALIZAÇÃO (não é possível editar)\n' +
+                      faixas.map(f => '• ' + f.inicio + '–' + f.fim + ' (' + textoDuracaoChefe(f) + ')').join('\n')
+                    : 'Nenhuma faixa sorteada para hoje.';
             } catch (_) { resumo.textContent = ''; }
         }
         atualizarDinamico();

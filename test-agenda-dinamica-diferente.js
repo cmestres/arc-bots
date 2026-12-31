@@ -1,0 +1,11 @@
+const assert = require('node:assert/strict');
+const { gerarFaixasChefesDinamicas, normalizarConfig } = require('./unificado/runtime');
+const base = { chefesDinamico:true, chefesDinamicoMin:720, chefesDinamicoDistribuicao:'aleatorio' };
+const data = new Date('2026-12-31T15:00:00Z');
+const nicks = ['slytherin','veridius','vis','aetherion'];
+const faixas = nicks.map(n => gerarFaixasChefesDinamicas({ ...base, chefesDinamicoSemente:n }, data));
+console.log(faixas.map((f,i) => nicks[i] + ': ' + f.map(x => x.inicio + '-' + x.fim).join(', ')).join('\n'));
+assert.equal(new Set(faixas.map(f => JSON.stringify(f))).size, 4);
+assert.deepEqual(gerarFaixasChefesDinamicas({ ...base, chefesDinamicoSemente:'vis' }, data), faixas[2]);
+assert.equal(normalizarConfig({ modo:'chefesXP', chefesDinamicoSemente:'Vis' }).chefesDinamicoSemente, 'vis');
+console.log('OK: agenda dinâmica varia por personagem');

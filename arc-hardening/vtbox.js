@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Bot Completo
 // @namespace    arc-bot-completo
-// @version      3.43.178
+// @version      3.43.179
 // @updateURL    https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @downloadURL  https://raw.githubusercontent.com/cmestres/arc-bots/hardening/arc-hardening/vtbox.js
 // @description  Upar, sobrevivência, chefes, dungeons, pesca, mineração, rotina, alertas de chat e OCR local em um único painel.
@@ -130,7 +130,7 @@
     };
   }
   if (typeof GM_info === 'undefined') {
-    window.GM_info = { script: { name: 'vtbox', version: '3.43.178' }, scriptHandler: 'extension' };
+    window.GM_info = { script: { name: 'vtbox', version: '3.43.179' }, scriptHandler: 'extension' };
   }
   if (typeof unsafeWindow === 'undefined') {
     window.unsafeWindow = window;
@@ -1654,7 +1654,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         const total = Math.round(minutos / 30);
         const modo = ['semMadrugada', 'aleatorio'].includes(config.chefesDinamicoDistribuicao)
             ? config.chefesDinamicoDistribuicao : 'padrao';
-        const texto = `${diaBrasilia(data)}|${total}|${modo}`;
+        const texto = `${diaBrasilia(data)}|${total}|${modo}|${String(config.chefesDinamicoSemente || '').toLowerCase()}`;
         let semente = 2166136261 >>> 0;
         for (let i = 0; i < texto.length; i++) {
             semente ^= texto.charCodeAt(i);
@@ -1858,6 +1858,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             chefesPorBoss: normalizarChefesPorBoss(valor.chefesPorBoss),
             chefesDinamico: valor.chefesDinamico === true,
             chefesXPForaPepita: valor.chefesXPForaPepita !== false,
+            chefesDinamicoSemente: String(valor.chefesDinamicoSemente || '').trim().toLowerCase().slice(0, 64),
             chefesDinamicoMin: Number.isFinite(dinMin) && dinMin >= 60 && dinMin <= 900 ? dinMin : 240,
             chefesDinamicoDistribuicao: ['padrao', 'semMadrugada', 'aleatorio'].includes(valor.chefesDinamicoDistribuicao)
                 ? valor.chefesDinamicoDistribuicao : 'padrao',
@@ -1885,6 +1886,23 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         let salvo = {};
         try { salvo = JSON.parse(storage.getItem(CHAVE) || '{}') || {}; } catch (_) {}
         const config = normalizarConfig(salvo);
+        // 3.43.179: semente estável por personagem/navegador para o sorteio da agenda dos chefes.
+        // Sem ela, contas com a mesma configuração sorteavam exatamente as mesmas faixas.
+        if (!config.chefesDinamicoSemente) {
+            let semente = '';
+            try { semente = String(globalThis.ArcChar?.get?.()?.nick || '').trim().toLowerCase(); } catch (_) {}
+            if (!semente) {
+                try {
+                    semente = String(storage.getItem('vtBossDinamicoSementeLocal') || '').trim();
+                    if (!semente) {
+                        semente = 'vm-' + Math.random().toString(36).slice(2, 10);
+                        storage.setItem('vtBossDinamicoSementeLocal', semente);
+                    }
+                } catch (_) { semente = 'vm'; }
+            }
+            config.chefesDinamicoSemente = semente.slice(0, 64);
+            try { storage.setItem(CHAVE, JSON.stringify(config)); } catch (_) {}
+        }
         let diario = { dia: diaBrasilia(), chefesMapa: 0 };
         try { diario = { ...diario, ...(JSON.parse(storage.getItem(DIA_KEY) || '{}')) }; } catch (_) {}
         function sincronizarDia() {
@@ -17674,7 +17692,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
               <label class="lin"><span>Não realizar pela madrugada (100% entre 05:00 e 00:00)</span><input type="checkbox" id="arc-chefesxp-dinamico-sem-madrugada"></label>
               <label class="lin"><span>Sortear aleatoriamente durante todo o dia</span><input type="checkbox" id="arc-chefesxp-dinamico-aleatorio"></label>
               <p id="arc-chefesxp-dinamico-regra"></p>
-              <p id="arc-chefesxp-dinamico-resumo"></p>
+              <p id="arc-chefesxp-dinamico-resumo" style="margin:6px 0;padding:7px 9px;border:1px solid #c9a55c;border-radius:6px;background:rgba(201,165,92,.12);line-height:1.5;white-space:pre-line;user-select:text"></p>
               <label class="lin"><span>Fora do horário dos chefes, minerar pepitas se o limite diário ainda não foi atingido</span><input type="checkbox" id="arc-chefesxp-pepita-fora"></label>
               <p>Se marcado, quando a agenda (inclusive a aleatória) estiver fora da janela, o bot troca para Minerar pepitas até completar as 10 do dia ou até abrir a próxima janela de chefes; depois volta para Chefes + Upar.</p>
               <div id="arc-chefesxp-manual">
@@ -18143,7 +18161,8 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                 for (const el of manual.querySelectorAll('input, button')) el.disabled = d.ativo;
             }
             const resumo = $('arc-chefesxp-dinamico-resumo');
-            if (!d.ativo) { resumo.textContent = ''; return; }
+            if (!d.ativo) { resumo.textContent = ''; resumo.hidden = true; resumo.style.display = 'none'; return; }
+            resumo.hidden = false; resumo.style.display = '';
             if (!(d.horas >= 1 && d.horas <= 15) || Math.abs(d.horas * 2 - d.unidades) > 1e-9) {
                 resumo.textContent = 'Informe um total entre 1 e 15 horas, em múltiplos de 30 min (ex.: 10 ou 10.5).';
                 return;
@@ -18151,8 +18170,9 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             try {
                 const faixas = runtime.gerarFaixasChefesDinamicas?.({ chefesDinamico: true, chefesDinamicoMin: d.min, chefesDinamicoDistribuicao: d.distribuicao }, new Date()) || [];
                 resumo.textContent = faixas.length
-                    ? 'Hoje: ' + faixas.map(f => f.inicio + '–' + f.fim + ' (' + textoDuracaoChefe(f) + ')').join(' · ')
-                    : '';
+                    ? 'HORÁRIOS SORTEADOS DE HOJE — SOMENTE VISUALIZAÇÃO (não é possível editar)\n' +
+                      faixas.map(f => '• ' + f.inicio + '–' + f.fim + ' (' + textoDuracaoChefe(f) + ')').join('\n')
+                    : 'Nenhuma faixa sorteada para hoje.';
             } catch (_) { resumo.textContent = ''; }
         }
         atualizarDinamico();
@@ -18497,7 +18517,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     setTimeout(iniciar, 0);
 })(function () {
     'use strict';
-    const VERSAO = '3.43.178';
+    const VERSAO = '3.43.179';
     const CONTROLES_OCULTOS = new Set([
         'Chave do OCR (opcional)', 'Iniciar automático', 'Iniciar com resposta manual',
         'Pausar', 'Retomar', 'Encerrar',

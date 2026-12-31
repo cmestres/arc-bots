@@ -101,7 +101,7 @@
         const total = Math.round(minutos / 30);
         const modo = ['semMadrugada', 'aleatorio'].includes(config.chefesDinamicoDistribuicao)
             ? config.chefesDinamicoDistribuicao : 'padrao';
-        const texto = `${diaBrasilia(data)}|${total}|${modo}`;
+        const texto = `${diaBrasilia(data)}|${total}|${modo}|${String(config.chefesDinamicoSemente || '').toLowerCase()}`;
         let semente = 2166136261 >>> 0;
         for (let i = 0; i < texto.length; i++) {
             semente ^= texto.charCodeAt(i);
@@ -305,6 +305,7 @@
             chefesPorBoss: normalizarChefesPorBoss(valor.chefesPorBoss),
             chefesDinamico: valor.chefesDinamico === true,
             chefesXPForaPepita: valor.chefesXPForaPepita !== false,
+            chefesDinamicoSemente: String(valor.chefesDinamicoSemente || '').trim().toLowerCase().slice(0, 64),
             chefesDinamicoMin: Number.isFinite(dinMin) && dinMin >= 60 && dinMin <= 900 ? dinMin : 240,
             chefesDinamicoDistribuicao: ['padrao', 'semMadrugada', 'aleatorio'].includes(valor.chefesDinamicoDistribuicao)
                 ? valor.chefesDinamicoDistribuicao : 'padrao',
@@ -332,6 +333,23 @@
         let salvo = {};
         try { salvo = JSON.parse(storage.getItem(CHAVE) || '{}') || {}; } catch (_) {}
         const config = normalizarConfig(salvo);
+        // 3.43.179: semente estável por personagem/navegador para o sorteio da agenda dos chefes.
+        // Sem ela, contas com a mesma configuração sorteavam exatamente as mesmas faixas.
+        if (!config.chefesDinamicoSemente) {
+            let semente = '';
+            try { semente = String(globalThis.ArcChar?.get?.()?.nick || '').trim().toLowerCase(); } catch (_) {}
+            if (!semente) {
+                try {
+                    semente = String(storage.getItem('arcChefesDinamicoSementeLocal') || '').trim();
+                    if (!semente) {
+                        semente = 'vm-' + Math.random().toString(36).slice(2, 10);
+                        storage.setItem('arcChefesDinamicoSementeLocal', semente);
+                    }
+                } catch (_) { semente = 'vm'; }
+            }
+            config.chefesDinamicoSemente = semente.slice(0, 64);
+            try { storage.setItem(CHAVE, JSON.stringify(config)); } catch (_) {}
+        }
         let diario = { dia: diaBrasilia(), chefesMapa: 0 };
         try { diario = { ...diario, ...(JSON.parse(storage.getItem(DIA_KEY) || '{}')) }; } catch (_) {}
         function sincronizarDia() {

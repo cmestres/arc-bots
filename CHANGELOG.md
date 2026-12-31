@@ -2,6 +2,12 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.179
+
+- **Agenda dinâmica diferente por personagem:** o sorteio dos blocos de chefes agora inclui uma semente estável por conta (o nick do herói, ou um identificador persistente do navegador). Assim duas VMs com a mesma configuração não sorteiam mais exatamente as mesmas faixas.
+- **Quadro somente leitura dos horários sorteados:** no modo Chefes + Upar, quando a agenda dinâmica está ativa, o painel mostra uma caixa com o letreiro `HORÁRIOS SORTEADOS DE HOJE — SOMENTE VISUALIZAÇÃO (não é possível editar)` e a lista das faixas do dia. Os campos manuais continuam desabilitados enquanto a agenda dinâmica estiver ligada.
+- **Para atualizar:** recarregue `arc-hardening/vtbox.js` (3.43.179) no Chrome e dê F5 no jogo. Sem mudanças em builds, atributos, pontos ou tiers.
+
 ## vtbox.js 3.43.178
 
 - **Chefes + Upar — minerar pepitas fora do horário:** nova opção (marcada por padrão) para, quando a agenda dos chefes estiver fora da janela — inclusive nos blocos dinâmicos/aleatórios — trocar para **Minerar (pepita)** se o limite diário de 10 pepitas ainda não tiver sido atingido. O bot volta sozinho para **Chefes + Upar** assim que as pepitas do dia terminam ou a janela dos chefes abre. Usa o contador diário de pepitas já existente e a opção de servidor diferente por personagem.
