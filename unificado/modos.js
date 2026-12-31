@@ -222,6 +222,7 @@
           <label class="lin">Função <select id="arc-modo-escolha"></select></label>
           <p id="arc-modo-descricao"></p>
           <label class="lin" id="arc-min-srv-op"><span>Trocar servidor após varrer a região (solo)</span><input type="checkbox" id="arc-min-srv"></label>
+          <label class="lin" id="arc-min-srv-dif-op"><span>Entrar em servidor diferente por personagem (evita disputa entre VMs)</span><input type="checkbox" id="arc-min-srv-dif"></label>
           <label class="lin" id="arc-reparo-op"><span>Consertar picareta quebrada com Osric (sem limite de ouro)</span><input type="checkbox" id="arc-reparo"></label>
           <label class="lin" id="arc-min-op"><span>Comprar a primeira picareta de ferro (5.000 de ouro)</span><input type="checkbox" id="arc-min-ferro"></label>
           <div id="arc-min-nivel-op">
@@ -497,6 +498,7 @@
                     (b===1?'Farm com atributos aplica INT até 3,00× ou 95, depois VIT. Só habilidades não mexe em atributos.':'Não mexe em atributos; maestrias usam ouro.');
         }
         $('arc-min-srv').checked = cfg.alternarMina !== false;
+        $('arc-min-srv-dif').checked = cfg.servidorMineracaoDiferente !== false;
         $('arc-reparo').checked = !!cfg.consertarPicareta;
         $('arc-min-ferro').checked = !!cfg.comprarFerro;
         $('arc-min-nivel').value = String(cfg.nivelMaxMinerio || 0);
@@ -781,7 +783,7 @@
             if (modo === 'chefesXP') atualizarNomesChefes();
             $('arc-campo-op').hidden = !['upar','chefesXP'].includes(modo);
             mostrarCampo(modo);
-            $('arc-reparo-op').hidden = $('arc-min-srv-op').hidden = !['mineracao', 'pepita', 'chefesMineracao', 'diarias'].includes(modo);
+            $('arc-reparo-op').hidden = $('arc-min-srv-op').hidden = $('arc-min-srv-dif-op').hidden = !['mineracao', 'pepita', 'chefesMineracao', 'diarias'].includes(modo);
             $('arc-min-op').hidden = !['mineracao', 'pepita', 'chefesMineracao', 'diarias'].includes(modo);
             $('arc-min-nivel-op').hidden = !['mineracao', 'pepita', 'chefesMineracao', 'upar', 'chefesXP'].includes(modo);
             $('arc-modo-dungeon').hidden = !['dungeon', 'chefesDungeon', 'diarias'].includes(modo); $('arc-modo-dggrupo').hidden = modo !== 'dgGrupo'; $('arc-modo-mapa').hidden = modo !== 'mapa';
@@ -900,7 +902,7 @@
                 if ($('arc-up-evoluirTier')) runtime.core.cfg.evoluirTier = $('arc-up-evoluirTier').checked;
                 runtime.core.salvarConfig?.();
                 runtime.salvar({
-                    alternarMina: $('arc-min-srv').checked, consertarPicareta: $('arc-reparo').checked,
+                    alternarMina: $('arc-min-srv').checked, servidorMineracaoDiferente: $('arc-min-srv-dif').checked, consertarPicareta: $('arc-reparo').checked,
                     nivelMaxMinerio: $('arc-min-nivel').value,
                     campos,
                     grupo: $('arc-up-grupo').checked,

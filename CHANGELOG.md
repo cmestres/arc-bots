@@ -2,6 +2,11 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.177
+
+- **Mineração — entrar em servidor diferente por personagem:** nova opção nas configurações de Mineração/Diárias (marcada por padrão). Antes de procurar jazidas, o bot escolhe um servidor pelo hash estável do nick e troca para ele; assim contas diferentes que estavam no mesmo grupo/servidor se espalham. Na lista atual de 6 servidores: Slytherin → Ômega, Veridius → Sigma, Vis → Delta e Aetherion → Gama.
+- **Para atualizar:** recarregue `arc-hardening/vtbox.js` (3.43.177) no Chrome e dê F5 no jogo. Sem mudanças em builds, atributos, pontos ou tiers.
+
 ## vtbox.js 3.43.176
 
 - **Mineração — contador diário persistente:** o bot agora grava por dia, no navegador de cada conta, quantos **lotes com XP confirmado** e quantas **tentativas** de mineração foram feitos. A contagem sobrevive a F5/recarga e zera automaticamente na virada do dia de Brasília. O resumo do motor de Mineração/pepitas e o painel passam a mostrar `hoje N lotes · M tentativas`.

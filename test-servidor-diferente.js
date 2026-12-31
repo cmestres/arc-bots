@@ -1,0 +1,11 @@
+const assert=require('node:assert/strict');
+const {distribuirServidor}=require('./unificado/mineracao');
+const {normalizarConfig}=require('./unificado/runtime');
+const ids=[1,2,3,4,5,6];
+const alvos=['Slytherin','Veridius','Vis','Aetherion'].map(n=>distribuirServidor(n,ids));
+assert.equal(new Set(alvos).size,4);
+assert.deepEqual(alvos,[2,3,4,5]);
+assert.equal(distribuirServidor('Slytherin',[6,4,2]),distribuirServidor('slytherin',[2,4,6]));
+assert.equal(normalizarConfig({modo:'diarias'}).servidorMineracaoDiferente,true);
+assert.equal(normalizarConfig({modo:'diarias',servidorMineracaoDiferente:false}).servidorMineracaoDiferente,false);
+console.log('OK: distribuição de servidor diferente por personagem');

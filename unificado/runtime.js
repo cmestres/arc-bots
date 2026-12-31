@@ -296,6 +296,7 @@
             combateCampo: valor.combateCampo !== false,
             consertarPicareta: valor.consertarPicareta === true,
             alternarMina: valor.alternarMina !== false,
+            servidorMineracaoDiferente: valor.servidorMineracaoDiferente !== false,
             comprarFerro: valor.comprarFerro === true,
             nivelMaxMinerio: Number.isInteger(maxMinerio) && maxMinerio >= 0 && maxMinerio <= 100 ? maxMinerio : 0,
             chefesInicio, chefesFim, chefesFaixas,

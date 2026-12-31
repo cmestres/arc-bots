@@ -13,6 +13,15 @@
     const OSRIC_HD2D=[411,265];
     // Minerar (pepita): ponto de espera na entrada da mina, entre o Osric e o Ferro do salão inicial.
     const ENTRADA_PEPITA=[24,22];
+    // 3.43.177: escolhe um servidor diferente por personagem (hash estável do nick).
+    // Assim as VMs que estavam no mesmo grupo/servidor não competem pela mesma jazida.
+    function distribuirServidor(nick, ids){
+        const lista=[...new Set((Array.isArray(ids)?ids:[]).map(Number).filter(n=>Number.isInteger(n)&&n>=0))].sort((a,b)=>a-b);
+        if(!lista.length)return null;
+        let h=2166136261;
+        for(const ch of String(nick||'').toLowerCase()){h^=ch.codePointAt(0);h=Math.imul(h,16777619)>>>0;}
+        return lista[h%lista.length];
+    }
     // 3.43.176: contagem diária persistente (lotes com XP e tentativas), por perfil do navegador.
     const CONTAGEM_KEY='arcMineracaoContagemV1';
     function diaContagem(runtime=null){
@@ -499,7 +508,7 @@
         return {proximo,janela:!!proximo && proximo.proximoEm-10000<=t,
             consultarEm:Math.min(proximo?proximo.proximoEm-10000:Infinity,t+espera)};
     }
-    function interfaceJogo(doc,jogo=doc.defaultView,agora=Date.now) {
+    function interfaceJogo(doc,jogo=doc.defaultView,agora=Date.now,runtime=null) {
         const texto = e => norm(e?.innerText || e?.textContent);
         // ARC 5.6: o XP da profissão fica em .xp-t com display:none (fora do innerText).
         // Insere o XP lido do DOM logo após o último cabeçalho "Mineração Nv N" da ficha.
@@ -727,7 +736,10 @@
             if(!itens.length)return 'aguardando';
             if(troca.destino===undefined){
                 itens.sort((a,b)=>+a.dataset.srv-+b.dataset.srv);
-                const item=itens.find(b=>+b.dataset.srv>atual)||itens[0];
+                let item=null;
+                const alvoDif=servidorAlvoDiferente();
+                if(alvoDif!=null && alvoDif!==atual)item=itens.find(b=>+b.dataset.srv===alvoDif)||null;
+                if(!item)item=itens.find(b=>+b.dataset.srv>atual)||itens[0];
                 troca.destino=+item.dataset.srv;VTAHK.clique(item);return 'aguardando';
             }
             const item=itens.find(b=>+b.dataset.srv===troca.destino);
@@ -744,8 +756,24 @@
             if(!permitir())return fim('semTempo');
             troca.enviada=true;VTAHK.clique(sim);return 'aguardando';
         }
+        function servidorAtual(){
+            try{const s=jogo?.ARC_SERVIDORES?.atual?.();return /^\d+$/.test(String(s))?Number(s):null;}catch(_){return null;}
+        }
+        function servidoresDisponiveis(){
+            const a=jogo?.ARC_SERVIDORES;const out=[];if(!a||typeof a.nome!=='function')return out;
+            for(let k=0;k<=24;k++){try{if(a.nome(k))out.push(k);}catch(_){}}
+            return out;
+        }
+        function servidorAlvoDiferente(){
+            try{
+                if(runtime?.config?.servidorMineracaoDiferente===false)return null;
+                const ids=servidoresDisponiveis();if(ids.length<2)return null;
+                const nick=String(jogo?.ArcChar?.get?.()?.nick||jogo?.ARC_PLAZA?.me?.()?.nick||'').trim().toLowerCase();
+                return distribuirServidor(nick,ids);
+            }catch(_){return null;}
+        }
         return {
-            trocarServidor,cancelarTroca,
+            trocarServidor,cancelarTroca,servidorAtual,servidorAlvoDiferente,
             personagem(){
                 try{return String(jogo?.ArcChar?.get?.()?.nick || jogo?.ARC_PLAZA?.me?.()?.nick || '').trim().toLowerCase();}
                 catch{return '';}
@@ -1049,7 +1077,7 @@
             if(limitePepitas)ultimaFicha=Math.max(ultimaFicha,t);
             espera=t+2500;
             if(resultado==='confirmada'){
-                bloqueios=[];
+                bloqueios=[];servidorOk=true;
                 runtime.log('Mineração · servidor alterado. Conferindo mapa, ferramenta e favoritos.');
                 aposTroca();
             }else runtime.log('Mineração · troca indisponível. Nova varredura neste servidor.');
@@ -1059,7 +1087,7 @@
         let ritmo=estimador();
         let espera=0, etapa='', desde=0, ultimoPasso=0, tentativas=0, anterior=null, alvo=null, total=0, falhas=0, estado='aguardando', compra=false, verificada=false;
         let preferenciaOndas;
-        let lote=0, partida=0, parado=0, posicao='', coletaPronta=false, estavelDesde=null;
+        let lote=0, partida=0, parado=0, posicao='', coletaPronta=false, estavelDesde=null, servidorOk=false;
         const ate=new Map();
         function dizer(m){if(m!==estado){estado=m;runtime.status('Mineração · '+m);}}
         function pausa(m){esperasSemXP=0;dizer(m);if(aoPausar)aoPausar(m);else runtime.pausar('Mineração · '+m);}
@@ -1272,7 +1300,16 @@
                 if(limiteAtingido())return;
                 if(agora()<espera)return;
                 if(trocando)return rodarTroca(agora());
-                const s=ui.ler(!!alvo), t=agora();
+                const t=agora();
+                // 3.43.177: antes de procurar jazidas, entra no servidor diferente do personagem.
+                if(!servidorOk && runtime.config.servidorMineracaoDiferente!==false && ui.servidorAlvoDiferente && podeTrocar() && t>=proximaTroca){
+                    const alvoSrv=ui.servidorAlvoDiferente(), atualSrv=ui.servidorAtual?.();
+                    if(alvoSrv!=null && atualSrv!=null){
+                        if(atualSrv!==alvoSrv){trocando=true;return rodarTroca(t);}
+                        servidorOk=true;
+                    }
+                }
+                const s=ui.ler(!!alvo);
                 const repararAtivo=automatico();
                 const aviso=avisoQuebra(s);
                 if(aviso)ultimoAvisoQuebra=t;
@@ -1677,7 +1714,7 @@
     function iniciar(doc,runtime){
         if(!runtime?.core || runtime.motores.mineracao)return;
         const jogo=typeof unsafeWindow!=='undefined'?unsafeWindow:doc.defaultView;
-        const ui=interfaceJogo(doc,jogo),radar=criarRadar(jogo?.document||doc,true);
+        const ui=interfaceJogo(doc,jogo,Date.now,runtime),radar=criarRadar(jogo?.document||doc,true);
         let memoria=null;try{memoria=jogo?.localStorage||doc.defaultView?.localStorage||null;}catch{}
         const contador=criarContadorPepitas({memoria,dia:runtime.diaBrasilia,personagem:ui.personagem});
         const motor=criar(runtime,ui,Date.now,radar,{contador});
@@ -1693,5 +1730,5 @@
         }});
         setInterval(motor.tick,210);setInterval(misto.tick,210);setInterval(pepita.tick,210);
     }
-    return {lerContagemMinas,contarMinas,criarContadorPepitas,VALORES_PEPITA,valoresPepita,LIMITE_PEPITAS,varredura,naRegiao,setorBusca,passoBusca,nasMinas,lerImagem,motivoPausa,estimador,criarOportunista,criarEsperaChefes,lerAgendaChefes,planejarAgenda,lerRotulos,escolherRara,criar,iniciar,ficha,ganho,escolher,ferro,gemas,interfaceJogo};
+    return {distribuirServidor,lerContagemMinas,contarMinas,criarContadorPepitas,VALORES_PEPITA,valoresPepita,LIMITE_PEPITAS,varredura,naRegiao,setorBusca,passoBusca,nasMinas,lerImagem,motivoPausa,estimador,criarOportunista,criarEsperaChefes,lerAgendaChefes,planejarAgenda,lerRotulos,escolherRara,criar,iniciar,ficha,ganho,escolher,ferro,gemas,interfaceJogo};
 });
