@@ -15,7 +15,7 @@
 
 (function () {
     'use strict';
-    const VERSAO = '0.4.2';
+    const VERSAO = '0.4.3';
     const RUN_KEY = 'arcAuditoriaCaptchaRun';
     const BACKUP_KEY = 'arcAuditoriaCaptchaBackup';
     const CFG_KEY = 'arcBotCfg';
@@ -198,15 +198,27 @@
     async function retomarBot() {
         const ligado = () => !!document.getElementById('arcbot-liga')?.classList.contains('on');
         if (ligado()) return true;
-        for (let i = 0; i < 6; i++) {
-            const b = document.getElementById('arcbot-liga');
-            if (b && (globalThis.VTAHK?.emFoco?.() !== false)) VTAHK.clique(b);
-            if (await VTAHK.aguardar(ligado, 400)) return true;
+        // 0.4.3: o clique fisico de retomada tambem e do observador. Sem esta marca, o listener
+        // global via o botao desligado/ligando e chamava sincronizarControleManual -> gravava
+        // pausado:true, deixando o bot desligado para sempre depois do CAPTCHA.
+        cliqueDoObservador = true;
+        try {
+            for (let i = 0; i < 6; i++) {
+                if (ligado()) return true;
+                const b = document.getElementById('arcbot-liga');
+                if (b && (globalThis.VTAHK?.emFoco?.() !== false)) VTAHK.clique(b);
+                if (await VTAHK.aguardar(ligado, 650)) return true;
+            }
+            const el = document.getElementById('arcbot-liga');
+            // Só usa o clique DOM quando nao existe ponte AHK (testes); com AHK, nunca gera real:0.
+            if (el && !el.classList.contains('on') && !globalThis.VTAHK) el.click();
+            if (!ligado() && typeof RT?.core?.retomar === 'function') {
+                try { RT.core.retomar(); } catch (_) {}
+            }
+            return await VTAHK.aguardar(ligado, 600);
+        } finally {
+            cliqueDoObservador = false;
         }
-        const el = document.getElementById('arcbot-liga');
-        // Só usa o clique DOM quando nao existe ponte AHK (testes); com AHK, nunca gera real:0.
-        if (el && !el.classList.contains('on') && !globalThis.VTAHK) el.click();
-        return await VTAHK.aguardar(ligado, 600);
     }
     function mostrar(mensagem) {
         if (statusEl && statusEl.textContent !== mensagem) statusEl.textContent = mensagem;

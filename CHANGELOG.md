@@ -2,6 +2,11 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.170
+
+- **Observador de CAPTCHA — retomada definitiva:** depois de resolver o CAPTCHA, o clique físico que o observador dava no botão de ligar era confundido com uma pausa manual, gravando `pausado:true` e desligando o bot em seguida (aconteceu na VM04 no modo Chefes + Upar). Agora o observador marca o próprio clique, evita a pausa falsa e usa `core.retomar()` como reforço se o clique físico falhar. Observador 0.4.3.
+- **Para atualizar:** recarregue `arc-hardening/vtbox.js` (3.43.170) no Chrome e dê F5 no jogo. Sem mudanças em builds, atributos, pontos ou tiers.
+
 ## vtbox.js 3.43.169
 
 - **Troca de servidor — fallback confiável:** se o menu em grade esconder a opção Servidor ou o clique físico não abrir o painel em 2,5 s, o bot chama a abertura oficial de `ARC_SERVIDORES` e continua selecionando/confirmando pelo clique normal. Evita os “troca indisponível” repetidos que atrasavam as Pepitas.
