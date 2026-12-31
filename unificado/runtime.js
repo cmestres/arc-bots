@@ -17,6 +17,8 @@
     const DG_GRUPO_ANTES_KEY = 'arcDgGrupoAntesV1';
     const DG_GRUPO_EXEC_KEY = 'arcDgGrupoExecV1';
     const DG_GRUPO_RETOMAR_KEY = 'arcDgGrupoAgendaRetomar';
+    const CHEFES_PEPITA_ANTES_KEY = 'arcChefesPepitaAntesV1';
+    const CHEFES_PEPITA_RETOMAR_KEY = 'arcChefesPepitaRetomar';
     const MODOS = { globais: 'Chefes globais', chefesXP: 'Chefes + Upar', chefesMineracao: 'Chefes + Mineração', chefesPesca: 'Chefes + Pescaria', chefesDungeon: 'Chefes + Dungeon', upar: 'Upar', evento: 'Evento', sobrevivencia: 'Sobrevivência', pocoes: 'Farmar poções', dungeon: 'Dungeon', dgGrupo: 'DG em Grupo', mapa: 'Chefes de mapa', pesca: 'Pescaria', mineracao: 'Mineração', pepita: 'Minerar (pepita)', diarias: 'Diárias (pesca → dungeon → pepitas)' };
     function diaBrasilia(data = new Date()) {
         const partes = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(data);
@@ -302,6 +304,7 @@
             chefesInicio, chefesFim, chefesFaixas,
             chefesPorBoss: normalizarChefesPorBoss(valor.chefesPorBoss),
             chefesDinamico: valor.chefesDinamico === true,
+            chefesXPForaPepita: valor.chefesXPForaPepita !== false,
             chefesDinamicoMin: Number.isFinite(dinMin) && dinMin >= 60 && dinMin <= 900 ? dinMin : 240,
             chefesDinamicoDistribuicao: ['padrao', 'semMadrugada', 'aleatorio'].includes(valor.chefesDinamicoDistribuicao)
                 ? valor.chefesDinamicoDistribuicao : 'padrao',
@@ -605,6 +608,61 @@
                     return false;
                 }
                 return api.iniciarDgGrupoAgendada(config.dgGrupoAgendaHora);
+            },
+            pepitasHoje() {
+                try {
+                    const nick = String(globalThis.ArcChar?.get?.()?.nick || globalThis.ARC_PLAZA?.me?.()?.nick || '').trim().toLowerCase() || '?';
+                    const v = JSON.parse(storage.getItem('arc_pepitas_dia') || '{}') || {};
+                    const r = v[nick], d = diaBrasilia();
+                    return r && r.dia === d ? { n: Math.max(0, Math.trunc(+r.n || 0)), cheio: r.cheio === true } : { n: 0, cheio: false };
+                } catch (_) { return { n: 0, cheio: false }; }
+            },
+            chefesXPForaPepitaEmCurso() { try { return !!storage.getItem(CHEFES_PEPITA_ANTES_KEY); } catch (_) { return false; } },
+            iniciarChefesXPPepita() {
+                if (modoBase() !== 'chefesXP') return false;
+                try {
+                    storage.setItem(CHEFES_PEPITA_ANTES_KEY, JSON.stringify(config));
+                    storage.setItem(CHEFES_PEPITA_RETOMAR_KEY, '1');
+                    pp.fase = 'mina'; pp.fimPesca = 0; salvarPp();
+                    storage.setItem(CHAVE, JSON.stringify(normalizarConfig({ ...config, modo: 'pepita' })));
+                } catch (_) { return false; }
+                api.log('Chefes + Upar · fora do horário dos chefes · indo minerar pepitas (limite diário ainda não concluído)');
+                return true;
+            },
+            restaurarChefesXPPepita(motivo = '') {
+                let antes = null;
+                try { antes = JSON.parse(storage.getItem(CHEFES_PEPITA_ANTES_KEY) || 'null'); } catch (_) {}
+                if (!antes || typeof antes !== 'object') return null;
+                try {
+                    storage.removeItem?.(CHEFES_PEPITA_ANTES_KEY);
+                    const restaurado = normalizarConfig(antes);
+                    storage.setItem(CHAVE, JSON.stringify(restaurado));
+                    storage.setItem(CHEFES_PEPITA_RETOMAR_KEY, '1');
+                    api.log('Chefes + Upar · voltando para os chefes' + (motivo ? ' · ' + motivo : ''));
+                    return restaurado;
+                } catch (_) { return null; }
+            },
+            tickChefesXPPepita(agora = new Date()) {
+                try {
+                    if (modoBase() === 'chefesXP') {
+                        if (!config.chefesXPForaPepita || !core?.cfg?.ligado) return '';
+                        if (procurarChefesAgoraEm(config, agora)) return '';
+                        if (api.emEncontro() || core.bloqueado?.()) return '';
+                        const p = api.pepitasHoje();
+                        if (p.n >= 10 || p.cheio) return '';
+                        return api.iniciarChefesXPPepita() ? 'iniciar' : '';
+                    }
+                    if (modoBase() === 'pepita' && api.chefesXPForaPepitaEmCurso()) {
+                        const janelaAberta = procurarChefesAgoraEm(config, agora);
+                        const p = api.pepitasHoje();
+                        const concluiu = p.n >= 10 || p.cheio;
+                        if (janelaAberta || concluiu) {
+                            const motivo = janelaAberta ? 'janela dos chefes aberta' : 'pepitas do dia concluídas';
+                            return api.restaurarChefesXPPepita(motivo) ? 'restaurar' : '';
+                        }
+                    }
+                } catch (_) {}
+                return '';
             },
             diariasReiniciar() {
                 if (modoBase() !== 'diarias') return false;

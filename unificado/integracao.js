@@ -39,6 +39,10 @@
                 localStorage.removeItem('arcDgGrupoAgendaRetomar');
                 runtime.core.retomar?.();
             }
+            if (localStorage.getItem('arcChefesPepitaRetomar') === '1') {
+                localStorage.removeItem('arcChefesPepitaRetomar');
+                runtime.core.retomar?.();
+            }
         }
         globalThis.ARCCompletoModos?.montar(document, runtime);
         api.integrarFarmPocoes(document, runtime);
@@ -275,6 +279,7 @@
                 || (elDinHoras && dinHoras !== (cfg.chefesDinamicoMin || 240))
                 || mudou('arc-chefesxp-dinamico-sem-madrugada', dinDist === 'semMadrugada', marcado)
                 || mudou('arc-chefesxp-dinamico-aleatorio', dinDist === 'aleatorio', marcado)
+                || mudou('arc-chefesxp-pepita-fora', cfg.chefesXPForaPepita !== false, marcado)
                 || (elFaixas ? ((elFaixas.value || '') !== JSON.stringify(faixasCfg))
                           : (mudou('arc-chefesxp-inicio', cfg.chefesInicio || '') || mudou('arc-chefesxp-fim', cfg.chefesFim || '')))
                 || (elBoss ? ((elBoss.value || '') !== JSON.stringify(bossCfg)) : false)))
@@ -687,6 +692,12 @@
                             return;
                         }
                     }
+                }
+                const altChefes = runtime.tickChefesXPPepita?.();
+                if (altChefes) {
+                    runtime.status?.(altChefes === 'iniciar' ? 'Chefes + Upar · fora do horário · iniciando pepitas' : 'Chefes + Upar · voltando dos chefes');
+                    location.reload();
+                    return;
                 }
                 if (runtime.modoBase?.() !== 'diarias' || !runtime.core?.cfg?.ligado) return;
                 const fase = runtime.diariasFase?.();

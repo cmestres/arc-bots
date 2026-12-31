@@ -248,6 +248,8 @@
               <label class="lin"><span>Sortear aleatoriamente durante todo o dia</span><input type="checkbox" id="arc-chefesxp-dinamico-aleatorio"></label>
               <p id="arc-chefesxp-dinamico-regra"></p>
               <p id="arc-chefesxp-dinamico-resumo"></p>
+              <label class="lin"><span>Fora do horário dos chefes, minerar pepitas se o limite diário ainda não foi atingido</span><input type="checkbox" id="arc-chefesxp-pepita-fora"></label>
+              <p>Se marcado, quando a agenda (inclusive a aleatória) estiver fora da janela, o bot troca para Minerar pepitas até completar as 10 do dia ou até abrir a próxima janela de chefes; depois volta para Chefes + Upar.</p>
               <div id="arc-chefesxp-manual">
                 <div class="sec">Horário dos chefes (manual)</div>
                 <p>Faixas gerais: usadas quando a agenda dinâmica está desligada e não há horário por nome de chefe abaixo. Nelas o bot procura os favoritos; fora delas, só farm, sem abrir a lista. Pode haver várias faixas por dia; todas vazias = chefes o dia todo. Aceita virar a meia-noite (22:00 às 02:00). Digite no formato HH:MM — “2” vira 02:00 e “5:30” vira 05:30.</p>
@@ -517,6 +519,7 @@
         }
         if ($('arc-up-evoluirTier')) $('arc-up-evoluirTier').checked = runtime.core?.cfg?.evoluirTier !== false;
         $('arc-chefesxp-baixa-vida').checked = !!runtime.core?.cfg?.entrarBaixaVida;
+        $('arc-chefesxp-pepita-fora').checked = cfg.chefesXPForaPepita !== false;
         // 3.43.36: várias faixas de horário para os chefes e horário próprio por nome de chefe.
         const horaOk = v => /^([01]\d|2[0-3]):[0-5]\d$/.test(v || '');
         // 3.43.38: aceita "2", "02", "2:3", "0230", "2h30" etc. e devolve "HH:MM". Evita o campo de
@@ -933,6 +936,7 @@
                         chefesDinamico: dim.ativo, chefesDinamicoMin: dim.unidades * 30,
                         chefesDinamicoDistribuicao: dim.distribuicao,
                     } : {}),
+                    chefesXPForaPepita: $('arc-chefesxp-pepita-fora').checked,
                     dgGrupoAgendaAtiva: dggAgendaAtiva,
                     dgGrupoAgendaHora: dggAgendaHora || cfg.dgGrupoAgendaHora || '20:00',
                     dgGrupoAgendaVezes: dggAgendaVezes,

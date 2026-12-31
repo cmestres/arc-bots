@@ -1446,6 +1446,8 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
     const DG_GRUPO_ANTES_KEY = 'arcDgGrupoAntesV1';
     const DG_GRUPO_EXEC_KEY = 'arcDgGrupoExecV1';
     const DG_GRUPO_RETOMAR_KEY = 'arcDgGrupoAgendaRetomar';
+    const CHEFES_PEPITA_ANTES_KEY = 'arcChefesPepitaAntesV1';
+    const CHEFES_PEPITA_RETOMAR_KEY = 'arcChefesPepitaRetomar';
     const MODOS = { globais: 'Chefes globais', chefesXP: 'Chefes + Upar', chefesMineracao: 'Chefes + Mineração', chefesPesca: 'Chefes + Pescaria', chefesDungeon: 'Chefes + Dungeon', upar: 'Upar', evento: 'Evento', sobrevivencia: 'Sobrevivência', pocoes: 'Farmar poções', dungeon: 'Dungeon', dgGrupo: 'DG em Grupo', mapa: 'Chefes de mapa', pesca: 'Pescaria', mineracao: 'Mineração', pepita: 'Minerar (pepita)', diarias: 'Diárias (pesca → dungeon → pepitas)' };
     function diaBrasilia(data = new Date()) {
         const partes = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(data);
@@ -1731,6 +1733,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             chefesInicio, chefesFim, chefesFaixas,
             chefesPorBoss: normalizarChefesPorBoss(valor.chefesPorBoss),
             chefesDinamico: valor.chefesDinamico === true,
+            chefesXPForaPepita: valor.chefesXPForaPepita !== false,
             chefesDinamicoMin: Number.isFinite(dinMin) && dinMin >= 60 && dinMin <= 900 ? dinMin : 240,
             chefesDinamicoDistribuicao: ['padrao', 'semMadrugada', 'aleatorio'].includes(valor.chefesDinamicoDistribuicao)
                 ? valor.chefesDinamicoDistribuicao : 'padrao',
@@ -2034,6 +2037,61 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                     return false;
                 }
                 return api.iniciarDgGrupoAgendada(config.dgGrupoAgendaHora);
+            },
+            pepitasHoje() {
+                try {
+                    const nick = String(globalThis.ArcChar?.get?.()?.nick || globalThis.ARC_PLAZA?.me?.()?.nick || '').trim().toLowerCase() || '?';
+                    const v = JSON.parse(storage.getItem('arc_pepitas_dia') || '{}') || {};
+                    const r = v[nick], d = diaBrasilia();
+                    return r && r.dia === d ? { n: Math.max(0, Math.trunc(+r.n || 0)), cheio: r.cheio === true } : { n: 0, cheio: false };
+                } catch (_) { return { n: 0, cheio: false }; }
+            },
+            chefesXPForaPepitaEmCurso() { try { return !!storage.getItem(CHEFES_PEPITA_ANTES_KEY); } catch (_) { return false; } },
+            iniciarChefesXPPepita() {
+                if (modoBase() !== 'chefesXP') return false;
+                try {
+                    storage.setItem(CHEFES_PEPITA_ANTES_KEY, JSON.stringify(config));
+                    storage.setItem(CHEFES_PEPITA_RETOMAR_KEY, '1');
+                    pp.fase = 'mina'; pp.fimPesca = 0; salvarPp();
+                    storage.setItem(CHAVE, JSON.stringify(normalizarConfig({ ...config, modo: 'pepita' })));
+                } catch (_) { return false; }
+                api.log('Chefes + Upar · fora do horário dos chefes · indo minerar pepitas (limite diário ainda não concluído)');
+                return true;
+            },
+            restaurarChefesXPPepita(motivo = '') {
+                let antes = null;
+                try { antes = JSON.parse(storage.getItem(CHEFES_PEPITA_ANTES_KEY) || 'null'); } catch (_) {}
+                if (!antes || typeof antes !== 'object') return null;
+                try {
+                    storage.removeItem?.(CHEFES_PEPITA_ANTES_KEY);
+                    const restaurado = normalizarConfig(antes);
+                    storage.setItem(CHAVE, JSON.stringify(restaurado));
+                    storage.setItem(CHEFES_PEPITA_RETOMAR_KEY, '1');
+                    api.log('Chefes + Upar · voltando para os chefes' + (motivo ? ' · ' + motivo : ''));
+                    return restaurado;
+                } catch (_) { return null; }
+            },
+            tickChefesXPPepita(agora = new Date()) {
+                try {
+                    if (modoBase() === 'chefesXP') {
+                        if (!config.chefesXPForaPepita || !core?.cfg?.ligado) return '';
+                        if (procurarChefesAgoraEm(config, agora)) return '';
+                        if (api.emEncontro() || core.bloqueado?.()) return '';
+                        const p = api.pepitasHoje();
+                        if (p.n >= 10 || p.cheio) return '';
+                        return api.iniciarChefesXPPepita() ? 'iniciar' : '';
+                    }
+                    if (modoBase() === 'pepita' && api.chefesXPForaPepitaEmCurso()) {
+                        const janelaAberta = procurarChefesAgoraEm(config, agora);
+                        const p = api.pepitasHoje();
+                        const concluiu = p.n >= 10 || p.cheio;
+                        if (janelaAberta || concluiu) {
+                            const motivo = janelaAberta ? 'janela dos chefes aberta' : 'pepitas do dia concluídas';
+                            return api.restaurarChefesXPPepita(motivo) ? 'restaurar' : '';
+                        }
+                    }
+                } catch (_) {}
+                return '';
             },
             diariasReiniciar() {
                 if (modoBase() !== 'diarias') return false;
@@ -17493,6 +17551,8 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
               <label class="lin"><span>Sortear aleatoriamente durante todo o dia</span><input type="checkbox" id="arc-chefesxp-dinamico-aleatorio"></label>
               <p id="arc-chefesxp-dinamico-regra"></p>
               <p id="arc-chefesxp-dinamico-resumo"></p>
+              <label class="lin"><span>Fora do horário dos chefes, minerar pepitas se o limite diário ainda não foi atingido</span><input type="checkbox" id="arc-chefesxp-pepita-fora"></label>
+              <p>Se marcado, quando a agenda (inclusive a aleatória) estiver fora da janela, o bot troca para Minerar pepitas até completar as 10 do dia ou até abrir a próxima janela de chefes; depois volta para Chefes + Upar.</p>
               <div id="arc-chefesxp-manual">
                 <div class="sec">Horário dos chefes (manual)</div>
                 <p>Faixas gerais: usadas quando a agenda dinâmica está desligada e não há horário por nome de chefe abaixo. Nelas o bot procura os favoritos; fora delas, só farm, sem abrir a lista. Pode haver várias faixas por dia; todas vazias = chefes o dia todo. Aceita virar a meia-noite (22:00 às 02:00). Digite no formato HH:MM — “2” vira 02:00 e “5:30” vira 05:30.</p>
@@ -17762,6 +17822,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
         }
         if ($('arc-up-evoluirTier')) $('arc-up-evoluirTier').checked = runtime.core?.cfg?.evoluirTier !== false;
         $('arc-chefesxp-baixa-vida').checked = !!runtime.core?.cfg?.entrarBaixaVida;
+        $('arc-chefesxp-pepita-fora').checked = cfg.chefesXPForaPepita !== false;
         // 3.43.36: várias faixas de horário para os chefes e horário próprio por nome de chefe.
         const horaOk = v => /^([01]\d|2[0-3]):[0-5]\d$/.test(v || '');
         // 3.43.38: aceita "2", "02", "2:3", "0230", "2h30" etc. e devolve "HH:MM". Evita o campo de
@@ -18178,6 +18239,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                         chefesDinamico: dim.ativo, chefesDinamicoMin: dim.unidades * 30,
                         chefesDinamicoDistribuicao: dim.distribuicao,
                     } : {}),
+                    chefesXPForaPepita: $('arc-chefesxp-pepita-fora').checked,
                     dgGrupoAgendaAtiva: dggAgendaAtiva,
                     dgGrupoAgendaHora: dggAgendaHora || cfg.dgGrupoAgendaHora || '20:00',
                     dgGrupoAgendaVezes: dggAgendaVezes,
@@ -18270,6 +18332,10 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
             runtime.aoVoltarDgGrupo = () => { try { location.reload(); } catch (_) {} };
             if (localStorage.getItem('arcDgGrupoAgendaRetomar') === '1') {
                 localStorage.removeItem('arcDgGrupoAgendaRetomar');
+                runtime.core.retomar?.();
+            }
+            if (localStorage.getItem('arcChefesPepitaRetomar') === '1') {
+                localStorage.removeItem('arcChefesPepitaRetomar');
                 runtime.core.retomar?.();
             }
         }
@@ -18508,6 +18574,7 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                 || (elDinHoras && dinHoras !== (cfg.chefesDinamicoMin || 240))
                 || mudou('arc-chefesxp-dinamico-sem-madrugada', dinDist === 'semMadrugada', marcado)
                 || mudou('arc-chefesxp-dinamico-aleatorio', dinDist === 'aleatorio', marcado)
+                || mudou('arc-chefesxp-pepita-fora', cfg.chefesXPForaPepita !== false, marcado)
                 || (elFaixas ? ((elFaixas.value || '') !== JSON.stringify(faixasCfg))
                           : (mudou('arc-chefesxp-inicio', cfg.chefesInicio || '') || mudou('arc-chefesxp-fim', cfg.chefesFim || '')))
                 || (elBoss ? ((elBoss.value || '') !== JSON.stringify(bossCfg)) : false)))
@@ -18920,6 +18987,12 @@ globalThis.ARC_DG_MODELOS_EMBUTIDOS = [];
                             return;
                         }
                     }
+                }
+                const altChefes = runtime.tickChefesXPPepita?.();
+                if (altChefes) {
+                    runtime.status?.(altChefes === 'iniciar' ? 'Chefes + Upar · fora do horário · iniciando pepitas' : 'Chefes + Upar · voltando dos chefes');
+                    location.reload();
+                    return;
                 }
                 if (runtime.modoBase?.() !== 'diarias' || !runtime.core?.cfg?.ligado) return;
                 const fase = runtime.diariasFase?.();

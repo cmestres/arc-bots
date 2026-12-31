@@ -2,6 +2,11 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.178
+
+- **Chefes + Upar — minerar pepitas fora do horário:** nova opção (marcada por padrão) para, quando a agenda dos chefes estiver fora da janela — inclusive nos blocos dinâmicos/aleatórios — trocar para **Minerar (pepita)** se o limite diário de 10 pepitas ainda não tiver sido atingido. O bot volta sozinho para **Chefes + Upar** assim que as pepitas do dia terminam ou a janela dos chefes abre. Usa o contador diário de pepitas já existente e a opção de servidor diferente por personagem.
+- **Para atualizar:** recarregue `arc-hardening/vtbox.js` (3.43.178) no Chrome e dê F5 no jogo. Sem mudanças em builds, atributos, pontos ou tiers.
+
 ## vtbox.js 3.43.177
 
 - **Mineração — entrar em servidor diferente por personagem:** nova opção nas configurações de Mineração/Diárias (marcada por padrão). Antes de procurar jazidas, o bot escolhe um servidor pelo hash estável do nick e troca para ele; assim contas diferentes que estavam no mesmo grupo/servidor se espalham. Na lista atual de 6 servidores: Slytherin → Ômega, Veridius → Sigma, Vis → Delta e Aetherion → Gama.
