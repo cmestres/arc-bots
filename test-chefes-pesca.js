@@ -37,11 +37,9 @@ function simular() {
     s.puxar = () => { for (const agulha of [33,50,33]) vt.pesca.barra({ zona:[30,10], agulha }); };
     return s;
 }
-test('modo direto e na rotina, uma build de combate', () => {
-    const cfg = normalizarConfig({modo:'chefesPesca',agendaModo:'chefesPesca',rotinaAtividade:'chefesPesca'});
+test('modo direto, uma build de combate', () => {
+    const cfg = normalizarConfig({modo:'chefesPesca'});
     assert.equal(cfg.modo, 'chefesPesca');
-    assert.equal(cfg.agendaModo, cfg.modo);
-    assert.equal(cfg.rotinaAtividade, cfg.modo);
     assert.equal(cfg.builds.chefesPesca,1);
 });
 test('interrompe 10 s antes e aguarda consulta após a luta', () => {

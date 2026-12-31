@@ -13,7 +13,7 @@
     const DIARIAS_AGENDA_KEY = 'arcDiariasAgendaDiaV1';
     const DIARIAS_ANTES_KEY = 'arcDiariasAgendaAntesV1';
     const DIARIAS_RETOMAR_KEY = 'arcDiariasAgendaRetomar';
-    const MODOS = { globais: 'Chefes globais', chefesXP: 'Chefes + Upar', chefesMineracao: 'Chefes + Mineração', chefesPesca: 'Chefes + Pescaria', chefesDungeon: 'Chefes + Dungeon', upar: 'Upar', evento: 'Evento', sobrevivencia: 'Sobrevivência', pocoes: 'Farmar poções', dungeon: 'Dungeon', dgGrupo: 'DG em Grupo', mapa: 'Chefes de mapa', pesca: 'Pescaria', mineracao: 'Mineração', pepita: 'Minerar (pepita)', diarias: 'Diárias (pesca → dungeon → pepitas)', rotina: 'Rotina completa' };
+    const MODOS = { globais: 'Chefes globais', chefesXP: 'Chefes + Upar', chefesMineracao: 'Chefes + Mineração', chefesPesca: 'Chefes + Pescaria', chefesDungeon: 'Chefes + Dungeon', upar: 'Upar', evento: 'Evento', sobrevivencia: 'Sobrevivência', pocoes: 'Farmar poções', dungeon: 'Dungeon', dgGrupo: 'DG em Grupo', mapa: 'Chefes de mapa', pesca: 'Pescaria', mineracao: 'Mineração', pepita: 'Minerar (pepita)', diarias: 'Diárias (pesca → dungeon → pepitas)' };
     function diaBrasilia(data = new Date()) {
         const partes = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(data);
         const valor = Object.fromEntries(partes.filter(p => p.type !== 'literal').map(p => [p.type, p.value]));
@@ -208,12 +208,6 @@
         };
         return blocos.sort((a, b) => a[0] - b[0]).map(([i, f]) => ({ inicio: hora(i), fim: hora(f) }));
     }
-    function modoAgenda(config, data = new Date()) {
-        if (!config.agendaAtiva) return config.modo === 'rotina' ? config.rotinaAtividade : config.modo;
-        const agora = minutosBrasilia(data), inicio = minuto(config.agendaInicio), fim = minuto(config.agendaFim);
-        const dentro = inicio === fim || (inicio < fim ? agora >= inicio && agora < fim : agora >= inicio || agora < fim);
-        return dentro ? config.agendaModo : config.agendaFora;
-    }
     // Chefes + Upar: horário diário em que os chefes são procurados. Sem faixas, vale o dia todo.
     // Fórmula antiga (chefesInicio/chefesFim) continua valendo quando não há chefesFaixas.
     function dentroJanelaChefes(config, data = new Date()) {
@@ -273,9 +267,9 @@
             chefesFaixas = (chefesInicio && chefesFim) ? [{ inicio: chefesInicio, fim: chefesFim }] : [];
         }
         const dinMin = Math.round(Number(valor.chefesDinamicoMin) / 30) * 30;
+        const modoSalvo = valor.modo === 'rotina' && Object.hasOwn(MODOS, valor.rotinaAtividade) ? valor.rotinaAtividade : valor.modo;
         return {
-            modo: valor.modo !== 'pocoes' && Object.hasOwn(MODOS, valor.modo) ? valor.modo : 'globais',
-            rotinaAtividade: Object.hasOwn(MODOS, valor.rotinaAtividade) && !['rotina', 'pocoes', 'sobrevivencia'].includes(valor.rotinaAtividade) ? valor.rotinaAtividade : 'globais',
+            modo: modoSalvo !== 'pocoes' && Object.hasOwn(MODOS, modoSalvo) ? modoSalvo : 'globais',
             dungeon: String(valor.dungeon || 'fornalha'),
             dgGrupoLider: valor.dgGrupoLider === true,
             dgGrupoCompleto: valor.dgGrupoLider !== true && valor.dgGrupoCompleto === true,
@@ -300,17 +294,12 @@
             alternarMina: valor.alternarMina !== false,
             comprarFerro: valor.comprarFerro === true,
             nivelMaxMinerio: Number.isInteger(maxMinerio) && maxMinerio >= 0 && maxMinerio <= 100 ? maxMinerio : 0,
-            agendaAtiva: valor.agendaAtiva === true,
-            agendaInicio: /^([01]\d|2[0-3]):[0-5]\d$/.test(valor.agendaInicio || '') ? valor.agendaInicio : '12:00',
-            agendaFim: /^([01]\d|2[0-3]):[0-5]\d$/.test(valor.agendaFim || '') ? valor.agendaFim : '20:00',
             chefesInicio, chefesFim, chefesFaixas,
             chefesPorBoss: normalizarChefesPorBoss(valor.chefesPorBoss),
             chefesDinamico: valor.chefesDinamico === true,
             chefesDinamicoMin: Number.isFinite(dinMin) && dinMin >= 60 && dinMin <= 900 ? dinMin : 240,
             chefesDinamicoDistribuicao: ['padrao', 'semMadrugada', 'aleatorio'].includes(valor.chefesDinamicoDistribuicao)
                 ? valor.chefesDinamicoDistribuicao : 'padrao',
-            agendaModo: Object.hasOwn(MODOS, valor.agendaModo) && !['rotina', 'pocoes', 'sobrevivencia'].includes(valor.agendaModo) ? valor.agendaModo : 'globais',
-            agendaFora: Object.hasOwn(MODOS, valor.agendaFora) && !['rotina', 'pocoes', 'sobrevivencia'].includes(valor.agendaFora) ? valor.agendaFora : 'upar',
             // 3.43.161: horário diário para rodar Diárias e voltar à função anterior.
             diariasAgendaAtiva: valor.diariasAgendaAtiva === true,
             diariasAgendaHora: HORA_RE.test(valor.diariasAgendaHora || '') ? valor.diariasAgendaHora : '08:00',
@@ -349,8 +338,8 @@
                 ? { ...salvoFarm.forcado, mapa: mapa14(salvoFarm.forcado.mapa) } : null;
         } catch (_) {}
         // O farm automático por falta de ouro sobrevive à recarga também nos modos combinados.
-        if (['sobrevivencia', 'evento'].includes(config.modo) || (!farmForcado && ['chefesXP', 'chefesMineracao', 'chefesPesca', 'chefesDungeon'].includes(config.modo === 'rotina' ? config.rotinaAtividade : config.modo))) { farmPocoes = false; farmForcado = null; }
-        const modoBase = () => config.modo === 'rotina' ? config.rotinaAtividade : config.modo;
+        if (['sobrevivencia', 'evento'].includes(config.modo) || (!farmForcado && ['chefesXP', 'chefesMineracao', 'chefesPesca', 'chefesDungeon'].includes(config.modo))) { farmPocoes = false; farmForcado = null; }
+        const modoBase = () => config.modo;
         // Chefes + Dungeon alterna entre as fases 'globais' e 'dungeon'. A fase sobrevive à recarga.
         let dg = { fase: 'globais', semChaves: '', bloqueioAte: 0 };
         try { dg = { ...dg, ...(JSON.parse(storage.getItem(DG_KEY) || '{}') || {}) }; } catch (_) {}
@@ -459,7 +448,7 @@
                     try { storage.setItem(DIARIAS_AGENDA_KEY, JSON.stringify({ dia: diaBrasilia() })); } catch (_) {}
                     const anterior = api.restaurarDiariasAgendadas();
                     if (anterior) {
-                        const nome = MODOS[anterior.modo === 'rotina' ? anterior.rotinaAtividade : anterior.modo] || anterior.modo;
+                        const nome = MODOS[anterior.modo] || anterior.modo;
                         api.status('Diárias concluídas · voltando para ' + nome);
                     } else {
                         api.status('Diárias concluídas');
@@ -487,7 +476,7 @@
                     storage.setItem(DIARIAS_RETOMAR_KEY, '1');
                     storage.setItem(CHAVE, JSON.stringify(normalizarConfig({ ...config, modo: 'diarias' })));
                 } catch (_) { return false; }
-                const anterior = MODOS[config.modo === 'rotina' ? config.rotinaAtividade : config.modo] || config.modo;
+                const anterior = MODOS[config.modo] || config.modo;
                 api.log('Diárias agendadas' + (hora ? ' (' + hora + ')' : '') + ' · pausando ' + anterior + ' para rodar pesca, dungeon e pepitas');
                 return true;
             },
@@ -506,7 +495,7 @@
                     storage.setItem(CHAVE, JSON.stringify(restaurado));
                     storage.setItem(DIARIAS_RETOMAR_KEY, '1');
                     diariasVoltando = true;
-                    const nome = MODOS[restaurado.modo === 'rotina' ? restaurado.rotinaAtividade : restaurado.modo] || restaurado.modo;
+                    const nome = MODOS[restaurado.modo] || restaurado.modo;
                     api.log('Diárias · rotina encerrada; voltando à função anterior (' + nome + ')');
                     timer(() => { try { api.aoVoltarDiarias?.(); } catch (_) {} }, 700);
                     return restaurado;
@@ -658,19 +647,6 @@
                 return core.garantirBuild(necessaria);
             },
             prepararColeta() { return core?.prepararPesca ? core.prepararPesca() : true; },
-            resumoAgenda(data = new Date()) {
-                if (config.modo !== 'rotina') return 'disponível apenas na Rotina completa';
-                return config.agendaAtiva ? `${config.rotinaAtividade} · ${config.agendaInicio}–${config.agendaFim}` : 'agenda desligada';
-            },
-            tickAgenda(data = new Date()) {
-                if (config.modo !== 'rotina' || !config.agendaAtiva || !core) return false;
-                const desejado = modoAgenda(config, data);
-                if (desejado === config.rotinaAtividade) return false;
-                // 3.38.0: com o bot pausado (jogando à mão) a agenda não recarrega a página; troca quando ligar.
-                if (!core.cfg?.ligado) { api.status('Agenda troca para ' + desejado + ' quando você ligar o bot'); return false; }
-                if (api.emEncontro() || core.bloqueado()) { api.status('Agenda aguardando um ponto seguro para trocar de modo'); return false; }
-                return api.aoTrocarAgenda ? api.aoTrocarAgenda(desejado) : false;
-            },
         };
         return api;
     }
@@ -686,5 +662,5 @@
         if (p && p.proximoEm - t <= JANELA_CHEFE_MS) return { acao: 'chefe', chefe: p, motivo: p.nome + ' nasce em ' + Math.max(0, Math.ceil((p.proximoEm - t) / 60000)) + ' min' };
         return { acao: 'dungeon', chefe: p || null, motivo: p ? 'próximo favorito ' + p.nome + ' em ' + Math.ceil((p.proximoEm - t) / 60000) + ' min' : 'nenhum favorito com horário' };
     }
-    return { criarRuntime, normalizarConfig, selecionarMapa, diaBrasilia, minutosBrasilia, modoAgenda, dentroJanelaChefes, chefeNaJanelaChefes, procurarChefesAgoraEm, gerarFaixasChefesDinamicas, dentroFaixasChefes, normalizarFaixasChefes, normalizarChefesPorBoss, nomeChefeNormal, decidirChefesDungeon, JANELA_CHEFE_MS, CHAVE, DIA_KEY, FARM_KEY, DG_KEY, DIARIAS_KEY, MODOS };
+    return { criarRuntime, normalizarConfig, selecionarMapa, diaBrasilia, minutosBrasilia, dentroJanelaChefes, chefeNaJanelaChefes, procurarChefesAgoraEm, gerarFaixasChefesDinamicas, dentroFaixasChefes, normalizarFaixasChefes, normalizarChefesPorBoss, nomeChefeNormal, decidirChefesDungeon, JANELA_CHEFE_MS, CHAVE, DIA_KEY, FARM_KEY, DG_KEY, DIARIAS_KEY, MODOS };
 });

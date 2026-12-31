@@ -75,7 +75,7 @@ test('monitor do Completo recupera a sessão e respeita o controle do jogador', 
     runtime.core.cfg.ligado = true;
     runtime.config.modo = 'sobrevivencia';
     await verificar(false);
-    runtime.config.modo = 'rotina';
+    runtime.config.modo = 'diarias';
     runtime.atividadeAtual = () => 'sobrevivencia';
     await verificar(false);
     runtime.atividadeAtual = () => 'globais';

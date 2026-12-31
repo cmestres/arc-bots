@@ -23,14 +23,6 @@
         const runtime = globalThis.ARCCompletoRuntime;
         api.monitorarOCR(document, runtime);
         if (runtime?.core) {
-            runtime.aoTrocarAgenda = (atividade) => {
-                const retomar = !!runtime.core.cfg.ligado;
-                runtime.salvar({ ...runtime.config, modo: 'rotina', rotinaAtividade: atividade });
-                if (retomar) localStorage.setItem('arcCompletoAgendaRetomar', '1');
-                else localStorage.removeItem('arcCompletoAgendaRetomar');
-                location.reload();
-                return true;
-            };
             if (localStorage.getItem('arcCompletoAgendaRetomar') === '1') {
                 localStorage.removeItem('arcCompletoAgendaRetomar');
                 runtime.core.retomar?.();
@@ -284,12 +276,7 @@
             || mudou('arc-modo-offset', cfg.anteriores, numero)
             || mudou('arc-modo-limite', cfg.limiteMapa, numero)
             || mudou('arc-modo-reliquia', cfg.pararReliquia, marcado)
-            || mudou('arc-modo-build', String(cfg.builds?.[selecionado] || 1), (el) => String(el.value))
-            || mudou('arc-agenda-ativa', cfg.agendaAtiva, marcado)
-            || mudou('arc-agenda-inicio', cfg.agendaInicio)
-            || mudou('arc-agenda-fim', cfg.agendaFim)
-            || mudou('arc-agenda-modo', cfg.agendaModo)
-            || mudou('arc-agenda-fora', cfg.agendaFora);
+            || mudou('arc-modo-build', String(cfg.builds?.[selecionado] || 1), (el) => String(el.value));
         if (!pendente) return false;
         runtime.pausar();
         // 3.43.36: clique DOM no próprio botão (síncrono e sem depender da coordenada do painel/AHK).
@@ -912,12 +899,12 @@
                 pendente=null;rt.log('Grupo · @vem expirou ou a liderança mudou');return;
             }
             if(!rt.core||!rt.motores.upar||rt.emEncontro()||rt.core.bloqueado())return;
-            const trocar=rt.config.modo!=='upar'||rt.atividadeAtual()!=='upar'||rt.config.agendaAtiva;
+            const trocar=rt.config.modo!=='upar'||rt.atividadeAtual()!=='upar';
             const resultado=rt.motores.upar.follow(lider.nick===d.eu?'followOff':'vem');
             if(lider.nick!==d.eu&&!resultado.startsWith('Follow ligado'))return;
             rt.log('Grupo · @vem · Upar com '+lider.nick);
             if(trocar){
-                rt.salvar({...rt.config,modo:'upar',agendaAtiva:false});
+                rt.salvar({...rt.config,modo:'upar'});
                 storage.setItem('arcCompletoAgendaRetomar','1');
                 reiniciando=true;recarregar();
             }else rt.core.retomar();

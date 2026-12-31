@@ -58,7 +58,7 @@ test('T1, T2 e demais chefes mantêm a curva de consumo configurada',()=>{
 });
 test('campo, coleta, sobrevivência, chefes de mapa, dungeon e sorteio',()=>{
     const s=ambiente();
-    for(const modo of ['upar','mapa','pesca','mineracao','sobrevivencia','pocoes','rotina']){
+    for(const modo of ['upar','mapa','pesca','mineracao','sobrevivencia','pocoes']){
         s.modo=modo;assert.deepEqual(s.tick(),[]);
     }
     s.modo='dungeon';assert.deepEqual(s.tick(),['dg']);

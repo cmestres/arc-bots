@@ -84,7 +84,7 @@
         };
         const salvarNoModo=(b,preset)=>{
             const cfg=runtime.config;
-            const modo=cfg.modo==='rotina'?cfg.rotinaAtividade:cfg.modo;
+            const modo=cfg.modo;
             const map={farm:'farm',boss:'farm',skills:'skills',pesca:'joias',pvp:'pvp'}[preset]||'manual';
             const usaPreset=['upar','chefesXP'].includes(modo);
             const builds={...cfg.builds,[modo]:b};
@@ -184,7 +184,7 @@
             el('barra').textContent=barra.length?barra.map((n,i)=>(i+1)+'º '+n).join(' · '):'Aguardando a primeira técnica.';
             el('rota').textContent=rota.map(linha).join('\n');
             const rc=runtime.config,cfg=rc.builds;
-            const modo=rc.modo==='rotina'?rc.rotinaAtividade:rc.modo;
+            const modo=rc.modo;
             const nomePreset=rc.presetFarm==='farm'?'Farm (INT → VIT + habilidades)':rc.presetFarm==='skills'?'Só habilidades e maestrias':rc.presetFarm==='joias'?'DG + Pescaria (ouro)':rc.presetFarm==='pvp'?'PvP (VIP)':'Manual (não gasta pontos)';
             el('config').textContent='Salvo agora · modo '+(runtime.MODOS[modo]||modo)+' usa Build '+(cfg[modo]||1)+' · preset automático: '+nomePreset+
                 ' · Upar B'+cfg.upar+' · Chefes globais B'+cfg.globais+' · Dungeon B'+cfg.dungeon;
@@ -314,19 +314,11 @@
             <input id="arc-modo-offset" type="hidden" value="0">
             <label class="lin" id="arc-modo-fixo-linha">Mapa <select id="arc-modo-fixo" style="max-width:210px"></select></label>
             <p id="arc-modo-alvo-atual"></p>
+            <label class="lin">Chefes de mapa/dia (0 = ilimitado) <input id="arc-modo-limite" type="number" min="0" max="9999" style="width:70px"></label>
+            <p id="arc-modo-diario"></p>
           </div>
           <label class="lin">Build usada por este modo <select id="arc-modo-build"><option value="1">Build 1</option><option value="2">Build 2</option><option value="3">Build 3 (VIP)</option></select></label>
           <p id="arc-modo-build-atual"></p>
-          <div id="arc-rotina-controles">
-          <div class="sec">Rotina</div>
-          <label class="lin">Chefes de mapa/dia (0 = ilimitado) <input id="arc-modo-limite" type="number" min="0" max="9999" style="width:70px"></label>
-          <p id="arc-modo-diario"></p>
-          <label><input type="checkbox" id="arc-agenda-ativa"> Usar agenda automática</label>
-          <label class="lin">Dentro da janela <select id="arc-agenda-modo" class="arc-agenda-modo"></select></label>
-          <label class="lin">Início <input id="arc-agenda-inicio" type="time"> Fim <input id="arc-agenda-fim" type="time"></label>
-          <label class="lin">Fora da janela <select id="arc-agenda-fora" class="arc-agenda-modo"></select></label>
-          <p id="arc-agenda-resumo"></p>
-          </div>
           <div class="sec">Diárias automáticas (Brasília)</div>
           <label><input type="checkbox" id="arc-diarias-agenda-ativa"> Rodar Diárias todo dia às <input type="time" id="arc-diarias-agenda-hora" style="width:100px"></label>
           <p>No horário escolhido, o bot para a função atual, roda as Diárias (pesca → dungeon → pepitas) e depois volta sozinho à mesma função. Vale uma vez por dia; se já estiver em Diárias, não interrompe. Pode continuar na função atual: marque, defina a hora e clique em Aplicar modo e recarregar.</p>
@@ -347,7 +339,6 @@
         for (const [id, nome] of Object.entries(runtime.MODOS)) {
             if (id === 'pocoes') continue;
             opcao($('arc-modo-escolha'), id, nome);
-            if (!['rotina', 'pocoes', 'sobrevivencia'].includes(id)) pagina.querySelectorAll('.arc-agenda-modo').forEach(select => opcao(select, id, nome));
         }
         opcao($('arc-min-nivel'), '0', 'Automático');
         for (let nv = 1; nv <= 100; nv++) opcao($('arc-min-nivel'), String(nv), 'Nv ' + nv);
@@ -475,11 +466,6 @@
         $('arc-modo-fixo').value = cfg.mapa || mapas[0]?.[0] || '';
         $('arc-modo-offset').value = cfg.anteriores;
         $('arc-modo-limite').value = cfg.limiteMapa;
-        $('arc-agenda-ativa').checked = cfg.agendaAtiva;
-        $('arc-agenda-inicio').value = cfg.agendaInicio;
-        $('arc-agenda-fim').value = cfg.agendaFim;
-        $('arc-agenda-modo').value = cfg.agendaModo;
-        $('arc-agenda-fora').value = cfg.agendaFora;
         $('arc-diarias-agenda-ativa').checked = cfg.diariasAgendaAtiva === true;
         $('arc-diarias-agenda-hora').value = cfg.diariasAgendaHora || '08:00';
         function preencherPontos(){
@@ -747,7 +733,6 @@
             dgGrupo: 'Joga As Seis Prisões em grupo. Com Sou líder, convida os nomes listados se ainda não estiver em grupo e cria a sala; com Grupo completo (PT desconhecida), não convida e só entra na sala do líder; sem nada marcado, aguarda o convite do líder. Durante a dungeon, amplia o Automático para perseguir as ondas, permite skills e usa poções de Vida/Mana pelos limites de Ajustes, vota Força e atravessa a barreira sozinho.',
             mapa: 'Repete o chefe do mapa escolhido. Usa o combate e as poções compartilhados.',
             pesca: 'Para a Caçada, vai à Enseada, lança, fisga, deixa a agulha passar uma vez pela faixa verde e puxa na segunda passagem. Para sem minhocas ou com mochila cheia.',
-            rotina: 'Mistura atividades pela agenda. Só esta categoria troca automaticamente; a build segue a atividade em execução.',
         };
         function normalizarNomes(valor) {
             const lista = Array.isArray(valor) ? valor : String(valor == null ? '' : valor).split(/[,;\n]+/);
@@ -788,19 +773,18 @@
             mostrarCampo(modo);
             $('arc-reparo-op').hidden = $('arc-min-srv-op').hidden = !['mineracao', 'pepita', 'chefesMineracao', 'diarias'].includes(modo);
             $('arc-min-op').hidden = !['mineracao', 'pepita', 'chefesMineracao', 'diarias'].includes(modo);
-            $('arc-min-nivel-op').hidden = !['mineracao', 'pepita', 'chefesMineracao', 'upar', 'chefesXP', 'rotina'].includes(modo);
+            $('arc-min-nivel-op').hidden = !['mineracao', 'pepita', 'chefesMineracao', 'upar', 'chefesXP'].includes(modo);
             $('arc-modo-dungeon').hidden = !['dungeon', 'chefesDungeon', 'diarias'].includes(modo); $('arc-modo-dggrupo').hidden = modo !== 'dgGrupo'; $('arc-modo-mapa').hidden = modo !== 'mapa';
             $('arc-modo-build').value = String(cfg.builds[modo] || 1);
             if(['upar','chefesXP'].includes(modo))preencherPontos();
             const aprender = modo === 'aprendizado' || modo === 'gravacao';
-            $('arc-modo-build').disabled = aprender || modo === 'rotina' || modo === 'sobrevivencia' || modo === 'diarias';
+            $('arc-modo-build').disabled = aprender || modo === 'sobrevivencia' || modo === 'diarias';
             $('arc-modo-instrucao').textContent = aprender
                 ? 'Ao terminar, use Finalizar e baixar JSON antes de fechar a aba.'
                 : modo === 'diarias'
                     ? 'Diárias usa a build de cada fase (Pescaria, Dungeon e Mineração). Clique em Aplicar modo e recarregue; depois LIGADO ou F8.'
                     : 'Trocar o modo pausa o bot e recarrega o jogo. Depois use LIGADO ou F8.';
             $('arc-modo-encerrar').hidden = aprender;
-            $('arc-rotina-controles').hidden = modo !== 'rotina';
             $('arc-modo-descricao').textContent = descricoes[modo];
             $('arc-modo-fixo-linha').hidden = false;
             // 3.43.60: deixa visivel quando a Funcao escolhida ainda e so uma previa (nao foi aplicada).
@@ -930,9 +914,6 @@
                         chefesDinamico: dim.ativo, chefesDinamicoMin: dim.unidades * 30,
                         chefesDinamicoDistribuicao: dim.distribuicao,
                     } : {}),
-                    agendaAtiva: $('arc-agenda-ativa').checked,
-                    agendaInicio: $('arc-agenda-inicio').value, agendaFim: $('arc-agenda-fim').value,
-                    agendaModo: $('arc-agenda-modo').value, agendaFora: $('arc-agenda-fora').value,
                     diariasAgendaAtiva, diariasAgendaHora: diariasAgendaHora || cfg.diariasAgendaHora || '08:00',
                     builds: { ...cfg.builds, [$('arc-modo-escolha').value]: +$('arc-modo-build').value } });
                 runtime.encerrarAuditoria?.();
@@ -953,18 +934,14 @@
             preencherDgs();
             const atividade = runtime.atividadeAtual();
             const motor = runtime.motores[atividade];
-            const mostrarAtividade = cfg.modo === 'rotina' || (cfg.modo === 'diarias' && atividade !== 'diarias') || (cfg.modo === 'pepita' && atividade === 'pesca');
-            $('arc-modo-atual').textContent = runtime.MODOS[cfg.modo] + (mostrarAtividade ? ' → ' + (runtime.MODOS[atividade] || atividade) : '') + (runtime.farmPocoesAtiva?.() && cfg.modo !== 'rotina' ? ' → Farmar poções' : '') + ' · ' + (runtime.core.cfg.ligado ? 'ligado' : 'pausado') + (motor?.resumo ? ' · ' + motor.resumo() : '');
+            const mostrarAtividade = (cfg.modo === 'diarias' && atividade !== 'diarias') || (cfg.modo === 'pepita' && atividade === 'pesca');
+            $('arc-modo-atual').textContent = runtime.MODOS[cfg.modo] + (mostrarAtividade ? ' → ' + (runtime.MODOS[atividade] || atividade) : '') + (runtime.farmPocoesAtiva?.() ? ' → Farmar poções' : '') + ' · ' + (runtime.core.cfg.ligado ? 'ligado' : 'pausado') + (motor?.resumo ? ' · ' + motor.resumo() : '');
             $('arc-modo-build-atual').textContent = cfg.modo === 'sobrevivencia' ? 'Sem troca de build.' : cfg.modo === 'diarias'
                 ? `Build por fase: Pescaria ${cfg.builds.pesca} · Dungeon ${cfg.builds.dungeon} · Mineração/pepitas ${cfg.builds.pepita}`
-                : cfg.modo === 'rotina'
-                ? `Build por atividade: ${runtime.MODOS[atividade]} = Build ${runtime.buildNecessaria()} · Chefes/farm ${cfg.builds.globais} · Dungeon ${cfg.builds.dungeon} · Pesca ${cfg.builds.pesca} · Mineração ${cfg.builds.mineracao}`
-                : cfg.modo === 'diarias' ? ''
                 : `Build exigida: Build ${runtime.buildNecessaria()} · troca automática em Menu → Habilidades`;
             const alvo = runtime.selecionarMapa(mapas, runtime.motores.mapa?.nivel() || 0);
             $('arc-modo-alvo-atual').textContent = 'Alvo salvo: ' + (alvo ? 'Chefe de ' + alvo[1] : 'aguardando nível/mapa válido');
             $('arc-modo-diario').textContent = `Hoje em Brasília: ${runtime.chefesMapaHoje()}/${cfg.limiteMapa || '∞'} chefes de mapa · reset 00:00`;
-            $('arc-agenda-resumo').textContent = 'Agenda: ' + runtime.resumoAgenda();
             const resDiarias = $('arc-diarias-agenda-resumo');
             if (resDiarias) resDiarias.textContent = cfg.diariasAgendaAtiva
                 ? (runtime.diariasAgendaHoje?.()
@@ -977,15 +954,6 @@
         bot.querySelectorAll('.aba').forEach(el => el.classList.toggle('on', el === aba));
         bot.querySelectorAll('.pag').forEach(el => el.classList.toggle('on', el === pagina));
         atualizarEscolha(); atualizarEstado(); desenharModelo(); setInterval(atualizarEstado, 2000);
-        // 3.28.5: uma falha ao trocar de atividade (ex.: dungeon ainda não carregada) não pode
-        // interromper a agenda em silêncio. Registra no log no máximo uma vez a cada 5 min.
-        let erroAgendaEm = 0;
-        const tickAgenda = () => {
-            try { runtime.tickAgenda(); }
-            catch (e) { if (Date.now() - erroAgendaEm > 300000) { erroAgendaEm = Date.now(); runtime.log('Agenda · troca adiada: ' + e.message); } }
-        };
-        setInterval(tickAgenda, 15000);
-        setTimeout(tickAgenda, 2000);
     }
     return { montar, textoEntradaBaixaVida };
 });

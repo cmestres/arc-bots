@@ -2,6 +2,12 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.172
+
+- **Modo “Rotina completa” removido:** a opção antiga saiu do painel; a rotina diária fica concentrada em **Diárias (pesca → dungeon → pepitas)**. O controle “Chefes de mapa/dia” foi movido para o modo **Chefes de mapa**.
+- **Diárias automáticas:** continua disponível para todos os modos (ex.: Dungeon e Chefes + Upar). No horário escolhido, o bot guarda a função atual, executa o modo **Diárias** completo e depois volta sozinho à função anterior, uma vez por dia.
+- **Para atualizar:** recarregue `arc-hardening/vtbox.js` (3.43.172) no Chrome e dê F5 no jogo. Sem mudanças em builds, atributos, pontos ou tiers.
+
 ## vtbox.js 3.43.171
 
 - **Observador de CAPTCHA — retomada realmente definitiva (0.4.4):** o observador agora aguarda cada clique físico confirmar, mantém uma fila de cliques próprios para não confundir um evento atrasado com pausa do operador e reconcilia o estado: se a sessão automática estiver rodando e o bot ficar desligado, religa sozinho (inclusive com fallback `core.retomar()`). Corrige o caso da VM04, em que o bot continuou desligado depois do CAPTCHA mesmo com a 3.43.170.

@@ -1640,8 +1640,7 @@
         return visiveisCac('.world-cont').length > 0;
     }
     // A preferência salva vale fora da Dungeon, inclusive depois de uma troca pela agenda.
-    const emDungeon = () => RT?.atividadeAtual() === 'dungeon' || RT?.modoBase?.() === 'diarias' || RT?.config?.modo === 'dungeon' ||
-        (RT?.config?.modo === 'rotina' && RT.config.rotinaAtividade === 'dungeon');
+    const emDungeon = () => RT?.atividadeAtual() === 'dungeon' || RT?.modoBase?.() === 'diarias' || RT?.config?.modo === 'dungeon';
     const cacadaHabilitada = () => cfg.cacada && !emDungeon();
     async function ligarCac(forcarMapa = false) {
         if (!cacadaHabilitada() || !manutencaoPermitida()) return false;
