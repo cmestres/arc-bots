@@ -271,9 +271,32 @@ AtivarJanela(titulo) {
         return false
     try {
         WinActivate(titulo)
-        WinWaitActive(titulo, , 0.35)
+        if WinWaitActive(titulo, , 0.45)
+            return true
     }
-    return WinActive(titulo)
+    ; 3.43.171: notificacoes do Windows e o balao "Restore pages?" do Chrome podem ficar em
+    ; primeiro plano e fazer o WinActivate falhar. Derruba so overlay conhecido e tenta de novo.
+    DescartarOverlaysDeFoco()
+    try {
+        WinActivate(titulo)
+        return WinWaitActive(titulo, , 0.65)
+    }
+    return false
+}
+
+DescartarOverlaysDeFoco() {
+    loop 2 {
+        h := WinExist("A")
+        if !h
+            break
+        tituloAtivo := WinGetTitle(h)
+        classeAtiva := WinGetClass(h)
+        conhecido := InStr(tituloAtivo, "Restore pages?") || InStr(tituloAtivo, "Restaurar p") || classeAtiva = "Windows.UI.Core.CoreWindow"
+        if !conhecido
+            break
+        try WinClose(h)
+        Sleep(180)
+    }
 }
 
 CliqueFisico(x, y, cmd) {

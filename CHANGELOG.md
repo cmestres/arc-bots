@@ -2,6 +2,12 @@
 
 [Guia do modo Upar](README.md#pontos-no-modo-upar)
 
+## vtbox.js 3.43.171
+
+- **Observador de CAPTCHA — retomada realmente definitiva (0.4.4):** o observador agora aguarda cada clique físico confirmar, mantém uma fila de cliques próprios para não confundir um evento atrasado com pausa do operador e reconcilia o estado: se a sessão automática estiver rodando e o bot ficar desligado, religa sozinho (inclusive com fallback `core.retomar()`). Corrige o caso da VM04, em que o bot continuou desligado depois do CAPTCHA mesmo com a 3.43.170.
+- **AHK — foco do jogo:** antes de desistir de ativar o Chrome, a ponte fecha overlays conhecidos em primeiro plano (notificação do Windows / balão “Restore pages?”) e tenta novamente. Corrige o travamento da VM01 depois de recargas do Chrome.
+- **Para atualizar:** recarregue `arc-hardening/vtbox.js` (3.43.171); o script do AHK (`arc-hardening/arc-cliques.ahk`) também deve ser atualizado/reiniciado nas VMs. Sem mudanças em builds, atributos, pontos ou tiers.
+
 ## vtbox.js 3.43.170
 
 - **Observador de CAPTCHA — retomada definitiva:** depois de resolver o CAPTCHA, o clique físico que o observador dava no botão de ligar era confundido com uma pausa manual, gravando `pausado:true` e desligando o bot em seguida (aconteceu na VM04 no modo Chefes + Upar). Agora o observador marca o próprio clique, evita a pausa falsa e usa `core.retomar()` como reforço se o clique físico falhar. Observador 0.4.3.

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ARC - Observador de CAPTCHA (auditoria)
 // @namespace    arc-auditoria-captcha
-// @version      0.4.2
+// @version      0.4.4
 // @description  Integra o Bot de Chefes ao OCR local em execução contínua e exporta os resultados ao encerrar.
 // @match        *://arcmmo.com/*
 // @match        *://*.arcmmo.com/*
@@ -15,7 +15,7 @@
 
 (function () {
     'use strict';
-    const VERSAO = '0.4.3';
+    const VERSAO = '0.4.4';
     const RUN_KEY = 'arcAuditoriaCaptchaRun';
     const BACKUP_KEY = 'arcAuditoriaCaptchaBackup';
     const CFG_KEY = 'arcBotCfg';
@@ -179,18 +179,50 @@
         aparar(run);
         persistir();
     }
+    // 0.4.4: o observador marca cada clique fisico que envia. O evento de clique pode chegar
+    // depois do HTTP responder (fila do AHK/Chrome lento); por isso a marca fica numa fila
+    // com validade curta, em vez de um booleano que era zerado cedo demais.
+    function marcarCliqueObservador() {
+        const agora = Date.now();
+        cliquesObservadorPendentes = cliquesObservadorPendentes.filter(t => t >= agora);
+        cliquesObservadorPendentes.push(agora + 6000);
+    }
+    function consumirCliqueObservador() {
+        const agora = Date.now();
+        cliquesObservadorPendentes = cliquesObservadorPendentes.filter(t => t >= agora);
+        if (!cliquesObservadorPendentes.length) return false;
+        cliquesObservadorPendentes.shift();
+        return true;
+    }
     async function pararBot() {
         const botao = document.getElementById('arcbot-liga');
-        const estavaLigado = !!(botao && botao.classList.contains('on'));
-        if (estavaLigado) { cliqueDoObservador = true; VTAHK.clique(botao); }
+        if (!botao) return false;
+        ultimoControleEm = Date.now();
+        let tentativas = 0;
+        while (botao.classList.contains('on') && tentativas < 3) {
+            const A = globalThis.VTAHK;
+            if (!A || A.emFoco?.() === false) break;
+            marcarCliqueObservador();
+            await A.clique(botao);
+            await A.aguardar(() => !botao.classList.contains('on'), 700);
+            tentativas++;
+        }
+        // 0.4.4: se o clique fisico nao chegar (janela sem foco/overlay), forca o estado pelo
+        // controle interno do bot. Isso nao gera clique sintetico no jogo.
+        if (botao.classList.contains('on') && typeof RT?.core?.pausar === 'function') {
+            try {
+                if (RT.core.cfg?.ligado) RT.core.pausar();
+                else { RT.core.retomar?.(); RT.core.pausar(); }
+            } catch (_) {}
+            await new Promise(r => setTimeout(r, 80));
+        }
         const cfg = ler(CFG_KEY) || {};
         if (cfg.ligado !== false) {
             cfg.ligado = false;
             localStorage.setItem(CFG_KEY, JSON.stringify(cfg));
         }
-        if (estavaLigado) await VTAHK.aguardar(() => !botao.classList.contains('on'), 300);
-        cliqueDoObservador = false;
-        return !!botao && !botao.classList.contains('on');
+        ultimoControleEm = Date.now();
+        return !botao.classList.contains('on');
     }
     // 3.43.39: depois do CAPTCHA o bot precisa voltar ligado. O clique físico pode ser perdido
     // (janela sem foco/transição de arena), então confere e tenta de novo.
@@ -198,27 +230,48 @@
     async function retomarBot() {
         const ligado = () => !!document.getElementById('arcbot-liga')?.classList.contains('on');
         if (ligado()) return true;
-        // 0.4.3: o clique fisico de retomada tambem e do observador. Sem esta marca, o listener
-        // global via o botao desligado/ligando e chamava sincronizarControleManual -> gravava
-        // pausado:true, deixando o bot desligado para sempre depois do CAPTCHA.
-        cliqueDoObservador = true;
-        try {
-            for (let i = 0; i < 6; i++) {
-                if (ligado()) return true;
-                const b = document.getElementById('arcbot-liga');
-                if (b && (globalThis.VTAHK?.emFoco?.() !== false)) VTAHK.clique(b);
-                if (await VTAHK.aguardar(ligado, 650)) return true;
-            }
-            const el = document.getElementById('arcbot-liga');
-            // Só usa o clique DOM quando nao existe ponte AHK (testes); com AHK, nunca gera real:0.
-            if (el && !el.classList.contains('on') && !globalThis.VTAHK) el.click();
-            if (!ligado() && typeof RT?.core?.retomar === 'function') {
-                try { RT.core.retomar(); } catch (_) {}
-            }
-            return await VTAHK.aguardar(ligado, 600);
-        } finally {
-            cliqueDoObservador = false;
+        ultimoControleEm = Date.now();
+        for (let i = 0; i < 3 && !ligado(); i++) {
+            const b = document.getElementById('arcbot-liga');
+            const A = globalThis.VTAHK;
+            if (!b || !A || A.emFoco?.() === false) break;
+            marcarCliqueObservador();
+            await A.clique(b);
+            if (await A.aguardar(ligado, 850)) break;
+            await new Promise(r => setTimeout(r, 150));
         }
+        // 0.4.4: reforco definitivo. Se o botao ficou dessincronizado do cfg interno, o
+        // pausar+retomar normaliza os dois lados; caso contrario, retomar sozinho liga.
+        if (!ligado() && typeof RT?.core?.retomar === 'function') {
+            try {
+                if (RT.core.cfg?.ligado) RT.core.pausar();
+                RT.core.retomar();
+            } catch (_) {}
+            await new Promise(r => setTimeout(r, 80));
+        }
+        // Só usa o clique DOM quando nao existe ponte AHK (testes); com AHK, nunca gera real:0.
+        if (!ligado() && !globalThis.VTAHK) document.getElementById('arcbot-liga')?.click();
+        ultimoControleEm = Date.now();
+        return ligado();
+    }
+    function garantirParada() {
+        if (parando) return parando;
+        parando = pararBot().catch(() => false).finally(() => {
+            parando = null;
+            ultimoControleEm = Date.now();
+        });
+        return parando;
+    }
+    function garantirRetomada() {
+        if (retomando) return retomando;
+        retomando = retomarBot().then((ok) => {
+            if (!ok && run) registrar('retomada_falhou');
+            return ok;
+        }).catch(() => false).finally(() => {
+            retomando = null;
+            ultimoControleEm = Date.now();
+        });
+        return retomando;
     }
     function mostrar(mensagem) {
         if (statusEl && statusEl.textContent !== mensagem) statusEl.textContent = mensagem;
@@ -235,9 +288,9 @@
         run.pausado = !!pausado;
         registrar(run.pausado ? 'pausa_pelo_operador' : 'retomada_pelo_operador');
         if (controlarBot) {
-            if (run.pausado) pararBot();
+            if (run.pausado) garantirParada();
             else if (run.estado === 'rodando' && !detectarCaptcha(document)) {
-                retomarBot();
+                garantirRetomada();
             }
         }
         mostrar(run.pausado ? 'Pausado pelo operador. Use Retomar ou o botão do Bot de Chefes.' : 'Ensaio retomado.');
@@ -352,7 +405,7 @@
             return;
         }
         run.estado = estado;
-        const confirmado = await pararBot();
+        const confirmado = await garantirParada();
         registrar(estado, { ...dados, botDesligadoConfirmado: confirmado });
         salvarRelatorioFinal();
     }
@@ -395,7 +448,7 @@
         tentarCaptcha(challenge);
     }
     function desistirDoChefe(motivo, dados = {}) {
-        pararBot();
+        garantirParada();
         run.estado = 'cancelando_chefe';
         run.transicaoEm = Date.now();
         const chefe = run.chefeAtual;
@@ -552,7 +605,7 @@
     } catch (_) {}
     async function encerrar() {
         if (!run) { mostrar('Nenhuma demonstração iniciada.'); return; }
-        const confirmado = await pararBot();
+        const confirmado = await garantirParada();
         run.estado = 'encerrado_pelo_operador';
         localStorage.removeItem(IGNORADOS_KEY);
         registrar('encerramento', { botDesligadoConfirmado: confirmado });
@@ -562,7 +615,7 @@
     function restaurar() {
         const antiga = ler(BACKUP_KEY);
         if (!antiga) { mostrar('Não há configuração anterior salva.'); return; }
-        pararBot();
+        garantirParada();
         localStorage.setItem(CFG_KEY, JSON.stringify({ ...antiga, ligado: false }));
         localStorage.removeItem(BACKUP_KEY);
         localStorage.removeItem(IGNORADOS_KEY);
@@ -573,7 +626,8 @@
         if (!run || !ESTADOS_ATIVOS.includes(run.estado)) return false;
         encerrar(); return true;
     };
-    let ocupado = false, cliqueDoObservador = false;
+    let ocupado = false, cliquesObservadorPendentes = [];
+    let parando = null, retomando = null, ultimoControleEm = 0, ultimoCliqueHumanoEm = 0;
     async function observar() {
         if (!run || ocupado) return;
         ocupado = true;
@@ -583,7 +637,7 @@
             const ativo = ESTADOS_ATIVOS.includes(run.estado);
             if (!ativo) {
                 const b = document.getElementById('arcbot-liga');
-                if (!run.restaurado && b && b.classList.contains('on')) pararBot();
+                if (!run.restaurado && b && b.classList.contains('on')) garantirParada();
                 if (['encerrado_pelo_operador', 'limite_de_tempo', 'limite_de_entradas', 'entrada_observada', 'erro_no_observador'].includes(run.estado)) salvarRelatorioFinal();
                 mostrar(ultimoErro || (run.restaurado ? 'Bot sob controle manual. Ensaio encerrado.' : run.estado + ' | ensaio encerrado; exporte a evidência'));
                 return;
@@ -592,7 +646,7 @@
             // Antes a pausa antiga desligava o bot de novo em 250 ms.
             if (run.pausado && document.getElementById('arcbot-liga')?.classList.contains('on')) definirPausa(false, false);
             if (run.pausado) {
-                pararBot();
+                garantirParada();
                 mostrar('Pausado pelo operador. Use Retomar ou o botão do Bot de Chefes.');
                 return;
             }
@@ -617,12 +671,20 @@
                 processarRepeticao(challenge, arena);
                 if (!arena && run.estado === 'aguardando_novo_captcha') mostrar('CAPTCHA: tentativa ' + (run.tentativasChefe || 1) + '/' + LIMITE_TENTATIVAS_CAPTCHA + ' | aguardando nova leitura');
             }
+            // 0.4.4: reconciliador. Depois do CAPTCHA (ou de um clique atrasado do proprio
+            // observador), se a sessao automatica esta rodando e o botao ficou desligado,
+            // religa sozinho. Nao interfere em pausa manual (run.pausado) nem durante CAPTCHA.
+            if (run.estado === 'rodando' && !run.pausado && run.modo === 'automatico' && !challenge &&
+                !retomando && !document.getElementById('arcbot-liga')?.classList.contains('on') &&
+                Date.now() - Math.max(ultimoControleEm, ultimoCliqueHumanoEm) >= 1200) {
+                garantirRetomada();
+            }
             const proximo = decidir(run, { captcha: !!challenge, arena, agora: Date.now() });
             if (proximo) {
                 if (FALHAS_CAPTCHA.includes(proximo)) { falharSolver(proximo); return; }
                 run.estado = proximo;
                 run.transicaoEm = Date.now();
-                registrar(proximo, { mapa, botDesligadoConfirmado: await pararBot() });
+                registrar(proximo, { mapa, botDesligadoConfirmado: await garantirParada() });
                 if (proximo === 'captcha_detectado') {
                     tentarCaptcha(challenge);
                 }
@@ -638,7 +700,7 @@
                     if (run.modo === 'automatico') {
                         run.estado = 'rodando';
                         registrar('retomada_do_bot');
-                        retomarBot();
+                        garantirRetomada();
                     }
                     persistir();
                 }
@@ -646,11 +708,11 @@
             // Impede que o bot continue fazendo cliques enquanto o operador examina o desafio.
             if (challenge && ['captcha_detectado', 'ocr_em_andamento', 'resposta_enviada', 'aguardando_resultado', 'aguardando_novo_captcha'].includes(run.estado)) {
                 const b = document.getElementById('arcbot-liga');
-                if (b && b.classList.contains('on')) pararBot();
+                if (b && b.classList.contains('on')) garantirParada();
             }
             mostrar(ultimoErro || run.estado + ' | entradas: ' + run.entradas + ' | CAPTCHA: ' + (run.tentativasChefe || 0) + '/' + LIMITE_TENTATIVAS_CAPTCHA + ' | liberadas: ' + (run.entradasLiberadas || 0) + ' | reentradas: ' + (run.desistencias || 0));
         } catch (e) {
-            try { await pararBot(); } catch (ignorar) {}
+            try { await garantirParada(); } catch (ignorar) {}
             if (run) { run.estado = 'erro_no_observador'; registrar('erro', { mensagem: 'Observador interrompido; verifique o estado do bot.' }); }
             mostrar('Observador interrompido. Confira se o bot está desligado e exporte o JSON.');
         } finally { ocupado = false; }
@@ -776,16 +838,17 @@
             registrar('retomada_apos_recarga');
         }
         document.addEventListener('click', (e) => {
-            // 3.43.22: o clique físico que o próprio observador dá no botão para pausar o bot
-            // não é do operador; antes ele marcava pausa_pelo_operador e congelava o observador no CAPTCHA.
-            if (cliqueDoObservador) return;
-            if (e.isTrusted && e.target.closest('#arcbot-liga')) {
-                devolverControleManual();
-                setTimeout(sincronizarControleManual, 0);
-            }
+            // 0.4.4: o clique físico que o próprio observador dá no botão não é do operador;
+            // consome uma marca pendente, mesmo que o evento chegue atrasado.
+            if (!e.isTrusted || !e.target.closest('#arcbot-liga')) return;
+            if (consumirCliqueObservador()) return;
+            ultimoCliqueHumanoEm = Date.now();
+            devolverControleManual();
+            setTimeout(sincronizarControleManual, 0);
         }, true);
         document.addEventListener('keydown', (e) => {
             if (e.isTrusted && e.key === 'F8') {
+                ultimoCliqueHumanoEm = Date.now();
                 devolverControleManual();
                 setTimeout(sincronizarControleManual, 0);
             }
